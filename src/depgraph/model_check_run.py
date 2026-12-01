@@ -1,4 +1,4 @@
-"""Model check, steps 2-3: run each variant on the 30 pairs, then summarise against the human labels.
+"""Model check, steps 2-3: run each variant on the labelled pairs (30, plus batch 2 if built), then summarise against the human labels.
 
 Run (one variant at a time, so only one model is in memory):
     depgraph --config config/run.yaml model-check-run --variant A            # repeat 0
@@ -10,7 +10,9 @@ Repeat 0 shares the LLM cache with the pipeline; repeats > 0 use seed + repeat a
 Report:
     depgraph --config config/run.yaml model-check-report [--candidates-file PATH]
 Gold labels = sheet.csv when it has labels (the consensus file), otherwise the single labelled sheet_<name>.csv;
-with two or more labelled reviewer sheets Cohen's kappa is computed between them. Pairs labelled "unsure" or left
+with two or more labelled reviewer sheets Cohen's kappa is computed between them. Labels from batch<N>_sheet.csv
+(extra pairs, decision 48) are added to the gold set. Scores are given overall and per group (G3 window, G4
+candidate, random), because the groups are sampled at different rates. Pairs labelled "unsure" or left
 empty are not scored. The code only summarises: choosing the model is the researcher's decision.
 """
 
@@ -150,7 +152,32 @@ def _mean_median(xs: list[float]) -> tuple[float | None, float | None]:
 
 # ---------------------------------------------------------------- report
 
+def merge_gold(first: dict[str, str], batches: dict[str, dict[str, str]]) -> dict[str, str]:
+    """First-sheet labels plus each batch sheet's labels; a pair_id in two sheets is an error."""
+    out = dict(first)
+    for name, labels in batches.items():
+        dup = sorted(set(out) & set(labels))
+        if dup:
+            raise SystemExit(f"STOP: {name} repeats pair_ids already labelled: {dup[:5]}")
+        out.update(labels)
+    return out
+
+
+def score_by_group(gold: dict[str, str], pred: dict[str, str], group_of: dict[str, str]) -> dict[str, Any]:
+    groups = sorted({group_of[k] for k in pred if k in group_of})
+    return {g: score({k: v for k, v in gold.items() if group_of.get(k) == g}, pred) for g in groups}
+
+
 def _gold(mc_dir: Path) -> tuple[dict[str, str], str, dict[str, Any]]:
+    first, src, kappas = _gold_first(mc_dir)
+    batches = {p.name: read_labels(p) for p in sorted(mc_dir.glob("batch*_sheet.csv"))}
+    batches = {k: v for k, v in batches.items() if any(v.values())}
+    if batches:
+        src = " + ".join([src] + list(batches)) if first else " + ".join(batches)
+    return merge_gold(first, batches), src, kappas
+
+
+def _gold_first(mc_dir: Path) -> tuple[dict[str, str], str, dict[str, Any]]:
     reviewer_sheets = sorted(mc_dir.glob("sheet_*.csv"))
     labelled = {p.stem[len("sheet_"):]: read_labels(p) for p in reviewer_sheets}
     labelled = {k: v for k, v in labelled.items() if any(v.values())}
@@ -175,6 +202,9 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
         raise SystemExit(f"STOP: no results in {res_dir}; run model-check-run first")
     gold, gold_src, kappas = _gold(mc_dir)
     gold_counts = Counter(v or "empty" for v in gold.values())
+    group_of = {p["pair_id"]: p["group"] for p in read_jsonl(mc_dir / "pairs.jsonl")}
+    gold_by_group = {g: dict(Counter(v or "empty" for k, v in gold.items() if group_of.get(k) == g))
+                     for g in sorted(set(group_of.values()))}
 
     # pipeline sizes for the time estimate (counted from this config's files)
     nodes = read_jsonl(cfg.out_dir / "nodes.jsonl")
@@ -203,6 +233,7 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
                                                              "top_p", "top_k", "num_ctx", "max_tokens")},
             "model_digest": r0.get("model_digest"),
             "score": score(gold, pred) if gold else None,
+            "score_by_group": score_by_group(gold, pred, group_of) if gold else None,
             "outcomes": dict(oc),
             "parse_error_rate": round(oc["parse_error"] / n, 4) if n else None,
             "evidence_missing_rate": round(oc["yes_evidence_missing"] / n, 4) if n else None,
@@ -220,7 +251,7 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
     precisions = [v["score"]["precision"] for v in variants.values() if v["score"] and v["score"]["precision"] is not None]
     report = {
         "created_at": now_utc(), "run_id": cfg.run_id,
-        "gold": {"source": gold_src, "counts": dict(gold_counts)}, "kappa": kappas,
+        "gold": {"source": gold_src, "counts": dict(gold_counts), "by_group": gold_by_group}, "kappa": kappas,
         "pipeline_sizes": {"sections": len(sections), "g3_directed_calls": g3_calls, "g4_def_use_calls": len(sections),
                            "g4_candidates": n_cands, "candidates_file": str(cand_path)},
         "variants": variants,
@@ -244,7 +275,7 @@ def render_md(r: dict[str, Any]) -> str:
     L = [f"# Model check report ({r['run_id']})", "",
          f"Generated {r['created_at']} by `depgraph model-check-report`. The code only summarises the numbers; "
          "choosing the model and thinking mode is the researcher's decision.", "",
-         "**Measured**: answers, scores, seconds and tokens on the 30 pairs. **Estimated**: G3 + G4 hours "
+         "**Measured**: answers, scores, seconds and tokens on the labelled pairs. **Estimated**: G3 + G4 hours "
          "(measured mean seconds × call counts from this run's files).", "",
          f"Gold labels: {r['gold']['source']} — {r['gold']['counts']}. Pairs labelled `unsure` or empty are not scored. "
          "Positive = the pipeline would create the edge (`yes` and both quotes found).", ""]
@@ -263,6 +294,15 @@ def render_md(r: dict[str, Any]) -> str:
                  f"{_f(v['evidence_missing_rate'])} | {_f(v['counterfactual_seconds_mean_median'][0])} "
                  f"({_f(v['counterfactual_seconds_mean_median'][1])}) | {_f(v['def_use_seconds_mean_median'][0])} | "
                  f"{v['prompt_tokens_mean']}/{v['completion_tokens_mean']} | {v['answers_cut_by_max_tokens']} |")
+    L += ["", "## Precision / recall per group (repeat 0)", "",
+          "Groups are sampled at different rates, so the overall row is not a corpus-wide rate. The pipeline judges "
+          "only G3 window pairs and G4 candidates; random pairs show how often it links unrelated sections.", "",
+          "Gold per group: " + "; ".join(f"{g}: {c}" for g, c in r["gold"].get("by_group", {}).items()), "",
+          "| variant | group | scored | tp | fp | fn | precision | recall |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for k, v in r["variants"].items():
+        for g, s in (v.get("score_by_group") or {}).items():
+            L.append(f"| {k} | {g} | {s['scored']} | {s['tp']} | {s['fp']} | {s['fn']} | {_f(s['precision'])} | "
+                     f"{_f(s['recall'])} |")
     ps = r["pipeline_sizes"]
     L += ["", "## Estimated G3 + G4 time (estimate, not measured)", "",
           f"Counts: {ps['g3_directed_calls']} G3 calls, {ps['g4_def_use_calls']} def-use calls, "

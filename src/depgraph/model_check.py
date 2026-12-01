@@ -37,25 +37,34 @@ SHEET_COLS = ["pair_id", "a_page", "a_heading", "a_text", "b_page", "b_heading",
 LABELS = ("yes", "no", "unsure")
 
 
+def _group_pools(sections: list[dict], candidates: list[dict], window: int) -> dict[str, list[dict[str, Any]]]:
+    """Candidate pools for the two groups the pipeline actually judges (G4 candidates, G3 window pairs)."""
+    return {
+        "g4_candidate": [{"source": c["source"], "target": c["target"], "matched_term": c["matched_term"],
+                          "match": c["match"], "match_score": c["score"]} for c in candidates],
+        "g3_window": [{"source": a, "target": b, "window_distance": d} for a, b, d in window_pairs(sections, window)],
+    }
+
+
+def _take(group: str, pool: list[dict[str, Any]], n: int, rng_key: str, ok: set[str],
+          taken: set[tuple[str, str]]) -> list[dict[str, Any]]:
+    pool = sorted((p for p in pool if p["source"] in ok and p["target"] in ok
+                   and (p["source"], p["target"]) not in taken), key=lambda p: (p["source"], p["target"]))
+    got = random.Random(rng_key).sample(pool, min(n, len(pool)))
+    for p in got:
+        taken.add((p["source"], p["target"]))
+    return [{"group": group, **p} for p in got]
+
+
 def sample_pairs(sections: list[dict], candidates: list[dict], window: int, per_group: int, seed: int,
                  min_tokens: int) -> list[dict[str, Any]]:
     ok = {s["node_id"] for s in sections if s["n_tokens"] >= min_tokens}
     doc_of = {s["node_id"]: s["doc_id"] for s in sections}
     taken: set[tuple[str, str]] = set()
+    pools = _group_pools(sections, candidates, window)
     out: list[dict[str, Any]] = []
-
-    def take(group: str, pool: list[dict[str, Any]]) -> None:
-        pool = sorted((p for p in pool if p["source"] in ok and p["target"] in ok
-                       and (p["source"], p["target"]) not in taken), key=lambda p: (p["source"], p["target"]))
-        rng = random.Random(f"{seed}|model_check|{group}")
-        for p in rng.sample(pool, min(per_group, len(pool))):
-            taken.add((p["source"], p["target"]))
-            out.append({"group": group, **p})
-
-    take("g4_candidate", [{"source": c["source"], "target": c["target"], "matched_term": c["matched_term"],
-                           "match": c["match"], "match_score": c["score"]} for c in candidates])
-    take("g3_window", [{"source": a, "target": b, "window_distance": d}
-                       for a, b, d in window_pairs(sections, window)])
+    for group in ("g4_candidate", "g3_window"):
+        out += _take(group, pools[group], per_group, f"{seed}|model_check|{group}", ok, taken)
     ids = sorted(ok)
     rng = random.Random(f"{seed}|model_check|random-pool")
     pool: list[dict[str, Any]] = []
@@ -65,12 +74,35 @@ def sample_pairs(sections: list[dict], candidates: list[dict], window: int, per_
         if (a, b) not in seen:
             seen.add((a, b))
             pool.append({"source": a, "target": b, "same_document": doc_of[a] == doc_of[b]})
-    take("random", pool)
+    out += _take("random", pool, per_group, f"{seed}|model_check|random", ok, taken)
 
     rng = random.Random(f"{seed}|model_check|order")
     rng.shuffle(out)
     for i, p in enumerate(out, 1):
         p["pair_id"] = f"mc-{i:02d}"
+    return out
+
+
+def sample_extra(sections: list[dict], candidates: list[dict], window: int, extra: dict[str, int], seed: int,
+                 min_tokens: int, existing: list[dict[str, Any]], batch: int = 2) -> list[dict[str, Any]]:
+    """More pairs after the first sheet was labelled (decision 48): only the groups in `extra`, never a pair
+    already in `existing`, numbered after the highest existing pair_id. Seeded per batch, so the same inputs give
+    the same pairs. Each new pair carries `batch`."""
+    unknown = sorted(set(extra) - {"g4_candidate", "g3_window"})
+    if unknown:
+        raise SystemExit(f"STOP: model_check.extra groups must be g4_candidate / g3_window, not {unknown}")
+    ok = {s["node_id"] for s in sections if s["n_tokens"] >= min_tokens}
+    taken = {(p["source"], p["target"]) for p in existing}
+    pools = _group_pools(sections, candidates, window)
+    out: list[dict[str, Any]] = []
+    for group in ("g4_candidate", "g3_window"):
+        if extra.get(group):
+            out += _take(group, pools[group], extra[group], f"{seed}|model_check|batch{batch}|{group}", ok, taken)
+    random.Random(f"{seed}|model_check|batch{batch}|order").shuffle(out)
+    start = max((int(p["pair_id"].split("-")[1]) for p in existing), default=0)
+    for i, p in enumerate(out, start + 1):
+        p["pair_id"] = f"mc-{i:02d}"
+        p["batch"] = batch
     return out
 
 
@@ -129,3 +161,50 @@ def build_sheet(cfg: Config, out_dir: Path, reviewers: list[str]) -> dict[str, A
              "sheets": [p.name for p in sheets], "labels_allowed": list(LABELS)}
     write_json(out_dir / "sheet_meta.json", stats)
     return stats
+
+
+def batch_sheet_name(batch: int) -> str:
+    # not "sheet_<x>.csv": that pattern is reserved for per-reviewer copies of the first sheet (kappa)
+    return f"batch{batch}_sheet.csv"
+
+
+def build_extra_sheet(cfg: Config, out_dir: Path, batch: int = 2) -> dict[str, Any]:
+    """Append the `model_check.extra` pairs to pairs.jsonl and write them, alone, to batch<N>_sheet.csv.
+
+    The first sheet and its labels are untouched. Re-running gives the same pairs; it refuses once the batch sheet
+    has labels."""
+    extra = cfg.model_check.extra
+    if not extra:
+        raise SystemExit("STOP: model_check.extra is empty in this config")
+    pairs_path, sheet = out_dir / "pairs.jsonl", out_dir / batch_sheet_name(batch)
+    if not pairs_path.exists():
+        raise SystemExit(f"STOP: {pairs_path} not found; build the first sheet first")
+    if _has_labels(sheet):
+        raise SystemExit(f"STOP: {sheet} already has labels and would be overwritten. Move it away first.")
+    run = cfg.out_dir
+    for f in ("nodes.jsonl", "candidates.jsonl"):
+        if not (run / f).exists():
+            raise SystemExit(f"STOP: {run / f} not found; run g1 and `g4 --candidates-only` first")
+
+    existing = [p for p in read_jsonl(pairs_path) if p.get("batch", 1) < batch]
+    nodes = {n["node_id"]: n for n in read_jsonl(run / "nodes.jsonl")}
+    sections = [n for n in nodes.values() if n["node_type"] == "Section"]
+    new = sample_extra(sections, read_jsonl(run / "candidates.jsonl"), cfg.depends.window, extra, cfg.seed,
+                       cfg.model_check.min_tokens, existing, batch)
+    with pairs_path.open("w", encoding="utf-8", newline="\n") as f:
+        for p in sorted(existing + new, key=lambda p: p["pair_id"]):
+            f.write(json.dumps(p, ensure_ascii=False, sort_keys=True) + "\n")
+    write_sheet(sheet, sorted(new, key=lambda p: p["pair_id"]), nodes)
+
+    meta_path = out_dir / "sheet_meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    meta.setdefault("batches", {})[str(batch)] = {
+        "created_at": now_utc(), "run_id": cfg.run_id, "source_run_model": cfg.llm.model, "seed": cfg.seed,
+        "requested": dict(extra), "pairs": len(new),
+        "by_group": {g: sum(p["group"] == g for p in new) for g in GROUPS},
+        "pair_ids": [new_p["pair_id"] for new_p in sorted(new, key=lambda p: p["pair_id"])],
+        "sheet": sheet.name,
+        "why": "first sheet had 3 yes out of 30 (all G3); more G3/G4 pairs so precision/recall rest on more positives"}
+    write_json(meta_path, meta)
+    return {"batch": batch, "new_pairs": len(new), "total_pairs": len(existing) + len(new),
+            "by_group": meta["batches"][str(batch)]["by_group"], "sheet": str(sheet)}

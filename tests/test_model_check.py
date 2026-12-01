@@ -64,3 +64,19 @@ def test_sheet_hides_group_and_term(tmp_path):
 def test_small_pools_do_not_fail(n):
     pairs = sample_pairs(SECTIONS[:n], [], window=2, per_group=10, seed=13, min_tokens=20)
     assert pairs == []
+
+
+def test_extra_batch_adds_new_pairs_only_and_is_seeded():
+    from depgraph.model_check import sample_extra
+    first = sample_pairs(SECTIONS, CANDS, window=2, per_group=5, seed=13, min_tokens=20)
+    extra = {"g4_candidate": 4, "g3_window": 6}
+    e1 = sample_extra(SECTIONS, CANDS, 2, extra, 13, 20, first)
+    e2 = sample_extra(list(reversed(SECTIONS)), list(reversed(CANDS)), 2, extra, 13, 20, first)
+    assert e1 == e2
+    assert [sum(p["group"] == g for p in e1) for g in ("g4_candidate", "g3_window", "random")] == [4, 6, 0]
+    old = {(p["source"], p["target"]) for p in first}
+    assert not old & {(p["source"], p["target"]) for p in e1}
+    assert sorted(p["pair_id"] for p in e1) == [f"mc-{i:02d}" for i in range(16, 26)]
+    assert all(p["batch"] == 2 for p in e1)
+    with pytest.raises(SystemExit):
+        sample_extra(SECTIONS, CANDS, 2, {"random": 5}, 13, 20, first)

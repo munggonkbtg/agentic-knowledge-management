@@ -58,13 +58,16 @@ Every stage is deterministic and resumable: G1 skips work if its outputs already
 uv run pytest
 ```
 
-## Model check (30 pairs, before G3/G4 on the run machine)
+## Model check (30 + 40 pairs, before G3/G4 on the run machine)
 
 1. Sheet: `uv run depgraph --config config/dev_concepts.yaml model-check-sheet [--reviewers r1,r2]` writes
    `model_check/sheet.csv` (and one copy per reviewer). People fill `label` with yes / no / unsure. Never an LLM.
    With two reviewers, put the agreed labels in `sheet.csv`; kappa is computed from `sheet_<name>.csv`.
    `model_check/pairs.jsonl` (ids only) is in Git; the sheets are not — back them up and copy the labelled
    sheet(s) into `model_check/` on the machine that writes the report.
+   Batch 2 (decision 48): `uv run depgraph --config config/dev_concepts.yaml model-check-extend` adds the
+   `model_check.extra` pairs (20 G3 + 20 G4, mc-31 onward) to `pairs.jsonl` and writes them alone to
+   `model_check/batch2_sheet.csv`. Label it the same way; the report merges both sheets.
 2. On the M3 Pro, after G1 with `config/run.yaml` (confirm the four tags in `model_check.variants` first):
    ```
    uv run depgraph --config config/run.yaml model-check-run --variant A

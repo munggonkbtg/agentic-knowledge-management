@@ -72,6 +72,7 @@ class ModelCheckConfig(_Section):
     repeats: int = 3
     min_precision: float = 0.6
     max_hours: float = 72
+    extra: dict[str, int] = {}   # batch 2: more pairs for these groups (g4_candidate, g3_window)
     variants: dict[str, dict[str, Any]] = {}
 
 

@@ -130,6 +130,14 @@ Each item says who decided it. Anything not listed follows the plan as written.
     counts from the run's own files (G3 window pairs, sections, G4 candidates). Marked as an estimate in the report.
 47. `model_check/pairs.jsonl` is committed (ids and groups, no labels) so both machines use the same 30 pairs.
 
+48. **Plan change (user, 2026-12-01): model check grows from 30 to 70 pairs.** The first sheet had 3 `yes` out of 30
+    (all G3 window pairs; G4 0/10, random 0/10), so precision and recall would rest on one or two pairs and the
+    "precision < 0.6" stop rule could flip on a single pair. Batch 2 adds 20 G3 window pairs and 20 G4 candidates
+    (no random: the pipeline never judges random pairs), seeded, never repeating a batch-1 pair, ids mc-31 onward,
+    in its own `model_check/batch2_sheet.csv`; batch-1 pairs and labels are unchanged. `model-check-extend` builds it.
+    Because groups are sampled at different rates, the report gives precision/recall per group as well as overall;
+    the overall row is not a corpus-wide rate. The stop rule is still read from the overall precision, as in the plan.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

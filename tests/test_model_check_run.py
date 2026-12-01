@@ -31,3 +31,17 @@ def test_unstable_pairs():
     r = [{"a": "edge", "b": "no"}, {"a": "edge", "b": "edge"}, {"a": "edge", "b": "no"}]
     assert unstable_pairs(r) == ["b"]
     assert unstable_pairs(r[:1]) == []
+
+
+def test_merge_gold_and_score_by_group():
+    import pytest
+    from depgraph.model_check_run import merge_gold, score_by_group
+    gold = merge_gold({"mc-01": "yes", "mc-02": "no"}, {"batch2_sheet.csv": {"mc-03": "yes", "mc-04": ""}})
+    assert gold == {"mc-01": "yes", "mc-02": "no", "mc-03": "yes", "mc-04": ""}
+    with pytest.raises(SystemExit):
+        merge_gold({"mc-01": "yes"}, {"b": {"mc-01": "no"}})
+    pred = {"mc-01": "edge", "mc-02": "edge", "mc-03": "no", "mc-04": "edge"}
+    by = score_by_group(gold, pred, {"mc-01": "g3_window", "mc-02": "g4_candidate", "mc-03": "g3_window",
+                                     "mc-04": "g4_candidate"})
+    assert (by["g3_window"]["tp"], by["g3_window"]["fn"], by["g3_window"]["precision"]) == (1, 1, 1.0)
+    assert (by["g4_candidate"]["fp"], by["g4_candidate"]["scored"], by["g4_candidate"]["precision"]) == (1, 1, 0.0)

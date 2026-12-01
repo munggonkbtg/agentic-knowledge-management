@@ -55,6 +55,7 @@ model_check:
   repeats: 3                             # stability: re-run the chosen variant this many times (new seed each)
   min_precision: 0.6                     # plan stop rule: every variant below this -> stop
   max_hours: 72                          # plan stop rule: estimated G3 + G4 time above this -> stop
+  extra: {g4_candidate: 20, g3_window: 20}   # batch 2 (decision 48): 3/30 yes was too few to score on
   # plan, "สี่แบบที่เทียบ". CONFIRM the exact tags with `ollama list` on the M3 Pro before running.
   # Sampling = model-card values (thinking off: 0.7/0.8/20, on: 1.0/0.95/20). Thinking needs room to think.
   variants:

@@ -35,7 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("g5", help="load this run into Neo4j (credentials from .env) and run the checks")
     mcs = sub.add_parser("model-check-sheet", help="sample the 30 model-check pairs and write the labelling sheet")
     mcs.add_argument("--reviewers", default="", help="comma-separated names: one sheet copy per reviewer")
-    mcr = sub.add_parser("model-check-run", help="run one model-check variant on the 30 pairs (LLM, cached)")
+    sub.add_parser("model-check-extend", help="add the model_check.extra pairs as batch 2 (own sheet; first sheet kept)")
+    mcr = sub.add_parser("model-check-run", help="run one model-check variant on all pairs in pairs.jsonl (LLM, cached)")
     mcr.add_argument("--variant", required=True, help="a key of model_check.variants")
     mcr.add_argument("--repeat", type=int, default=0, help="0 = main run; 1, 2, ... = stability re-runs")
     mrep = sub.add_parser("model-check-report", help="summarise all variant runs against the human labels")
@@ -100,6 +101,11 @@ def main(argv: list[str] | None = None) -> int:
         reviewers = [r.strip() for r in args.reviewers.split(",") if r.strip()]
         stats = build_sheet(cfg, cfg.paths.model_check, reviewers)
         _print_summary(stats)
+        return 0
+
+    if args.stage == "model-check-extend":
+        from .model_check import build_extra_sheet
+        _print_summary(build_extra_sheet(cfg, cfg.paths.model_check))
         return 0
 
     if args.stage == "model-check-run":

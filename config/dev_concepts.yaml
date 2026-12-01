@@ -56,6 +56,7 @@ model_check:
   repeats: 3                             # stability: re-run the chosen variant this many times (new seed each)
   min_precision: 0.6                     # plan stop rule: every variant below this -> stop
   max_hours: 72                          # plan stop rule: estimated G3 + G4 time above this -> stop
+  extra: {g4_candidate: 20, g3_window: 20}   # batch 2 (decision 48): 3/30 yes was too few to score on
   # dev: two variants of the small model only to exercise the runner; they say nothing about quality
   variants:
     dev_off: {model: "qwen3.5:4b-q4_K_M", thinking: false, temperature: 0.7, top_p: 0.8, top_k: 20}
