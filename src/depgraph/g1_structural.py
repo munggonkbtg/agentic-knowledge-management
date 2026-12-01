@@ -1,0 +1,240 @@
+"""G1: structural nodes and edges.
+
+Inputs (kms-dataset, read-only): units.jsonl, edges.jsonl, link_masks.jsonl.
+Outputs (output/<run_id>/): nodes.jsonl, edges_structural.jsonl, edges_out_of_scope.jsonl, stats/g1_structural.json.
+
+- Nodes: units of type document and section whose doc is in scope.
+- CONTAINS: dataset edges document -> section and section -> section only.
+- REFERENCES: masked links removed first (by dataset edge_id); source and target lifted to the enclosing
+  section; a link to a whole page points at the page's `_intro` section (first section by order if none);
+  duplicates merged with `count`. Links to pages outside the scope go to edges_out_of_scope.jsonl.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from .config import Config
+from .dataset import K8S_FILES, load_corpus, manifest_check
+from .jsonl import sha256_text, write_json, write_jsonl
+from .runinfo import now_utc, record_stage
+from .schemas import Edge, Node, OutOfScopeLink, edge_id
+
+G1_VERSION = "g1-v1"  # bump when the logic changes; part of the resume fingerprint
+STRUCTURAL = ("document", "section")
+INTRO_SUFFIX = "#_intro"
+
+
+@dataclass
+class G1Result:
+    nodes: list[Node]
+    edges: list[Edge]
+    out_of_scope: list[OutOfScopeLink]
+    counts: dict[str, Any] = field(default_factory=dict)
+
+
+def enclosing_structural(units: dict[str, dict], unit_id: str) -> str:
+    """Walk parent_id up from a block unit to the nearest section (or document)."""
+    cur = unit_id
+    seen: set[str] = set()
+    while units[cur]["unit_type"] not in STRUCTURAL:
+        if cur in seen:
+            raise ValueError(f"parent cycle at {cur}")
+        seen.add(cur)
+        parent = units[cur].get("parent_id")
+        if parent is None:
+            raise ValueError(f"block {cur} has no structural ancestor")
+        cur = parent
+    return cur
+
+
+def page_section(doc_id: str, sections_by_doc: dict[str, list[dict]]) -> str:
+    """Section that stands for a whole page: `<doc>#_intro`, else the first section by order."""
+    secs = sections_by_doc.get(doc_id) or []
+    ids = {s["unit_id"] for s in secs}
+    if doc_id + INTRO_SUFFIX in ids:
+        return doc_id + INTRO_SUFFIX
+    if not secs:
+        raise ValueError(f"document {doc_id} has no sections")
+    return min(secs, key=lambda s: (s["order"], s["unit_id"]))["unit_id"]
+
+
+def to_section(units: dict[str, dict], unit_id: str, sections_by_doc: dict[str, list[dict]]) -> str:
+    """Map any unit (block, section, document) to a section id."""
+    u = enclosing_structural(units, unit_id)
+    if units[u]["unit_type"] == "document":
+        return page_section(units[u]["doc_id"], sections_by_doc)
+    return u
+
+
+def build_structural(units: dict[str, dict], edges: list[dict], masks: list[dict], scope_docs: list[str],
+                     run_id: str, needs_truncation: Callable[[str], bool]) -> G1Result:
+    scope = set(scope_docs)
+    masked_ids = {m["edge_id"] for m in masks}
+
+    # ---- nodes
+    sections_by_doc: dict[str, list[dict]] = defaultdict(list)
+    for u in units.values():
+        if u["unit_type"] == "section":
+            sections_by_doc[u["doc_id"]].append(u)
+    nodes = [
+        Node(node_id=u["unit_id"], node_type="Document" if u["unit_type"] == "document" else "Section",
+             doc_id=u["doc_id"], heading_path=u["heading_path"], order=u["order"], text=u["text"],
+             content_hash=u["content_hash"], n_tokens=u["n_tokens"],
+             truncated_for_embedding=needs_truncation(u["text"]) if u["unit_type"] == "section" else False,
+             parent_id=u.get("parent_id"), run_id=run_id)
+        for u in units.values() if u["unit_type"] in STRUCTURAL and u["doc_id"] in scope
+    ]
+    node_ids = {n.node_id for n in nodes}
+
+    out_edges: list[Edge] = []
+    c: Counter[str] = Counter()
+
+    # ---- CONTAINS
+    for e in edges:
+        if e["edge_type"] != "CONTAINS":
+            continue
+        s, t = units.get(e["source"]), units.get(e["target"])
+        if s is None or t is None or s["unit_type"] not in STRUCTURAL or t["unit_type"] != "section":
+            continue
+        if e["source"] not in node_ids or e["target"] not in node_ids:
+            continue
+        out_edges.append(Edge(edge_id=edge_id("CONTAINS", e["source"], e["target"]), edge_type="CONTAINS",
+                              source=e["source"], target=e["target"], cross_document=False,
+                              method="dataset", run_id=run_id))
+        c["contains_" + s["unit_type"] + "_section"] += 1
+
+    # ---- REFERENCES
+    groups: dict[tuple[str, str], dict[str, Any]] = {}
+    out_of_scope: list[OutOfScopeLink] = []
+    for e in edges:
+        if e["edge_type"] != "REFERENCES":
+            continue
+        src = units.get(e["source"])
+        if src is None or src["doc_id"] not in scope:
+            continue
+        c["references_dataset_in_scope_source"] += 1
+        if e["edge_id"] in masked_ids:
+            c["references_masked_removed"] += 1
+            continue
+        tgt = units.get(e["target"])
+        if tgt is None:
+            c["references_unresolved_target"] += 1
+            continue
+        s_sec = to_section(units, e["source"], sections_by_doc)
+        if tgt["doc_id"] not in scope:
+            out_of_scope.append(OutOfScopeLink(dataset_edge_id=e["edge_id"], source_unit_id=e["source"],
+                                               source_section=s_sec, target=e["target"],
+                                               target_doc_id=tgt["doc_id"], run_id=run_id))
+            c["references_out_of_scope"] += 1
+            continue
+        t_sec = to_section(units, e["target"], sections_by_doc)
+        if s_sec == t_sec:
+            c["references_self_loop_dropped"] += 1
+            continue
+        kind = tgt["unit_type"] if tgt["unit_type"] in STRUCTURAL else "block"
+        g = groups.setdefault((s_sec, t_sec), {"count": 0, "source_unit_ids": set(), "dataset_edge_ids": set(),
+                                               "target_kind": set()})
+        g["count"] += 1
+        g["source_unit_ids"].add(e["source"])
+        g["dataset_edge_ids"].add(e["edge_id"])
+        g["target_kind"].add(kind)
+        c["references_kept_links"] += 1
+
+    for (s_sec, t_sec), g in groups.items():
+        kinds = g["target_kind"]
+        # one lifted edge can merge links to the page and to its _intro anchor; report the page-level kind first
+        target_kind = next(k for k in ("document", "section", "block") if k in kinds)
+        cross = units[s_sec]["doc_id"] != units[t_sec]["doc_id"]
+        out_edges.append(Edge(
+            edge_id=edge_id("REFERENCES", s_sec, t_sec), edge_type="REFERENCES", source=s_sec, target=t_sec,
+            cross_document=cross, method="dataset_link_lifted", run_id=run_id,
+            attrs={"count": g["count"], "source_unit_ids": sorted(g["source_unit_ids"]),
+                   "dataset_edge_ids": sorted(g["dataset_edge_ids"]), "target_kind": target_kind}))
+        c["references_cross_document" if cross else "references_within_document"] += 1
+        c[f"references_target_kind_{target_kind}"] += 1
+
+    c["masks_total_in_dataset"] = len(masked_ids)
+    return G1Result(nodes=nodes, edges=out_edges, out_of_scope=out_of_scope, counts=dict(c))
+
+
+def validate_graph(nodes: list[Node], edges: list[Edge], masked_ids: set[str]) -> dict[str, Any]:
+    """Checks that must hold; any failure raises in run_g1."""
+    ids = {n.node_id for n in nodes}
+    types = {n.node_id: n.node_type for n in nodes}
+    missing = [e.edge_id for e in edges if e.source not in ids or e.target not in ids]
+    parents = Counter(e.target for e in edges if e.edge_type == "CONTAINS")
+    not_tree = [n.node_id for n in nodes
+                if (n.node_type == "Document" and parents[n.node_id] != 0)
+                or (n.node_type == "Section" and parents[n.node_id] != 1)]
+    leaked = [e.edge_id for e in edges if e.edge_type == "REFERENCES"
+              and masked_ids & set(e.attrs["dataset_edge_ids"])]
+    bad_ref = [e.edge_id for e in edges if e.edge_type == "REFERENCES"
+               and (types[e.source] != "Section" or types[e.target] != "Section")]
+    return {"missing_endpoints": missing, "contains_not_tree": not_tree, "masked_links_leaked": leaked,
+            "references_not_section_to_section": bad_ref}
+
+
+def _fingerprint(cfg: Config, manifest: dict[str, Any]) -> str:
+    parts = {"version": G1_VERSION, "run_id": cfg.run_id, "scope": cfg.scope.model_dump(),
+             "embedding": [cfg.embedding.model, cfg.embedding.max_tokens],
+             "inputs": {k: v["actual"] for k, v in manifest.items()}}
+    return sha256_text(repr(sorted(parts.items())))
+
+
+OUT_FILES = ("nodes.jsonl", "edges_structural.jsonl", "edges_out_of_scope.jsonl")
+
+
+def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
+    import json
+
+    out = cfg.out_dir
+    stats_path = out / "stats" / "g1_structural.json"
+    manifest = manifest_check(cfg, K8S_FILES)
+    if not all(v["match"] for v in manifest.values()):
+        raise SystemExit("STOP: dataset checksum does not match MANIFEST.json (run g0)")
+    fp = _fingerprint(cfg, manifest)
+    if not force and stats_path.exists() and all((out / f).exists() for f in OUT_FILES):
+        old = json.loads(stats_path.read_text(encoding="utf-8"))
+        if old.get("fingerprint") == fp:
+            old["skipped"] = "outputs already match inputs; use --force to rebuild"
+            return old
+
+    corpus = load_corpus(cfg)
+    from .tokens import embedding_token_count
+
+    def needs_truncation(text: str) -> bool:
+        return embedding_token_count(cfg.embedding.model, text) > cfg.embedding.max_tokens
+
+    res = build_structural(corpus.units, corpus.edges, corpus.masks, corpus.scope_docs, cfg.run_id,
+                           needs_truncation)
+    checks = validate_graph(res.nodes, res.edges, {m["edge_id"] for m in corpus.masks})
+    if any(checks.values()):
+        raise SystemExit(f"STOP: G1 graph checks failed: { {k: len(v) for k, v in checks.items()} }")
+
+    n_nodes = write_jsonl(out / "nodes.jsonl", res.nodes, Node, "node_id")
+    n_edges = write_jsonl(out / "edges_structural.jsonl", res.edges, Edge, "edge_id")
+    n_oos = write_jsonl(out / "edges_out_of_scope.jsonl", res.out_of_scope, OutOfScopeLink, "dataset_edge_id")
+
+    nt = Counter(n.node_type for n in res.nodes)
+    et = Counter(e.edge_type for e in res.edges)
+    stats = {
+        "stage": "G1",
+        "run_id": cfg.run_id,
+        "created_at": now_utc(),
+        "fingerprint": fp,
+        "measured": "all values are counted from the data; nothing is estimated",
+        "scope": {"doc_prefix": cfg.scope.doc_prefix, "n_documents": len(corpus.scope_docs)},
+        "files": {"nodes.jsonl": n_nodes, "edges_structural.jsonl": n_edges, "edges_out_of_scope.jsonl": n_oos},
+        "nodes": {"Document": nt["Document"], "Section": nt["Section"],
+                  "sections_truncated_for_embedding": sum(n.truncated_for_embedding for n in res.nodes)},
+        "edges": {"CONTAINS": et["CONTAINS"], "REFERENCES": et["REFERENCES"]},
+        "counts": dict(sorted(res.counts.items())),
+        "checks": {k: len(v) for k, v in checks.items()},
+    }
+    write_json(stats_path, stats)
+    record_stage(cfg, "g1", {"fingerprint": fp, "files": stats["files"]})
+    return stats

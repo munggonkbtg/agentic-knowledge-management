@@ -10,7 +10,7 @@ Pilot that builds a **document dependency graph** (Document / Section nodes; `CO
 | Stage | Status | Command |
 | --- | --- | --- |
 | G0 corpus check | done | `uv run depgraph --config config/dev.yaml g0` |
-| G1 structural nodes/edges | in progress | `uv run depgraph --config config/dev.yaml g1` |
+| G1 structural nodes/edges | done | `uv run depgraph --config config/dev.yaml g1` |
 | G2–G5 | not started | — |
 
 ## Setup (same on Windows and macOS)
