@@ -26,6 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     g2.add_argument("--force", action="store_true", help="re-embed even if embeddings match the nodes")
     sub.add_parser("g3", help="DEPENDS within documents (LLM, cached)")
     sub.add_parser("g4", help="DEPENDS across documents: def-use, candidates, counterfactual (LLM, cached)")
+    sub.add_parser("g5", help="load this run into Neo4j (credentials from .env) and run the checks")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -66,6 +67,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"STOP: {reason}; see {cfg.out_dir / 'stats' / 'g4_depends_cross.json'}", file=sys.stderr)
             return int(e.code)
         _print_summary(stats)
+        return 0
+
+    if args.stage == "g5":
+        from .g5_neo4j import G5Error, run_g5
+        try:
+            stats = run_g5(cfg)
+        except G5Error as e:
+            if isinstance(e.code, str):
+                print(e.code, file=sys.stderr)
+                return 2
+            print(f"STOP: Neo4j checks failed; see {cfg.out_dir / 'stats' / 'g5_neo4j.json'}", file=sys.stderr)
+            return 3
+        _print_summary({k: v for k, v in stats.items() if k != "neo4j"})
         return 0
 
     if args.stage == "g2":

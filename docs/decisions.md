@@ -89,6 +89,17 @@ Each item says who decided it. Anything not listed follows the plan as written.
     (parse errors, missing evidence). The post-G4 checkpoint (< 0.1 cross-document DEPENDS per section) exits with
     code 4 after all files are written.
 
+## G5 (Neo4j Aura)
+
+33. `related.load_criterion: "top_k:5"` is loaded into Neo4j (researcher, 2026-12-01); all RELATED edges stay in JSONL.
+34. Nodes have labels `:DGNode` plus `:Document` / `:Section`; an index on `(:DGNode).run_id, node_id` serves the
+    edge loading. Relationship types are the four edge types; `attrs` are flattened into relationship properties.
+35. Reload of a run: `MATCH (n:DGNode {run_id}) DETACH DELETE n` in batches of 5,000. Every relationship joins two
+    nodes of the same run, so this removes exactly that run and nothing else.
+36. Checks after loading: node and edge counts per type equal the files (and the number created); no CONTAINS
+    cycle (paths up to 30); every Section has exactly one CONTAINS parent; every DEPENDS has non-empty evidence.
+    Example query: direct and two-hop dependents of the section with the most incoming DEPENDS.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B): 207 candidates, 2 cross-document edges = 0.029 per section, below the

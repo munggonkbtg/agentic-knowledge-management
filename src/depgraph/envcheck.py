@@ -74,7 +74,7 @@ def check_tokenizer(cfg: Config) -> dict[str, Any]:
 
 
 def check_neo4j(cfg: Config) -> dict[str, Any]:
-    load_dotenv(cfg.config_file.parent.parent / ".env")
+    load_dotenv(cfg.config_file.parent.parent / ".env", override=True)  # .env wins over the shell
     if not all(os.environ.get(k) for k in NEO4J_KEYS):
         return {"ok": None, "status": "not checked: NEO4J_* not set in .env"}
     try:

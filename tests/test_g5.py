@@ -1,0 +1,62 @@
+"""Unit tests for G5 row building and edge selection (no database needed)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from depgraph.g5_neo4j import (EDGE_TYPES, G5Error, batches, edge_row, load_edges_query, node_row,
+                               select_edges)
+from depgraph.schemas import edge_id
+
+
+def e(etype, s, t, **attrs):
+    return {"edge_id": edge_id(etype, s, t), "edge_type": etype, "source": s, "target": t,
+            "cross_document": False, "directed": etype != "RELATED", "method": "m", "run_id": "r", "attrs": attrs}
+
+
+def write(path, rows):
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+@pytest.fixture
+def run_dir(tmp_path):
+    write(tmp_path / "edges_structural.jsonl", [e("CONTAINS", "d", "d#a"),
+                                                e("REFERENCES", "d#a", "d#b", count=2, source_unit_ids=["x", "y"],
+                                                  dataset_edge_ids=["1", "2"], target_kind="section")])
+    write(tmp_path / "edges_related.jsonl", [e("RELATED", "d#a", "d#b", cosine=0.95, rank_source=1, rank_target=7),
+                                             e("RELATED", "d#a", "d#c", cosine=0.91, rank_source=None, rank_target=None),
+                                             e("RELATED", "d#b", "d#c", cosine=0.80, rank_source=6, rank_target=9)])
+    write(tmp_path / "edges_depends_within.jsonl", [e("DEPENDS", "d#b", "d#a", evidence_source="q1",
+                                                      evidence_target="q2", reason="r", llm_call_id="k")])
+    return tmp_path  # no edges_depends_cross.jsonl: a missing file is allowed
+
+
+def test_select_edges_filters_related_by_load_criterion(run_dir):
+    got = select_edges(run_dir, "top_k:5", [0.90], [5, 10])
+    assert [(x["source"], x["target"]) for x in got["RELATED"]] == [("d#a", "d#b")]
+    assert len(got["CONTAINS"]) == len(got["REFERENCES"]) == len(got["DEPENDS"]) == 1
+    assert {x["target"] for x in select_edges(run_dir, "cosine:0.90", [0.90], [5])["RELATED"]} == {"d#b", "d#c"}
+    assert select_edges(run_dir, None, [0.90], [5])["RELATED"] == []
+
+
+def test_unknown_load_criterion_stops(run_dir):
+    with pytest.raises(G5Error):
+        select_edges(run_dir, "cosine:0.5", [0.90], [5])
+
+
+def test_rows_are_flat_neo4j_properties():
+    r = edge_row(e("REFERENCES", "a", "b", count=2, source_unit_ids=["x"], nested={"no": 1}))
+    assert r["props"]["count"] == 2 and r["props"]["source_unit_ids"] == ["x"]
+    assert "nested" not in r["props"] and r["props"]["run_id"] == "r" and r["props"]["edge_type"] == "REFERENCES"
+    n = node_row({"node_id": "a", "node_type": "Section", "heading_path": ["P", "S"], "run_id": "r", "order": 3})
+    assert n["props"]["heading_path"] == ["P", "S"] and n["props"]["run_id"] == "r"
+
+
+def test_batches_and_query_types():
+    assert [len(b) for b in batches(list(range(1200)), 500)] == [500, 500, 200]
+    for t in EDGE_TYPES:
+        assert f"[e:{t}]" in load_edges_query(t) and "$run_id" in load_edges_query(t)
+    with pytest.raises(AssertionError):
+        load_edges_query("DROP")
