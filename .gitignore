@@ -27,3 +27,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 *.egg-info/
+
+# model check: sheets hold the human gold labels -> back up outside Git; only the report is committed
+model_check/*
+!model_check/report.md

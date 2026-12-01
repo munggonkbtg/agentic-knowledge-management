@@ -122,7 +122,7 @@ def to_edge(j: Judgement, c: Candidate, run_id: str) -> Edge:
                                       "llm_call_id": j.llm_call_id, "prompt": PROMPT_NAME})
 
 
-def run_g4(cfg: Config) -> dict[str, Any]:
+def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     out = cfg.out_dir
     if not (out / "nodes.jsonl").exists():
         raise SystemExit("STOP: nodes.jsonl not found; run g1 first")
@@ -160,7 +160,16 @@ def run_g4(cfg: Config) -> dict[str, Any]:
     # 2-4. indexes, matching, candidates (e5 on terms)
     used, defined = unique_terms(def_use, "uses"), unique_terms(def_use, "defines")
     near, stats["term_matching"] = term_similarity(cfg, used, defined)
-    candidates = match_candidates(def_use, doc_of, near, cfg.depends.candidates_per_section)
+    # section embeddings from G2 break ties between equally scored definers (plan: G4 input embeddings.npy)
+    emb_path, ids_path = out / "embeddings.npy", out / "embeddings_ids.json"
+    if not (emb_path.exists() and ids_path.exists()):
+        raise SystemExit("STOP: embeddings.npy not found; run g2 first")
+    import json as _json
+    row = {nid: i for i, nid in enumerate(_json.loads(ids_path.read_text(encoding="utf-8"))["node_ids"])}
+    emb = np.load(emb_path).astype(np.float64)
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True)
+    candidates = match_candidates(def_use, doc_of, near, cfg.depends.candidates_per_section,
+                                  section_cosine=lambda a, b: emb[row[a]] @ emb[row[b]])
     write_jsonl(out / "candidates.jsonl", [c.record() | {"pair_id": f"{c.source}=>{c.target}"} for c in candidates],
                 None, "pair_id")
     sizes = Counter(doc_of.values())
@@ -177,6 +186,10 @@ def run_g4(cfg: Config) -> dict[str, Any]:
         "cross_document_ordered_pairs_all": all_cross,
         "reduction_ratio": round(1 - len(candidates) / all_cross, 6) if all_cross else None,
     }
+
+    if candidates_only:
+        stats["candidates_only"] = True
+        return finish(None)
 
     # 5. counterfactual (LLM), user -> definer only
     prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)

@@ -49,6 +49,10 @@ depends:
   stop_check_calls: 100
   stop_max_rate: 0.10
 
+model_check:
+  per_group: 10                          # pairs from G4 candidates, G3 window, random (30 total)
+  min_tokens: 20                         # leave out title-only sections (nothing to judge)
+
 neo4j:
   batch_size: 500                        # UNWIND batch, 500-1000
 
@@ -58,3 +62,4 @@ paths:
   cache: cache
   runs: runs
   prompts: prompts
+  model_check: model_check

@@ -66,12 +66,18 @@ class Neo4jConfig(_Section):
     batch_size: int = 500
 
 
+class ModelCheckConfig(_Section):
+    per_group: int = 10
+    min_tokens: int = 20
+
+
 class PathsConfig(_Section):
     dataset: Path
     output: Path
     cache: Path
     runs: Path
     prompts: Path
+    model_check: Path = Path("model_check")
 
 
 class Config(_Section):
@@ -83,6 +89,7 @@ class Config(_Section):
     related: RelatedConfig
     depends: DependsConfig
     neo4j: Neo4jConfig
+    model_check: ModelCheckConfig = ModelCheckConfig()
     paths: PathsConfig
     config_file: Path
 

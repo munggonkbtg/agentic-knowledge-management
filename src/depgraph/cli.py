@@ -25,8 +25,12 @@ def main(argv: list[str] | None = None) -> int:
     g2 = sub.add_parser("g2", help="e5 embeddings and RELATED edges")
     g2.add_argument("--force", action="store_true", help="re-embed even if embeddings match the nodes")
     sub.add_parser("g3", help="DEPENDS within documents (LLM, cached)")
-    sub.add_parser("g4", help="DEPENDS across documents: def-use, candidates, counterfactual (LLM, cached)")
+    g4 = sub.add_parser("g4", help="DEPENDS across documents: def-use, candidates, counterfactual (LLM, cached)")
+    g4.add_argument("--candidates-only", action="store_true",
+                    help="stop after def-use and candidate matching (no counterfactual calls)")
     sub.add_parser("g5", help="load this run into Neo4j (credentials from .env) and run the checks")
+    mcs = sub.add_parser("model-check-sheet", help="sample the 30 model-check pairs and write the labelling sheet")
+    mcs.add_argument("--reviewers", default="", help="comma-separated names: one sheet copy per reviewer")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -60,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage == "g4":
         from .g4_depends_cross import StopRule as G4Stop, run_g4
         try:
-            stats = run_g4(cfg)
+            stats = run_g4(cfg, candidates_only=args.candidates_only)
         except G4Stop as e:
             reason = ("post-G4 checkpoint: fewer than 0.1 cross-document DEPENDS per section" if e.code == 4
                       else "parse failures or missing evidence over the limit in the first calls")
@@ -80,6 +84,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"STOP: Neo4j checks failed; see {cfg.out_dir / 'stats' / 'g5_neo4j.json'}", file=sys.stderr)
             return 3
         _print_summary({k: v for k, v in stats.items() if k != "neo4j"})
+        return 0
+
+    if args.stage == "model-check-sheet":
+        from .model_check import build_sheet
+        reviewers = [r.strip() for r in args.reviewers.split(",") if r.strip()]
+        stats = build_sheet(cfg, cfg.paths.model_check, reviewers)
+        _print_summary(stats)
         return 0
 
     if args.stage == "g2":

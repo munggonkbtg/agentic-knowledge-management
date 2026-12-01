@@ -65,10 +65,12 @@ class Candidate:
     defined_term: str    # the term as the defining section wrote it
     match: str           # exact | embedding
     score: float
+    section_cosine: float = 0.0   # e5 cosine of the two sections; breaks ties between equal term scores
 
     def record(self) -> dict:
         return {"source": self.source, "target": self.target, "matched_term": self.matched_term,
-                "defined_term": self.defined_term, "match": self.match, "score": self.score}
+                "defined_term": self.defined_term, "match": self.match, "score": self.score,
+                "section_cosine": self.section_cosine}
 
 
 def build_index(def_use: dict[str, dict], key: str) -> dict[str, list[tuple[str, str]]]:
@@ -83,13 +85,17 @@ def build_index(def_use: dict[str, dict], key: str) -> dict[str, list[tuple[str,
 
 
 def match_candidates(def_use: dict[str, dict], doc_of: dict[str, str],
-                     similar: dict[str, list[tuple[str, float]]], per_section: int) -> list[Candidate]:
+                     similar: dict[str, list[tuple[str, float]]], per_section: int,
+                     section_cosine=None) -> list[Candidate]:
     """Pair each section with sections in OTHER documents that define a term it uses.
 
     `similar` maps a normalised used term to [(normalised defined term, cosine)] found by embedding
     (exact matches need not be listed). Per (user, definer) the best-scoring term is kept; then each user
-    section keeps its `per_section` best definers (score desc, exact before embedding, then node_id).
+    section keeps its `per_section` best definers: term score desc, exact before embedding, then the e5 cosine
+    of the two sections desc (`section_cosine(user, definer)`), then node_id. Without the section cosine, ties
+    among exact matches (all 1.0) would be decided by node_id, i.e. by alphabetical page path.
     """
+    sim = section_cosine or (lambda a, b: 0.0)
     defs = build_index(def_use, "defines")
     best: dict[tuple[str, str], Candidate] = {}
     for user in sorted(def_use):
@@ -104,7 +110,8 @@ def match_candidates(def_use: dict[str, dict], doc_of: dict[str, str],
                 for definer, d_orig in defs[d_norm]:
                     if doc_of[definer] == doc_of[user]:
                         continue
-                    c = Candidate(user, definer, used, d_orig, how, round(score, 6))
+                    c = Candidate(user, definer, used, d_orig, how, round(score, 6),
+                                  round(float(sim(user, definer)), 6))
                     k = (user, definer)
                     if k not in best or _rank(c) < _rank(best[k]):
                         best[k] = c
@@ -118,7 +125,7 @@ def match_candidates(def_use: dict[str, dict], doc_of: dict[str, str],
 
 
 def _rank(c: Candidate) -> tuple:
-    return (-c.score, c.match != "exact", c.target, c.matched_term)
+    return (-c.score, c.match != "exact", -c.section_cosine, c.target, c.matched_term)
 
 
 def unique_terms(def_use: dict[str, dict], key: str) -> list[str]:

@@ -100,10 +100,30 @@ Each item says who decided it. Anything not listed follows the plan as written.
     cycle (paths up to 30); every Section has exactly one CONTAINS parent; every DEPENDS has non-empty evidence.
     Example query: direct and two-hop dependents of the section with the most incoming DEPENDS.
 
+## Model check (30 pairs)
+
+37. The 10 G4-candidate pairs come from a candidates-only G4 run on all of `concepts/` with the dev model
+    Qwen3.5-4B (`config/dev_concepts.yaml`, run `dev-concepts-01`; researcher, 2026-12-01). The model only chose
+    which pairs are sampled; people give the labels. `g4 --candidates-only` stops before the counterfactual calls.
+38. Groups: 10 G4 candidates (user -> definer), 10 G3 window pairs (one direction each, either way), 10 random
+    ordered pairs of distinct sections from any page. Seeded per group; no pair twice; rows shuffled.
+39. Sections under 20 tokens (`model_check.min_tokens`, e.g. title-only `_intro`) are left out of the sheet only.
+40. The sheet shows both sections and the question, never the group or the matched term, so they cannot steer the
+    label. The key is in `model_check/pairs.jsonl`. A sheet that already has labels is never overwritten.
+41. `model_check/` is git-ignored except `report.md`: the labelled sheets are the gold set and need a backup
+    outside Git.
+
+42. **Fix (bug in my first G4 version):** exact matches all score 1.0, and ties were broken by target `node_id`,
+    so the 5 slots per section went to pages whose path sorts first (4 of the first 10 sampled G4 pairs pointed to
+    `cluster-administration/manage-deployment.md`). Ties are now broken by the e5 cosine of the two sections
+    (`embeddings.npy`, a G4 input in the plan), then `node_id`. Candidates keep `section_cosine`. G4 therefore needs
+    G2 to have run. The model-check sheet was rebuilt before anyone labelled it.
+
 ## Observations to carry forward
 
-- G4 dev run (6 pods pages, Qwen3.5-4B): 207 candidates, 2 cross-document edges = 0.029 per section, below the
-  post-G4 checkpoint (0.1). 93 of 207 candidates were matched on "pod"/"pods" and 30 on "container": every page in
+- G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
+  = 0.044 per section, below the post-G4 checkpoint (0.1); before the fix it was 2 edges (0.029). The researcher
+  chose to note it and continue to G5. 93 of 207 candidates were matched on "pod"/"pods" and 30 on "container": every page in
   the pods subset defines or uses them. Pages that define kubelet, Deployment and Node lie outside the dev subset,
   so their true definers cannot be candidates here. Reported to the researcher; nothing was tuned.
 

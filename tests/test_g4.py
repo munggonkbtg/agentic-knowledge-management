@@ -73,3 +73,14 @@ def test_indexes_and_nearest_defined():
     near = nearest_defined(used, defined, sims, 0.9, {t: i for i, t in enumerate(used)},
                            {t: i for i, t in enumerate(defined)})
     assert near == {"restart policy": [("restartpolicy", 0.93)]}
+
+
+def test_ties_broken_by_section_cosine_not_by_page_path():
+    du = {"z.md#use": {"defines": [], "uses": ["Pod"]},
+          "a.md#pod": {"defines": ["Pod"], "uses": []},     # sorts first alphabetically
+          "m.md#pod": {"defines": ["Pod"], "uses": []}}
+    doc = {k: k.split("#")[0] for k in du}
+    cos = {("z.md#use", "a.md#pod"): 0.81, ("z.md#use", "m.md#pod"): 0.93}
+    got = match_candidates(du, doc, {}, per_section=1, section_cosine=lambda a, b: cos[(a, b)])
+    assert [c.target for c in got] == ["m.md#pod"]
+    assert got[0].section_cosine == 0.93
