@@ -22,6 +22,8 @@ def main(argv: list[str] | None = None) -> int:
     g0.add_argument("--no-env", action="store_true", help="skip Ollama / tokenizer / Neo4j checks")
     g1 = sub.add_parser("g1", help="structural nodes and edges (CONTAINS, REFERENCES)")
     g1.add_argument("--force", action="store_true", help="rebuild even if outputs match the inputs")
+    g2 = sub.add_parser("g2", help="e5 embeddings and RELATED edges")
+    g2.add_argument("--force", action="store_true", help="re-embed even if embeddings match the nodes")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -38,6 +40,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage == "g1":
         from .g1_structural import run_g1
         stats = run_g1(cfg, force=args.force)
+        _print_summary(stats)
+        return 0
+
+    if args.stage == "g2":
+        from .g2_related import run_g2
+        stats = run_g2(cfg, force=args.force)
         _print_summary(stats)
         return 0
 

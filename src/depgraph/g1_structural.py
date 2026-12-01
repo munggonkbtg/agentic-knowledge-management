@@ -180,7 +180,7 @@ def validate_graph(nodes: list[Node], edges: list[Edge], masked_ids: set[str]) -
 
 def _fingerprint(cfg: Config, manifest: dict[str, Any]) -> str:
     parts = {"version": G1_VERSION, "run_id": cfg.run_id, "scope": cfg.scope.model_dump(),
-             "embedding": [cfg.embedding.model, cfg.embedding.max_tokens],
+             "embedding": [cfg.embedding.model, cfg.embedding.revision, cfg.embedding.prefix, cfg.embedding.max_tokens],
              "inputs": {k: v["actual"] for k, v in manifest.items()}}
     return sha256_text(repr(sorted(parts.items())))
 
@@ -207,7 +207,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
     from .tokens import embedding_token_count
 
     def needs_truncation(text: str) -> bool:
-        return embedding_token_count(cfg.embedding.model, text) > cfg.embedding.max_tokens
+        return embedding_token_count(cfg.embedding, text) > cfg.embedding.max_tokens
 
     res = build_structural(corpus.units, corpus.edges, corpus.masks, corpus.scope_docs, cfg.run_id,
                            needs_truncation)

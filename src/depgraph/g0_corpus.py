@@ -89,11 +89,11 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
         tok = check_tokenizer(cfg)
         if tok["ok"]:
             from .tokens import embedding_token_count
-            e5 = [embedding_token_count(cfg.embedding.model, u["text"]) for u in sections]
+            e5 = [embedding_token_count(cfg.embedding, u["text"]) for u in sections]
             stats["sections"]["tokens_embedding"] = {
                 "model": cfg.embedding.model, "quantiles": quantiles(e5), "histogram": histogram(e5),
                 f"n_over_{cfg.embedding.max_tokens}": sum(t > cfg.embedding.max_tokens for t in e5),
-                "note": "embedding tokenizer, incl. 'query: ' prefix and special tokens",
+                "note": f"embedding tokenizer, incl. prefix {cfg.embedding.prefix!r} and special tokens",
             }
         stats["environment"] = {"ollama": check_ollama(cfg), "embedding_tokenizer": tok,
                                 "neo4j": check_neo4j(cfg)}

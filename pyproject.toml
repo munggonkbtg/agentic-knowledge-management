@@ -12,6 +12,14 @@ dependencies = [
     "transformers>=4.44",
     "tokenizers>=0.19",
     "sentencepiece>=0.2",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# heavy: only needed for G2 / G4 embedding. Install with `uv sync --extra embed`.
+embed = [
+    "torch>=2.6",
+    "sentence-transformers>=3.0",
 ]
 
 [project.scripts]
@@ -29,3 +37,12 @@ packages = ["src/depgraph"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# CUDA build of torch on Windows/Linux; macOS uses the default PyPI wheel (MPS)
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu126", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

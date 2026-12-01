@@ -65,7 +65,7 @@ def check_ollama(cfg: Config) -> dict[str, Any]:
 def check_tokenizer(cfg: Config) -> dict[str, Any]:
     try:
         from .tokens import embedding_token_count
-        n = embedding_token_count(cfg.embedding.model, "Pods are the smallest deployable units.")
+        n = embedding_token_count(cfg.embedding, "Pods are the smallest deployable units.")
         return {"ok": True, "model": cfg.embedding.model, "sample_tokens": n,
                 "note": "tokenizer only; model weights are loaded in G2"}
     except Exception as e:  # noqa: BLE001

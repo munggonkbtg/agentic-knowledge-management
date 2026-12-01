@@ -27,7 +27,31 @@ Each item says who decided it. Anything not listed follows the plan as written.
 12. Node ids are dataset `unit_id`s; nodes also carry `parent_id` and `run_id` (extra fields, allowed by the plan).
 13. REFERENCES edges also keep `dataset_edge_ids` in `attrs` so each lifted edge traces back to the dataset links.
 
+## G2 (embedding and RELATED)
+
+14. e5 model card (intfloat/multilingual-e5-large, read 2026-12-01): symmetric tasks such as semantic similarity
+    use the `query: ` prefix on both sides; inputs are truncated at 512 tokens; mean pooling + L2 normalisation.
+    Config pins `embedding.revision` to the Hugging Face commit seen that day (`3d7cfbd...`).
+15. **The plan's thresholds 0.70–0.90 did not separate pairs** (measured, all of `concepts/`, 1,254 sections,
+    785,631 pairs): min cosine 0.72, median 0.85, p99 0.915. At 0.70 every section linked to all 1,253 others;
+    at 0.85, 700 per section; at 0.90, 57 per section (median 24). The edge file at >= 0.70 was 365 MB. This matches
+    the model card (scores cluster at 0.7–1.0; only the order matters).
+16. **Researcher decision (2026-12-01): RELATED = per-section top-k neighbours plus high cosine cutoffs.**
+    Config: `related.thresholds: [0.90, 0.92, 0.94, 0.96]`, `related.top_k: [5, 10]`. A pair is stored if
+    cosine >= 0.90 or either endpoint has the other among its 10 nearest. Each edge keeps `cosine`, `rank_source`
+    (rank of target in source's list) and `rank_target`, so rules `cosine:t`, `top_k:k` (either side) and
+    `mutual_top_k:k` (both sides) are filtered at use. Ties in rank are broken by `node_id`. Only
+    `related.load_criterion` (one of those rule names) goes to Neo4j (G5); it is not fixed in the pilot.
+17. Review sample: `sample_per_band` pairs per disjoint band — cosine `[0.90,0.92)`, `[0.92,0.94)`, `[0.94,0.96)`,
+    `[0.96,1.00]`, and neighbour rank 1–5, 6–10 — written to `output/<run_id>/review/related_sample.csv`
+    (UTF-8 with BOM for Excel). A band with fewer pairs than asked gives all it has.
+18. torch and sentence-transformers are an optional `embed` extra (`uv sync --extra embed`); CUDA 12.6 wheels on
+    Windows/Linux, default wheels (MPS) on macOS. Embeddings are computed in float32.
+
 ## Observations to carry forward
+
+- `concepts/extend-kubernetes/_index.md` and `concepts/extend-kubernetes/extend-cluster.md` share near-identical
+  sections (25 pairs with cosine >= 0.99, several at 1.0). They are kept as they are in the dataset.
 
 - Ollama 0.40.19 with `qwen3.5:4b-q4_K_M` returns reasoning in a separate `message.reasoning` field by default
   (thinking is on unless disabled). The way to switch it off is tested before G3 and recorded in the README.

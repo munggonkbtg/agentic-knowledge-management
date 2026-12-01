@@ -11,7 +11,8 @@ Pilot that builds a **document dependency graph** (Document / Section nodes; `CO
 | --- | --- | --- |
 | G0 corpus check | done | `uv run depgraph --config config/dev.yaml g0` |
 | G1 structural nodes/edges | done | `uv run depgraph --config config/dev.yaml g1` |
-| G2–G5 | not started | — |
+| G2 embedding + RELATED | done | `uv run depgraph --config config/dev.yaml g2` |
+| G3–G5 | not started | — |
 
 ## Setup (same on Windows and macOS)
 
@@ -20,7 +21,7 @@ git clone https://github.com/Munggon221133/kms-dataset.git      # next to this r
 git -C kms-dataset checkout v0.2
 git clone https://github.com/munggonkbtg/agentic-knowledge-management.git
 cd agentic-knowledge-management
-uv sync
+uv sync --extra embed      # torch + sentence-transformers, needed from G2 on
 ```
 
 `paths.dataset` in the config points at `../kms-dataset`. The dataset is read-only; if

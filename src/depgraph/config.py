@@ -32,8 +32,11 @@ class LLMConfig(_Section):
 
 class EmbeddingConfig(_Section):
     model: str
+    revision: str | None = None
+    prefix: str = "query: "
     device: str
     max_tokens: int = 512
+    batch_size: int = 8
 
 
 class ScopeConfig(_Section):
@@ -43,7 +46,10 @@ class ScopeConfig(_Section):
 
 class RelatedConfig(_Section):
     thresholds: list[float]
-    load_threshold: float | None = None
+    top_k: list[int]
+    load_criterion: str | None = None
+    sample_per_band: int = 20
+    histogram_step: float = 0.05
 
 
 class DependsConfig(_Section):
