@@ -1,0 +1,66 @@
+"""JSONL read/write. Writes are validated, sorted by id and atomic (temp file + rename)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+
+def iter_jsonl(path: Path) -> Iterator[dict[str, Any]]:
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                yield json.loads(line)
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    return list(iter_jsonl(path))
+
+
+def write_jsonl(path: Path, records: Iterable[BaseModel | dict], model: type[BaseModel] | None,
+                sort_key: str) -> int:
+    """Validate every record against `model`, sort by `sort_key`, write atomically. Returns the count."""
+    rows: list[dict[str, Any]] = []
+    for r in records:
+        if isinstance(r, BaseModel):
+            r = r.model_dump(mode="json")
+        if model is not None:
+            r = model.model_validate(r).model_dump(mode="json")
+        rows.append(r)
+    rows.sort(key=lambda r: r[sort_key])
+    keys = [r[sort_key] for r in rows]
+    if len(keys) != len(set(keys)):
+        raise ValueError(f"{path.name}: duplicate {sort_key}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with tmp.open("w", encoding="utf-8", newline="\n") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+    return len(rows)
+
+
+def write_json(path: Path, obj: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                   encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()

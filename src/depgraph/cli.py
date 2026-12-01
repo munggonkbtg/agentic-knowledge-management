@@ -1,0 +1,48 @@
+"""Command line: `depgraph --config config/dev.yaml <stage>`. Stages run one at a time."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from .config import ENV_VAR, load_config
+
+
+def _print_summary(stats: dict) -> None:
+    keep = {k: v for k, v in stats.items() if k not in ("environment", "scope")}
+    print(json.dumps(keep, indent=2, ensure_ascii=False)[:6000])
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="depgraph", description="document dependency graph pilot")
+    p.add_argument("--config", help=f"YAML config (or set {ENV_VAR})")
+    sub = p.add_subparsers(dest="stage", required=True)
+    g0 = sub.add_parser("g0", help="dataset checksum, corpus statistics, environment checks")
+    g0.add_argument("--no-env", action="store_true", help="skip Ollama / tokenizer / Neo4j checks")
+    g1 = sub.add_parser("g1", help="structural nodes and edges (CONTAINS, REFERENCES)")
+    g1.add_argument("--force", action="store_true", help="rebuild even if outputs match the inputs")
+    args = p.parse_args(argv)
+
+    cfg = load_config(args.config)
+
+    if args.stage == "g0":
+        from .g0_corpus import run_g0
+        stats = run_g0(cfg, check_env=not args.no_env)
+        _print_summary(stats)
+        if not stats["checksum"]["ok"]:
+            print("STOP: dataset checksum does not match MANIFEST.json", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.stage == "g1":
+        from .g1_structural import run_g1
+        stats = run_g1(cfg, force=args.force)
+        _print_summary(stats)
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

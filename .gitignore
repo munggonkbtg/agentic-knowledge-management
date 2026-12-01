@@ -1,0 +1,29 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# run artefacts (kept outside Git; small reports are force-added explicitly)
+cache/
+output/
+runs/
+stats/
+
+# model weights and large data
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.onnx
+*.npy
+*.npz
+*.sqlite
+*.jsonl
+models/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/

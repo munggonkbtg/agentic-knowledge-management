@@ -1,0 +1,31 @@
+[project]
+name = "depgraph"
+version = "0.1.0"
+description = "Pilot: document dependency graph over the kms-dataset Kubernetes corpus"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "neo4j>=5.20",
+    "transformers>=4.44",
+    "tokenizers>=0.19",
+    "sentencepiece>=0.2",
+]
+
+[project.scripts]
+depgraph = "depgraph.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/depgraph"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

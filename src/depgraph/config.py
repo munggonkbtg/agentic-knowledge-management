@@ -1,0 +1,115 @@
+"""Load a YAML config. Every tunable value lives in config/*.yaml, never in code."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ConfigDict
+
+ENV_VAR = "DEPGRAPH_CONFIG"
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+
+class LLMConfig(_Section):
+    base_url: str
+    model: str
+    revision: str | None = None
+    thinking: bool = False
+    reasoning_effort: str | None = None
+    temperature: float
+    top_p: float
+    top_k: int
+    num_ctx: int
+    max_tokens: int
+    timeout_s: float = 600
+
+
+class EmbeddingConfig(_Section):
+    model: str
+    device: str
+    max_tokens: int = 512
+
+
+class ScopeConfig(_Section):
+    doc_prefix: str
+    limit_docs: int | None = None
+
+
+class RelatedConfig(_Section):
+    thresholds: list[float]
+    load_threshold: float | None = None
+
+
+class DependsConfig(_Section):
+    window: int
+    candidates_per_section: int
+
+
+class Neo4jConfig(_Section):
+    batch_size: int = 500
+
+
+class PathsConfig(_Section):
+    dataset: Path
+    output: Path
+    cache: Path
+    runs: Path
+
+
+class Config(_Section):
+    run_id: str
+    seed: int
+    llm: LLMConfig
+    embedding: EmbeddingConfig
+    scope: ScopeConfig
+    related: RelatedConfig
+    depends: DependsConfig
+    neo4j: Neo4jConfig
+    paths: PathsConfig
+    config_file: Path
+
+    # ---- derived locations -------------------------------------------------
+    @property
+    def dataset_processed(self) -> Path:
+        return self.paths.dataset / "data" / "processed"
+
+    @property
+    def k8s_dir(self) -> Path:
+        return self.dataset_processed / "k8s"
+
+    @property
+    def out_dir(self) -> Path:
+        return self.paths.output / self.run_id
+
+    @property
+    def run_dir(self) -> Path:
+        return self.paths.runs / self.run_id
+
+    def dump(self) -> dict[str, Any]:
+        return self.model_dump(mode="json")
+
+
+def repo_root(config_file: Path) -> Path:
+    """Relative paths in a config resolve against the repo root (parent of config/)."""
+    return config_file.resolve().parent.parent
+
+
+def load_config(path: str | Path | None = None) -> Config:
+    if path is None:
+        path = os.environ.get(ENV_VAR)
+    if not path:
+        raise SystemExit(f"no config given: pass --config or set {ENV_VAR}")
+    cfg_path = Path(path).resolve()
+    raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    root = repo_root(cfg_path)
+    for key, value in raw["paths"].items():
+        p = Path(value)
+        raw["paths"][key] = p if p.is_absolute() else (root / p).resolve()
+    raw["config_file"] = cfg_path
+    return Config.model_validate(raw)

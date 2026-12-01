@@ -1,0 +1,61 @@
+# agentic-knowledge-management — document dependency graph pilot
+
+Pilot that builds a **document dependency graph** (Document / Section nodes; `CONTAINS`, `REFERENCES`,
+`RELATED`, `DEPENDS` edges) from the Kubernetes `concepts/` pages of
+[kms-dataset](https://github.com/Munggon221133/kms-dataset) v0.2.
+
+- Plan: [`docs/pilot_plan.md`](docs/pilot_plan.md)
+- Changes from the plan and data-driven decisions: [`docs/decisions.md`](docs/decisions.md)
+
+| Stage | Status | Command |
+| --- | --- | --- |
+| G0 corpus check | done | `uv run depgraph --config config/dev.yaml g0` |
+| G1 structural nodes/edges | in progress | `uv run depgraph --config config/dev.yaml g1` |
+| G2–G5 | not started | — |
+
+## Setup (same on Windows and macOS)
+
+```
+git clone https://github.com/Munggon221133/kms-dataset.git      # next to this repo, checkout v0.2
+git -C kms-dataset checkout v0.2
+git clone https://github.com/munggonkbtg/agentic-knowledge-management.git
+cd agentic-knowledge-management
+uv sync
+```
+
+`paths.dataset` in the config points at `../kms-dataset`. The dataset is read-only; if
+`data/processed/k8s/units.jsonl` is missing, build it inside kms-dataset with `uv run kmsdata acquire`
+then `uv run kmsdata build-all`. G0 stops (exit code 2) if checksums do not match `MANIFEST.json`.
+
+Neo4j Aura: copy `.env.example` to `.env` and fill in `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`.
+`.env` is git-ignored and is the only place credentials live.
+
+## Two machines, one code base
+
+| | config | LLM (Ollama) | embedding device | scope |
+| --- | --- | --- | --- | --- |
+| dev (Windows, RTX 2060 6 GB) | `config/dev.yaml` | `qwen3.5:4b-q4_K_M` | `cuda` | `concepts/workloads/pods/` (6 pages) |
+| run (M3 Pro 36 GB) | `config/run.yaml` | Qwen3.8-27B 4-bit (confirm tag with `ollama list`) | `mps` | all of `concepts/` |
+
+Pick the config with `--config` or the `DEPGRAPH_CONFIG` environment variable. Run one stage at a time;
+do not keep e5, the LLM and anything else heavy loaded together. On the M3 Pro, disable sleep and keep it on power.
+
+## Outputs
+
+- `output/<run_id>/` — JSONL per stage and `stats/` (not in Git)
+- `runs/<run_id>/config.json` — effective config, code commit, dataset commit, per-stage records (not in Git, except
+  the run machine's file, which is force-added with the reports)
+- `cache/` — LLM cache (from G3), back up outside Git after each stage on the run machine
+
+Every stage is deterministic and resumable: G1 skips work if its outputs already match its inputs (`--force` rebuilds).
+
+## Tests
+
+```
+uv run pytest
+```
+
+## Thinking mode
+
+Ollama 0.40.19 + `qwen3.5:4b-q4_K_M` thinks by default and returns the reasoning in `message.reasoning`.
+How to turn it off for each model is tested before G3 and recorded here.

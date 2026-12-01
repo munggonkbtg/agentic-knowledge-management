@@ -1,0 +1,45 @@
+# Dev machine: Windows, i7-10750H, 16 GB RAM, RTX 2060 6 GB.
+# Purpose: check every stage runs end to end on a 5-10 page subset.
+# No secrets here. Neo4j Aura credentials come from .env only.
+
+run_id: dev-pods-01
+seed: 13
+
+llm:
+  base_url: http://localhost:11434/v1   # Ollama OpenAI-compatible API
+  model: qwen3.5:4b-q4_K_M               # full tag incl. quantization (from `ollama list`)
+  revision: null                         # Hugging Face commit hash, if known
+  thinking: false
+  reasoning_effort: null
+  temperature: 0.7                       # model-card values for thinking off
+  top_p: 0.8
+  top_k: 20
+  num_ctx: 8192
+  max_tokens: 1024
+  timeout_s: 600
+
+embedding:
+  model: intfloat/multilingual-e5-large
+  device: cuda
+  max_tokens: 512
+
+scope:
+  doc_prefix: content/en/docs/concepts/workloads/pods/
+  limit_docs: 10                         # first N doc_ids after sorting; null = all
+
+related:
+  thresholds: [0.70, 0.75, 0.80, 0.85, 0.90]
+  load_threshold: null                   # the single threshold loaded into Neo4j; set by the researcher
+
+depends:
+  window: 5
+  candidates_per_section: 5
+
+neo4j:
+  batch_size: 500                        # UNWIND batch, 500-1000
+
+paths:
+  dataset: ../kms-dataset                # read-only; relative to this repo
+  output: output
+  cache: cache
+  runs: runs
