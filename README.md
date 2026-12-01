@@ -13,7 +13,8 @@ Pilot that builds a **document dependency graph** (Document / Section nodes; `CO
 | G1 structural nodes/edges | done | `uv run depgraph --config config/dev.yaml g1` |
 | G2 embedding + RELATED | done | `uv run depgraph --config config/dev.yaml g2` |
 | G3 DEPENDS within documents | done | `uv run depgraph --config config/dev.yaml g3` |
-| G4–G5 | not started | — |
+| G4 DEPENDS across documents | done on dev subset; post-G4 checkpoint not met (exit 4) | `uv run depgraph --config config/dev.yaml g4` |
+| G5 | not started | — |
 
 ## Setup (same on Windows and macOS)
 

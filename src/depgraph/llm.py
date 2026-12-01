@@ -138,6 +138,14 @@ class LLMClient:
         self.db.close()
         self.http.close()
 
+    def unload(self) -> None:
+        """Ask Ollama to free the model now (keep_alive 0) so e5 can use the GPU without both loaded."""
+        url = self.cfg.llm.base_url.rstrip("/") + "/api/generate"
+        try:
+            self.http.post(url, json={"model": self.cfg.llm.model, "keep_alive": 0})
+        except Exception:  # noqa: BLE001 - best effort; Ollama frees it after its own timeout anyway
+            pass
+
     # the part of the request that defines the answer; everything here is in the cache key
     def _request(self, prompt: Prompt, user_text: str) -> dict[str, Any]:
         llm = self.cfg.llm

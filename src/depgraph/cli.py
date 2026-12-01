@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     g2 = sub.add_parser("g2", help="e5 embeddings and RELATED edges")
     g2.add_argument("--force", action="store_true", help="re-embed even if embeddings match the nodes")
     sub.add_parser("g3", help="DEPENDS within documents (LLM, cached)")
+    sub.add_parser("g4", help="DEPENDS across documents: def-use, candidates, counterfactual (LLM, cached)")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -52,6 +53,18 @@ def main(argv: list[str] | None = None) -> int:
             print("STOP: parse failures or missing evidence over the limit in the first calls; "
                   f"see {cfg.out_dir / 'stats' / 'g3_depends_within.json'}", file=sys.stderr)
             return 3
+        _print_summary(stats)
+        return 0
+
+    if args.stage == "g4":
+        from .g4_depends_cross import StopRule as G4Stop, run_g4
+        try:
+            stats = run_g4(cfg)
+        except G4Stop as e:
+            reason = ("post-G4 checkpoint: fewer than 0.1 cross-document DEPENDS per section" if e.code == 4
+                      else "parse failures or missing evidence over the limit in the first calls")
+            print(f"STOP: {reason}; see {cfg.out_dir / 'stats' / 'g4_depends_cross.json'}", file=sys.stderr)
+            return int(e.code)
         _print_summary(stats)
         return 0
 

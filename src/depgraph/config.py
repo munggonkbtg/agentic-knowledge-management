@@ -56,6 +56,8 @@ class RelatedConfig(_Section):
 class DependsConfig(_Section):
     window: int
     candidates_per_section: int
+    max_terms: int = 10
+    term_match_min_cosine: float = 0.90
     stop_check_calls: int = 100
     stop_max_rate: float = 0.10
 

@@ -43,6 +43,8 @@ related:
 depends:
   window: 5
   candidates_per_section: 5
+  max_terms: 10                          # def-use: at most this many terms per list
+  term_match_min_cosine: 0.90            # e5 cosine between a used and a defined term for a near match
   # stop rule from the plan: after the first N calls, stop if parse failures or missing evidence exceed the rate
   stop_check_calls: 100
   stop_max_rate: 0.10

@@ -70,7 +70,31 @@ Each item says who decided it. Anything not listed follows the plan as written.
     as the plan states; the rate among `yes` answers is reported next to it. Both limits are in config.
 25. Every call's outcome is kept in `depends_within_judgements.jsonl` (also `no`), for the model check and review.
 
+## G4 (DEPENDS across documents)
+
+26. `prompts/def_use_extract_v1.md`: one call per section, at most `depends.max_terms` (10) terms per list; a term
+    the model puts in both lists is kept only in `defines`.
+27. Term normalisation for exact matching: NFKC, lowercase, markup and punctuation removed, whitespace collapsed,
+    light English singular on the last word (same rule on both sides). `restart policy` and `restartPolicy`
+    therefore do not match exactly; they can match through e5.
+28. Near matches: e5 (`query: ` prefix) on the normalised terms; a used term matches a defined term when cosine
+    >= `depends.term_match_min_cosine` (0.90, not tuned). Score = 1.0 for exact, cosine otherwise. Per
+    (user, definer) pair the best term is kept; per user section the best `candidates_per_section` (5) definers,
+    ordered by score, exact first, then `node_id`.
+29. A section never pairs with a section in the same document (G3 covers those) and a used term that the same
+    section also defines is skipped.
+30. Reduction ratio = 1 − candidates / all ordered cross-document section pairs.
+31. Ollama is asked to unload the LLM (`keep_alive: 0`) before e5 loads for the term embeddings.
+32. The stop rule applies to the first 100 def-use calls (parse errors) and the first 100 counterfactual calls
+    (parse errors, missing evidence). The post-G4 checkpoint (< 0.1 cross-document DEPENDS per section) exits with
+    code 4 after all files are written.
+
 ## Observations to carry forward
+
+- G4 dev run (6 pods pages, Qwen3.5-4B): 207 candidates, 2 cross-document edges = 0.029 per section, below the
+  post-G4 checkpoint (0.1). 93 of 207 candidates were matched on "pod"/"pods" and 30 on "container": every page in
+  the pods subset defines or uses them. Pages that define kubelet, Deployment and Node lie outside the dev subset,
+  so their true definers cannot be candidates here. Reported to the researcher; nothing was tuned.
 
 - G3 first dev run (bug, fixed): page titles were filled from the Document node's `text`, which is the whole page,
   so every prompt held the page twice (~7,000 tokens) and 46 % of the first 100 calls were `yes` with a quote taken
