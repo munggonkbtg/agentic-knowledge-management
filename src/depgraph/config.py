@@ -17,6 +17,7 @@ class _Section(BaseModel):
 
 
 class LLMConfig(_Section):
+    api: str = "ollama"
     base_url: str
     model: str
     revision: str | None = None
@@ -55,6 +56,8 @@ class RelatedConfig(_Section):
 class DependsConfig(_Section):
     window: int
     candidates_per_section: int
+    stop_check_calls: int = 100
+    stop_max_rate: float = 0.10
 
 
 class Neo4jConfig(_Section):
@@ -66,6 +69,7 @@ class PathsConfig(_Section):
     output: Path
     cache: Path
     runs: Path
+    prompts: Path
 
 
 class Config(_Section):

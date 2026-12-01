@@ -48,7 +48,34 @@ Each item says who decided it. Anything not listed follows the plan as written.
 18. torch and sentence-transformers are an optional `embed` extra (`uv sync --extra embed`); CUDA 12.6 wheels on
     Windows/Linux, default wheels (MPS) on macOS. Embeddings are computed in float32.
 
+## G3 (DEPENDS within documents)
+
+19. **Native Ollama API instead of the OpenAI-compatible one** (researcher decision 2026-12-01). Tested on Ollama
+    0.40.19: `/v1/chat/completions` ignores per-request `num_ctx` (the model stayed at 4,096) and has no `top_k`.
+    The longest within-document pair on `concepts/` is 4,431 tokens before instructions, so 4,096 would truncate it
+    without an error. `/api/chat` takes `think`, `num_ctx`, `top_k`, `temperature`, `top_p` and `seed` per request.
+    `llm.api` stays in config so a hosted provider can be added if the 72 h stop rule fires.
+20. Thinking switch (Ollama 0.40.19, `qwen3.5:4b-q4_K_M`): `/api/chat` with `"think": false` turns it off. On `/v1`
+    only `reasoning_effort: "none"` worked; `think:false` and `/no_think` in the prompt did not. With thinking on,
+    `llm.reasoning_effort` (e.g. `low`) is passed as `think`. To be re-tested with Qwen3.8-27B and Qwen3.6-35B-A3B
+    on the M3 Pro.
+21. Evidence check (`src/depgraph/evidence.py`): a quote counts only if, after the same light normalisation of quote
+    and section text (NFKC, curly quotes, markdown `*` and backticks removed, whitespace collapsed, surrounding
+    quote marks/ellipses/trailing punctuation trimmed), it is an exact, case-sensitive substring of at least 8
+    characters. A `yes` with either quote missing is not an edge (`yes_evidence_missing`).
+22. Window distance = positions apart in the document's sections sorted by `order` (all heading levels together).
+23. The prompt version in the cache key is the file name plus a hash of the file, so an edited prompt file can
+    never reuse old answers (the plan's rule "never edit, add v2" still applies).
+24. The stop rule's 10 % is counted over the first 100 calls (`parse_error / 100` and `yes_evidence_missing / 100`),
+    as the plan states; the rate among `yes` answers is reported next to it. Both limits are in config.
+25. Every call's outcome is kept in `depends_within_judgements.jsonl` (also `no`), for the model check and review.
+
 ## Observations to carry forward
+
+- G3 first dev run (bug, fixed): page titles were filled from the Document node's `text`, which is the whole page,
+  so every prompt held the page twice (~7,000 tokens) and 46 % of the first 100 calls were `yes` with a quote taken
+  from the wrong copy. The stop rule fired as designed. The fix is in code only (prompt v1 unchanged); that run's
+  cache is kept apart as `cache/llm_bug_whole_page_title_20261201.sqlite` and is not used.
 
 - `concepts/extend-kubernetes/_index.md` and `concepts/extend-kubernetes/extend-cluster.md` share near-identical
   sections (25 pairs with cosine >= 0.99, several at 1.0). They are kept as they are in the dataset.

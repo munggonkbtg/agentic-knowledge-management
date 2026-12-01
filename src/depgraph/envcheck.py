@@ -18,9 +18,9 @@ def check_ollama(cfg: Config) -> dict[str, Any]:
     base = cfg.llm.base_url.rstrip("/")
     out: dict[str, Any] = {"base_url": base, "model": cfg.llm.model}
     try:
-        r = httpx.get(f"{base}/models", timeout=10)
+        r = httpx.get(f"{base}/api/tags", timeout=10)
         r.raise_for_status()
-        models = sorted(m["id"] for m in r.json().get("data", []))
+        models = sorted(m["name"] for m in r.json().get("models", []))
         out["model_available"] = cfg.llm.model in models
         out["models_listed"] = models
     except Exception as e:  # noqa: BLE001
@@ -30,25 +30,26 @@ def check_ollama(cfg: Config) -> dict[str, Any]:
     if not out["model_available"]:
         out["ok"] = False
         return out
-    body = {"model": cfg.llm.model, "max_tokens": 16, "temperature": 0,
+    body = {"model": cfg.llm.model, "stream": False, "think": False,
+            "options": {"num_predict": 16, "num_ctx": cfg.llm.num_ctx},
             "messages": [{"role": "user", "content": "Reply with the single word OK."}]}
     errors: list[str] = []
     for attempt in range(1, 4):  # first call may fail while Ollama is still loading the model
         t0 = time.perf_counter()
         try:
-            r = httpx.post(f"{base}/chat/completions", json=body, timeout=cfg.llm.timeout_s)
+            r = httpx.post(f"{base}/api/chat", json=body, timeout=cfg.llm.timeout_s)
             if r.status_code >= 400:
                 raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
             data = r.json()
-            msg = data["choices"][0]["message"]
+            msg = data["message"]
             out["smoke_call"] = {
                 "attempt": attempt,
                 "seconds": round(time.perf_counter() - t0, 2),
                 "content": (msg.get("content") or "")[:80],
-                "has_reasoning_field": bool(msg.get("reasoning")),
-                "finish_reason": data["choices"][0].get("finish_reason"),
-                "usage": data.get("usage"),
-                "note": "reachability only; the thinking on/off method is tested before G3",
+                "thinking_chars": len(msg.get("thinking") or ""),
+                "done_reason": data.get("done_reason"),
+                "prompt_tokens": data.get("prompt_eval_count"), "completion_tokens": data.get("eval_count"),
+                "note": "native /api/chat with think=false",
             }
             out["ok"] = True
             break

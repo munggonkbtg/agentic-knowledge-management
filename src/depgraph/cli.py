@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     g1.add_argument("--force", action="store_true", help="rebuild even if outputs match the inputs")
     g2 = sub.add_parser("g2", help="e5 embeddings and RELATED edges")
     g2.add_argument("--force", action="store_true", help="re-embed even if embeddings match the nodes")
+    sub.add_parser("g3", help="DEPENDS within documents (LLM, cached)")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -40,6 +41,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage == "g1":
         from .g1_structural import run_g1
         stats = run_g1(cfg, force=args.force)
+        _print_summary(stats)
+        return 0
+
+    if args.stage == "g3":
+        from .g3_depends_within import StopRule, run_g3
+        try:
+            stats = run_g3(cfg)
+        except StopRule:
+            print("STOP: parse failures or missing evidence over the limit in the first calls; "
+                  f"see {cfg.out_dir / 'stats' / 'g3_depends_within.json'}", file=sys.stderr)
+            return 3
         _print_summary(stats)
         return 0
 

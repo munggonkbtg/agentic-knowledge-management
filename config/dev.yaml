@@ -6,7 +6,8 @@ run_id: dev-pods-01
 seed: 13
 
 llm:
-  base_url: http://localhost:11434/v1   # Ollama OpenAI-compatible API
+  api: ollama                            # native /api/chat: /v1 ignores num_ctx and has no top_k (decisions #19)
+  base_url: http://localhost:11434
   model: qwen3.5:4b-q4_K_M               # full tag incl. quantization (from `ollama list`)
   revision: null                         # Hugging Face commit hash, if known
   thinking: false
@@ -14,7 +15,7 @@ llm:
   temperature: 0.7                       # model-card values for thinking off
   top_p: 0.8
   top_k: 20
-  num_ctx: 8192
+  num_ctx: 8192                          # longest G3 pair on concepts/ ~4.4k tokens + prompt + answer
   max_tokens: 1024
   timeout_s: 600
 
@@ -42,6 +43,9 @@ related:
 depends:
   window: 5
   candidates_per_section: 5
+  # stop rule from the plan: after the first N calls, stop if parse failures or missing evidence exceed the rate
+  stop_check_calls: 100
+  stop_max_rate: 0.10
 
 neo4j:
   batch_size: 500                        # UNWIND batch, 500-1000
@@ -51,3 +55,4 @@ paths:
   output: output
   cache: cache
   runs: runs
+  prompts: prompts

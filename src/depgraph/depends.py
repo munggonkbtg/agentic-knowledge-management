@@ -1,0 +1,105 @@
+"""Counterfactual DEPENDS judgement shared by G3 (within document) and G4 (across documents)."""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any
+
+from .evidence import quote_found
+from .llm import CallResult, LLMClient, Prompt
+
+ANSWERS = ("yes", "no", "unsure")
+PROMPT_NAME = "depends_counterfactual_v1"
+
+
+@dataclass
+class Judgement:
+    source: str                 # A, the section that may depend
+    target: str                 # B, the section it may depend on
+    outcome: str                # edge | no | unsure | yes_evidence_missing | parse_error
+    answer: str | None
+    reason: str | None
+    evidence_a: str | None
+    evidence_b: str | None
+    evidence_a_found: bool
+    evidence_b_found: bool
+    llm_call_id: str
+    cache_hit: bool
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    seconds: float | None
+    done_reason: str | None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def record(self) -> dict[str, Any]:
+        # cache_hit is run-specific (counted in stats); leaving it out keeps re-runs byte-identical
+        d = {k: v for k, v in self.__dict__.items() if k not in ("extra", "cache_hit")}
+        d.update(self.extra)
+        return d
+
+
+def page_title(nodes: dict[str, dict], doc_id: str) -> str:
+    """Page title = the Document node's heading. (Its `text` is the whole page: never put that in a prompt.)"""
+    doc = nodes.get(doc_id)
+    return doc["heading_path"][0] if doc and doc.get("heading_path") else doc_id
+
+
+def judge(client: LLMClient, prompt: Prompt, nodes: dict[str, dict], a_id: str, b_id: str,
+          matched_term: str | None = None) -> Judgement:
+    a, b = nodes[a_id], nodes[b_id]
+    term_block = ""
+    if matched_term:
+        term_block = (f"\nSection A uses the term \"{matched_term}\" and section B explains it. "
+                      "That alone does not decide the answer.\n")
+    res: CallResult = client.call(prompt, title_a=page_title(nodes, a["doc_id"]),
+                                  heading_a=" > ".join(a["heading_path"]), text_a=a["text"],
+                                  title_b=page_title(nodes, b["doc_id"]),
+                                  heading_b=" > ".join(b["heading_path"]), text_b=b["text"],
+                                  matched_term_block=term_block)
+    p = res.parsed or {}
+    answer = p.get("depends")
+    answer = answer.strip().lower() if isinstance(answer, str) else None
+    ev_a, ev_b = p.get("evidence_a"), p.get("evidence_b")
+    found_a, found_b = quote_found(ev_a, a["text"]), quote_found(ev_b, b["text"])
+    if res.parsed is None or answer not in ANSWERS:
+        outcome = "parse_error"
+    elif answer == "yes":
+        outcome = "edge" if (found_a and found_b) else "yes_evidence_missing"
+    else:
+        outcome = answer
+    return Judgement(source=a_id, target=b_id, outcome=outcome, answer=answer,
+                     reason=p.get("reason") if isinstance(p.get("reason"), str) else None,
+                     evidence_a=ev_a if isinstance(ev_a, str) else None,
+                     evidence_b=ev_b if isinstance(ev_b, str) else None,
+                     evidence_a_found=found_a, evidence_b_found=found_b, llm_call_id=res.key,
+                     cache_hit=res.cache_hit, prompt_tokens=res.prompt_tokens,
+                     completion_tokens=res.completion_tokens, seconds=res.seconds, done_reason=res.done_reason,
+                     extra={"matched_term": matched_term} if matched_term else {})
+
+
+def failure_rates(js: list[Judgement]) -> dict[str, Any]:
+    n = len(js)
+    c = Counter(j.outcome for j in js)
+    yes = c["edge"] + c["yes_evidence_missing"]
+    return {"calls": n, "parse_error": c["parse_error"], "evidence_missing": c["yes_evidence_missing"],
+            "parse_error_rate": round(c["parse_error"] / n, 4) if n else 0.0,
+            "evidence_missing_rate": round(c["yes_evidence_missing"] / n, 4) if n else 0.0,
+            "evidence_missing_rate_among_yes": round(c["yes_evidence_missing"] / yes, 4) if yes else None}
+
+
+def call_stats(js: list[Judgement]) -> dict[str, Any]:
+    new = [j for j in js if not j.cache_hit]
+    secs = sorted(j.seconds for j in js if j.seconds is not None)
+    return {
+        "calls": len(js), "cache_hits": len(js) - len(new), "new_calls": len(new),
+        "outcomes": dict(Counter(j.outcome for j in js)),
+        "answers": dict(Counter(j.answer or "none" for j in js)),
+        "prompt_tokens": sum(j.prompt_tokens or 0 for j in js),
+        "completion_tokens": sum(j.completion_tokens or 0 for j in js),
+        "llm_seconds_total": round(sum(secs), 1),
+        "seconds_per_call_mean": round(sum(secs) / len(secs), 2) if secs else None,
+        "seconds_per_call_median": secs[len(secs) // 2] if secs else None,
+        "answer_truncated": sum(j.done_reason == "length" for j in js),
+        **{k: v for k, v in failure_rates(js).items() if k != "calls"},
+    }

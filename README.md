@@ -12,7 +12,8 @@ Pilot that builds a **document dependency graph** (Document / Section nodes; `CO
 | G0 corpus check | done | `uv run depgraph --config config/dev.yaml g0` |
 | G1 structural nodes/edges | done | `uv run depgraph --config config/dev.yaml g1` |
 | G2 embedding + RELATED | done | `uv run depgraph --config config/dev.yaml g2` |
-| G3–G5 | not started | — |
+| G3 DEPENDS within documents | done | `uv run depgraph --config config/dev.yaml g3` |
+| G4–G5 | not started | — |
 
 ## Setup (same on Windows and macOS)
 
@@ -56,7 +57,15 @@ Every stage is deterministic and resumable: G1 skips work if its outputs already
 uv run pytest
 ```
 
-## Thinking mode
+## LLM calls and thinking mode
 
-Ollama 0.40.19 + `qwen3.5:4b-q4_K_M` thinks by default and returns the reasoning in `message.reasoning`.
-How to turn it off for each model is tested before G3 and recorded here.
+LLM calls go to Ollama's native `/api/chat` (not `/v1`, which ignores `num_ctx` and has no `top_k`).
+Every call is cached in `cache/llm.sqlite`; re-running a stage never repeats a cached call. Back up `cache/`
+outside Git after each stage on the run machine.
+
+| model | thinking off | thinking on |
+| --- | --- | --- |
+| `qwen3.5:4b-q4_K_M` (Ollama 0.40.19) | `"think": false` on `/api/chat` (tested) | `"think": true` or an effort level |
+| Qwen3.8-27B, Qwen3.6-35B-A3B | to test on the M3 Pro | to test on the M3 Pro |
+
+Prompts live in `prompts/<name>_v<N>.md`. Never edit one: copy it to the next version.
