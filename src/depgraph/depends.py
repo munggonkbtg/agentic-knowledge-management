@@ -34,7 +34,7 @@ class Judgement:
 
     def record(self) -> dict[str, Any]:
         # cache_hit is run-specific (counted in stats); leaving it out keeps re-runs byte-identical
-        d = {k: v for k, v in self.__dict__.items() if k not in ("extra", "cache_hit")}
+        d = {k: v for k, v in self.__dict__.items() if k not in ("extra", "cache_hit", "thinking_chars")}
         d.update(self.extra)
         return d
 
@@ -46,13 +46,13 @@ def page_title(nodes: dict[str, dict], doc_id: str) -> str:
 
 
 def judge(client: LLMClient, prompt: Prompt, nodes: dict[str, dict], a_id: str, b_id: str,
-          matched_term: str | None = None) -> Judgement:
+          matched_term: str | None = None, repeat: int = 0) -> Judgement:
     a, b = nodes[a_id], nodes[b_id]
     term_block = ""
     if matched_term:
         term_block = (f"\nSection A uses the term \"{matched_term}\" and section B explains it. "
                       "That alone does not decide the answer.\n")
-    res: CallResult = client.call(prompt, title_a=page_title(nodes, a["doc_id"]),
+    res: CallResult = client.call(prompt, repeat=repeat, title_a=page_title(nodes, a["doc_id"]),
                                   heading_a=" > ".join(a["heading_path"]), text_a=a["text"],
                                   title_b=page_title(nodes, b["doc_id"]),
                                   heading_b=" > ".join(b["heading_path"]), text_b=b["text"],
@@ -68,7 +68,7 @@ def judge(client: LLMClient, prompt: Prompt, nodes: dict[str, dict], a_id: str, 
         outcome = "edge" if (found_a and found_b) else "yes_evidence_missing"
     else:
         outcome = answer
-    return Judgement(source=a_id, target=b_id, outcome=outcome, answer=answer,
+    j = Judgement(source=a_id, target=b_id, outcome=outcome, answer=answer,
                      reason=p.get("reason") if isinstance(p.get("reason"), str) else None,
                      evidence_a=ev_a if isinstance(ev_a, str) else None,
                      evidence_b=ev_b if isinstance(ev_b, str) else None,
@@ -76,6 +76,8 @@ def judge(client: LLMClient, prompt: Prompt, nodes: dict[str, dict], a_id: str, 
                      cache_hit=res.cache_hit, prompt_tokens=res.prompt_tokens,
                      completion_tokens=res.completion_tokens, seconds=res.seconds, done_reason=res.done_reason,
                      extra={"matched_term": matched_term} if matched_term else {})
+    j.thinking_chars = len(res.thinking or "")  # not written to judgement files; used by the model check
+    return j
 
 
 def failure_rates(js: list[Judgement]) -> dict[str, Any]:

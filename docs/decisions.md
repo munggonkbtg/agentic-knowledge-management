@@ -119,6 +119,17 @@ Each item says who decided it. Anything not listed follows the plan as written.
     (`embeddings.npy`, a G4 input in the plan), then `node_id`. Candidates keep `section_cosine`. G4 therefore needs
     G2 to have run. The model-check sheet was rebuilt before anyone labelled it.
 
+43. Model-check variants live in `model_check.variants` (config). Run machine: A–D exactly as the plan's table, with
+    model-card sampling; thinking variants get `max_tokens: 8192`, `num_ctx: 16384` so the thinking is not cut.
+    Dev machine: `dev_off` / `dev_on` (Qwen3.5-4B) only to exercise the code.
+44. Model-check scoring: positive = what the pipeline would turn into an edge (`yes` and both quotes found). A `yes`
+    with a missing quote counts as negative. Human `unsure` or empty labels are not scored.
+45. Stability repeats use `seed + repeat` and a `repeat` field in the request, so they get their own cache entries;
+    repeat 0 is the same call as the pipeline and shares its cache.
+46. Time estimate = mean seconds measured on the 30 pairs (and on the def-use calls for their A sections) × call
+    counts from the run's own files (G3 window pairs, sections, G4 candidates). Marked as an estimate in the report.
+47. `model_check/pairs.jsonl` is committed (ids and groups, no labels) so both machines use the same 30 pairs.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

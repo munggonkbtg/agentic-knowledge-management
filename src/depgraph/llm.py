@@ -147,25 +147,28 @@ class LLMClient:
             pass
 
     # the part of the request that defines the answer; everything here is in the cache key
-    def _request(self, prompt: Prompt, user_text: str) -> dict[str, Any]:
+    def _request(self, prompt: Prompt, user_text: str, repeat: int = 0) -> dict[str, Any]:
         llm = self.cfg.llm
         think: bool | str = False
         if llm.thinking:
             think = llm.reasoning_effort or True
-        return {
+        req = {
             "model": llm.model,
             "revision": llm.revision,
             "prompt_version": prompt.version,
             "think": think,
             "options": {"temperature": llm.temperature, "top_p": llm.top_p, "top_k": llm.top_k,
-                        "num_ctx": llm.num_ctx, "num_predict": llm.max_tokens, "seed": self.cfg.seed},
+                        "num_ctx": llm.num_ctx, "num_predict": llm.max_tokens, "seed": self.cfg.seed + repeat},
             "messages": [{"role": "system", "content": prompt.system},
                          {"role": "user", "content": user_text}],
         }
+        if repeat:
+            req["repeat"] = repeat  # only repeats add the key, so repeat 0 shares the cache with the pipeline
+        return req
 
-    def call(self, prompt: Prompt, **fields: str) -> CallResult:
+    def call(self, prompt: Prompt, repeat: int = 0, **fields: str) -> CallResult:
         user_text = prompt.user.substitute(**fields)
-        req = self._request(prompt, user_text)
+        req = self._request(prompt, user_text, repeat)
         key = sha256_text(json.dumps(req, sort_keys=True, ensure_ascii=False))
         row = self.db.execute("SELECT raw, thinking, parsed_json, prompt_tokens, completion_tokens, seconds, "
                               "done_reason FROM calls WHERE key = ?", (key,)).fetchone()

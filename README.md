@@ -58,6 +58,27 @@ Every stage is deterministic and resumable: G1 skips work if its outputs already
 uv run pytest
 ```
 
+## Model check (30 pairs, before G3/G4 on the run machine)
+
+1. Sheet: `uv run depgraph --config config/dev_concepts.yaml model-check-sheet [--reviewers r1,r2]` writes
+   `model_check/sheet.csv` (and one copy per reviewer). People fill `label` with yes / no / unsure. Never an LLM.
+   With two reviewers, put the agreed labels in `sheet.csv`; kappa is computed from `sheet_<name>.csv`.
+   `model_check/pairs.jsonl` (ids only) is in Git; the sheets are not — back them up and copy the labelled
+   sheet(s) into `model_check/` on the machine that writes the report.
+2. On the M3 Pro, after G1 with `config/run.yaml` (confirm the four tags in `model_check.variants` first):
+   ```
+   uv run depgraph --config config/run.yaml model-check-run --variant A
+   uv run depgraph --config config/run.yaml model-check-run --variant B
+   uv run depgraph --config config/run.yaml model-check-run --variant C
+   uv run depgraph --config config/run.yaml model-check-run --variant D
+   uv run depgraph --config config/run.yaml model-check-run --variant <best> --repeat 1
+   uv run depgraph --config config/run.yaml model-check-run --variant <best> --repeat 2
+   uv run depgraph --config config/run.yaml model-check-report --candidates-file <candidates.jsonl>
+   ```
+   One variant per command, so only one model is loaded. `model_check/report.md` is committed.
+   Until G4 runs there, pass the dev candidates (`output/dev-concepts-01/candidates.jsonl`, copied over) for the
+   G4 time estimate, and say so in the report.
+
 ## LLM calls and thinking mode
 
 LLM calls go to Ollama's native `/api/chat` (not `/v1`, which ignores `num_ctx` and has no `top_k`).

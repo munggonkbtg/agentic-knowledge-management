@@ -31,3 +31,5 @@ __pycache__/
 # model check: sheets hold the human gold labels -> back up outside Git; only the report is committed
 model_check/*
 !model_check/report.md
+# the 30 pairs (section ids + group, no labels) so the run machine uses the same pairs
+!model_check/pairs.jsonl

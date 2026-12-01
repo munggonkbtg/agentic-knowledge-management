@@ -15,6 +15,10 @@ def _print_summary(stats: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows consoles default to cp1252; reports contain Thai and symbols such as ×
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="depgraph", description="document dependency graph pilot")
     p.add_argument("--config", help=f"YAML config (or set {ENV_VAR})")
     sub = p.add_subparsers(dest="stage", required=True)
@@ -31,6 +35,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("g5", help="load this run into Neo4j (credentials from .env) and run the checks")
     mcs = sub.add_parser("model-check-sheet", help="sample the 30 model-check pairs and write the labelling sheet")
     mcs.add_argument("--reviewers", default="", help="comma-separated names: one sheet copy per reviewer")
+    mcr = sub.add_parser("model-check-run", help="run one model-check variant on the 30 pairs (LLM, cached)")
+    mcr.add_argument("--variant", required=True, help="a key of model_check.variants")
+    mcr.add_argument("--repeat", type=int, default=0, help="0 = main run; 1, 2, ... = stability re-runs")
+    mrep = sub.add_parser("model-check-report", help="summarise all variant runs against the human labels")
+    mrep.add_argument("--candidates-file", default=None, help="candidates.jsonl used for the G4 time estimate")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -91,6 +100,18 @@ def main(argv: list[str] | None = None) -> int:
         reviewers = [r.strip() for r in args.reviewers.split(",") if r.strip()]
         stats = build_sheet(cfg, cfg.paths.model_check, reviewers)
         _print_summary(stats)
+        return 0
+
+    if args.stage == "model-check-run":
+        from .model_check_run import run_variant
+        _print_summary(run_variant(cfg, args.variant, args.repeat))
+        return 0
+
+    if args.stage == "model-check-report":
+        from pathlib import Path as _P
+        from .model_check_run import build_report
+        rep = build_report(cfg, _P(args.candidates_file) if args.candidates_file else None)
+        print((cfg.paths.model_check / "report.md").read_text(encoding="utf-8"))
         return 0
 
     if args.stage == "g2":

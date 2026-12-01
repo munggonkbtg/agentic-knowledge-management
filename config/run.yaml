@@ -52,6 +52,18 @@ depends:
 model_check:
   per_group: 10                          # pairs from G4 candidates, G3 window, random (30 total)
   min_tokens: 20                         # leave out title-only sections (nothing to judge)
+  repeats: 3                             # stability: re-run the chosen variant this many times (new seed each)
+  min_precision: 0.6                     # plan stop rule: every variant below this -> stop
+  max_hours: 72                          # plan stop rule: estimated G3 + G4 time above this -> stop
+  # plan, "สี่แบบที่เทียบ". CONFIRM the exact tags with `ollama list` on the M3 Pro before running.
+  # Sampling = model-card values (thinking off: 0.7/0.8/20, on: 1.0/0.95/20). Thinking needs room to think.
+  variants:
+    A: {model: "qwen3.8:27b-q4_K_M", thinking: false, temperature: 0.7, top_p: 0.8, top_k: 20}
+    B: {model: "qwen3.8:27b-q4_K_M", thinking: true, reasoning_effort: low, temperature: 1.0, top_p: 0.95,
+        top_k: 20, max_tokens: 8192, num_ctx: 16384}
+    C: {model: "qwen3.6:35b-a3b-q4_K_M", thinking: false, temperature: 0.7, top_p: 0.8, top_k: 20}
+    D: {model: "qwen3.6:35b-a3b-q4_K_M", thinking: true, reasoning_effort: low, temperature: 1.0, top_p: 0.95,
+        top_k: 20, max_tokens: 8192, num_ctx: 16384}
 
 neo4j:
   batch_size: 500                        # UNWIND batch, 500-1000
