@@ -15,13 +15,17 @@ def _print_summary(stats: dict) -> None:
     print(json.dumps(keep, indent=2, ensure_ascii=False)[:6000])
 
 
+_LOG_HANDLER = "depgraph-cli"
+
+
 def _setup_logging() -> None:
     """Progress lines from the stages go to stderr as plain text; stdout keeps the JSON summary only.
 
     Only the `depgraph` logger is configured, so library INFO logs (httpx logs every request) stay hidden."""
     log = logging.getLogger("depgraph")
-    if not log.handlers:
+    if not any(h.get_name() == _LOG_HANDLER for h in log.handlers):
         handler = logging.StreamHandler(sys.stderr)
+        handler.set_name(_LOG_HANDLER)
         handler.setFormatter(logging.Formatter("%(message)s"))
         log.addHandler(handler)
     log.setLevel(logging.INFO)

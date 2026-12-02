@@ -1,0 +1,74 @@
+"""pipeline.common: node loading, the stop rule, progress lines and stats files."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+
+import pytest
+
+from depgraph.infra.jsonl import write_jsonl
+from depgraph.pipeline.common import (
+    PROGRESS_EVERY,
+    StopRule,
+    load_nodes,
+    progress,
+    sections_of,
+    stop_rule_hit,
+    write_stage_stats,
+)
+from depgraph.pipeline.g5_neo4j import G5Error
+
+
+def test_load_nodes_stops_before_g1(cfg):
+    with pytest.raises(SystemExit, match="run g1 first"):
+        load_nodes(cfg)
+    with pytest.raises(G5Error):  # G5 keeps its own exception (CLI exit code 2)
+        load_nodes(cfg, error=G5Error)
+
+
+def test_load_nodes_and_sections(cfg):
+    rows = [
+        {"node_id": "b#2", "node_type": "Section"},
+        {"node_id": "a", "node_type": "Document"},
+        {"node_id": "a#1", "node_type": "Section"},
+    ]
+    write_jsonl(cfg.out_dir / "nodes.jsonl", rows, None, "node_id")
+    nodes = load_nodes(cfg)
+    assert list(nodes) == ["a", "a#1", "b#2"]
+    assert [s["node_id"] for s in sections_of(nodes)] == ["a#1", "b#2"]
+
+
+def _rates(parse: float, evidence: float) -> dict:
+    return {"calls": 4, "parse_error_rate": parse, "evidence_missing_rate": evidence}
+
+
+def test_stop_rule(cfg):  # conftest: stop_max_rate 0.25 after 4 calls
+    assert stop_rule_hit(_rates(0.25, 0.25), cfg) is None  # at the limit: go on
+    hit = stop_rule_hit(_rates(0.5, 0.0), cfg)
+    assert hit == {"after_calls": 4, "limit": 0.25, **_rates(0.5, 0.0)}
+    assert stop_rule_hit(_rates(0.0, 0.5), cfg) is not None
+
+
+def test_stop_rule_is_a_system_exit_with_the_code():
+    with pytest.raises(SystemExit) as e:
+        raise StopRule(4)
+    assert e.value.code == 4
+
+
+def test_progress_lines(caplog: pytest.LogCaptureFixture):
+    caplog.set_level(logging.INFO, logger="depgraph")
+    t0 = time.perf_counter()
+    n = PROGRESS_EVERY + 3
+    for k in range(1, n + 1):
+        progress("g3", k, n, t0, "2 edges, ")
+    lines = [r.getMessage() for r in caplog.records]
+    assert len(lines) == 2  # at PROGRESS_EVERY and at the last call
+    assert lines[0].startswith(f"[g3] {PROGRESS_EVERY}/{n} calls, 2 edges, ") and lines[0].endswith("s")
+
+
+def test_write_stage_stats_writes_both_files(cfg):
+    write_stage_stats(cfg, "g3_depends_within", "stats_g3", {"edges": 1})
+    for path in (cfg.out_dir / "stats" / "g3_depends_within.json", cfg.run_dir / "stats_g3.json"):
+        assert json.loads(path.read_text(encoding="utf-8")) == {"edges": 1}

@@ -1,0 +1,93 @@
+"""infra: embeddings helpers, dataset scope, run records, and the CLI parser (no models, no network)."""
+
+from __future__ import annotations
+
+import json
+import logging
+
+import numpy as np
+import pytest
+
+from depgraph import cli
+from depgraph.infra.dataset import select_docs
+from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, load_section_embeddings, normalise_rows
+from depgraph.infra.runinfo import record_stage
+
+# ---------------------------------------------------------------- embedding
+
+
+def test_normalise_rows_gives_unit_rows_in_float64():
+    x = normalise_rows(np.array([[3.0, 4.0], [0.0, 2.0]], dtype=np.float32))
+    assert x.dtype == np.float64 and np.allclose(np.linalg.norm(x, axis=1), 1.0)
+
+
+def test_load_section_embeddings(tmp_path):
+    with pytest.raises(SystemExit, match="run g2 first"):
+        load_section_embeddings(tmp_path)
+    np.save(tmp_path / EMBEDDINGS_FILE, np.array([[2.0, 0.0], [0.0, 5.0]], dtype=np.float32))
+    (tmp_path / EMBEDDING_IDS_FILE).write_text(json.dumps({"node_ids": ["a#1", "b#1"]}), encoding="utf-8")
+    row, emb = load_section_embeddings(tmp_path)
+    assert row == {"a#1": 0, "b#1": 1}
+    assert emb[row["a#1"]] @ emb[row["b#1"]] == 0.0 and np.allclose(np.linalg.norm(emb, axis=1), 1.0)
+
+
+# ---------------------------------------------------------------- dataset scope
+
+
+def test_select_docs_by_prefix_sorted_and_limited():
+    units = {
+        u: {"unit_type": t, "doc_id": d}
+        for u, t, d in [
+            ("c/b", "document", "c/b"),
+            ("c/a", "document", "c/a"),
+            ("c/a#s", "section", "c/a"),
+            ("x/z", "document", "x/z"),
+        ]
+    }
+    assert select_docs(units, "c/", None) == ["c/a", "c/b"]
+    assert select_docs(units, "c/", 1) == ["c/a"]
+
+
+# ---------------------------------------------------------------- run records
+
+
+def test_record_stage_merges_stages(cfg):
+    record_stage(cfg, "g1", {"edges": 3})
+    path = record_stage(cfg, "g2", {"files": 1})
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert set(data["stages"]) == {"g1", "g2"} and data["stages"]["g1"]["edges"] == 3
+    assert data["run_id"] == "test-run" and data["config"]["llm"]["model"] == "test-model:q4"
+    assert data["dataset"]["commit"] is None  # not a git repo: recorded as unknown, not an error
+
+
+# ---------------------------------------------------------------- CLI
+
+
+def test_help_lists_every_stage(capsys: pytest.CaptureFixture[str]):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--help"])
+    assert e.value.code == 0
+    out = capsys.readouterr().out
+    for stage in ("g0", "g1", "g2", "g3", "g4", "g5", "model-check-sheet", "model-check-extend",
+                  "model-check-run", "model-check-report"):  # fmt: skip
+        assert stage in out
+
+
+def test_unknown_stage_is_a_usage_error():
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--config", "x.yaml", "g9"])
+    assert e.value.code == 2
+
+
+def test_g3_without_g1_output_stops(cfg):
+    with pytest.raises(SystemExit, match="run g1 first"):
+        cli.main(["--config", str(cfg.config_file), "g3"])
+
+
+def test_logging_setup_is_idempotent_and_scoped():
+    cli._setup_logging()
+    cli._setup_logging()
+    log = logging.getLogger("depgraph")
+    ours = [h for h in log.handlers if h.get_name() == cli._LOG_HANDLER]
+    assert len(ours) == 1 and not log.propagate and log.level == logging.INFO
+    assert logging.getLogger("httpx").level in (logging.NOTSET, logging.WARNING)  # library logs untouched

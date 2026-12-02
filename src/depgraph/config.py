@@ -121,8 +121,9 @@ class Config(_Section):
 
     def with_llm(self, **overrides: Any) -> Config:
         """A copy whose llm settings are overridden (used for model-check variants)."""
-        llm = self.llm.model_copy(update=overrides)
-        return self.model_copy(update={"llm": LLMConfig.model_validate(llm.model_dump())})
+        # validate the merged dict: model_copy(update=...) would silently drop a misspelled variant key
+        llm = LLMConfig.model_validate({**self.llm.model_dump(), **overrides})
+        return self.model_copy(update={"llm": llm})
 
 
 def repo_root(config_file: Path) -> Path:
