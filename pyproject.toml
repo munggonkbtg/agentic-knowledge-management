@@ -57,6 +57,9 @@ line-length = 120
 target-version = "py311"
 src = ["src", "tests"]
 
+[tool.ruff.format]
+line-ending = "lf"  # matches .gitattributes (eol=lf)
+
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 

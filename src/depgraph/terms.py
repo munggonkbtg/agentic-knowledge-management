@@ -59,18 +59,24 @@ def clean_terms(raw: object, limit: int) -> list[str]:
 
 @dataclass(frozen=True)
 class Candidate:
-    source: str          # the section that uses the term (dependent)
-    target: str          # the section in another document that defines it (dependency)
-    matched_term: str    # the term as the user section wrote it
-    defined_term: str    # the term as the defining section wrote it
-    match: str           # exact | embedding
+    source: str  # the section that uses the term (dependent)
+    target: str  # the section in another document that defines it (dependency)
+    matched_term: str  # the term as the user section wrote it
+    defined_term: str  # the term as the defining section wrote it
+    match: str  # exact | embedding
     score: float
-    section_cosine: float = 0.0   # e5 cosine of the two sections; breaks ties between equal term scores
+    section_cosine: float = 0.0  # e5 cosine of the two sections; breaks ties between equal term scores
 
     def record(self) -> dict:
-        return {"source": self.source, "target": self.target, "matched_term": self.matched_term,
-                "defined_term": self.defined_term, "match": self.match, "score": self.score,
-                "section_cosine": self.section_cosine}
+        return {
+            "source": self.source,
+            "target": self.target,
+            "matched_term": self.matched_term,
+            "defined_term": self.defined_term,
+            "match": self.match,
+            "score": self.score,
+            "section_cosine": self.section_cosine,
+        }
 
 
 def build_index(def_use: dict[str, dict], key: str) -> dict[str, list[tuple[str, str]]]:
@@ -84,9 +90,13 @@ def build_index(def_use: dict[str, dict], key: str) -> dict[str, list[tuple[str,
     return dict(idx)
 
 
-def match_candidates(def_use: dict[str, dict], doc_of: dict[str, str],
-                     similar: dict[str, list[tuple[str, float]]], per_section: int,
-                     section_cosine=None) -> list[Candidate]:
+def match_candidates(
+    def_use: dict[str, dict],
+    doc_of: dict[str, str],
+    similar: dict[str, list[tuple[str, float]]],
+    per_section: int,
+    section_cosine=None,
+) -> list[Candidate]:
     """Pair each section with sections in OTHER documents that define a term it uses.
 
     `similar` maps a normalised used term to [(normalised defined term, cosine)] found by embedding
@@ -110,8 +120,9 @@ def match_candidates(def_use: dict[str, dict], doc_of: dict[str, str],
                 for definer, d_orig in defs[d_norm]:
                     if doc_of[definer] == doc_of[user]:
                         continue
-                    c = Candidate(user, definer, used, d_orig, how, round(score, 6),
-                                  round(float(sim(user, definer)), 6))
+                    c = Candidate(
+                        user, definer, used, d_orig, how, round(score, 6), round(float(sim(user, definer)), 6)
+                    )
                     k = (user, definer)
                     if k not in best or _rank(c) < _rank(best[k]):
                         best[k] = c
@@ -132,8 +143,14 @@ def unique_terms(def_use: dict[str, dict], key: str) -> list[str]:
     return sorted({normalise_term(t) for d in def_use.values() for t in d.get(key, []) if normalise_term(t)})
 
 
-def nearest_defined(used: Iterable[str], defined: list[str], sims, min_cosine: float,
-                    used_index: dict[str, int], def_index: dict[str, int]) -> dict[str, list[tuple[str, float]]]:
+def nearest_defined(
+    used: Iterable[str],
+    defined: list[str],
+    sims,
+    min_cosine: float,
+    used_index: dict[str, int],
+    def_index: dict[str, int],
+) -> dict[str, list[tuple[str, float]]]:
     """For each used term, defined terms with cosine >= min_cosine (sims = used x defined matrix)."""
     out: dict[str, list[tuple[str, float]]] = {}
     for u in used:

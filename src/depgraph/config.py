@@ -72,7 +72,7 @@ class ModelCheckConfig(_Section):
     repeats: int = 3
     min_precision: float = 0.6
     max_hours: float = 72
-    extra: dict[str, int] = {}   # batch 2: more pairs for these groups (g4_candidate, g3_window)
+    extra: dict[str, int] = {}  # batch 2: more pairs for these groups (g4_candidate, g3_window)
     variants: dict[str, dict[str, Any]] = {}
 
 
@@ -118,7 +118,7 @@ class Config(_Section):
     def dump(self) -> dict[str, Any]:
         return self.model_dump(mode="json")
 
-    def with_llm(self, **overrides: Any) -> "Config":
+    def with_llm(self, **overrides: Any) -> Config:
         """A copy whose llm settings are overridden (used for model-check variants)."""
         llm = self.llm.model_copy(update=overrides)
         return self.model_copy(update={"llm": LLMConfig.model_validate(llm.model_dump())})

@@ -23,8 +23,7 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
     return list(iter_jsonl(path))
 
 
-def write_jsonl(path: Path, records: Iterable[BaseModel | dict], model: type[BaseModel] | None,
-                sort_key: str) -> int:
+def write_jsonl(path: Path, records: Iterable[BaseModel | dict], model: type[BaseModel] | None, sort_key: str) -> int:
     """Validate every record against `model`, sort by `sort_key`, write atomically. Returns the count."""
     rows: list[dict[str, Any]] = []
     for r in records:
@@ -49,8 +48,7 @@ def write_jsonl(path: Path, records: Iterable[BaseModel | dict], model: type[Bas
 def write_json(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-                   encoding="utf-8", newline="\n")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     os.replace(tmp, path)
 
 

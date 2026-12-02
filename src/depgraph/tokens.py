@@ -10,6 +10,7 @@ from .config import EmbeddingConfig
 @lru_cache(maxsize=2)
 def _tokenizer(model: str, revision: str | None):
     from transformers import AutoTokenizer  # imported lazily: slow import
+
     return AutoTokenizer.from_pretrained(model, revision=revision)
 
 

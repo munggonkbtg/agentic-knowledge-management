@@ -70,8 +70,14 @@ def to_section(units: dict[str, dict], unit_id: str, sections_by_doc: dict[str, 
     return u
 
 
-def build_structural(units: dict[str, dict], edges: list[dict], masks: list[dict], scope_docs: list[str],
-                     run_id: str, needs_truncation: Callable[[str], bool]) -> G1Result:
+def build_structural(
+    units: dict[str, dict],
+    edges: list[dict],
+    masks: list[dict],
+    scope_docs: list[str],
+    run_id: str,
+    needs_truncation: Callable[[str], bool],
+) -> G1Result:
     scope = set(scope_docs)
     masked_ids = {m["edge_id"] for m in masks}
 
@@ -81,12 +87,21 @@ def build_structural(units: dict[str, dict], edges: list[dict], masks: list[dict
         if u["unit_type"] == "section":
             sections_by_doc[u["doc_id"]].append(u)
     nodes = [
-        Node(node_id=u["unit_id"], node_type="Document" if u["unit_type"] == "document" else "Section",
-             doc_id=u["doc_id"], heading_path=u["heading_path"], order=u["order"], text=u["text"],
-             content_hash=u["content_hash"], n_tokens=u["n_tokens"],
-             truncated_for_embedding=needs_truncation(u["text"]) if u["unit_type"] == "section" else False,
-             parent_id=u.get("parent_id"), run_id=run_id)
-        for u in units.values() if u["unit_type"] in STRUCTURAL and u["doc_id"] in scope
+        Node(
+            node_id=u["unit_id"],
+            node_type="Document" if u["unit_type"] == "document" else "Section",
+            doc_id=u["doc_id"],
+            heading_path=u["heading_path"],
+            order=u["order"],
+            text=u["text"],
+            content_hash=u["content_hash"],
+            n_tokens=u["n_tokens"],
+            truncated_for_embedding=needs_truncation(u["text"]) if u["unit_type"] == "section" else False,
+            parent_id=u.get("parent_id"),
+            run_id=run_id,
+        )
+        for u in units.values()
+        if u["unit_type"] in STRUCTURAL and u["doc_id"] in scope
     ]
     node_ids = {n.node_id for n in nodes}
 
@@ -102,9 +117,17 @@ def build_structural(units: dict[str, dict], edges: list[dict], masks: list[dict
             continue
         if e["source"] not in node_ids or e["target"] not in node_ids:
             continue
-        out_edges.append(Edge(edge_id=edge_id("CONTAINS", e["source"], e["target"]), edge_type="CONTAINS",
-                              source=e["source"], target=e["target"], cross_document=False,
-                              method="dataset", run_id=run_id))
+        out_edges.append(
+            Edge(
+                edge_id=edge_id("CONTAINS", e["source"], e["target"]),
+                edge_type="CONTAINS",
+                source=e["source"],
+                target=e["target"],
+                cross_document=False,
+                method="dataset",
+                run_id=run_id,
+            )
+        )
         c["contains_" + s["unit_type"] + "_section"] += 1
 
     # ---- REFERENCES
@@ -126,9 +149,16 @@ def build_structural(units: dict[str, dict], edges: list[dict], masks: list[dict
             continue
         s_sec = to_section(units, e["source"], sections_by_doc)
         if tgt["doc_id"] not in scope:
-            out_of_scope.append(OutOfScopeLink(dataset_edge_id=e["edge_id"], source_unit_id=e["source"],
-                                               source_section=s_sec, target=e["target"],
-                                               target_doc_id=tgt["doc_id"], run_id=run_id))
+            out_of_scope.append(
+                OutOfScopeLink(
+                    dataset_edge_id=e["edge_id"],
+                    source_unit_id=e["source"],
+                    source_section=s_sec,
+                    target=e["target"],
+                    target_doc_id=tgt["doc_id"],
+                    run_id=run_id,
+                )
+            )
             c["references_out_of_scope"] += 1
             continue
         t_sec = to_section(units, e["target"], sections_by_doc)
@@ -136,8 +166,9 @@ def build_structural(units: dict[str, dict], edges: list[dict], masks: list[dict
             c["references_self_loop_dropped"] += 1
             continue
         kind = tgt["unit_type"] if tgt["unit_type"] in STRUCTURAL else "block"
-        g = groups.setdefault((s_sec, t_sec), {"count": 0, "source_unit_ids": set(), "dataset_edge_ids": set(),
-                                               "target_kind": set()})
+        g = groups.setdefault(
+            (s_sec, t_sec), {"count": 0, "source_unit_ids": set(), "dataset_edge_ids": set(), "target_kind": set()}
+        )
         g["count"] += 1
         g["source_unit_ids"].add(e["source"])
         g["dataset_edge_ids"].add(e["edge_id"])
@@ -149,11 +180,23 @@ def build_structural(units: dict[str, dict], edges: list[dict], masks: list[dict
         # one lifted edge can merge links to the page and to its _intro anchor; report the page-level kind first
         target_kind = next(k for k in ("document", "section", "block") if k in kinds)
         cross = units[s_sec]["doc_id"] != units[t_sec]["doc_id"]
-        out_edges.append(Edge(
-            edge_id=edge_id("REFERENCES", s_sec, t_sec), edge_type="REFERENCES", source=s_sec, target=t_sec,
-            cross_document=cross, method="dataset_link_lifted", run_id=run_id,
-            attrs={"count": g["count"], "source_unit_ids": sorted(g["source_unit_ids"]),
-                   "dataset_edge_ids": sorted(g["dataset_edge_ids"]), "target_kind": target_kind}))
+        out_edges.append(
+            Edge(
+                edge_id=edge_id("REFERENCES", s_sec, t_sec),
+                edge_type="REFERENCES",
+                source=s_sec,
+                target=t_sec,
+                cross_document=cross,
+                method="dataset_link_lifted",
+                run_id=run_id,
+                attrs={
+                    "count": g["count"],
+                    "source_unit_ids": sorted(g["source_unit_ids"]),
+                    "dataset_edge_ids": sorted(g["dataset_edge_ids"]),
+                    "target_kind": target_kind,
+                },
+            )
+        )
         c["references_cross_document" if cross else "references_within_document"] += 1
         c[f"references_target_kind_{target_kind}"] += 1
 
@@ -167,21 +210,34 @@ def validate_graph(nodes: list[Node], edges: list[Edge], masked_ids: set[str]) -
     types = {n.node_id: n.node_type for n in nodes}
     missing = [e.edge_id for e in edges if e.source not in ids or e.target not in ids]
     parents = Counter(e.target for e in edges if e.edge_type == "CONTAINS")
-    not_tree = [n.node_id for n in nodes
-                if (n.node_type == "Document" and parents[n.node_id] != 0)
-                or (n.node_type == "Section" and parents[n.node_id] != 1)]
-    leaked = [e.edge_id for e in edges if e.edge_type == "REFERENCES"
-              and masked_ids & set(e.attrs["dataset_edge_ids"])]
-    bad_ref = [e.edge_id for e in edges if e.edge_type == "REFERENCES"
-               and (types[e.source] != "Section" or types[e.target] != "Section")]
-    return {"missing_endpoints": missing, "contains_not_tree": not_tree, "masked_links_leaked": leaked,
-            "references_not_section_to_section": bad_ref}
+    not_tree = [
+        n.node_id
+        for n in nodes
+        if (n.node_type == "Document" and parents[n.node_id] != 0)
+        or (n.node_type == "Section" and parents[n.node_id] != 1)
+    ]
+    leaked = [e.edge_id for e in edges if e.edge_type == "REFERENCES" and masked_ids & set(e.attrs["dataset_edge_ids"])]
+    bad_ref = [
+        e.edge_id
+        for e in edges
+        if e.edge_type == "REFERENCES" and (types[e.source] != "Section" or types[e.target] != "Section")
+    ]
+    return {
+        "missing_endpoints": missing,
+        "contains_not_tree": not_tree,
+        "masked_links_leaked": leaked,
+        "references_not_section_to_section": bad_ref,
+    }
 
 
 def _fingerprint(cfg: Config, manifest: dict[str, Any]) -> str:
-    parts = {"version": G1_VERSION, "run_id": cfg.run_id, "scope": cfg.scope.model_dump(),
-             "embedding": [cfg.embedding.model, cfg.embedding.revision, cfg.embedding.prefix, cfg.embedding.max_tokens],
-             "inputs": {k: v["actual"] for k, v in manifest.items()}}
+    parts = {
+        "version": G1_VERSION,
+        "run_id": cfg.run_id,
+        "scope": cfg.scope.model_dump(),
+        "embedding": [cfg.embedding.model, cfg.embedding.revision, cfg.embedding.prefix, cfg.embedding.max_tokens],
+        "inputs": {k: v["actual"] for k, v in manifest.items()},
+    }
     return sha256_text(repr(sorted(parts.items())))
 
 
@@ -209,8 +265,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
     def needs_truncation(text: str) -> bool:
         return embedding_token_count(cfg.embedding, text) > cfg.embedding.max_tokens
 
-    res = build_structural(corpus.units, corpus.edges, corpus.masks, corpus.scope_docs, cfg.run_id,
-                           needs_truncation)
+    res = build_structural(corpus.units, corpus.edges, corpus.masks, corpus.scope_docs, cfg.run_id, needs_truncation)
     checks = validate_graph(res.nodes, res.edges, {m["edge_id"] for m in corpus.masks})
     if any(checks.values()):
         raise SystemExit(f"STOP: G1 graph checks failed: { {k: len(v) for k, v in checks.items()} }")
@@ -229,8 +284,11 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
         "measured": "all values are counted from the data; nothing is estimated",
         "scope": {"doc_prefix": cfg.scope.doc_prefix, "n_documents": len(corpus.scope_docs)},
         "files": {"nodes.jsonl": n_nodes, "edges_structural.jsonl": n_edges, "edges_out_of_scope.jsonl": n_oos},
-        "nodes": {"Document": nt["Document"], "Section": nt["Section"],
-                  "sections_truncated_for_embedding": sum(n.truncated_for_embedding for n in res.nodes)},
+        "nodes": {
+            "Document": nt["Document"],
+            "Section": nt["Section"],
+            "sections_truncated_for_embedding": sum(n.truncated_for_embedding for n in res.nodes),
+        },
         "edges": {"CONTAINS": et["CONTAINS"], "REFERENCES": et["REFERENCES"]},
         "counts": dict(sorted(res.counts.items())),
         "checks": {k: len(v) for k, v in checks.items()},

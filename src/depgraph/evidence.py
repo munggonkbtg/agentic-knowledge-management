@@ -14,8 +14,7 @@ import re
 import unicodedata
 
 MIN_CHARS = 8
-_TRANS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
-                        "–": "-", "—": "-", " ": " "})
+_TRANS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", " ": " "})
 _MARKUP = re.compile(r"[`*]")
 _WS = re.compile(r"\s+")
 

@@ -15,9 +15,9 @@ PROMPT_NAME = "depends_counterfactual_v1"
 
 @dataclass
 class Judgement:
-    source: str                 # A, the section that may depend
-    target: str                 # B, the section it may depend on
-    outcome: str                # edge | no | unsure | yes_evidence_missing | parse_error
+    source: str  # A, the section that may depend
+    target: str  # B, the section it may depend on
+    outcome: str  # edge | no | unsure | yes_evidence_missing | parse_error
     answer: str | None
     reason: str | None
     evidence_a: str | None
@@ -45,18 +45,33 @@ def page_title(nodes: dict[str, dict], doc_id: str) -> str:
     return doc["heading_path"][0] if doc and doc.get("heading_path") else doc_id
 
 
-def judge(client: LLMClient, prompt: Prompt, nodes: dict[str, dict], a_id: str, b_id: str,
-          matched_term: str | None = None, repeat: int = 0) -> Judgement:
+def judge(
+    client: LLMClient,
+    prompt: Prompt,
+    nodes: dict[str, dict],
+    a_id: str,
+    b_id: str,
+    matched_term: str | None = None,
+    repeat: int = 0,
+) -> Judgement:
     a, b = nodes[a_id], nodes[b_id]
     term_block = ""
     if matched_term:
-        term_block = (f"\nSection A uses the term \"{matched_term}\" and section B explains it. "
-                      "That alone does not decide the answer.\n")
-    res: CallResult = client.call(prompt, repeat=repeat, title_a=page_title(nodes, a["doc_id"]),
-                                  heading_a=" > ".join(a["heading_path"]), text_a=a["text"],
-                                  title_b=page_title(nodes, b["doc_id"]),
-                                  heading_b=" > ".join(b["heading_path"]), text_b=b["text"],
-                                  matched_term_block=term_block)
+        term_block = (
+            f'\nSection A uses the term "{matched_term}" and section B explains it. '
+            "That alone does not decide the answer.\n"
+        )
+    res: CallResult = client.call(
+        prompt,
+        repeat=repeat,
+        title_a=page_title(nodes, a["doc_id"]),
+        heading_a=" > ".join(a["heading_path"]),
+        text_a=a["text"],
+        title_b=page_title(nodes, b["doc_id"]),
+        heading_b=" > ".join(b["heading_path"]),
+        text_b=b["text"],
+        matched_term_block=term_block,
+    )
     p = res.parsed or {}
     answer = p.get("depends")
     answer = answer.strip().lower() if isinstance(answer, str) else None
@@ -68,14 +83,24 @@ def judge(client: LLMClient, prompt: Prompt, nodes: dict[str, dict], a_id: str, 
         outcome = "edge" if (found_a and found_b) else "yes_evidence_missing"
     else:
         outcome = answer
-    j = Judgement(source=a_id, target=b_id, outcome=outcome, answer=answer,
-                     reason=p.get("reason") if isinstance(p.get("reason"), str) else None,
-                     evidence_a=ev_a if isinstance(ev_a, str) else None,
-                     evidence_b=ev_b if isinstance(ev_b, str) else None,
-                     evidence_a_found=found_a, evidence_b_found=found_b, llm_call_id=res.key,
-                     cache_hit=res.cache_hit, prompt_tokens=res.prompt_tokens,
-                     completion_tokens=res.completion_tokens, seconds=res.seconds, done_reason=res.done_reason,
-                     extra={"matched_term": matched_term} if matched_term else {})
+    j = Judgement(
+        source=a_id,
+        target=b_id,
+        outcome=outcome,
+        answer=answer,
+        reason=p.get("reason") if isinstance(p.get("reason"), str) else None,
+        evidence_a=ev_a if isinstance(ev_a, str) else None,
+        evidence_b=ev_b if isinstance(ev_b, str) else None,
+        evidence_a_found=found_a,
+        evidence_b_found=found_b,
+        llm_call_id=res.key,
+        cache_hit=res.cache_hit,
+        prompt_tokens=res.prompt_tokens,
+        completion_tokens=res.completion_tokens,
+        seconds=res.seconds,
+        done_reason=res.done_reason,
+        extra={"matched_term": matched_term} if matched_term else {},
+    )
     j.thinking_chars = len(res.thinking or "")  # not written to judgement files; used by the model check
     return j
 
@@ -84,17 +109,23 @@ def failure_rates(js: list[Judgement]) -> dict[str, Any]:
     n = len(js)
     c = Counter(j.outcome for j in js)
     yes = c["edge"] + c["yes_evidence_missing"]
-    return {"calls": n, "parse_error": c["parse_error"], "evidence_missing": c["yes_evidence_missing"],
-            "parse_error_rate": round(c["parse_error"] / n, 4) if n else 0.0,
-            "evidence_missing_rate": round(c["yes_evidence_missing"] / n, 4) if n else 0.0,
-            "evidence_missing_rate_among_yes": round(c["yes_evidence_missing"] / yes, 4) if yes else None}
+    return {
+        "calls": n,
+        "parse_error": c["parse_error"],
+        "evidence_missing": c["yes_evidence_missing"],
+        "parse_error_rate": round(c["parse_error"] / n, 4) if n else 0.0,
+        "evidence_missing_rate": round(c["yes_evidence_missing"] / n, 4) if n else 0.0,
+        "evidence_missing_rate_among_yes": round(c["yes_evidence_missing"] / yes, 4) if yes else None,
+    }
 
 
 def call_stats(js: list[Judgement]) -> dict[str, Any]:
     new = [j for j in js if not j.cache_hit]
     secs = sorted(j.seconds for j in js if j.seconds is not None)
     return {
-        "calls": len(js), "cache_hits": len(js) - len(new), "new_calls": len(new),
+        "calls": len(js),
+        "cache_hits": len(js) - len(new),
+        "new_calls": len(new),
         "outcomes": dict(Counter(j.outcome for j in js)),
         "answers": dict(Counter(j.answer or "none" for j in js)),
         "prompt_tokens": sum(j.prompt_tokens or 0 for j in js),

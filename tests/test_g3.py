@@ -19,29 +19,37 @@ TEXT = "### Restart policy\n\nThe `restartPolicy` field applies to **all contain
 
 # ---------------------------------------------------------------- evidence
 
-@pytest.mark.parametrize("quote", [
-    "The restartPolicy field applies to all containers in the Pod",      # markup dropped by the model
-    "The `restartPolicy` field applies to **all containers** in the Pod.",
-    '"applies to all containers in the Pod."',                             # quote marks, trailing period
-    "...field applies to all containers...",                               # ellipses at the ends
-    "in the Pod. Values: Always",                                          # crosses a line break
-])
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "The restartPolicy field applies to all containers in the Pod",  # markup dropped by the model
+        "The `restartPolicy` field applies to **all containers** in the Pod.",
+        '"applies to all containers in the Pod."',  # quote marks, trailing period
+        "...field applies to all containers...",  # ellipses at the ends
+        "in the Pod. Values: Always",  # crosses a line break
+    ],
+)
 def test_quote_found_tolerates_markup_whitespace_and_trim(quote):
     assert quote_found(quote, TEXT)
 
 
-@pytest.mark.parametrize("quote", [
-    "The restartPolicy field applies to every container in the Pod",     # a word changed
-    "the restartpolicy field applies",                                     # case changed
-    "Pod",                                                                 # too short
-    "",
-    None,
-])
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "The restartPolicy field applies to every container in the Pod",  # a word changed
+        "the restartpolicy field applies",  # case changed
+        "Pod",  # too short
+        "",
+        None,
+    ],
+)
 def test_quote_not_found_when_changed_short_or_missing(quote):
     assert not quote_found(quote, TEXT)
 
 
 # ---------------------------------------------------------------- parsing
+
 
 def test_parse_strips_thinking_and_fences():
     raw = '<think>maybe {"depends": "no"}</think>\n```json\n{"depends": "yes", "reason": "a {b} \\"c\\""}\n```'
@@ -56,18 +64,21 @@ def test_parse_unclosed_think_and_garbage():
 
 # ---------------------------------------------------------------- pairs
 
+
 def test_window_pairs_both_directions_within_window_only():
-    secs = [{"node_id": f"d#{i}", "doc_id": "d", "order": i} for i in range(4)] + \
-           [{"node_id": "e#0", "doc_id": "e", "order": 0}]
+    secs = [{"node_id": f"d#{i}", "doc_id": "d", "order": i} for i in range(4)] + [
+        {"node_id": "e#0", "doc_id": "e", "order": 0}
+    ]
     pairs = window_pairs(secs, 2)
     keys = {(a, b) for a, b, _ in pairs}
     assert ("d#0", "d#2") in keys and ("d#2", "d#0") in keys
-    assert ("d#0", "d#3") not in keys                       # distance 3 > window
+    assert ("d#0", "d#3") not in keys  # distance 3 > window
     assert not any("e#" in a or "e#" in b for a, b in keys)  # never across documents
     assert len(pairs) == 2 * (2 + 2 + 1)
 
 
 # ---------------------------------------------------------------- judgement + cache with a fake server
+
 
 class FakeHTTP:
     def __init__(self, answer: dict | str):
@@ -82,8 +93,13 @@ class FakeHTTP:
             text = ""
 
             def json(self_inner):
-                return {"message": {"content": content, "thinking": "t"}, "prompt_eval_count": 100,
-                        "eval_count": 20, "done_reason": "stop"}
+                return {
+                    "message": {"content": content, "thinking": "t"},
+                    "prompt_eval_count": 100,
+                    "eval_count": 20,
+                    "done_reason": "stop",
+                }
+
         return R()
 
     def close(self):
@@ -92,10 +108,14 @@ class FakeHTTP:
 
 NODES = {
     "d": {"node_id": "d", "node_type": "Document", "doc_id": "d", "heading_path": ["Pods"], "text": "Pods"},
-    "d#a": {"node_id": "d#a", "node_type": "Section", "doc_id": "d", "heading_path": ["Pods", "Use"],
-            "text": "Set restartPolicy to OnFailure for batch Pods."},
-    "d#b": {"node_id": "d#b", "node_type": "Section", "doc_id": "d", "heading_path": ["Pods", "Policy"],
-            "text": TEXT},
+    "d#a": {
+        "node_id": "d#a",
+        "node_type": "Section",
+        "doc_id": "d",
+        "heading_path": ["Pods", "Use"],
+        "text": "Set restartPolicy to OnFailure for batch Pods.",
+    },
+    "d#b": {"node_id": "d#b", "node_type": "Section", "doc_id": "d", "heading_path": ["Pods", "Policy"], "text": TEXT},
 }
 
 
@@ -115,17 +135,28 @@ def run(client, answer):
 
 
 def test_yes_with_found_quotes_is_edge_and_cached(client):
-    ans = {"depends": "yes", "reason": "r", "evidence_a": "Set restartPolicy to OnFailure",
-           "evidence_b": "applies to all containers in the Pod"}
+    ans = {
+        "depends": "yes",
+        "reason": "r",
+        "evidence_a": "Set restartPolicy to OnFailure",
+        "evidence_b": "applies to all containers in the Pod",
+    }
     j, http = run(client, ans)
     assert j.outcome == "edge" and not j.cache_hit and http.calls == 1
-    j2, http2 = run(client, {"depends": "no"})       # same prompt -> served from cache, server not called
+    j2, http2 = run(client, {"depends": "no"})  # same prompt -> served from cache, server not called
     assert j2.cache_hit and j2.outcome == "edge" and http2.calls == 0
 
 
 def test_yes_with_invented_quote_is_not_edge(client):
-    j, _ = run(client, {"depends": "yes", "reason": "r", "evidence_a": "Set restartPolicy to OnFailure",
-                        "evidence_b": "restartPolicy is always Never"})
+    j, _ = run(
+        client,
+        {
+            "depends": "yes",
+            "reason": "r",
+            "evidence_a": "Set restartPolicy to OnFailure",
+            "evidence_b": "restartPolicy is always Never",
+        },
+    )
     assert j.outcome == "yes_evidence_missing"
 
 
@@ -140,13 +171,15 @@ def test_parse_error_and_unsure(client):
 
 def test_prompt_has_no_unfilled_placeholders():
     p = load_prompt(REPO / "prompts", "depends_counterfactual_v1")
-    text = p.user.substitute(title_a="t", heading_a="h", text_a="x", title_b="t", heading_b="h", text_b="y",
-                             matched_term_block="")
+    text = p.user.substitute(
+        title_a="t", heading_a="h", text_a="x", title_b="t", heading_b="h", text_b="y", matched_term_block=""
+    )
     assert "${" not in text and json.loads('{"depends": "no"}')
 
 
 def test_page_title_is_heading_not_whole_page():
     from depgraph.depends import page_title
+
     nodes = {"d": {"heading_path": ["Pod Lifecycle"], "text": "Pod Lifecycle\n\n" + "very long page " * 500}}
     assert page_title(nodes, "d") == "Pod Lifecycle"
     assert page_title({}, "missing.md") == "missing.md"

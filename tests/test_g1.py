@@ -11,8 +11,17 @@ A, B, C = "docs/a.md", "docs/b.md", "other/c.md"
 
 
 def unit(uid, doc, utype, parent, order, text="text"):
-    return {"unit_id": uid, "doc_id": doc, "unit_type": utype, "parent_id": parent, "order": order,
-            "heading_path": [uid], "text": text, "content_hash": "h", "n_tokens": len(text.split())}
+    return {
+        "unit_id": uid,
+        "doc_id": doc,
+        "unit_type": utype,
+        "parent_id": parent,
+        "order": order,
+        "heading_path": [uid],
+        "text": text,
+        "content_hash": "h",
+        "n_tokens": len(text.split()),
+    }
 
 
 def corpus():
@@ -45,15 +54,21 @@ def ref(eid, s, t):
 
 def dataset_edges():
     return [
-        contains(A, A + "#_intro"), contains(A + "#_intro", A + "#_intro#p1"), contains(A, A + "#x"),
-        contains(A + "#x", A + "#x/y"), contains(A + "#x/y", A + "#x/y#l1"), contains(A + "#x/y", A + "#x/y#p2"),
-        contains(B, B + "#first"), contains(B, B + "#second"), contains(B + "#first", B + "#first#p1"),
+        contains(A, A + "#_intro"),
+        contains(A + "#_intro", A + "#_intro#p1"),
+        contains(A, A + "#x"),
+        contains(A + "#x", A + "#x/y"),
+        contains(A + "#x/y", A + "#x/y#l1"),
+        contains(A + "#x/y", A + "#x/y#p2"),
+        contains(B, B + "#first"),
+        contains(B, B + "#second"),
+        contains(B + "#first", B + "#first#p1"),
         contains(C, C + "#_intro"),
-        ref("r1", A + "#x/y#l1", B),              # page link, B has no _intro -> B#first
-        ref("r2", A + "#x/y#p2", B),              # same lifted pair -> merged, count 2
-        ref("r3", A + "#x/y#p2", A),              # page link within doc -> A#_intro
+        ref("r1", A + "#x/y#l1", B),  # page link, B has no _intro -> B#first
+        ref("r2", A + "#x/y#p2", B),  # same lifted pair -> merged, count 2
+        ref("r3", A + "#x/y#p2", A),  # page link within doc -> A#_intro
         ref("r4", A + "#_intro#p1", B + "#second"),  # section target kept as is
-        ref("r5", A + "#x/y#l1", C),              # target doc out of scope
+        ref("r5", A + "#x/y#l1", C),  # target doc out of scope
         ref("r6", A + "#_intro#p1", A + "#_intro"),  # self-loop after lifting
         ref("masked", A + "#x/y#l1", B + "#second"),  # in link_masks -> removed before lifting
         ref("r7", B + "#first#p1", A + "#x/y"),
@@ -61,8 +76,9 @@ def dataset_edges():
 
 
 def build(scope=(A, B)):
-    return build_structural(corpus(), dataset_edges(), [{"edge_id": "masked"}], list(scope), "test-run",
-                            needs_truncation=lambda text: False)
+    return build_structural(
+        corpus(), dataset_edges(), [{"edge_id": "masked"}], list(scope), "test-run", needs_truncation=lambda text: False
+    )
 
 
 def by_pair(res, etype="REFERENCES"):
@@ -133,5 +149,12 @@ def test_scope_limits_nodes():
 
 def test_edge_id_must_match_type_source_target():
     with pytest.raises(ValueError):
-        Edge(edge_id="wrong", edge_type="CONTAINS", source="a", target="b", cross_document=False,
-             method="dataset", run_id="r")
+        Edge(
+            edge_id="wrong",
+            edge_type="CONTAINS",
+            source="a",
+            target="b",
+            cross_document=False,
+            method="dataset",
+            run_id="r",
+        )

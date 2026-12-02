@@ -37,8 +37,8 @@ from .jsonl import read_jsonl, write_json
 from .llm import LLMClient, load_prompt
 from .runinfo import now_utc
 
-
 # ---------------------------------------------------------------- run one variant
+
 
 def _model_digest(cfg: Config) -> str | None:
     try:
@@ -61,8 +61,10 @@ def run_variant(cfg: Config, name: str, repeat: int = 0) -> dict[str, Any]:
     nodes = {n["node_id"]: n for n in read_jsonl(cfg.out_dir / "nodes.jsonl")}
     missing = sorted({x for p in pairs for x in (p["source"], p["target"]) if x not in nodes})
     if missing:
-        raise SystemExit(f"STOP: {len(missing)} pair sections not in {cfg.out_dir / 'nodes.jsonl'}; run g1 with a "
-                         "scope that covers concepts/")
+        raise SystemExit(
+            f"STOP: {len(missing)} pair sections not in {cfg.out_dir / 'nodes.jsonl'}; run g1 with a "
+            "scope that covers concepts/"
+        )
 
     cf_prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
     du_prompt = load_prompt(cfg.paths.prompts, DEF_USE_PROMPT)
@@ -71,41 +73,89 @@ def run_variant(cfg: Config, name: str, repeat: int = 0) -> dict[str, Any]:
     t0 = time.perf_counter()
     try:
         for p in sorted(pairs, key=lambda p: p["pair_id"]):
-            j = judge(client, cf_prompt, nodes, p["source"], p["target"],
-                      matched_term=p.get("matched_term") if p["group"] == "g4_candidate" else None, repeat=repeat)
-            rows.append({"pair_id": p["pair_id"], "group": p["group"], "outcome": j.outcome, "answer": j.answer,
-                         "evidence_a_found": j.evidence_a_found, "evidence_b_found": j.evidence_b_found,
-                         "reason": j.reason, "prompt_tokens": j.prompt_tokens,
-                         "completion_tokens": j.completion_tokens, "seconds": j.seconds,
-                         "thinking_chars": j.thinking_chars, "done_reason": j.done_reason,
-                         "cache_hit": j.cache_hit, "llm_call_id": j.llm_call_id})
+            j = judge(
+                client,
+                cf_prompt,
+                nodes,
+                p["source"],
+                p["target"],
+                matched_term=p.get("matched_term") if p["group"] == "g4_candidate" else None,
+                repeat=repeat,
+            )
+            rows.append(
+                {
+                    "pair_id": p["pair_id"],
+                    "group": p["group"],
+                    "outcome": j.outcome,
+                    "answer": j.answer,
+                    "evidence_a_found": j.evidence_a_found,
+                    "evidence_b_found": j.evidence_b_found,
+                    "reason": j.reason,
+                    "prompt_tokens": j.prompt_tokens,
+                    "completion_tokens": j.completion_tokens,
+                    "seconds": j.seconds,
+                    "thinking_chars": j.thinking_chars,
+                    "done_reason": j.done_reason,
+                    "cache_hit": j.cache_hit,
+                    "llm_call_id": j.llm_call_id,
+                }
+            )
         for sid in sorted({p["source"] for p in pairs}):
             s = nodes[sid]
-            res = client.call(du_prompt, repeat=repeat, title=page_title(nodes, s["doc_id"]),
-                              heading=" > ".join(s["heading_path"]), text=s["text"])
+            res = client.call(
+                du_prompt,
+                repeat=repeat,
+                title=page_title(nodes, s["doc_id"]),
+                heading=" > ".join(s["heading_path"]),
+                text=s["text"],
+            )
             p_ = res.parsed
-            du_rows.append({"node_id": sid, "parse_ok": isinstance(p_, dict) and isinstance(p_.get("defines"), list)
-                            and isinstance(p_.get("uses"), list), "prompt_tokens": res.prompt_tokens,
-                            "completion_tokens": res.completion_tokens, "seconds": res.seconds,
-                            "thinking_chars": len(res.thinking or ""), "cache_hit": res.cache_hit})
+            du_rows.append(
+                {
+                    "node_id": sid,
+                    "parse_ok": isinstance(p_, dict)
+                    and isinstance(p_.get("defines"), list)
+                    and isinstance(p_.get("uses"), list),
+                    "prompt_tokens": res.prompt_tokens,
+                    "completion_tokens": res.completion_tokens,
+                    "seconds": res.seconds,
+                    "thinking_chars": len(res.thinking or ""),
+                    "cache_hit": res.cache_hit,
+                }
+            )
         client.unload()
     finally:
         client.close()
 
     out = mc_dir / "results"
     tag = f"{name}_r{repeat}"
-    write_json(out / f"{tag}.json", {
-        "variant": name, "repeat": repeat, "settings": vcfg.llm.model_dump(), "model_digest": _model_digest(vcfg),
-        "prompts": {"counterfactual": cf_prompt.version, "def_use": du_prompt.version},
-        "created_at": now_utc(), "wall_seconds": round(time.perf_counter() - t0, 1),
-        "pairs": rows, "def_use": du_rows})
-    return {"variant": name, "repeat": repeat, "pairs": len(rows), "def_use_calls": len(du_rows),
-            "outcomes": dict(Counter(r["outcome"] for r in rows)),
-            "new_calls": sum(not r["cache_hit"] for r in rows) + sum(not r["cache_hit"] for r in du_rows),
-            "file": str(out / f"{tag}.json")}
+    write_json(
+        out / f"{tag}.json",
+        {
+            "variant": name,
+            "repeat": repeat,
+            "settings": vcfg.llm.model_dump(),
+            "model_digest": _model_digest(vcfg),
+            "prompts": {"counterfactual": cf_prompt.version, "def_use": du_prompt.version},
+            "created_at": now_utc(),
+            "wall_seconds": round(time.perf_counter() - t0, 1),
+            "pairs": rows,
+            "def_use": du_rows,
+        },
+    )
+    return {
+        "variant": name,
+        "repeat": repeat,
+        "pairs": len(rows),
+        "def_use_calls": len(du_rows),
+        "outcomes": dict(Counter(r["outcome"] for r in rows)),
+        "new_calls": sum(not r["cache_hit"] for r in rows) + sum(not r["cache_hit"] for r in du_rows),
+        "file": str(out / f"{tag}.json"),
+    }
 
 
 # ---------------------------------------------------------------- report helpers (pure, unit-tested)
+
 
 def read_labels(path: Path) -> dict[str, str]:
     with path.open(encoding="utf-8-sig", newline="") as f:
@@ -131,10 +181,16 @@ def score(gold: dict[str, str], pred: dict[str, str]) -> dict[str, Any]:
     fp = sum(gold[k] == "no" and pred[k] == "edge" for k in keys)
     fn = sum(gold[k] == "yes" and pred[k] != "edge" for k in keys)
     tn = len(keys) - tp - fp - fn
-    return {"scored": len(keys), "tp": tp, "fp": fp, "fn": fn, "tn": tn,
-            "precision": round(tp / (tp + fp), 4) if tp + fp else None,
-            "recall": round(tp / (tp + fn), 4) if tp + fn else None,
-            "accuracy": round((tp + tn) / len(keys), 4) if keys else None}
+    return {
+        "scored": len(keys),
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "tn": tn,
+        "precision": round(tp / (tp + fp), 4) if tp + fp else None,
+        "recall": round(tp / (tp + fn), 4) if tp + fn else None,
+        "accuracy": round((tp + tn) / len(keys), 4) if keys else None,
+    }
 
 
 def unstable_pairs(runs: list[dict[str, str]]) -> list[str]:
@@ -151,6 +207,7 @@ def _mean_median(xs: list[float]) -> tuple[float | None, float | None]:
 
 
 # ---------------------------------------------------------------- report
+
 
 def merge_gold(first: dict[str, str], batches: dict[str, dict[str, str]]) -> dict[str, str]:
     """First-sheet labels plus each batch sheet's labels; a pair_id in two sheets is an error."""
@@ -179,7 +236,7 @@ def _gold(mc_dir: Path) -> tuple[dict[str, str], str, dict[str, Any]]:
 
 def _gold_first(mc_dir: Path) -> tuple[dict[str, str], str, dict[str, Any]]:
     reviewer_sheets = sorted(mc_dir.glob("sheet_*.csv"))
-    labelled = {p.stem[len("sheet_"):]: read_labels(p) for p in reviewer_sheets}
+    labelled = {p.stem[len("sheet_") :]: read_labels(p) for p in reviewer_sheets}
     labelled = {k: v for k, v in labelled.items() if any(v.values())}
     kappas = {f"{a} vs {b}": cohen_kappa(labelled[a], labelled[b]) for a, b in combinations(sorted(labelled), 2)}
     main = mc_dir / "sheet.csv"
@@ -203,8 +260,10 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
     gold, gold_src, kappas = _gold(mc_dir)
     gold_counts = Counter(v or "empty" for v in gold.values())
     group_of = {p["pair_id"]: p["group"] for p in read_jsonl(mc_dir / "pairs.jsonl")}
-    gold_by_group = {g: dict(Counter(v or "empty" for k, v in gold.items() if group_of.get(k) == g))
-                     for g in sorted(set(group_of.values()))}
+    gold_by_group = {
+        g: dict(Counter(v or "empty" for k, v in gold.items() if group_of.get(k) == g))
+        for g in sorted(set(group_of.values()))
+    }
 
     # pipeline sizes for the time estimate (counted from this config's files)
     nodes = read_jsonl(cfg.out_dir / "nodes.jsonl")
@@ -226,11 +285,26 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
         if cf_mean is not None and du_mean is not None and n_cands is not None:
             g3_h = g3_calls * cf_mean / 3600
             g4_h = (len(sections) * du_mean + n_cands * cf_mean) / 3600
-            est = {"g3_hours": round(g3_h, 1), "g4_hours": round(g4_h, 1), "total_hours": round(g3_h + g4_h, 1),
-                   "over_limit": g3_h + g4_h > mc.max_hours}
+            est = {
+                "g3_hours": round(g3_h, 1),
+                "g4_hours": round(g4_h, 1),
+                "total_hours": round(g3_h + g4_h, 1),
+                "over_limit": g3_h + g4_h > mc.max_hours,
+            }
         variants[name] = {
-            "settings": {k: r0["settings"].get(k) for k in ("model", "thinking", "reasoning_effort", "temperature",
-                                                             "top_p", "top_k", "num_ctx", "max_tokens")},
+            "settings": {
+                k: r0["settings"].get(k)
+                for k in (
+                    "model",
+                    "thinking",
+                    "reasoning_effort",
+                    "temperature",
+                    "top_p",
+                    "top_k",
+                    "num_ctx",
+                    "max_tokens",
+                )
+            },
             "model_digest": r0.get("model_digest"),
             "score": score(gold, pred) if gold else None,
             "score_by_group": score_by_group(gold, pred, group_of) if gold else None,
@@ -248,18 +322,29 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
             "estimate": est,
         }
 
-    precisions = [v["score"]["precision"] for v in variants.values() if v["score"] and v["score"]["precision"] is not None]
+    precisions = [
+        v["score"]["precision"] for v in variants.values() if v["score"] and v["score"]["precision"] is not None
+    ]
     report = {
-        "created_at": now_utc(), "run_id": cfg.run_id,
-        "gold": {"source": gold_src, "counts": dict(gold_counts), "by_group": gold_by_group}, "kappa": kappas,
-        "pipeline_sizes": {"sections": len(sections), "g3_directed_calls": g3_calls, "g4_def_use_calls": len(sections),
-                           "g4_candidates": n_cands, "candidates_file": str(cand_path)},
+        "created_at": now_utc(),
+        "run_id": cfg.run_id,
+        "gold": {"source": gold_src, "counts": dict(gold_counts), "by_group": gold_by_group},
+        "kappa": kappas,
+        "pipeline_sizes": {
+            "sections": len(sections),
+            "g3_directed_calls": g3_calls,
+            "g4_def_use_calls": len(sections),
+            "g4_candidates": n_cands,
+            "candidates_file": str(cand_path),
+        },
         "variants": variants,
         "stop_rules": {
             "all_precision_below": mc.min_precision,
             "all_below": (bool(precisions) and all(p < mc.min_precision for p in precisions)) if gold else None,
             "max_hours": mc.max_hours,
-            "variants_over_time_limit": sorted(k for k, v in variants.items() if v["estimate"] and v["estimate"]["over_limit"]),
+            "variants_over_time_limit": sorted(
+                k for k, v in variants.items() if v["estimate"] and v["estimate"]["over_limit"]
+            ),
         },
     }
     write_json(mc_dir / "report.json", report)
@@ -272,52 +357,90 @@ def _f(x: Any) -> str:
 
 
 def render_md(r: dict[str, Any]) -> str:
-    L = [f"# Model check report ({r['run_id']})", "",
-         f"Generated {r['created_at']} by `depgraph model-check-report`. The code only summarises the numbers; "
-         "choosing the model and thinking mode is the researcher's decision.", "",
-         "**Measured**: answers, scores, seconds and tokens on the labelled pairs. **Estimated**: G3 + G4 hours "
-         "(measured mean seconds × call counts from this run's files).", "",
-         f"Gold labels: {r['gold']['source']} — {r['gold']['counts']}. Pairs labelled `unsure` or empty are not scored. "
-         "Positive = the pipeline would create the edge (`yes` and both quotes found).", ""]
+    L = [
+        f"# Model check report ({r['run_id']})",
+        "",
+        f"Generated {r['created_at']} by `depgraph model-check-report`. The code only summarises the numbers; "
+        "choosing the model and thinking mode is the researcher's decision.",
+        "",
+        "**Measured**: answers, scores, seconds and tokens on the labelled pairs. **Estimated**: G3 + G4 hours "
+        "(measured mean seconds × call counts from this run's files).",
+        "",
+        f"Gold labels: {r['gold']['source']} — {r['gold']['counts']}. Pairs labelled `unsure` or empty are not scored. "
+        "Positive = the pipeline would create the edge (`yes` and both quotes found).",
+        "",
+    ]
     if r["kappa"]:
-        L += ["Cohen's kappa between reviewers: " + "; ".join(
-            f"{k}: κ = {_f(v.get('kappa'))} (n = {v['n']}, agreement {_f(v.get('observed_agreement'))})"
-            for k, v in r["kappa"].items()), ""]
-    L += ["## Quality and cost (repeat 0)", "",
-          "| variant | model | thinking | precision | recall | accuracy | scored | parse err | evidence missing | s/pair mean (median) | def-use s mean | tokens in/out | cut by max_tokens |",
-          "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        L += [
+            "Cohen's kappa between reviewers: "
+            + "; ".join(
+                f"{k}: κ = {_f(v.get('kappa'))} (n = {v['n']}, agreement {_f(v.get('observed_agreement'))})"
+                for k, v in r["kappa"].items()
+            ),
+            "",
+        ]
+    L += [
+        "## Quality and cost (repeat 0)",
+        "",
+        "| variant | model | thinking | precision | recall | accuracy | scored | parse err | evidence missing | s/pair mean (median) | def-use s mean | tokens in/out | cut by max_tokens |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
     for k, v in r["variants"].items():
         s, st = v["score"] or {}, v["settings"]
         think = f"on ({st['reasoning_effort']})" if st["thinking"] else "off"
-        L.append(f"| {k} | `{st['model']}` | {think} | {_f(s.get('precision'))} | {_f(s.get('recall'))} | "
-                 f"{_f(s.get('accuracy'))} | {_f(s.get('scored'))} | {_f(v['parse_error_rate'])} | "
-                 f"{_f(v['evidence_missing_rate'])} | {_f(v['counterfactual_seconds_mean_median'][0])} "
-                 f"({_f(v['counterfactual_seconds_mean_median'][1])}) | {_f(v['def_use_seconds_mean_median'][0])} | "
-                 f"{v['prompt_tokens_mean']}/{v['completion_tokens_mean']} | {v['answers_cut_by_max_tokens']} |")
-    L += ["", "## Precision / recall per group (repeat 0)", "",
-          "Groups are sampled at different rates, so the overall row is not a corpus-wide rate. The pipeline judges "
-          "only G3 window pairs and G4 candidates; random pairs show how often it links unrelated sections.", "",
-          "Gold per group: " + "; ".join(f"{g}: {c}" for g, c in r["gold"].get("by_group", {}).items()), "",
-          "| variant | group | scored | tp | fp | fn | precision | recall |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        L.append(
+            f"| {k} | `{st['model']}` | {think} | {_f(s.get('precision'))} | {_f(s.get('recall'))} | "
+            f"{_f(s.get('accuracy'))} | {_f(s.get('scored'))} | {_f(v['parse_error_rate'])} | "
+            f"{_f(v['evidence_missing_rate'])} | {_f(v['counterfactual_seconds_mean_median'][0])} "
+            f"({_f(v['counterfactual_seconds_mean_median'][1])}) | {_f(v['def_use_seconds_mean_median'][0])} | "
+            f"{v['prompt_tokens_mean']}/{v['completion_tokens_mean']} | {v['answers_cut_by_max_tokens']} |"
+        )
+    L += [
+        "",
+        "## Precision / recall per group (repeat 0)",
+        "",
+        "Groups are sampled at different rates, so the overall row is not a corpus-wide rate. The pipeline judges "
+        "only G3 window pairs and G4 candidates; random pairs show how often it links unrelated sections.",
+        "",
+        "Gold per group: " + "; ".join(f"{g}: {c}" for g, c in r["gold"].get("by_group", {}).items()),
+        "",
+        "| variant | group | scored | tp | fp | fn | precision | recall |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
     for k, v in r["variants"].items():
         for g, s in (v.get("score_by_group") or {}).items():
-            L.append(f"| {k} | {g} | {s['scored']} | {s['tp']} | {s['fp']} | {s['fn']} | {_f(s['precision'])} | "
-                     f"{_f(s['recall'])} |")
+            L.append(
+                f"| {k} | {g} | {s['scored']} | {s['tp']} | {s['fp']} | {s['fn']} | {_f(s['precision'])} | "
+                f"{_f(s['recall'])} |"
+            )
     ps = r["pipeline_sizes"]
-    L += ["", "## Estimated G3 + G4 time (estimate, not measured)", "",
-          f"Counts: {ps['g3_directed_calls']} G3 calls, {ps['g4_def_use_calls']} def-use calls, "
-          f"{_f(ps['g4_candidates'])} G4 candidates (`{ps['candidates_file']}`).", "",
-          "| variant | G3 h | G4 h | total h | over limit |", "| --- | --- | --- | --- | --- |"]
+    L += [
+        "",
+        "## Estimated G3 + G4 time (estimate, not measured)",
+        "",
+        f"Counts: {ps['g3_directed_calls']} G3 calls, {ps['g4_def_use_calls']} def-use calls, "
+        f"{_f(ps['g4_candidates'])} G4 candidates (`{ps['candidates_file']}`).",
+        "",
+        "| variant | G3 h | G4 h | total h | over limit |",
+        "| --- | --- | --- | --- | --- |",
+    ]
     for k, v in r["variants"].items():
         e = v["estimate"] or {}
-        L.append(f"| {k} | {_f(e.get('g3_hours'))} | {_f(e.get('g4_hours'))} | {_f(e.get('total_hours'))} | "
-                 f"{_f(e.get('over_limit'))} |")
+        L.append(
+            f"| {k} | {_f(e.get('g3_hours'))} | {_f(e.get('g4_hours'))} | {_f(e.get('total_hours'))} | "
+            f"{_f(e.get('over_limit'))} |"
+        )
     L += ["", "## Stability", "", "| variant | repeats | pairs whose outcome changed |", "| --- | --- | --- |"]
     for k, v in r["variants"].items():
         L.append(f"| {k} | {v['repeats']} | {len(v['unstable_pairs'])} {v['unstable_pairs'] or ''} |")
     sr = r["stop_rules"]
-    L += ["", "## Plan stop rules", "",
-          f"- Every variant precision < {sr['all_precision_below']}: **{_f(sr['all_below'])}**"
-          + (" (no labels yet)" if sr["all_below"] is None else ""),
-          f"- Estimated G3 + G4 > {sr['max_hours']} h: **{', '.join(sr['variants_over_time_limit']) or 'none'}**", ""]
+    L += [
+        "",
+        "## Plan stop rules",
+        "",
+        f"- Every variant precision < {sr['all_precision_below']}: **{_f(sr['all_below'])}**"
+        + (" (no labels yet)" if sr["all_below"] is None else ""),
+        f"- Estimated G3 + G4 > {sr['max_hours']} h: **{', '.join(sr['variants_over_time_limit']) or 'none'}**",
+        "",
+    ]
     return "\n".join(L)

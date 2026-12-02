@@ -54,7 +54,7 @@ class Edge(BaseModel):
     attrs: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def _check(self) -> "Edge":
+    def _check(self) -> Edge:
         if self.edge_id != edge_id(self.edge_type, self.source, self.target):
             raise ValueError("edge_id must be sha256(type|source|target)")
         if self.edge_type == "CONTAINS" and self.attrs:
@@ -70,6 +70,7 @@ class Edge(BaseModel):
 
 class OutOfScopeLink(BaseModel):
     """A dataset REFERENCES link whose target lies outside scope.doc_prefix; kept out of the graph."""
+
     model_config = ConfigDict(extra="forbid")
 
     dataset_edge_id: str

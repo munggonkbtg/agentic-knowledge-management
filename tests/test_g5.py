@@ -6,14 +6,22 @@ import json
 
 import pytest
 
-from depgraph.g5_neo4j import (EDGE_TYPES, G5Error, batches, edge_row, load_edges_query, node_row,
-                               select_edges)
+from depgraph.g5_neo4j import EDGE_TYPES, G5Error, batches, edge_row, load_edges_query, node_row, select_edges
 from depgraph.schemas import edge_id
 
 
 def e(etype, s, t, **attrs):
-    return {"edge_id": edge_id(etype, s, t), "edge_type": etype, "source": s, "target": t,
-            "cross_document": False, "directed": etype != "RELATED", "method": "m", "run_id": "r", "attrs": attrs}
+    return {
+        "edge_id": edge_id(etype, s, t),
+        "edge_type": etype,
+        "source": s,
+        "target": t,
+        "cross_document": False,
+        "directed": etype != "RELATED",
+        "method": "m",
+        "run_id": "r",
+        "attrs": attrs,
+    }
 
 
 def write(path, rows):
@@ -22,14 +30,33 @@ def write(path, rows):
 
 @pytest.fixture
 def run_dir(tmp_path):
-    write(tmp_path / "edges_structural.jsonl", [e("CONTAINS", "d", "d#a"),
-                                                e("REFERENCES", "d#a", "d#b", count=2, source_unit_ids=["x", "y"],
-                                                  dataset_edge_ids=["1", "2"], target_kind="section")])
-    write(tmp_path / "edges_related.jsonl", [e("RELATED", "d#a", "d#b", cosine=0.95, rank_source=1, rank_target=7),
-                                             e("RELATED", "d#a", "d#c", cosine=0.91, rank_source=None, rank_target=None),
-                                             e("RELATED", "d#b", "d#c", cosine=0.80, rank_source=6, rank_target=9)])
-    write(tmp_path / "edges_depends_within.jsonl", [e("DEPENDS", "d#b", "d#a", evidence_source="q1",
-                                                      evidence_target="q2", reason="r", llm_call_id="k")])
+    write(
+        tmp_path / "edges_structural.jsonl",
+        [
+            e("CONTAINS", "d", "d#a"),
+            e(
+                "REFERENCES",
+                "d#a",
+                "d#b",
+                count=2,
+                source_unit_ids=["x", "y"],
+                dataset_edge_ids=["1", "2"],
+                target_kind="section",
+            ),
+        ],
+    )
+    write(
+        tmp_path / "edges_related.jsonl",
+        [
+            e("RELATED", "d#a", "d#b", cosine=0.95, rank_source=1, rank_target=7),
+            e("RELATED", "d#a", "d#c", cosine=0.91, rank_source=None, rank_target=None),
+            e("RELATED", "d#b", "d#c", cosine=0.80, rank_source=6, rank_target=9),
+        ],
+    )
+    write(
+        tmp_path / "edges_depends_within.jsonl",
+        [e("DEPENDS", "d#b", "d#a", evidence_source="q1", evidence_target="q2", reason="r", llm_call_id="k")],
+    )
     return tmp_path  # no edges_depends_cross.jsonl: a missing file is allowed
 
 

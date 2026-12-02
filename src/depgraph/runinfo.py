@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import platform
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +31,7 @@ def git_info(repo: Path) -> dict[str, Any]:
 
 
 def now_utc() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def record_stage(cfg: Config, stage: str, extra: dict[str, Any] | None = None) -> Path:
@@ -43,9 +43,11 @@ def record_stage(cfg: Config, stage: str, extra: dict[str, Any] | None = None) -
     data["config"] = cfg.dump()
     data["code"] = git_info(code_root)
     data["dataset"] = git_info(cfg.paths.dataset)
-    data["host"] = {"system": platform.system(), "machine": platform.machine(),
-                    "python": platform.python_version()}
-    data.setdefault("stages", {})[stage] = {"finished_at": now_utc(), "code_commit": data["code"]["commit"],
-                                           **(extra or {})}
+    data["host"] = {"system": platform.system(), "machine": platform.machine(), "python": platform.python_version()}
+    data.setdefault("stages", {})[stage] = {
+        "finished_at": now_utc(),
+        "code_commit": data["code"]["commit"],
+        **(extra or {}),
+    }
     write_json(path, data)
     return path

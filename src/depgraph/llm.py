@@ -29,10 +29,11 @@ THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
 # ---------------------------------------------------------------- prompts
 
+
 @dataclass(frozen=True)
 class Prompt:
-    name: str            # e.g. depends_counterfactual_v1
-    version: str         # name + short hash of the file, so an edited file never reuses old cache entries
+    name: str  # e.g. depends_counterfactual_v1
+    version: str  # name + short hash of the file, so an edited file never reuses old cache entries
     system: str
     user: Template
 
@@ -42,11 +43,16 @@ def load_prompt(prompts_dir: Path, name: str) -> Prompt:
     raw = path.read_text(encoding="utf-8")
     parts = re.split(r"^## (system|user)\s*$", raw, flags=re.MULTILINE)
     sections = {parts[i]: parts[i + 1].strip("\n") for i in range(1, len(parts) - 1, 2)}
-    return Prompt(name=name, version=f"{name}@{sha256_text(raw)[:12]}",
-                  system=sections["system"].strip(), user=Template(sections["user"].strip() + "\n"))
+    return Prompt(
+        name=name,
+        version=f"{name}@{sha256_text(raw)[:12]}",
+        system=sections["system"].strip(),
+        user=Template(sections["user"].strip() + "\n"),
+    )
 
 
 # ---------------------------------------------------------------- parsing
+
 
 def strip_thinking(text: str) -> str:
     """Remove <think>...</think> blocks (also an unclosed leading one)."""
@@ -81,7 +87,7 @@ def parse_json_object(text: str) -> dict[str, Any] | None:
                 depth -= 1
                 if depth == 0:
                     try:
-                        obj = json.loads(s[start:i + 1])
+                        obj = json.loads(s[start : i + 1])
                         return obj if isinstance(obj, dict) else None
                     except json.JSONDecodeError:
                         break
@@ -157,10 +163,15 @@ class LLMClient:
             "revision": llm.revision,
             "prompt_version": prompt.version,
             "think": think,
-            "options": {"temperature": llm.temperature, "top_p": llm.top_p, "top_k": llm.top_k,
-                        "num_ctx": llm.num_ctx, "num_predict": llm.max_tokens, "seed": self.cfg.seed + repeat},
-            "messages": [{"role": "system", "content": prompt.system},
-                         {"role": "user", "content": user_text}],
+            "options": {
+                "temperature": llm.temperature,
+                "top_p": llm.top_p,
+                "top_k": llm.top_k,
+                "num_ctx": llm.num_ctx,
+                "num_predict": llm.max_tokens,
+                "seed": self.cfg.seed + repeat,
+            },
+            "messages": [{"role": "system", "content": prompt.system}, {"role": "user", "content": user_text}],
         }
         if repeat:
             req["repeat"] = repeat  # only repeats add the key, so repeat 0 shares the cache with the pipeline
@@ -170,14 +181,31 @@ class LLMClient:
         user_text = prompt.user.substitute(**fields)
         req = self._request(prompt, user_text, repeat)
         key = sha256_text(json.dumps(req, sort_keys=True, ensure_ascii=False))
-        row = self.db.execute("SELECT raw, thinking, parsed_json, prompt_tokens, completion_tokens, seconds, "
-                              "done_reason FROM calls WHERE key = ?", (key,)).fetchone()
+        row = self.db.execute(
+            "SELECT raw, thinking, parsed_json, prompt_tokens, completion_tokens, seconds, "
+            "done_reason FROM calls WHERE key = ?",
+            (key,),
+        ).fetchone()
         if row:
-            return CallResult(key, json.loads(row[2]) if row[2] else None, row[0], row[1], row[3], row[4],
-                              row[5], row[6], cache_hit=True)
+            return CallResult(
+                key,
+                json.loads(row[2]) if row[2] else None,
+                row[0],
+                row[1],
+                row[3],
+                row[4],
+                row[5],
+                row[6],
+                cache_hit=True,
+            )
 
-        body = {"model": req["model"], "messages": req["messages"], "think": req["think"],
-                "options": req["options"], "stream": False}
+        body = {
+            "model": req["model"],
+            "messages": req["messages"],
+            "think": req["think"],
+            "options": req["options"],
+            "stream": False,
+        }
         url = self.cfg.llm.base_url.rstrip("/") + "/api/chat"
         last: Exception | None = None
         for attempt in range(1, 4):
@@ -198,11 +226,33 @@ class LLMClient:
         raw = msg.get("content") or ""
         thinking = msg.get("thinking") or None
         parsed = parse_json_object(raw)
-        res = CallResult(key, parsed, raw, thinking, data.get("prompt_eval_count"), data.get("eval_count"),
-                         round(seconds, 3), data.get("done_reason"), cache_hit=False)
-        self.db.execute("INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (key, prompt.version, req["model"], json.dumps(req, ensure_ascii=False), raw, thinking,
-                         json.dumps(parsed, ensure_ascii=False) if parsed is not None else None,
-                         res.prompt_tokens, res.completion_tokens, res.seconds, res.done_reason, now_utc()))
+        res = CallResult(
+            key,
+            parsed,
+            raw,
+            thinking,
+            data.get("prompt_eval_count"),
+            data.get("eval_count"),
+            round(seconds, 3),
+            data.get("done_reason"),
+            cache_hit=False,
+        )
+        self.db.execute(
+            "INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                key,
+                prompt.version,
+                req["model"],
+                json.dumps(req, ensure_ascii=False),
+                raw,
+                thinking,
+                json.dumps(parsed, ensure_ascii=False) if parsed is not None else None,
+                res.prompt_tokens,
+                res.completion_tokens,
+                res.seconds,
+                res.done_reason,
+                now_utc(),
+            ),
+        )
         self.db.commit()
         return res

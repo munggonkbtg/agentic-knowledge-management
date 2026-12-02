@@ -40,6 +40,7 @@ Pair = dict[str, Any]  # {"source", "target", "cosine", "rank_source", "rank_tar
 
 # ---------------------------------------------------------------- pure helpers (unit-tested)
 
+
 def cosine_matrix(emb: np.ndarray) -> np.ndarray:
     """Cosine of every pair. Rows are re-normalised so the result does not depend on the encoder's flag."""
     x = emb.astype(np.float64)
@@ -70,10 +71,16 @@ def select_pairs(ids: list[str], sims: np.ndarray, min_cosine: float, max_k: int
     out: list[Pair] = []
     for i, j in keep:
         a, b = (i, j) if ids[i] < ids[j] else (j, i)
-        out.append({"source": ids[a], "target": ids[b],
-                    "cosine": round(float(sims[a, b]), COSINE_DECIMALS),
-                    # rank of target in source's list, and of source in target's list (None = beyond max_k)
-                    "rank_source": ranks.get((a, b)), "rank_target": ranks.get((b, a))})
+        out.append(
+            {
+                "source": ids[a],
+                "target": ids[b],
+                "cosine": round(float(sims[a, b]), COSINE_DECIMALS),
+                # rank of target in source's list, and of source in target's list (None = beyond max_k)
+                "rank_source": ranks.get((a, b)),
+                "rank_target": ranks.get((b, a)),
+            }
+        )
     return sorted(out, key=lambda p: (p["source"], p["target"]))
 
 
@@ -93,8 +100,9 @@ def criteria(cfg_thresholds: list[float], cfg_top_k: list[int]) -> dict[str, Cal
     return out
 
 
-def criterion_stats(pairs: list[Pair], doc_of: dict[str, str],
-                    rules: dict[str, Callable[[Pair], bool]]) -> dict[str, Any]:
+def criterion_stats(
+    pairs: list[Pair], doc_of: dict[str, str], rules: dict[str, Callable[[Pair], bool]]
+) -> dict[str, Any]:
     n = len(doc_of)
     out: dict[str, Any] = {}
     for name, rule in rules.items():
@@ -105,9 +113,14 @@ def criterion_stats(pairs: list[Pair], doc_of: dict[str, str],
             deg[p["target"]] += 1
         degrees = [deg.get(x, 0) for x in doc_of]
         cross = sum(doc_of[p["source"]] != doc_of[p["target"]] for p in sel)
-        out[name] = {"edges": len(sel), "cross_document": cross, "within_document": len(sel) - cross,
-                     "edges_per_node_mean": round(2 * len(sel) / n, 3) if n else 0.0,
-                     "degree": quantiles(degrees), "nodes_without_edge": sum(d == 0 for d in degrees)}
+        out[name] = {
+            "edges": len(sel),
+            "cross_document": cross,
+            "within_document": len(sel) - cross,
+            "edges_per_node_mean": round(2 * len(sel) / n, 3) if n else 0.0,
+            "degree": quantiles(degrees),
+            "nodes_without_edge": sum(d == 0 for d in degrees),
+        }
     return out
 
 
@@ -127,14 +140,16 @@ def review_bands(thresholds: list[float], top_k: list[int]) -> list[tuple[str, C
         bands.append((label, lambda p, lo=lo, hi=hi: p["cosine"] >= lo and (hi is None or p["cosine"] < hi)))
     prev = 0
     for k in sorted(top_k):
-        bands.append((f"rank {prev + 1}-{k}",
-                      lambda p, lo=prev, hi=k: (r := _min_rank(p)) is not None and lo < r <= hi))
+        bands.append(
+            (f"rank {prev + 1}-{k}", lambda p, lo=prev, hi=k: (r := _min_rank(p)) is not None and lo < r <= hi)
+        )
         prev = k
     return bands
 
 
-def sample_bands(pairs: list[Pair], thresholds: list[float], top_k: list[int], k: int,
-                 seed: int) -> list[dict[str, Any]]:
+def sample_bands(
+    pairs: list[Pair], thresholds: list[float], top_k: list[int], k: int, seed: int
+) -> list[dict[str, Any]]:
     """k pairs per band, seeded per band label, independent of input order."""
     rows = []
     for label, rule in review_bands(thresholds, top_k):
@@ -147,6 +162,7 @@ def sample_bands(pairs: list[Pair], thresholds: list[float], top_k: list[int], k
 
 # ---------------------------------------------------------------- embedding (GPU / MPS)
 
+
 def embed_texts(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
     import torch
     from sentence_transformers import SentenceTransformer
@@ -157,11 +173,22 @@ def embed_texts(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, An
     model.max_seq_length = emb.max_tokens  # model card: inputs are truncated at 512 tokens
     load_s = time.perf_counter() - t0
     t1 = time.perf_counter()
-    vecs = model.encode([emb.prefix + t for t in texts], batch_size=emb.batch_size,
-                        normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False)
+    vecs = model.encode(
+        [emb.prefix + t for t in texts],
+        batch_size=emb.batch_size,
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+        show_progress_bar=False,
+    )
     encode_s = time.perf_counter() - t1
-    info = {"device": str(model.device), "load_seconds": round(load_s, 2), "encode_seconds": round(encode_s, 2),
-            "max_seq_length": model.max_seq_length, "dim": int(vecs.shape[1]), "torch": torch.__version__}
+    info = {
+        "device": str(model.device),
+        "load_seconds": round(load_s, 2),
+        "encode_seconds": round(encode_s, 2),
+        "max_seq_length": model.max_seq_length,
+        "dim": int(vecs.shape[1]),
+        "torch": torch.__version__,
+    }
     if emb.device.startswith("cuda") and torch.cuda.is_available():
         info["gpu_peak_mem_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
     del model  # free GPU memory before anything else runs
@@ -172,29 +199,60 @@ def embed_texts(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, An
 
 # ---------------------------------------------------------------- stage
 
+
 def _fingerprint(cfg: Config, sections: list[dict]) -> str:
-    parts = {"version": G2_VERSION, "model": cfg.embedding.model, "revision": cfg.embedding.revision,
-             "prefix": cfg.embedding.prefix, "max_tokens": cfg.embedding.max_tokens,
-             "sections": [(s["node_id"], s["content_hash"]) for s in sections]}
+    parts = {
+        "version": G2_VERSION,
+        "model": cfg.embedding.model,
+        "revision": cfg.embedding.revision,
+        "prefix": cfg.embedding.prefix,
+        "max_tokens": cfg.embedding.max_tokens,
+        "sections": [(s["node_id"], s["content_hash"]) for s in sections],
+    }
     return sha256_text(json.dumps(parts, sort_keys=True))
 
 
 def _write_sample(path: Path, rows: list[dict], nodes: dict[str, dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    cols = ["pair_id", "band", "cosine", "rank_source", "rank_target", "same_document",
-            "source", "source_heading", "source_text", "target", "target_heading", "target_text", "label", "note"]
+    cols = [
+        "pair_id",
+        "band",
+        "cosine",
+        "rank_source",
+        "rank_target",
+        "same_document",
+        "source",
+        "source_heading",
+        "source_text",
+        "target",
+        "target_heading",
+        "target_text",
+        "label",
+        "note",
+    ]
     with path.open("w", encoding="utf-8-sig", newline="") as f:  # BOM so Excel reads UTF-8 correctly
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
         for i, r in enumerate(rows, 1):
             a, b = nodes[r["source"]], nodes[r["target"]]
-            w.writerow({"pair_id": f"rel-{i:03d}", "band": r["band"], "cosine": r["cosine"],
-                        "rank_source": r["rank_source"], "rank_target": r["rank_target"],
-                        "same_document": a["doc_id"] == b["doc_id"],
-                        "source": r["source"], "source_heading": " > ".join(a["heading_path"]),
-                        "source_text": a["text"], "target": r["target"],
-                        "target_heading": " > ".join(b["heading_path"]), "target_text": b["text"],
-                        "label": "", "note": ""})
+            w.writerow(
+                {
+                    "pair_id": f"rel-{i:03d}",
+                    "band": r["band"],
+                    "cosine": r["cosine"],
+                    "rank_source": r["rank_source"],
+                    "rank_target": r["rank_target"],
+                    "same_document": a["doc_id"] == b["doc_id"],
+                    "source": r["source"],
+                    "source_heading": " > ".join(a["heading_path"]),
+                    "source_text": a["text"],
+                    "target": r["target"],
+                    "target_heading": " > ".join(b["heading_path"]),
+                    "target_text": b["text"],
+                    "label": "",
+                    "note": "",
+                }
+            )
 
 
 def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
@@ -209,16 +267,29 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
 
     emb_path, ids_path = out / "embeddings.npy", out / "embeddings_ids.json"
     embed_info: dict[str, Any]
-    if not force and emb_path.exists() and ids_path.exists() \
-            and json.loads(ids_path.read_text(encoding="utf-8")).get("fingerprint") == fp:
+    if (
+        not force
+        and emb_path.exists()
+        and ids_path.exists()
+        and json.loads(ids_path.read_text(encoding="utf-8")).get("fingerprint") == fp
+    ):
         vecs = np.load(emb_path)
         embed_info = {"skipped": "embeddings already match nodes; use --force to re-embed"}
     else:
         vecs, embed_info = embed_texts(cfg, [s["text"] for s in sections])
         np.save(emb_path, vecs)
-        write_json(ids_path, {"fingerprint": fp, "model": cfg.embedding.model,
-                              "revision": cfg.embedding.revision, "prefix": cfg.embedding.prefix,
-                              "max_tokens": cfg.embedding.max_tokens, "normalized": True, "node_ids": ids})
+        write_json(
+            ids_path,
+            {
+                "fingerprint": fp,
+                "model": cfg.embedding.model,
+                "revision": cfg.embedding.revision,
+                "prefix": cfg.embedding.prefix,
+                "max_tokens": cfg.embedding.max_tokens,
+                "normalized": True,
+                "node_ids": ids,
+            },
+        )
 
     sims = cosine_matrix(vecs)
     upper = sims[np.triu_indices(len(ids), k=1)]
@@ -226,11 +297,25 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     pairs = select_pairs(ids, sims, min(rel.thresholds), max(rel.top_k))
     doc_of = {s["node_id"]: s["doc_id"] for s in sections}
 
-    edges = [Edge(edge_id=edge_id("RELATED", p["source"], p["target"]), edge_type="RELATED",
-                  source=p["source"], target=p["target"], cross_document=doc_of[p["source"]] != doc_of[p["target"]],
-                  directed=False, method="e5_cosine_topk", run_id=cfg.run_id,
-                  attrs={"cosine": p["cosine"], "rank_source": p["rank_source"], "rank_target": p["rank_target"],
-                         "directed": False}) for p in pairs]
+    edges = [
+        Edge(
+            edge_id=edge_id("RELATED", p["source"], p["target"]),
+            edge_type="RELATED",
+            source=p["source"],
+            target=p["target"],
+            cross_document=doc_of[p["source"]] != doc_of[p["target"]],
+            directed=False,
+            method="e5_cosine_topk",
+            run_id=cfg.run_id,
+            attrs={
+                "cosine": p["cosine"],
+                "rank_source": p["rank_source"],
+                "rank_target": p["rank_target"],
+                "directed": False,
+            },
+        )
+        for p in pairs
+    ]
     n_edges = write_jsonl(out / "edges_related.jsonl", edges, Edge, "edge_id")
 
     rules = criteria(rel.thresholds, rel.top_k)
@@ -245,15 +330,26 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
         "created_at": now_utc(),
         "fingerprint": fp,
         "measured": "all values are counted from the data; nothing is estimated",
-        "embedding": {"model": cfg.embedding.model, "revision": cfg.embedding.revision,
-                      "prefix": cfg.embedding.prefix, "max_tokens": cfg.embedding.max_tokens, **embed_info},
+        "embedding": {
+            "model": cfg.embedding.model,
+            "revision": cfg.embedding.revision,
+            "prefix": cfg.embedding.prefix,
+            "max_tokens": cfg.embedding.max_tokens,
+            **embed_info,
+        },
         "sections": len(ids),
         "sections_truncated_for_embedding": sum(bool(s["truncated_for_embedding"]) for s in sections),
         "pairs_total": int(upper.size),
         "cosine_all_pairs": {
-            "quantiles": {k: round(float(v), 4) for k, v in
-                          zip(["min", "p10", "p25", "p50", "p75", "p90", "p99", "max"],
-                              np.quantile(upper, [0, .1, .25, .5, .75, .9, .99, 1]))} if upper.size else {},
+            "quantiles": {
+                k: round(float(v), 4)
+                for k, v in zip(
+                    ["min", "p10", "p25", "p50", "p75", "p90", "p99", "max"],
+                    np.quantile(upper, [0, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 1]),
+                )
+            }
+            if upper.size
+            else {},
             "mean": round(float(upper.mean()), 4) if upper.size else None,
             "histogram": cosine_histogram(upper, rel.histogram_step),
             "pairs_at_or_above_0.99": int((upper >= 0.99).sum()),

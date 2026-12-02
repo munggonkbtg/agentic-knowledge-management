@@ -30,9 +30,13 @@ def check_ollama(cfg: Config) -> dict[str, Any]:
     if not out["model_available"]:
         out["ok"] = False
         return out
-    body = {"model": cfg.llm.model, "stream": False, "think": False,
-            "options": {"num_predict": 16, "num_ctx": cfg.llm.num_ctx},
-            "messages": [{"role": "user", "content": "Reply with the single word OK."}]}
+    body = {
+        "model": cfg.llm.model,
+        "stream": False,
+        "think": False,
+        "options": {"num_predict": 16, "num_ctx": cfg.llm.num_ctx},
+        "messages": [{"role": "user", "content": "Reply with the single word OK."}],
+    }
     errors: list[str] = []
     for attempt in range(1, 4):  # first call may fail while Ollama is still loading the model
         t0 = time.perf_counter()
@@ -48,7 +52,8 @@ def check_ollama(cfg: Config) -> dict[str, Any]:
                 "content": (msg.get("content") or "")[:80],
                 "thinking_chars": len(msg.get("thinking") or ""),
                 "done_reason": data.get("done_reason"),
-                "prompt_tokens": data.get("prompt_eval_count"), "completion_tokens": data.get("eval_count"),
+                "prompt_tokens": data.get("prompt_eval_count"),
+                "completion_tokens": data.get("eval_count"),
                 "note": "native /api/chat with think=false",
             }
             out["ok"] = True
@@ -66,9 +71,14 @@ def check_ollama(cfg: Config) -> dict[str, Any]:
 def check_tokenizer(cfg: Config) -> dict[str, Any]:
     try:
         from .tokens import embedding_token_count
+
         n = embedding_token_count(cfg.embedding, "Pods are the smallest deployable units.")
-        return {"ok": True, "model": cfg.embedding.model, "sample_tokens": n,
-                "note": "tokenizer only; model weights are loaded in G2"}
+        return {
+            "ok": True,
+            "model": cfg.embedding.model,
+            "sample_tokens": n,
+            "note": "tokenizer only; model weights are loaded in G2",
+        }
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "model": cfg.embedding.model, "error": f"{type(e).__name__}: {e}"}
 
@@ -79,15 +89,20 @@ def check_neo4j(cfg: Config) -> dict[str, Any]:
         return {"ok": None, "status": "not checked: NEO4J_* not set in .env"}
     try:
         from neo4j import GraphDatabase
-        with GraphDatabase.driver(os.environ["NEO4J_URI"],
-                                  auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"])) as drv:
+
+        with GraphDatabase.driver(
+            os.environ["NEO4J_URI"], auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"])
+        ) as drv:
             drv.verify_connectivity()
             info = drv.get_server_info()
-            rec = drv.execute_query("CALL dbms.components() YIELD name, versions, edition "
-                                    "RETURN name, versions, edition").records
-        return {"ok": True, "agent": info.agent,
-                "components": [{"name": r["name"], "versions": r["versions"], "edition": r["edition"]}
-                               for r in rec]}
+            rec = drv.execute_query(
+                "CALL dbms.components() YIELD name, versions, edition RETURN name, versions, edition"
+            ).records
+        return {
+            "ok": True,
+            "agent": info.agent,
+            "components": [{"name": r["name"], "versions": r["versions"], "edition": r["edition"]} for r in rec],
+        }
     except Exception as e:  # noqa: BLE001
         # only the exception type: never risk echoing connection details into stats or logs
         return {"ok": False, "error": type(e).__name__}

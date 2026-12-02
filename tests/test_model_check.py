@@ -10,14 +10,23 @@ from depgraph.model_check import SHEET_COLS, _has_labels, sample_pairs, write_sh
 
 
 def sec(doc, i, tokens=100):
-    return {"node_id": f"{doc}#s{i}", "doc_id": doc, "order": i, "n_tokens": tokens,
-            "heading_path": [doc, f"s{i}"], "text": f"text {doc} {i}", "node_type": "Section"}
+    return {
+        "node_id": f"{doc}#s{i}",
+        "doc_id": doc,
+        "order": i,
+        "n_tokens": tokens,
+        "heading_path": [doc, f"s{i}"],
+        "text": f"text {doc} {i}",
+        "node_type": "Section",
+    }
 
 
 SECTIONS = [sec(d, i) for d in ("a.md", "b.md", "c.md") for i in range(8)] + [sec("a.md", 99, tokens=3)]
-CANDS = [{"source": f"a.md#s{i}", "target": f"b.md#s{j}", "matched_term": "pod", "match": "exact", "score": 1.0}
-         for i in range(8) for j in range(3)] + \
-        [{"source": "a.md#s99", "target": "b.md#s0", "matched_term": "x", "match": "exact", "score": 1.0}]
+CANDS = [
+    {"source": f"a.md#s{i}", "target": f"b.md#s{j}", "matched_term": "pod", "match": "exact", "score": 1.0}
+    for i in range(8)
+    for j in range(3)
+] + [{"source": "a.md#s99", "target": "b.md#s0", "matched_term": "x", "match": "exact", "score": 1.0}]
 
 
 def test_groups_sizes_unique_and_seeded():
@@ -41,8 +50,9 @@ def test_short_sections_left_out_and_window_pairs_same_doc():
 
 def test_sheet_hides_group_and_term(tmp_path):
     pairs = sample_pairs(SECTIONS, CANDS, window=2, per_group=2, seed=13, min_tokens=20)
-    nodes = {s["node_id"]: s for s in SECTIONS} | {d: {"heading_path": [d.upper()], "text": "whole page"}
-                                                  for d in ("a.md", "b.md", "c.md")}
+    nodes = {s["node_id"]: s for s in SECTIONS} | {
+        d: {"heading_path": [d.upper()], "text": "whole page"} for d in ("a.md", "b.md", "c.md")
+    }
     path = tmp_path / "sheet.csv"
     write_sheet(path, sorted(pairs, key=lambda p: p["pair_id"]), nodes)
     with path.open(encoding="utf-8-sig", newline="") as f:
@@ -68,6 +78,7 @@ def test_small_pools_do_not_fail(n):
 
 def test_extra_batch_adds_new_pairs_only_and_is_seeded():
     from depgraph.model_check import sample_extra
+
     first = sample_pairs(SECTIONS, CANDS, window=2, per_group=5, seed=13, min_tokens=20)
     extra = {"g4_candidate": 4, "g3_window": 6}
     e1 = sample_extra(SECTIONS, CANDS, 2, extra, 13, 20, first)
@@ -86,10 +97,11 @@ def test_later_batches_found_in_pairs_or_meta(tmp_path):
     import json
 
     from depgraph.model_check import later_batches
+
     assert later_batches(tmp_path) == []
     (tmp_path / "pairs.jsonl").write_text(
-        json.dumps({"pair_id": "mc-01"}) + "\n" + json.dumps({"pair_id": "mc-31", "batch": 2}) + "\n",
-        encoding="utf-8")
+        json.dumps({"pair_id": "mc-01"}) + "\n" + json.dumps({"pair_id": "mc-31", "batch": 2}) + "\n", encoding="utf-8"
+    )
     assert later_batches(tmp_path) == [2]
     (tmp_path / "pairs.jsonl").write_text(json.dumps({"pair_id": "mc-01"}) + "\n", encoding="utf-8")
     assert later_batches(tmp_path) == []

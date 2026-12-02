@@ -55,11 +55,24 @@ def check_stop(js: list[Judgement], cfg: Config) -> dict[str, Any] | None:
 
 
 def to_edge(j: Judgement, run_id: str, distance: int) -> Edge:
-    return Edge(edge_id=edge_id("DEPENDS", j.source, j.target), edge_type="DEPENDS", source=j.source,
-                target=j.target, cross_document=False, directed=True, method="window+counterfactual",
-                run_id=run_id, attrs={"evidence_source": j.evidence_a, "evidence_target": j.evidence_b,
-                                      "reason": j.reason, "llm_call_id": j.llm_call_id,
-                                      "window_distance": distance, "prompt": PROMPT_NAME})
+    return Edge(
+        edge_id=edge_id("DEPENDS", j.source, j.target),
+        edge_type="DEPENDS",
+        source=j.source,
+        target=j.target,
+        cross_document=False,
+        directed=True,
+        method="window+counterfactual",
+        run_id=run_id,
+        attrs={
+            "evidence_source": j.evidence_a,
+            "evidence_target": j.evidence_b,
+            "reason": j.reason,
+            "llm_call_id": j.llm_call_id,
+            "window_distance": distance,
+            "prompt": PROMPT_NAME,
+        },
+    )
 
 
 def run_g3(cfg: Config) -> dict[str, Any]:
@@ -82,8 +95,12 @@ def run_g3(cfg: Config) -> dict[str, Any]:
             js.append(j)
             dist[(a, b)] = d
             if k % 25 == 0 or k == len(pairs):
-                print(f"[g3] {k}/{len(pairs)} calls, {sum(x.outcome == 'edge' for x in js)} edges, "
-                      f"{time.perf_counter() - t0:.0f}s", file=sys.stderr, flush=True)
+                print(
+                    f"[g3] {k}/{len(pairs)} calls, {sum(x.outcome == 'edge' for x in js)} edges, "
+                    f"{time.perf_counter() - t0:.0f}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
             stopped = check_stop(js, cfg)
             if stopped:
                 break
@@ -92,8 +109,9 @@ def run_g3(cfg: Config) -> dict[str, Any]:
 
     edges = [to_edge(j, cfg.run_id, dist[(j.source, j.target)]) for j in js if j.outcome == "edge"]
     unsure = [j.record() | {"window_distance": dist[(j.source, j.target)]} for j in js if j.outcome == "unsure"]
-    judgements = [j.record() | {"window_distance": dist[(j.source, j.target)],
-                                "pair_id": f"{j.source}=>{j.target}"} for j in js]
+    judgements = [
+        j.record() | {"window_distance": dist[(j.source, j.target)], "pair_id": f"{j.source}=>{j.target}"} for j in js
+    ]
     write_jsonl(out / "edges_depends_within.jsonl", edges, Edge, "edge_id")
     for r in unsure:
         r["pair_id"] = f"{r['source']}=>{r['target']}"
@@ -106,18 +124,28 @@ def run_g3(cfg: Config) -> dict[str, Any]:
         "run_id": cfg.run_id,
         "created_at": now_utc(),
         "measured": "all values are counted from this run; nothing is estimated",
-        "model": cfg.llm.model, "thinking": cfg.llm.thinking, "reasoning_effort": cfg.llm.reasoning_effort,
-        "prompt": prompt.version, "window": cfg.depends.window,
-        "sections": n_sec, "directed_pairs_planned": len(pairs), "directed_pairs_checked": len(js),
-        "edges": len(edges), "edges_per_section": round(len(edges) / n_sec, 3) if n_sec else 0.0,
-        "edges_by_distance": {str(d): sum(1 for e in edges if e.attrs["window_distance"] == d)
-                              for d in range(1, cfg.depends.window + 1)},
+        "model": cfg.llm.model,
+        "thinking": cfg.llm.thinking,
+        "reasoning_effort": cfg.llm.reasoning_effort,
+        "prompt": prompt.version,
+        "window": cfg.depends.window,
+        "sections": n_sec,
+        "directed_pairs_planned": len(pairs),
+        "directed_pairs_checked": len(js),
+        "edges": len(edges),
+        "edges_per_section": round(len(edges) / n_sec, 3) if n_sec else 0.0,
+        "edges_by_distance": {
+            str(d): sum(1 for e in edges if e.attrs["window_distance"] == d) for d in range(1, cfg.depends.window + 1)
+        },
         "unsure": len(unsure),
         "wall_seconds": round(time.perf_counter() - t0, 1),
         **call_stats(js),
-        "stop_rule": {"checked_after": cfg.depends.stop_check_calls, "limit": cfg.depends.stop_max_rate,
-                      "first_calls": failure_rates(js[:cfg.depends.stop_check_calls]),
-                      "stopped": stopped},
+        "stop_rule": {
+            "checked_after": cfg.depends.stop_check_calls,
+            "limit": cfg.depends.stop_max_rate,
+            "first_calls": failure_rates(js[: cfg.depends.stop_check_calls]),
+            "stopped": stopped,
+        },
     }
     write_json(out / "stats" / "g3_depends_within.json", stats)
     write_json(cfg.run_dir / "stats_g3.json", stats)

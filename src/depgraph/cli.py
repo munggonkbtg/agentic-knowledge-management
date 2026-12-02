@@ -30,13 +30,20 @@ def main(argv: list[str] | None = None) -> int:
     g2.add_argument("--force", action="store_true", help="re-embed even if embeddings match the nodes")
     sub.add_parser("g3", help="DEPENDS within documents (LLM, cached)")
     g4 = sub.add_parser("g4", help="DEPENDS across documents: def-use, candidates, counterfactual (LLM, cached)")
-    g4.add_argument("--candidates-only", action="store_true",
-                    help="stop after def-use and candidate matching (no counterfactual calls)")
+    g4.add_argument(
+        "--candidates-only",
+        action="store_true",
+        help="stop after def-use and candidate matching (no counterfactual calls)",
+    )
     sub.add_parser("g5", help="load this run into Neo4j (credentials from .env) and run the checks")
     mcs = sub.add_parser("model-check-sheet", help="sample the 30 model-check pairs and write the labelling sheet")
     mcs.add_argument("--reviewers", default="", help="comma-separated names: one sheet copy per reviewer")
-    sub.add_parser("model-check-extend", help="add the model_check.extra pairs as batch 2 (own sheet; first sheet kept)")
-    mcr = sub.add_parser("model-check-run", help="run one model-check variant on all pairs in pairs.jsonl (LLM, cached)")
+    sub.add_parser(
+        "model-check-extend", help="add the model_check.extra pairs as batch 2 (own sheet; first sheet kept)"
+    )
+    mcr = sub.add_parser(
+        "model-check-run", help="run one model-check variant on all pairs in pairs.jsonl (LLM, cached)"
+    )
     mcr.add_argument("--variant", required=True, help="a key of model_check.variants")
     mcr.add_argument("--repeat", type=int, default=0, help="0 = main run; 1, 2, ... = stability re-runs")
     mrep = sub.add_parser("model-check-report", help="summarise all variant runs against the human labels")
@@ -47,6 +54,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stage == "g0":
         from .g0_corpus import run_g0
+
         stats = run_g0(cfg, check_env=not args.no_env)
         _print_summary(stats)
         if not stats["checksum"]["ok"]:
@@ -56,28 +64,38 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stage == "g1":
         from .g1_structural import run_g1
+
         stats = run_g1(cfg, force=args.force)
         _print_summary(stats)
         return 0
 
     if args.stage == "g3":
         from .g3_depends_within import StopRule, run_g3
+
         try:
             stats = run_g3(cfg)
         except StopRule:
-            print("STOP: parse failures or missing evidence over the limit in the first calls; "
-                  f"see {cfg.out_dir / 'stats' / 'g3_depends_within.json'}", file=sys.stderr)
+            print(
+                "STOP: parse failures or missing evidence over the limit in the first calls; "
+                f"see {cfg.out_dir / 'stats' / 'g3_depends_within.json'}",
+                file=sys.stderr,
+            )
             return 3
         _print_summary(stats)
         return 0
 
     if args.stage == "g4":
-        from .g4_depends_cross import StopRule as G4Stop, run_g4
+        from .g4_depends_cross import StopRule as G4Stop
+        from .g4_depends_cross import run_g4
+
         try:
             stats = run_g4(cfg, candidates_only=args.candidates_only)
         except G4Stop as e:
-            reason = ("post-G4 checkpoint: fewer than 0.1 cross-document DEPENDS per section" if e.code == 4
-                      else "parse failures or missing evidence over the limit in the first calls")
+            reason = (
+                "post-G4 checkpoint: fewer than 0.1 cross-document DEPENDS per section"
+                if e.code == 4
+                else "parse failures or missing evidence over the limit in the first calls"
+            )
             print(f"STOP: {reason}; see {cfg.out_dir / 'stats' / 'g4_depends_cross.json'}", file=sys.stderr)
             return int(e.code)
         _print_summary(stats)
@@ -85,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stage == "g5":
         from .g5_neo4j import G5Error, run_g5
+
         try:
             stats = run_g5(cfg)
         except G5Error as e:
@@ -98,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stage == "model-check-sheet":
         from .model_check import build_sheet
+
         reviewers = [r.strip() for r in args.reviewers.split(",") if r.strip()]
         stats = build_sheet(cfg, cfg.paths.model_check, reviewers)
         _print_summary(stats)
@@ -105,23 +125,28 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stage == "model-check-extend":
         from .model_check import build_extra_sheet
+
         _print_summary(build_extra_sheet(cfg, cfg.paths.model_check))
         return 0
 
     if args.stage == "model-check-run":
         from .model_check_run import run_variant
+
         _print_summary(run_variant(cfg, args.variant, args.repeat))
         return 0
 
     if args.stage == "model-check-report":
         from pathlib import Path as _P
+
         from .model_check_run import build_report
+
         rep = build_report(cfg, _P(args.candidates_file) if args.candidates_file else None)
         print((cfg.paths.model_check / "report.md").read_text(encoding="utf-8"))
         return 0
 
     if args.stage == "g2":
         from .g2_related import run_g2
+
         stats = run_g2(cfg, force=args.force)
         _print_summary(stats)
         return 0

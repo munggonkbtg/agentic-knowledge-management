@@ -15,10 +15,10 @@ K8S_FILES = ("documents.jsonl", "units.jsonl", "edges.jsonl", "link_masks.jsonl"
 
 @dataclass
 class Corpus:
-    units: dict[str, dict[str, Any]]            # every unit in the corpus, by unit_id
-    edges: list[dict[str, Any]]                 # every dataset edge
-    masks: list[dict[str, Any]]                 # link_masks.jsonl
-    scope_docs: list[str]                       # doc_ids in scope, sorted
+    units: dict[str, dict[str, Any]]  # every unit in the corpus, by unit_id
+    edges: list[dict[str, Any]]  # every dataset edge
+    masks: list[dict[str, Any]]  # link_masks.jsonl
+    scope_docs: list[str]  # doc_ids in scope, sorted
     scope_doc_set: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
@@ -26,8 +26,9 @@ class Corpus:
 
 
 def select_docs(units: dict[str, dict[str, Any]], doc_prefix: str, limit: int | None) -> list[str]:
-    docs = sorted(u["doc_id"] for u in units.values()
-                  if u["unit_type"] == "document" and u["doc_id"].startswith(doc_prefix))
+    docs = sorted(
+        u["doc_id"] for u in units.values() if u["unit_type"] == "document" and u["doc_id"].startswith(doc_prefix)
+    )
     return docs[:limit] if limit is not None else docs
 
 
@@ -49,6 +50,5 @@ def manifest_check(cfg: Config, files: tuple[str, ...] = K8S_FILES) -> dict[str,
         path: Path = cfg.k8s_dir / name
         expected = manifest["files"].get(key, {}).get("sha256")
         actual = sha256_file(path) if path.exists() else None
-        out[key] = {"expected": expected, "actual": actual,
-                    "match": expected is not None and expected == actual}
+        out[key] = {"expected": expected, "actual": actual, "match": expected is not None and expected == actual}
     return out
