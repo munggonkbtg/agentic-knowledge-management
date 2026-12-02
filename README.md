@@ -82,7 +82,7 @@ the tests replace them with small fakes.
 
 ```
 uv sync --extra embed            # without --extra embed, uv removes torch from .venv
-uv run pytest                    # 117 tests, ~5 s; add --cov=depgraph for coverage
+uv run pytest                    # 128 tests, ~5 s; add --cov=depgraph for coverage
 uv run ruff check .              # lint (pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify)
 uv run ruff format .             # formatting, line length 120
 uv run mypy                      # type check of src/depgraph (all functions annotated)

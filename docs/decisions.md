@@ -18,7 +18,7 @@ Each item says who decided it. Anything not listed follows the plan as written.
 7. **`REFERENCES` that point at a whole page** (1,472 of 2,307 dataset links) are mapped to that page's
    `<doc_id>#_intro` section; if a page has no `_intro` section (1 page in `concepts/`), to its first section by `order`.
    `attrs.target_kind` keeps the original target type (`document`, `section`, or `block`). Agreed with the researcher.
-8. **Masked links are still present in `edges.jsonl`** (all 388). G1 removes them by `edge_id` before lifting.
+8. **Masked links are still present in `edges.jsonl`** (all 388). G1 removes them by `edge_id` before lifting, and (from `g1-v2`, decision 51) removes the link from node text too.
 9. Self-loops created by lifting (a section linking to its own anchor) are dropped and counted in `stats_g1.json`
    *(the file is `output/<run_id>/stats/g1_structural.json`; per-stage stats live under `output/<run_id>/stats/`,
    and G3-G5 also copy theirs to `runs/<run_id>/stats_g<N>.json`)*.
@@ -160,6 +160,21 @@ Each item says who decided it. Anything not listed follows the plan as written.
     on error paths: HTTP 4xx from Ollama fails at once instead of after ~30 s of retries; a response without a
     `message` raises instead of becoming an empty answer; a misspelled config or model-check variant key is an
     error; Neo4j writes run as one managed transaction per batch. Details: `docs/audit_2026-12.md`.
+
+## Masked links in text (2026-12-02)
+
+51. **Masked links are removed from node text, not only from the edges (bug fix, changes results).** Up to `g1-v1`,
+    G1 dropped the masked REFERENCES edges (decision 8) but copied `units.text` unchanged, so the hidden link's URL
+    stayed in the text of its section and document: 9 of 9 masks in `dev-pods-01` and 150 of 150 in
+    `dev-concepts-01` were visible to G2 (embeddings), G3/G4 (LLM prompts) and G5 (Neo4j). kms-dataset's
+    `graph.apply_masks` states that experiments must build from the masked view. From `g1-v2`, G1 applies
+    `core/masking.py`, the same rule as kms-dataset's `_remove_link` (the link becomes its anchor text, in the source
+    unit and every ancestor), recomputes `content_hash` for changed text and keeps the dataset's `n_tokens` (counted
+    on the unmasked text). A new G1 check, `masked_links_in_text`, stops the run if a masked URL is still in a
+    node's text. Checked on the real data: 0 left in every config; the masked source-unit text equals
+    `link_masks.jsonl` `masked_text` for all 388 masks. Effect: every run made before this fix has to be redone from
+    G1 (177 node texts change on `concepts/`, 11 on `dev-pods-01`); G2 re-embeds, G3/G4 make new LLM calls only for
+    pairs that include a changed section (the cache key holds the filled prompt), and G5 reloads.
 
 ## Observations to carry forward
 

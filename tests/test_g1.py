@@ -4,10 +4,20 @@ from __future__ import annotations
 
 import pytest
 
+from depgraph.core.hashing import sha256_text
 from depgraph.core.schemas import Edge, edge_id
 from depgraph.pipeline.g1_structural import build_structural, page_section, to_section, validate_graph
 
 A, B, C = "docs/a.md", "docs/b.md", "other/c.md"
+KEEP = "an [unmasked link](/docs/c/) stays"
+MASK = {
+    "edge_id": "masked",
+    "source_unit_id": A + "#x/y#l1",
+    "ancestor_unit_ids": [A + "#x/y", A + "#x", A],
+    "raw_link": "/docs/b/#second",
+    "rendered_href": "/docs/b/#second",
+    "anchor_text": "page b",
+}
 
 
 def unit(uid, doc, utype, parent, order, text="text"):
@@ -26,12 +36,12 @@ def unit(uid, doc, utype, parent, order, text="text"):
 
 def corpus():
     us = [
-        unit(A, A, "document", None, 0),
+        unit(A, A, "document", None, 0, text=f"A\n\n- see [page b](/docs/b/#second)\n\n{KEEP}"),
         unit(A + "#_intro", A, "section", A, 1),
         unit(A + "#_intro#p1", A, "paragraph", A + "#_intro", 2),
         unit(A + "#x", A, "section", A, 3),
-        unit(A + "#x/y", A, "section", A + "#x", 4),
-        unit(A + "#x/y#l1", A, "list", A + "#x/y", 5),
+        unit(A + "#x/y", A, "section", A + "#x", 4, text=f"Y\n\n- see [page b](/docs/b/#second)\n\n{KEEP}"),
+        unit(A + "#x/y#l1", A, "list", A + "#x/y", 5, text="- see [page b](/docs/b/#second)"),
         unit(A + "#x/y#p2", A, "paragraph", A + "#x/y", 6),
         # B has no _intro section: a page link falls back to its first section by order
         unit(B, B, "document", None, 0),
@@ -77,7 +87,7 @@ def dataset_edges():
 
 def build(scope=(A, B)):
     return build_structural(
-        corpus(), dataset_edges(), [{"edge_id": "masked"}], list(scope), "test-run", needs_truncation=lambda text: False
+        corpus(), dataset_edges(), [MASK], list(scope), "test-run", needs_truncation=lambda text: False
     )
 
 
@@ -124,6 +134,30 @@ def test_masked_link_removed_before_lifting():
     assert (A + "#x/y", B + "#second") not in by_pair(res)
 
 
+def test_masked_link_removed_from_text_of_source_and_ancestors():
+    res = build()
+    nodes = {n.node_id: n for n in res.nodes}
+    for nid in (A + "#x/y", A):
+        assert "/docs/b/#second" not in nodes[nid].text
+        assert "- see page b" in nodes[nid].text
+        assert KEEP in nodes[nid].text
+        assert nodes[nid].content_hash == sha256_text(nodes[nid].text)
+    assert nodes[A + "#x"].text == "text" and nodes[A + "#x"].content_hash == "h"  # untouched ancestor
+    assert res.counts["masks_applied"] == 1
+    assert res.counts["masks_link_not_found"] == 0
+    assert res.counts["nodes_text_masked"] == 2
+
+
+def test_validate_graph_catches_masked_link_in_text():
+    res = build_structural(corpus(), dataset_edges(), [], [A, B], "t", needs_truncation=lambda text: False)
+    assert validate_graph(res.nodes, res.edges, [MASK])["masked_links_in_text"] == ["masked"]
+
+
+def test_masks_out_of_scope_are_not_applied():
+    res = build(scope=(B,))
+    assert res.counts.get("masks_applied", 0) == 0
+
+
 def test_out_of_scope_and_self_loop():
     res = build()
     assert [o.dataset_edge_id for o in res.out_of_scope] == ["r5"]
@@ -137,7 +171,7 @@ def test_contains_only_structural_and_tree():
     pairs = set(by_pair(res, "CONTAINS"))
     assert (A + "#x", A + "#x/y") in pairs
     assert all("#p" not in t and "#l" not in t for _, t in pairs)
-    assert not any(validate_graph(res.nodes, res.edges, {"masked"}).values())
+    assert not any(validate_graph(res.nodes, res.edges, [MASK]).values())
 
 
 def test_scope_limits_nodes():

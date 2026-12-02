@@ -3,7 +3,10 @@
 Inputs (kms-dataset, read-only): units.jsonl, edges.jsonl, link_masks.jsonl.
 Outputs (output/<run_id>/): nodes.jsonl, edges_structural.jsonl, edges_out_of_scope.jsonl, stats/g1_structural.json.
 
-- Nodes: units of type document and section whose doc is in scope.
+- Nodes: units of type document and section whose doc is in scope. Masked links are removed from their text
+  first (the link becomes its anchor text, in the source unit and every ancestor; decision 51), so the hidden
+  URL reaches neither the embeddings, the LLM nor Neo4j. `content_hash` is recomputed for changed text;
+  `n_tokens` stays the dataset's count of the unmasked text.
 - CONTAINS: dataset edges document -> section and section -> section only.
 - REFERENCES: masked links removed first (by dataset edge_id); source and target lifted to the enclosing
   section; a link to a whole page points at the page's `_intro` section (first section by order if none);
@@ -19,12 +22,13 @@ from typing import Any
 
 from depgraph.config import Config
 from depgraph.core.hashing import sha256_text
+from depgraph.core.masking import mask_href, masked_texts, remove_link
 from depgraph.core.schemas import Edge, Node, OutOfScopeLink, edge_id
 from depgraph.infra.dataset import K8S_FILES, load_corpus, manifest_check
 from depgraph.infra.jsonl import write_json, write_jsonl
 from depgraph.infra.runinfo import now_utc, record_stage
 
-G1_VERSION = "g1-v1"  # bump when the logic changes; part of the resume fingerprint
+G1_VERSION = "g1-v2"  # bump when the logic changes; part of the resume fingerprint (v2: masked links out of text)
 STRUCTURAL = ("document", "section")
 INTRO_SUFFIX = "#_intro"
 
@@ -81,33 +85,42 @@ def build_structural(
 ) -> G1Result:
     scope = set(scope_docs)
     masked_ids = {m["edge_id"] for m in masks}
+    c: Counter[str] = Counter()
 
-    # ---- nodes
+    # ---- nodes (masked links removed from the text first)
+    masked, mask_counts = masked_texts(
+        units, [m for m in masks if units.get(m["source_unit_id"], {}).get("doc_id") in scope]
+    )
+    c.update(mask_counts)
     sections_by_doc: dict[str, list[dict]] = defaultdict(list)
     for u in units.values():
         if u["unit_type"] == "section":
             sections_by_doc[u["doc_id"]].append(u)
-    nodes = [
-        Node(
-            node_id=u["unit_id"],
-            node_type="Document" if u["unit_type"] == "document" else "Section",
-            doc_id=u["doc_id"],
-            heading_path=u["heading_path"],
-            order=u["order"],
-            text=u["text"],
-            content_hash=u["content_hash"],
-            n_tokens=u["n_tokens"],
-            truncated_for_embedding=needs_truncation(u["text"]) if u["unit_type"] == "section" else False,
-            parent_id=u.get("parent_id"),
-            run_id=run_id,
+    nodes = []
+    for u in units.values():
+        if u["unit_type"] not in STRUCTURAL or u["doc_id"] not in scope:
+            continue
+        text = masked.get(u["unit_id"], u["text"])
+        changed = u["unit_id"] in masked
+        c["nodes_text_masked"] += changed
+        nodes.append(
+            Node(
+                node_id=u["unit_id"],
+                node_type="Document" if u["unit_type"] == "document" else "Section",
+                doc_id=u["doc_id"],
+                heading_path=u["heading_path"],
+                order=u["order"],
+                text=text,
+                content_hash=sha256_text(text) if changed else u["content_hash"],
+                n_tokens=u["n_tokens"],
+                truncated_for_embedding=needs_truncation(text) if u["unit_type"] == "section" else False,
+                parent_id=u.get("parent_id"),
+                run_id=run_id,
+            )
         )
-        for u in units.values()
-        if u["unit_type"] in STRUCTURAL and u["doc_id"] in scope
-    ]
     node_ids = {n.node_id for n in nodes}
 
     out_edges: list[Edge] = []
-    c: Counter[str] = Counter()
 
     # ---- CONTAINS
     for e in edges:
@@ -205,9 +218,19 @@ def build_structural(
     return G1Result(nodes=nodes, edges=out_edges, out_of_scope=out_of_scope, counts=dict(c))
 
 
-def validate_graph(nodes: list[Node], edges: list[Edge], masked_ids: set[str]) -> dict[str, Any]:
+def validate_graph(nodes: list[Node], edges: list[Edge], masks: list[dict]) -> dict[str, Any]:
     """Checks that must hold; any failure raises in run_g1."""
-    ids = {n.node_id for n in nodes}
+    masked_ids = {m["edge_id"] for m in masks}
+    by_id = {n.node_id: n for n in nodes}
+    text_leaked = sorted(
+        {
+            m["edge_id"]
+            for m in masks
+            for uid in (m["source_unit_id"], *m.get("ancestor_unit_ids", []))
+            if uid in by_id and remove_link(by_id[uid].text, mask_href(m))[1]
+        }
+    )
+    ids = set(by_id)
     types = {n.node_id: n.node_type for n in nodes}
     missing = [e.edge_id for e in edges if e.source not in ids or e.target not in ids]
     parents = Counter(e.target for e in edges if e.edge_type == "CONTAINS")
@@ -227,6 +250,7 @@ def validate_graph(nodes: list[Node], edges: list[Edge], masked_ids: set[str]) -
         "missing_endpoints": missing,
         "contains_not_tree": not_tree,
         "masked_links_leaked": leaked,
+        "masked_links_in_text": text_leaked,
         "references_not_section_to_section": bad_ref,
     }
 
@@ -267,7 +291,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
         return embedding_token_count(cfg.embedding, text) > cfg.embedding.max_tokens
 
     res = build_structural(corpus.units, corpus.edges, corpus.masks, corpus.scope_docs, cfg.run_id, needs_truncation)
-    checks = validate_graph(res.nodes, res.edges, {m["edge_id"] for m in corpus.masks})
+    checks = validate_graph(res.nodes, res.edges, corpus.masks)
     if any(checks.values()):
         raise SystemExit(f"STOP: G1 graph checks failed: { {k: len(v) for k, v in checks.items()} }")
 
