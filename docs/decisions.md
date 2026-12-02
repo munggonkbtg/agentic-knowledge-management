@@ -142,7 +142,9 @@ Each item says who decided it. Anything not listed follows the plan as written.
     `batch2_sheet.csv`, `sheet_meta.json`), replacing the "back up outside Git" part of decision 41, so the run
     machine gets the gold labels with `git pull`. The labels and notes are the user's own judgements on public
     Kubernetes docs (no personal data). Per-reviewer copies (`sheet_<name>.csv`), `results/` and `report.json` stay
-    local. Git history is now the backup; never rewrite those files without a new commit.
+    local, so kappa appears only in a report written where those copies are (copy them to the run machine by
+    hand if two reviewers label). Git history is now the backup; never rewrite those files without a new commit.
+    `model-check-sheet` refuses to run once a later batch exists, since it would drop those pairs.
 
 ## Observations to carry forward
 

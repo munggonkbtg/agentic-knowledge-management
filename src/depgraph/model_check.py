@@ -113,6 +113,17 @@ def _has_labels(path: Path) -> bool:
         return any((r.get("label") or "").strip() for r in csv.DictReader(f))
 
 
+def later_batches(out_dir: Path) -> list[int]:
+    """Batch numbers > 1 already recorded in pairs.jsonl or sheet_meta.json (build_sheet would erase them)."""
+    found: set[int] = set()
+    pairs_path, meta_path = out_dir / "pairs.jsonl", out_dir / "sheet_meta.json"
+    if pairs_path.exists():
+        found |= {int(p.get("batch", 1)) for p in read_jsonl(pairs_path)}
+    if meta_path.exists():
+        found |= {int(b) for b in json.loads(meta_path.read_text(encoding="utf-8")).get("batches", {})}
+    return sorted(b for b in found if b > 1)
+
+
 def write_sheet(path: Path, pairs: list[dict], nodes: dict[str, dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8-sig", newline="") as f:  # BOM: Excel opens UTF-8 correctly
@@ -136,7 +147,11 @@ def build_sheet(cfg: Config, out_dir: Path, reviewers: list[str]) -> dict[str, A
     labelled = [str(p) for p in sheets if _has_labels(p)]
     if labelled:
         raise SystemExit(f"STOP: these sheets already have labels and would be overwritten: {labelled}. "
-                         "Move them away first.")
+                         "They are the gold set (in Git, decision 49); do not rebuild them.")
+    later = later_batches(out_dir)
+    if later:
+        raise SystemExit(f"STOP: {out_dir} already has batch {later} pairs; rebuilding the first sheet would drop "
+                         "them from pairs.jsonl and sheet_meta.json.")
 
     nodes = {n["node_id"]: n for n in read_jsonl(run / "nodes.jsonl")}
     sections = [n for n in nodes.values() if n["node_type"] == "Section"]
@@ -180,7 +195,8 @@ def build_extra_sheet(cfg: Config, out_dir: Path, batch: int = 2) -> dict[str, A
     if not pairs_path.exists():
         raise SystemExit(f"STOP: {pairs_path} not found; build the first sheet first")
     if _has_labels(sheet):
-        raise SystemExit(f"STOP: {sheet} already has labels and would be overwritten. Move it away first.")
+        raise SystemExit(f"STOP: {sheet} already has labels and would be overwritten. It is part of the gold set "
+                         "(in Git, decision 49); use a new batch number instead.")
     run = cfg.out_dir
     for f in ("nodes.jsonl", "candidates.jsonl"):
         if not (run / f).exists():

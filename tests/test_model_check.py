@@ -80,3 +80,18 @@ def test_extra_batch_adds_new_pairs_only_and_is_seeded():
     assert all(p["batch"] == 2 for p in e1)
     with pytest.raises(SystemExit):
         sample_extra(SECTIONS, CANDS, 2, {"random": 5}, 13, 20, first)
+
+
+def test_later_batches_found_in_pairs_or_meta(tmp_path):
+    import json
+
+    from depgraph.model_check import later_batches
+    assert later_batches(tmp_path) == []
+    (tmp_path / "pairs.jsonl").write_text(
+        json.dumps({"pair_id": "mc-01"}) + "\n" + json.dumps({"pair_id": "mc-31", "batch": 2}) + "\n",
+        encoding="utf-8")
+    assert later_batches(tmp_path) == [2]
+    (tmp_path / "pairs.jsonl").write_text(json.dumps({"pair_id": "mc-01"}) + "\n", encoding="utf-8")
+    assert later_batches(tmp_path) == []
+    (tmp_path / "sheet_meta.json").write_text(json.dumps({"batches": {"3": {}}}), encoding="utf-8")
+    assert later_batches(tmp_path) == [3]

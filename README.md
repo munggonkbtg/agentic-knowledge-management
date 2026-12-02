@@ -64,7 +64,7 @@ uv run pytest
    `model_check/sheet.csv` (and one copy per reviewer). People fill `label` with yes / no / unsure. Never an LLM.
    With two reviewers, put the agreed labels in `sheet.csv`; kappa is computed from `sheet_<name>.csv`.
    `model_check/pairs.jsonl`, `sheet.csv`, `batch2_sheet.csv` and `sheet_meta.json` are in Git (decision 49), so
-   the run machine gets the labels with `git pull`. Per-reviewer copies stay local.
+   the run machine gets the labels with `git pull`. Per-reviewer copies stay local; copy them over by hand for kappa.
    Batch 2 (decision 48): `uv run depgraph --config config/dev_concepts.yaml model-check-extend` adds the
    `model_check.extra` pairs (20 G3 + 20 G4, mc-31 onward) to `pairs.jsonl` and writes them alone to
    `model_check/batch2_sheet.csv`. Label it the same way; the report merges both sheets.

@@ -1,4 +1,4 @@
-pair_id,a_page,a_heading,a_text,b_page,b_heading,b_text,question,label,note
+﻿pair_id,a_page,a_heading,a_text,b_page,b_heading,b_text,question,label,note
 mc-31,Logging Architecture,Logging Architecture > Cluster-level logging architectures > Using a node logging agent,"### Using a node logging agent
 
 ![Using a node level logging agent](/images/docs/user-guide/logging/logging-with-node-agent.png)
