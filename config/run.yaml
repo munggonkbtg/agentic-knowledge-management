@@ -28,8 +28,8 @@ embedding:
   batch_size: 8
 
 dataset:
-  root: ../kms-dataset/datasets/k8s-t0     # raw markdown folder (docs/ + dataset.yaml); read-only; relative to this repo
-  holdout: ../kms-dataset/eval/k8s-t0/rq1/link_masks.jsonl   # RQ1 masked links; left out of the graph
+  root: ../kms-dataset/kubernetes     # raw markdown folder (docs/ + dataset.yaml); read-only; relative to this repo
+  holdout: ../kms-dataset/kubernetes/eval/rq1/link_masks.jsonl   # RQ1 masked links; left out of the graph
 
 scope:
   include: ["concepts/**"]   # globs relative to docs/

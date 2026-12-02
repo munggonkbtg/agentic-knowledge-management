@@ -1,6 +1,6 @@
 """Golden test on real Kubernetes pages: ingest must reproduce the kms-dataset v0.2 corpus records for them.
 
-tests/fixtures/datasets/k8s-golden/ holds 13 pages of kms-dataset `datasets/k8s-t0/docs/` (CC BY 4.0, (c) The
+tests/fixtures/datasets/k8s-golden/ holds 13 pages of kms-dataset `kubernetes/docs/` (CC BY 4.0, (c) The
 Kubernetes Authors) with 13 kinds of Hugo shortcode, tabs, mermaid, figure, glossary tooltips, HTML links and one
 CRLF file, plus the dataset's `dataset.yaml` and `_site/i18n/en.toml`. tests/fixtures/golden/k8s/ is their
 expected corpus. When it was written (decision 54) it was checked against v0.2's `data/processed/k8s`: documents

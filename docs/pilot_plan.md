@@ -40,7 +40,7 @@ Pilot นี้สร้าง document dependency graph จากเอกส�
 
 ### ชุดข้อมูล
 
-> **อัปเดต 2026-12 (decisions 52–54):** ตั้งแต่ kms-dataset v0.3 ชุดข้อมูลเป็น markdown ดิบใน `datasets/k8s-t0/` และข้อมูลประเมินผลอยู่ใน `eval/k8s-t0/` repo นี้สร้าง `units`/`edges` เองด้วย G0 (ingest) ได้ผลตรงกับ v0.2 ทุก field จึงไม่ต้องรัน `kmsdata` อีก และ `scope.include` ใช้แทน `scope.doc_prefix` รายละเอียดด้านล่างคือแผนเดิม
+> **อัปเดต 2026-12 (decisions 52–55):** kms-dataset (โครงสร้าง v0.1 ยังไม่ติด tag) เก็บแต่ละชุดข้อมูลในโฟลเดอร์ของตัวเอง: markdown ดิบอยู่ใน `kubernetes/docs/` และข้อมูลประเมินผลอยู่ใน `kubernetes/eval/` repo นี้สร้าง `units`/`edges` เองด้วย G0 (ingest) ได้ผลตรงกับ v0.2 ทุก field จึงไม่ต้องรัน `kmsdata` อีก และ `scope.include` ใช้แทน `scope.doc_prefix` รายละเอียดด้านล่างคือแผนเดิม
 
 - Repository: [kms-dataset](https://github.com/Munggon221133/kms-dataset) v0.2
 - คลัง T0 มี 419 หน้า ราว 906,000 token หมวด `concepts/` มี 109 หน้า ราว 266,000 token

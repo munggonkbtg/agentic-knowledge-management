@@ -2,7 +2,7 @@
 
 Pilot that builds a **document dependency graph** (Document / Section nodes; `CONTAINS`, `REFERENCES`,
 `RELATED`, `DEPENDS` edges) from a folder of raw markdown. The pilot uses the Kubernetes `concepts/` pages at the
-T0 snapshot in [kms-dataset](https://github.com/Munggon221133/kms-dataset) v0.3 (`datasets/k8s-t0`).
+T0 snapshot in [kms-dataset](https://github.com/Munggon221133/kms-dataset) (`kubernetes/`, v0.1 layout).
 
 - Plan: [`docs/pilot_plan.md`](docs/pilot_plan.md)
 - Changes from the plan and data-driven decisions: [`docs/decisions.md`](docs/decisions.md)
@@ -22,8 +22,8 @@ T0 snapshot in [kms-dataset](https://github.com/Munggon221133/kms-dataset) v0.3 
 ## Setup (same on Windows and macOS)
 
 ```
-git clone https://github.com/Munggon221133/kms-dataset.git      # next to this repo, checkout v0.3
-git -C kms-dataset checkout v0.3
+git clone https://github.com/Munggon221133/kms-dataset.git      # next to this repo
+git -C kms-dataset checkout redesign/raw-markdown          # v0.1 layout (untagged; main once merged)
 git clone https://github.com/munggonkbtg/agentic-knowledge-management.git
 cd agentic-knowledge-management
 uv sync --extra embed      # torch + sentence-transformers, needed from G2 on
@@ -33,15 +33,15 @@ The run config says where the data is:
 
 ```yaml
 dataset:
-  root: ../kms-dataset/datasets/k8s-t0   # docs/**/*.md (+ dataset.yaml, _site/); read-only; relative to this repo
-  holdout: ../kms-dataset/eval/k8s-t0/rq1/link_masks.jsonl   # optional: links left out of the graph (RQ1)
+  root: ../kms-dataset/kubernetes        # docs/**/*.md (+ dataset.yaml, _site/); read-only; relative to this repo
+  holdout: ../kms-dataset/kubernetes/eval/rq1/link_masks.jsonl   # optional: links left out of the graph (RQ1)
 scope:
   include: ["concepts/**"]          # globs relative to docs/
   limit_docs: null
 ```
 
 A new dataset is a folder with `docs/` (and a `dataset.yaml` if it is not plain CommonMark; see
-`../kms-dataset/datasets/k8s-t0/dataset.yaml`) plus a run config pointing at it: no code change. G0 ingests it;
+`../kms-dataset/kubernetes/dataset.yaml`) plus a run config pointing at it: no code change. G0 ingests it;
 every later stage reads only `output/<run_id>/corpus/`. G0 and G1 stop
 (exit code 2) if the folder cannot be ingested, the holdout file is missing, or the corpus was built from another
 folder.

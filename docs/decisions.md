@@ -234,6 +234,21 @@ Each item says who decided it. Anything not listed follows the plan as written.
     is still not met (exit 4, as before); G5 loaded 6 Document + 69 Section nodes, 69 CONTAINS, 22 REFERENCES,
     258 RELATED, 37 DEPENDS, all checks passed.
 
+55. **kms-dataset: one folder per dataset (`kubernetes/`), version label v0.1, no new tag.** Phase 3 split the data
+    by kind (`datasets/k8s-t0/` for markdown, `eval/k8s-t0/` and `eval/external/` for evaluation data), which
+    spread one source over two trees. The researcher asked for one clearly named folder per dataset, so a new
+    dataset is just a new folder: `kubernetes/` holds `dataset.yaml` (name `kubernetes`, `id_prefix` unchanged, so
+    ids are unchanged), `docs/` (419 raw pages), `_site/` and `eval/`; `wikicontradict/eval/` and
+    `text2kgbench/eval/` hold the external sets. Ingest reads only `docs/` and `_site/`, so `eval/` inside the
+    dataset folder never reaches the graph. Paths in `incoming_documents` were rewritten to `kubernetes/docs/`
+    (3,802 in 890 files; the set of referenced paths that do not exist, i.e. new-document targets, is unchanged).
+    Raw `*/docs/**` and `*/_site/**` keep their source bytes (`-text`). The layout is labelled v0.1 (in
+    preparation); no `v0.3` tag was made and the existing `v0.1`/`v0.2` tags are untouched; the kms-dataset work
+    branch is `redesign/raw-markdown`. The five `annotation/*/review.html` forms (JavaScript the reviewers used to
+    enter labels) stay as part of the annotation record. Configs: `dataset.root: ../kms-dataset/kubernetes`,
+    `dataset.holdout: ../kms-dataset/kubernetes/eval/rq1/link_masks.jsonl`; existing corpora must be rebuilt
+    once with g0 (the corpus records the dataset folder it was built from).
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
