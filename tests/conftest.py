@@ -11,7 +11,7 @@ import httpx
 import pytest
 import yaml
 
-from depgraph.config import Config, load_config
+from depgraph.config import LLM_ENV_KEYS, Config, load_config
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -48,6 +48,13 @@ def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     for k, v in over.items():
         out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
     return out
+
+
+@pytest.fixture(autouse=True)
+def _no_llm_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A shell LLM_BASE_URL etc. must not leak into tests (tmp repos have no .env unless a test writes one)."""
+    for name in LLM_ENV_KEYS:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
@@ -108,4 +115,20 @@ def chat_answer(content: str, thinking: str | None = None) -> dict[str, Any]:
         "prompt_eval_count": 120,
         "eval_count": 30,
         "done_reason": "stop",
+    }
+
+
+def openai_answer(content: str, reasoning: str | None = None) -> dict[str, Any]:
+    """An OpenAI-compatible /v1/chat/completions response body (vLLM / llama.cpp style reasoning field)."""
+    return {
+        "id": "chatcmpl-1",
+        "object": "chat.completion",
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": content, "reasoning_content": reasoning},
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {"prompt_tokens": 90, "completion_tokens": 12, "total_tokens": 102},
     }

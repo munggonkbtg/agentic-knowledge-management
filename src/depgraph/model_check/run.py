@@ -28,26 +28,13 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any
 
-import httpx
-
 from depgraph.config import Config
 from depgraph.infra.jsonl import read_jsonl, write_json
-from depgraph.infra.llm import LLMClient, load_prompt
+from depgraph.infra.llm import LLMClient, load_prompt, model_digest
 from depgraph.infra.runinfo import now_utc
 from depgraph.pipeline.depends import DEF_USE_PROMPT, PROMPT_NAME, judge, page_title, window_pairs
 
 # ---------------------------------------------------------------- run one variant
-
-
-def _model_digest(cfg: Config) -> str | None:
-    try:
-        r = httpx.get(cfg.llm.base_url.rstrip("/") + "/api/tags", timeout=10)
-        for m in r.json().get("models", []):
-            if m.get("name") == cfg.llm.model:
-                return m.get("digest")
-    except Exception:  # noqa: BLE001
-        return None
-    return None
 
 
 def run_variant(cfg: Config, name: str, repeat: int = 0) -> dict[str, Any]:
@@ -134,7 +121,7 @@ def run_variant(cfg: Config, name: str, repeat: int = 0) -> dict[str, Any]:
             "variant": name,
             "repeat": repeat,
             "settings": vcfg.llm.model_dump(),
-            "model_digest": _model_digest(vcfg),
+            "model_digest": model_digest(vcfg.llm),
             "prompts": {"counterfactual": cf_prompt.version, "def_use": du_prompt.version},
             "created_at": now_utc(),
             "wall_seconds": round(time.perf_counter() - t0, 1),

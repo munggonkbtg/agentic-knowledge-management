@@ -13,7 +13,7 @@ from typing import Any
 from depgraph.config import Config
 from depgraph.core.stats import count_window_pairs, cross_document_ordered_pairs, histogram, quantiles
 from depgraph.infra.corpus import load_corpus
-from depgraph.infra.envcheck import check_neo4j, check_ollama, check_tokenizer
+from depgraph.infra.envcheck import check_llm, check_neo4j, check_tokenizer
 from depgraph.infra.jsonl import write_json
 from depgraph.infra.runinfo import now_utc, record_stage
 
@@ -81,7 +81,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
                 f"n_over_{cfg.embedding.max_tokens}": sum(t > cfg.embedding.max_tokens for t in e5),
                 "note": f"embedding tokenizer, incl. prefix {cfg.embedding.prefix!r} and special tokens",
             }
-        stats["environment"] = {"ollama": check_ollama(cfg), "embedding_tokenizer": tok, "neo4j": check_neo4j(cfg)}
+        stats["environment"] = {"llm": check_llm(cfg), "embedding_tokenizer": tok, "neo4j": check_neo4j(cfg)}
 
     write_json(cfg.out_dir / "stats" / "g0_corpus.json", stats)
     neo = stats.get("environment", {}).get("neo4j", {})

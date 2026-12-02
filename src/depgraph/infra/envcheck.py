@@ -1,4 +1,7 @@
-"""Environment checks for G0: Ollama, embedding tokenizer, Neo4j Aura. Never prints credentials."""
+"""Environment checks for G0 and `depgraph check-llm`: LLM server, embedding tokenizer, Neo4j Aura.
+
+Never prints credentials. URLs, bodies and answers come from depgraph.infra.llm, the same code the pipeline uses.
+"""
 
 from __future__ import annotations
 
@@ -8,65 +11,77 @@ from typing import Any
 import httpx
 
 from depgraph.config import Config
-from depgraph.infra.llm import ERROR_TEXT_CHARS, MAX_ATTEMPTS, RETRY_BACKOFF_S
+from depgraph.infra.llm import (
+    ERROR_TEXT_CHARS,
+    LLMError,
+    chat_body,
+    http_timeout,
+    models_url,
+    parse_answer,
+    post_chat,
+    served_models,
+    unreachable_message,
+)
 from depgraph.infra.neo4j_store import load_credentials, server_version
 
-TAGS_TIMEOUT_S = 10  # GET /api/tags only lists local models
+MODELS_TIMEOUT_S = 10  # listing models is quick; a slow answer means the server is not healthy
 SMOKE_NUM_PREDICT = 16  # enough tokens for the one-word smoke answer
 
 
-def check_ollama(cfg: Config) -> dict[str, Any]:
-    base = cfg.llm.base_url.rstrip("/")
-    out: dict[str, Any] = {"base_url": base, "model": cfg.llm.model}
+def check_llm(cfg: Config) -> dict[str, Any]:
+    """Is the LLM server reachable, does it serve llm.model, and does one tiny chat call work?"""
+    llm = cfg.llm
+    out: dict[str, Any] = {"api": llm.api, "base_url": llm.base_url, "model": llm.model}
+    if cfg.env_overrides:
+        out["from_env"] = cfg.env_overrides
     try:
-        r = httpx.get(f"{base}/api/tags", timeout=TAGS_TIMEOUT_S)
-        r.raise_for_status()
-        models = sorted(m["name"] for m in r.json().get("models", []))
-        out["model_available"] = cfg.llm.model in models
-        out["models_listed"] = models
-    except Exception as e:  # noqa: BLE001 - G0 reports every failure instead of stopping
+        r = httpx.get(models_url(llm), timeout=httpx.Timeout(MODELS_TIMEOUT_S, connect=llm.connect_timeout_s))
+    except httpx.TransportError as e:
         out["ok"] = False
-        out["error"] = f"{type(e).__name__}: {e}"
+        out["error"] = unreachable_message(llm, cfg.config_file, 1, e)
         return out
+    if r.status_code >= 400:
+        out["ok"] = False
+        out["error"] = f"HTTP {r.status_code} from {models_url(llm)}: {r.text[:ERROR_TEXT_CHARS]}"
+        if llm.api == "openai" and r.status_code == 404:
+            out["error"] += " (for an OpenAI-compatible server LLM_BASE_URL usually ends in /v1)"
+        return out
+    try:
+        models = served_models(llm, r.json())
+    except ValueError:
+        out["ok"] = False
+        out["error"] = f"{models_url(llm)} did not return JSON; is llm.api ({llm.api!r}) right for this server?"
+        return out
+    out["model_available"] = llm.model in models
+    out["models_listed"] = models
     if not out["model_available"]:
         out["ok"] = False
+        out["error"] = f"model {llm.model!r} is not served at {llm.base_url}; set LLM_MODEL to one of models_listed"
         return out
-    body = {
-        "model": cfg.llm.model,
-        "stream": False,
-        "think": False,
-        "options": {"num_predict": SMOKE_NUM_PREDICT, "num_ctx": cfg.llm.num_ctx},
-        "messages": [{"role": "user", "content": "Reply with the single word OK."}],
-    }
-    errors: list[str] = []
-    for attempt in range(1, MAX_ATTEMPTS + 1):  # first call may fail while Ollama is still loading the model
-        t0 = time.perf_counter()
-        try:
-            r = httpx.post(f"{base}/api/chat", json=body, timeout=cfg.llm.timeout_s)
-            if r.status_code >= 400:
-                raise RuntimeError(f"HTTP {r.status_code}: {r.text[:ERROR_TEXT_CHARS]}")
-            data = r.json()
-            msg = data["message"]
-            out["smoke_call"] = {
-                "attempt": attempt,
-                "seconds": round(time.perf_counter() - t0, 2),
-                "content": (msg.get("content") or "")[:80],
-                "thinking_chars": len(msg.get("thinking") or ""),
-                "done_reason": data.get("done_reason"),
-                "prompt_tokens": data.get("prompt_eval_count"),
-                "completion_tokens": data.get("eval_count"),
-                "note": "native /api/chat with think=false",
-            }
-            out["ok"] = True
-            break
-        except Exception as e:  # noqa: BLE001 - every failure is recorded in the G0 stats
-            errors.append(f"attempt {attempt}: {type(e).__name__}: {e}")
-            if attempt < MAX_ATTEMPTS:
-                time.sleep(RETRY_BACKOFF_S * attempt)
-    else:
+
+    messages = [{"role": "user", "content": "Reply with the single word OK."}]
+    body = chat_body(llm, messages, False, {"num_predict": SMOKE_NUM_PREDICT, "num_ctx": llm.num_ctx})
+    t0 = time.perf_counter()
+    try:
+        # same retries as the pipeline: the first call may fail while the server is still loading the model
+        with httpx.Client(timeout=http_timeout(llm)) as http:
+            data, seconds = post_chat(http, llm, body, cfg.config_file)
+        ans = parse_answer(llm, data)
+    except LLMError as e:
         out["ok"] = False
-    if errors:
-        out["errors"] = errors
+        out["error"] = str(e)
+        out["seconds"] = round(time.perf_counter() - t0, 2)
+        return out
+    out["smoke_call"] = {
+        "seconds": round(seconds, 2),
+        "content": ans.content[:80],
+        "thinking_chars": len(ans.thinking or ""),
+        "done_reason": ans.done_reason,
+        "prompt_tokens": ans.prompt_tokens,
+        "completion_tokens": ans.completion_tokens,
+        "note": "thinking off" + ("" if llm.api == "ollama" else "; num_ctx is the server's own setting"),
+    }
+    out["ok"] = True
     return out
 
 

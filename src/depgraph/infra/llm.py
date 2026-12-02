@@ -1,15 +1,21 @@
-"""LLM calls through the native Ollama API, cached in SQLite.
+"""LLM calls, cached in SQLite. Two wire formats behind one `call()`, picked by `llm.api`:
 
-Why the native API (decision 2026-12-01, docs/decisions.md): Ollama's OpenAI-compatible /v1 ignores
-per-request num_ctx and has no top_k, so config values would silently not apply.
+- "ollama": Ollama's native /api/chat. Why not Ollama's /v1 (decision 19): it ignores per-request num_ctx and has
+  no top_k, so config values would silently not apply.
+- "openai": any OpenAI-compatible server (vLLM, llama.cpp server, LM Studio) at `<base_url>/chat/completions`, with
+  base_url ending in /v1 (decision 57). num_ctx cannot be sent there: the server's own context length applies.
 
-Cache key = sha256(prompt version, model tag, revision, sampling, thinking, filled prompt). A cached call is
-never sent again, so a stopped run resumes without repeating LLM work. HTTP errors are not cached; an answer
-that is not valid JSON IS cached (parsed_json NULL), so a re-run reproduces the same parse_error instead of
-asking again.
+Every caller (pipeline, model check, environment check) builds URLs, bodies and answers through this module, so the
+endpoint is configured in one place (`cfg.llm`, which LLM_BASE_URL etc. in .env may override).
 
-Retries: transport errors (connection refused, timeouts) and HTTP 5xx are retried MAX_ATTEMPTS times with a
-growing pause (the first call may fail while Ollama loads the model); HTTP 4xx is a request error and fails at once.
+Cache key = sha256(prompt version, model tag, revision, sampling, thinking, filled prompt; plus the api when it is not
+ollama). The base_url is not in it, so moving a server keeps the cache. A cached call is never sent again, so a
+stopped run resumes without repeating LLM work. HTTP errors are not cached; an answer that is not valid JSON IS cached
+(parsed_json NULL), so a re-run reproduces the same parse_error instead of asking again.
+
+Retries: transport errors (connection refused, timeouts) and HTTP 5xx are retried `llm.max_attempts` times with a
+growing pause (the first call may fail while the server loads the model); HTTP 4xx is a request error and fails at
+once. Connecting has its own short timeout (`llm.connect_timeout_s`) so a VPN that is down fails fast.
 """
 
 from __future__ import annotations
@@ -26,18 +32,161 @@ from typing import Any
 
 import httpx
 
-from depgraph.config import Config
+from depgraph.config import Config, LLMConfig
 from depgraph.core.hashing import sha256_text
 from depgraph.infra.runinfo import now_utc
 
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
-MAX_ATTEMPTS = 3
-RETRY_BACKOFF_S = 5  # pause after attempt k is k * RETRY_BACKOFF_S seconds
 ERROR_TEXT_CHARS = 300  # how much of an error response body goes into the exception message
 
 
 class LLMError(RuntimeError):
     """An LLM call that failed for good (after retries, on HTTP 4xx, or with an unusable response)."""
+
+
+# ---------------------------------------------------------------- endpoints and wire formats
+
+
+def chat_url(llm: LLMConfig) -> str:
+    return llm.base_url + ("/chat/completions" if llm.api == "openai" else "/api/chat")
+
+
+def models_url(llm: LLMConfig) -> str:
+    return llm.base_url + ("/models" if llm.api == "openai" else "/api/tags")
+
+
+def http_timeout(llm: LLMConfig) -> httpx.Timeout:
+    return httpx.Timeout(llm.timeout_s, connect=llm.connect_timeout_s)
+
+
+def served_models(llm: LLMConfig, data: Any) -> list[str]:
+    """Model names in a models_url() response."""
+    if llm.api == "openai":
+        return sorted(str(m.get("id")) for m in data.get("data", []) if isinstance(m, dict))
+    return sorted(str(m.get("name")) for m in data.get("models", []) if isinstance(m, dict))
+
+
+def chat_body(llm: LLMConfig, messages: list[dict[str, str]], think: bool | str, options: dict[str, Any]) -> dict:
+    """The HTTP body for one non-streaming chat call. `options` uses Ollama's names (num_predict, num_ctx, ...)."""
+    if llm.api == "ollama":
+        return {"model": llm.model, "messages": messages, "think": think, "options": options, "stream": False}
+    body: dict[str, Any] = {"model": llm.model, "messages": messages, "stream": False}
+    for ours, theirs in (("temperature", "temperature"), ("top_p", "top_p"), ("top_k", "top_k"), ("seed", "seed")):
+        if ours in options:
+            body[theirs] = options[ours]
+    if "num_predict" in options:
+        body["max_tokens"] = options["num_predict"]
+    # Qwen's thinking switch through the chat template (vLLM, llama.cpp server); other servers ignore it
+    body["chat_template_kwargs"] = {"enable_thinking": bool(think)}
+    if isinstance(think, str):
+        body["reasoning_effort"] = think
+    return body
+
+
+@dataclass
+class Answer:
+    content: str
+    thinking: str | None
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    done_reason: str | None
+
+
+def parse_answer(llm: LLMConfig, data: dict[str, Any]) -> Answer:
+    """Pull the answer out of a chat response; LLMError if the response has no usable message."""
+    if llm.api == "ollama":
+        msg = data.get("message")
+        if not isinstance(msg, dict):
+            raise LLMError(f"Ollama response has no 'message' object (keys: {sorted(data)})")
+        return Answer(
+            msg.get("content") or "",
+            msg.get("thinking") or None,
+            data.get("prompt_eval_count"),
+            data.get("eval_count"),
+            data.get("done_reason"),
+        )
+    choices = data.get("choices")
+    choice = choices[0] if isinstance(choices, list) and choices else None
+    msg = choice.get("message") if isinstance(choice, dict) else None
+    if not isinstance(choice, dict) or not isinstance(msg, dict):
+        raise LLMError(f"OpenAI-compatible response has no choices[0].message (keys: {sorted(data)})")
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        usage = {}
+    return Answer(
+        msg.get("content") or "",
+        msg.get("reasoning_content") or msg.get("reasoning") or None,
+        usage.get("prompt_tokens"),
+        usage.get("completion_tokens"),
+        choice.get("finish_reason"),
+    )
+
+
+def unreachable_message(llm: LLMConfig, config_file: Path | None, attempts: int, err: Exception) -> str:
+    """The error shown when the LLM server cannot be reached or does not answer in time."""
+    where = f"LLM_BASE_URL in .env (or llm.base_url in {config_file.name if config_file else 'the config'})"
+    tries = f"{attempts} attempt" + ("s" if attempts != 1 else "")
+    if isinstance(err, httpx.TimeoutException) and not isinstance(err, httpx.ConnectTimeout):
+        return (
+            f"no answer from the LLM at {llm.base_url} within timeout_s={llm.timeout_s:g}s "
+            f"({tries}, {type(err).__name__}). The server is reachable but slow or overloaded; "
+            "raise llm.timeout_s or check the server."
+        )
+    return (
+        f"cannot reach the LLM at {llm.base_url} after {tries} ({type(err).__name__}: {err}). "
+        f"Is the VPN connected and the LLM server running? The endpoint comes from {where}; "
+        "test it with `depgraph check-llm`."
+    )
+
+
+def post_chat(
+    http: httpx.Client, llm: LLMConfig, body: dict[str, Any], config_file: Path | None = None
+) -> tuple[dict[str, Any], float]:
+    """POST a chat body with retries; returns (response JSON, seconds of the successful attempt)."""
+    url = chat_url(llm)
+    last: Exception | None = None
+    for attempt in range(1, llm.max_attempts + 1):
+        t0 = time.perf_counter()
+        try:
+            r = http.post(url, json=body)
+        except httpx.TransportError as e:
+            last = e
+        else:
+            if r.status_code < 400:
+                try:
+                    data = r.json()
+                except ValueError as e:
+                    raise LLMError(f"LLM server returned a body that is not JSON: {r.text[:ERROR_TEXT_CHARS]}") from e
+                if not isinstance(data, dict):
+                    raise LLMError(f"LLM server returned {type(data).__name__}, expected a JSON object")
+                return data, time.perf_counter() - t0
+            err = f"HTTP {r.status_code} from {url}: {r.text[:ERROR_TEXT_CHARS]}"
+            if r.status_code < 500:
+                # bad request / unknown model: retrying cannot help
+                raise LLMError(
+                    f"{err} (model {llm.model!r}; check LLM_MODEL / llm.model against the server's models with "
+                    "`depgraph check-llm`)"
+                )
+            last = LLMError(err)
+        if attempt < llm.max_attempts:
+            time.sleep(llm.retry_backoff_s * attempt)
+    if isinstance(last, httpx.TransportError):
+        raise LLMError(unreachable_message(llm, config_file, llm.max_attempts, last)) from last
+    raise LLMError(f"LLM call failed after {llm.max_attempts} attempts: {last}") from last
+
+
+def model_digest(llm: LLMConfig) -> str | None:
+    """Ollama's digest of the configured model (None for other servers or when it cannot be read)."""
+    if llm.api != "ollama":
+        return None
+    try:
+        r = httpx.get(models_url(llm), timeout=httpx.Timeout(10, connect=llm.connect_timeout_s))
+        for m in r.json().get("models", []):
+            if m.get("name") == llm.model:
+                return m.get("digest")
+    except Exception:  # noqa: BLE001 - best effort, recorded as null
+        return None
+    return None
 
 
 # ---------------------------------------------------------------- prompts
@@ -144,14 +293,11 @@ class CallResult:
 class LLMClient:
     def __init__(self, cfg: Config):
         self.cfg = cfg
-        llm = cfg.llm
-        if llm.api != "ollama":
-            raise SystemExit(f"llm.api={llm.api!r} not implemented (only 'ollama')")
         cfg.paths.cache.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(cfg.paths.cache / "llm.sqlite")
         self.db.execute(SCHEMA)
         self.db.commit()
-        self.http = httpx.Client(timeout=llm.timeout_s)
+        self.http = httpx.Client(timeout=http_timeout(cfg.llm))
 
     def close(self) -> None:
         self.db.close()
@@ -164,8 +310,12 @@ class LLMClient:
         self.close()
 
     def unload(self) -> None:
-        """Ask Ollama to free the model now (keep_alive 0) so e5 can use the GPU without both loaded."""
-        url = self.cfg.llm.base_url.rstrip("/") + "/api/generate"
+        """Ask Ollama to free the model now (keep_alive 0) so e5 can use the GPU without both loaded.
+
+        No-op for an OpenAI-compatible server: it has no unload call, and it usually runs on another machine."""
+        if self.cfg.llm.api != "ollama":
+            return
+        url = self.cfg.llm.base_url + "/api/generate"
         # best effort: Ollama frees the model after its own keep-alive timeout anyway
         with contextlib.suppress(httpx.HTTPError):
             self.http.post(url, json={"model": self.cfg.llm.model, "keep_alive": 0})
@@ -193,34 +343,9 @@ class LLMClient:
         }
         if repeat:
             req["repeat"] = repeat  # only repeats add the key, so repeat 0 shares the cache with the pipeline
+        if llm.api != "ollama":
+            req["api"] = llm.api  # only non-Ollama servers add the key, so existing Ollama caches stay valid
         return req
-
-    def _post_chat(self, body: dict[str, Any]) -> tuple[dict[str, Any], float]:
-        """POST /api/chat with retries; returns (response JSON, seconds of the successful attempt)."""
-        url = self.cfg.llm.base_url.rstrip("/") + "/api/chat"
-        last: Exception | None = None
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            t0 = time.perf_counter()
-            try:
-                r = self.http.post(url, json=body)
-            except httpx.TransportError as e:
-                last = e
-            else:
-                if r.status_code < 400:
-                    try:
-                        data = r.json()
-                    except ValueError as e:
-                        raise LLMError(f"Ollama returned a body that is not JSON: {r.text[:ERROR_TEXT_CHARS]}") from e
-                    if not isinstance(data, dict):
-                        raise LLMError(f"Ollama returned {type(data).__name__}, expected a JSON object")
-                    return data, time.perf_counter() - t0
-                err = f"HTTP {r.status_code}: {r.text[:ERROR_TEXT_CHARS]}"
-                if r.status_code < 500:
-                    raise LLMError(err)  # bad request / unknown model: retrying cannot help
-                last = LLMError(err)
-            if attempt < MAX_ATTEMPTS:
-                time.sleep(RETRY_BACKOFF_S * attempt)
-        raise LLMError(f"LLM call failed after {MAX_ATTEMPTS} attempts: {last}") from last
 
     def call(self, prompt: Prompt, repeat: int = 0, **fields: str) -> CallResult:
         user_text = prompt.user.substitute(**fields)
@@ -244,29 +369,21 @@ class LLMClient:
                 cache_hit=True,
             )
 
-        body = {
-            "model": req["model"],
-            "messages": req["messages"],
-            "think": req["think"],
-            "options": req["options"],
-            "stream": False,
-        }
-        data, seconds = self._post_chat(body)
-        msg = data.get("message")
-        if not isinstance(msg, dict):
-            raise LLMError(f"Ollama response has no 'message' object (keys: {sorted(data)})")
-        raw = msg.get("content") or ""
-        thinking = msg.get("thinking") or None
+        llm = self.cfg.llm
+        body = chat_body(llm, req["messages"], req["think"], req["options"])
+        data, seconds = post_chat(self.http, llm, body, self.cfg.config_file)
+        ans = parse_answer(llm, data)
+        raw = ans.content
         parsed = parse_json_object(raw)
         res = CallResult(
             key,
             parsed,
             raw,
-            thinking,
-            data.get("prompt_eval_count"),
-            data.get("eval_count"),
+            ans.thinking,
+            ans.prompt_tokens,
+            ans.completion_tokens,
             round(seconds, 3),
-            data.get("done_reason"),
+            ans.done_reason,
             cache_hit=False,
         )
         self.db.execute(
@@ -277,7 +394,7 @@ class LLMClient:
                 req["model"],
                 json.dumps(req, ensure_ascii=False),
                 raw,
-                thinking,
+                ans.thinking,
                 json.dumps(parsed, ensure_ascii=False) if parsed is not None else None,
                 res.prompt_tokens,
                 res.completion_tokens,

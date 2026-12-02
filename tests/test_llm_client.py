@@ -1,4 +1,5 @@
-"""LLMClient against a scripted HTTP stand-in: caching, retries, response validation, cache-key stability."""
+"""LLMClient against a scripted HTTP stand-in: caching, retries, response validation, cache-key stability,
+both wire formats (Ollama native, OpenAI-compatible) and the errors shown when the server cannot be reached."""
 
 from __future__ import annotations
 
@@ -7,12 +8,13 @@ from string import Template
 
 import httpx
 import pytest
+from pydantic import ValidationError
 
-from conftest import ScriptedHTTP, chat_answer
+from conftest import ScriptedHTTP, chat_answer, openai_answer
 from depgraph.config import Config
 from depgraph.core.hashing import sha256_text
 from depgraph.infra import llm
-from depgraph.infra.llm import MAX_ATTEMPTS, LLMClient, LLMError, Prompt
+from depgraph.infra.llm import LLMClient, LLMError, Prompt
 
 PROBE = Prompt(name="probe_v1", version="probe_v1@000000000000", system="You answer in JSON.", user=Template("Q: $q\n"))
 
@@ -84,14 +86,16 @@ def test_server_errors_and_transport_errors_are_retried(client: LLMClient, sleep
     )
     res = client.call(PROBE, q="x")
     assert res.parsed == {"depends": "yes"}
-    assert sleeps == [llm.RETRY_BACKOFF_S * 1, llm.RETRY_BACKOFF_S * 2]
+    backoff = client.cfg.llm.retry_backoff_s
+    assert sleeps == [backoff * 1, backoff * 2]
 
 
 def test_gives_up_after_max_attempts_without_a_final_sleep(client: LLMClient, sleeps: list[float]):
-    client.http = ScriptedHTTP(*([500] * MAX_ATTEMPTS))  # type: ignore[assignment]
-    with pytest.raises(LLMError, match=f"after {MAX_ATTEMPTS} attempts"):
+    attempts = client.cfg.llm.max_attempts
+    client.http = ScriptedHTTP(*([500] * attempts))  # type: ignore[assignment]
+    with pytest.raises(LLMError, match=f"after {attempts} attempts"):
         client.call(PROBE, q="x")
-    assert len(sleeps) == MAX_ATTEMPTS - 1
+    assert len(sleeps) == attempts - 1
     assert client.db.execute("SELECT count(*) FROM calls").fetchone()[0] == 0  # errors are not cached
 
 
@@ -122,6 +126,112 @@ def test_unload_is_best_effort(client: LLMClient):
     client.unload()  # must not raise
 
 
-def test_only_ollama_is_supported(make_config):
-    with pytest.raises(SystemExit, match="only 'ollama'"):
-        LLMClient(make_config(llm={"api": "openai"}))
+def test_retries_and_backoff_come_from_the_config(make_config, sleeps: list[float]):
+    with LLMClient(make_config(llm={"max_attempts": 2, "retry_backoff_s": 1.5})) as c:
+        c.http = ScriptedHTTP(500, 500)  # type: ignore[assignment]
+        with pytest.raises(LLMError, match="after 2 attempts"):
+            c.call(PROBE, q="x")
+    assert sleeps == [1.5]
+
+
+def test_connect_timeout_is_separate_from_the_generation_timeout(make_config):
+    with LLMClient(make_config(llm={"timeout_s": 600, "connect_timeout_s": 4})) as c:
+        assert c.http.timeout.connect == 4 and c.http.timeout.read == 600
+
+
+def test_unreachable_server_names_the_url_the_vpn_and_the_setting(client: LLMClient, sleeps: list[float]):
+    attempts = client.cfg.llm.max_attempts
+    client.http = ScriptedHTTP(*([httpx.ConnectError("No route to host")] * attempts))  # type: ignore[assignment]
+    with pytest.raises(LLMError) as e:
+        client.call(PROBE, q="x")
+    msg = str(e.value)
+    assert "cannot reach the LLM at http://ollama.invalid:11434" in msg and f"after {attempts} attempts" in msg
+    assert "VPN" in msg and "LLM_BASE_URL" in msg and "test.yaml" in msg
+
+
+def test_read_timeout_says_the_server_is_slow_not_unreachable(client: LLMClient, sleeps: list[float]):
+    client.http = ScriptedHTTP(*([httpx.ReadTimeout("slow")] * client.cfg.llm.max_attempts))  # type: ignore[assignment]
+    with pytest.raises(LLMError, match="no answer from the LLM at .* within timeout_s=600s"):
+        client.call(PROBE, q="x")
+
+
+def test_unknown_model_points_to_llm_model(client: LLMClient, sleeps: list[float]):
+    client.http = ScriptedHTTP(404)  # type: ignore[assignment]
+    with pytest.raises(LLMError, match="'test-model:q4'.*LLM_MODEL"):
+        client.call(PROBE, q="x")
+
+
+def test_unknown_api_is_rejected(make_config):
+    with pytest.raises(ValidationError, match="'ollama' or 'openai'"):
+        make_config(llm={"api": "gemini"})
+
+
+# ---------------------------------------------------------------- OpenAI-compatible servers
+
+
+@pytest.fixture
+def oai(make_config):
+    cfg = make_config(llm={"api": "openai", "base_url": "http://llm-host.invalid:8000/v1/"})
+    with LLMClient(cfg) as c:
+        yield c
+
+
+def test_openai_request_goes_to_chat_completions_with_mapped_sampling(oai: LLMClient):
+    oai.http = ScriptedHTTP(openai_answer("{}"))  # type: ignore[assignment]
+    oai.call(PROBE, q="x")
+    url, body = oai.http.posts[0]  # type: ignore[attr-defined]
+    assert url == "http://llm-host.invalid:8000/v1/chat/completions"  # trailing slash of base_url dropped
+    assert body == {
+        "model": "test-model:q4",
+        "messages": [
+            {"role": "system", "content": "You answer in JSON."},
+            {"role": "user", "content": "Q: x\n"},
+        ],
+        "stream": False,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "seed": 13,
+        "max_tokens": 256,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }  # no num_ctx: the server's own context length applies
+
+
+def test_openai_thinking_with_effort(make_config):
+    cfg = make_config(llm={"api": "openai", "thinking": True, "reasoning_effort": "low"})
+    with LLMClient(cfg) as c:
+        c.http = ScriptedHTTP(openai_answer("{}"))  # type: ignore[assignment]
+        c.call(PROBE, q="x")
+        body = c.http.posts[0][1]  # type: ignore[attr-defined]
+    assert body["chat_template_kwargs"] == {"enable_thinking": True} and body["reasoning_effort"] == "low"
+
+
+def test_openai_answer_is_parsed_and_cached(oai: LLMClient):
+    oai.http = ScriptedHTTP(openai_answer('<think>x</think>{"depends": "yes"}', reasoning="r"))  # type: ignore[assignment]
+    res = oai.call(PROBE, q="x")
+    assert res.parsed == {"depends": "yes"} and res.thinking == "r"
+    assert (res.prompt_tokens, res.completion_tokens, res.done_reason) == (90, 12, "stop")
+    assert oai.call(PROBE, q="x").cache_hit
+
+
+@pytest.mark.parametrize("body", [{"choices": []}, {"message": {"content": "{}"}}, {"choices": [{"text": "{}"}]}])
+def test_openai_unusable_response_raises(oai: LLMClient, body: object):
+    oai.http = ScriptedHTTP(body)  # type: ignore[assignment]
+    with pytest.raises(LLMError, match=r"choices\[0\]\.message"):
+        oai.call(PROBE, q="x")
+
+
+def test_openai_cache_key_differs_from_ollama_and_ignores_base_url(client: LLMClient, make_config):
+    def key(c: LLMClient) -> str:
+        return sha256_text(json.dumps(c._request(PROBE, "u"), sort_keys=True))
+
+    a_cfg = make_config(llm={"api": "openai", "base_url": "http://a.invalid/v1"})
+    b_cfg = make_config(llm={"api": "openai", "base_url": "http://b.invalid:9/v1"})
+    with LLMClient(a_cfg) as a, LLMClient(b_cfg) as b:
+        assert key(a) == key(b) != key(client)
+    assert "api" not in client._request(PROBE, "u")  # Ollama keys are unchanged (see test_cache_key_is_stable)
+
+
+def test_openai_unload_is_a_no_op(oai: LLMClient):
+    oai.http = ScriptedHTTP()  # type: ignore[assignment]  # any HTTP call would fail the test
+    oai.unload()

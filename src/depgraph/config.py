@@ -1,15 +1,22 @@
-"""Load a YAML config. Every tunable value lives in config/*.yaml, never in code."""
+"""Load a YAML config. Every tunable value lives in config/*.yaml, never in code.
+
+The LLM endpoint is the one exception that may differ per machine without a config edit: LLM_API, LLM_BASE_URL and
+LLM_MODEL (from the repo's `.env`, else the shell) override the yaml `llm` section (decision 57).
+"""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict
+from dotenv import dotenv_values
+from pydantic import BaseModel, ConfigDict, field_validator
 
 ENV_VAR = "DEPGRAPH_CONFIG"
+# environment variable -> llm config key; `.env` wins over the shell, as for the Neo4j credentials
+LLM_ENV_KEYS = {"LLM_API": "api", "LLM_BASE_URL": "base_url", "LLM_MODEL": "model"}
 
 
 class _Section(BaseModel):
@@ -18,7 +25,7 @@ class _Section(BaseModel):
 
 
 class LLMConfig(_Section):
-    api: str = "ollama"
+    api: Literal["ollama", "openai"] = "ollama"  # openai = any OpenAI-compatible server; base_url then ends in /v1
     base_url: str
     model: str
     revision: str | None = None
@@ -27,9 +34,20 @@ class LLMConfig(_Section):
     temperature: float
     top_p: float
     top_k: int
-    num_ctx: int
+    num_ctx: int  # sent to Ollama only; an OpenAI-compatible server uses its own context length
     max_tokens: int
-    timeout_s: float = 600
+    timeout_s: float = 600  # whole request, including generation
+    connect_timeout_s: float = 10  # TCP connect only: an unreachable host (VPN down) fails fast
+    max_attempts: int = 3  # transport errors and HTTP 5xx are retried; 4xx is not
+    retry_backoff_s: float = 5  # pause after attempt k is k * retry_backoff_s
+
+    @field_validator("base_url")
+    @classmethod
+    def _http_url(cls, v: str) -> str:
+        v = v.strip().rstrip("/")
+        if not v.startswith(("http://", "https://")):
+            raise ValueError(f"llm.base_url / LLM_BASE_URL must start with http:// or https://, got {v!r}")
+        return v
 
 
 class EmbeddingConfig(_Section):
@@ -107,6 +125,7 @@ class Config(_Section):
     model_check: ModelCheckConfig = ModelCheckConfig()
     paths: PathsConfig
     config_file: Path
+    env_overrides: list[str] = []  # names of the LLM_* variables that replaced yaml values (never their values)
 
     # ---- derived locations -------------------------------------------------
     @property
@@ -156,4 +175,17 @@ def load_config(path: str | Path | None = None) -> Config:
         if (raw.get("dataset") or {}).get(key):
             raw["dataset"][key] = resolve(raw["dataset"][key])
     raw["config_file"] = cfg_path
+    raw["env_overrides"] = apply_llm_env(raw.setdefault("llm", {}), root / ".env")
     return Config.model_validate(raw)
+
+
+def apply_llm_env(llm: dict[str, Any], env_file: Path) -> list[str]:
+    """Override `llm` keys from LLM_* variables (`.env` first, then the shell); returns the names used."""
+    from_file = dotenv_values(env_file) if env_file.is_file() else {}
+    used = []
+    for name, key in LLM_ENV_KEYS.items():
+        value = (from_file.get(name) or os.environ.get(name) or "").strip()
+        if value:
+            llm[key] = value
+            used.append(name)
+    return used

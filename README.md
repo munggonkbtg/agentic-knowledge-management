@@ -60,6 +60,42 @@ Neo4j Aura: copy `.env.example` to `.env` and fill in `NEO4J_URI`, `NEO4J_USERNA
 Pick the config with `--config` or the `DEPGRAPH_CONFIG` environment variable. Run one stage at a time;
 do not keep e5, the LLM and anything else heavy loaded together. On the M3 Pro, disable sleep and keep it on power.
 
+## Run on macOS with an LLM on another machine (over VPN)
+
+The LLM endpoint does not have to be on the Mac, and changing it needs no code or yaml edit: `LLM_API`,
+`LLM_BASE_URL` and `LLM_MODEL` in `.env` replace `llm.api`, `llm.base_url` and `llm.model` from the run config
+(every other `llm` value, sampling included, still comes from the yaml). G3, G4, the model check and the G0/`check-llm`
+environment check all read that one `llm` setting. The names that were used are recorded in
+`runs/<run_id>/config.json` as `env_overrides`.
+
+1. Setup as above (`uv sync --extra embed`; e5 runs on the Mac's `mps`).
+2. `cp .env.example .env`, then set the LLM lines, e.g. for an OpenAI-compatible server (vLLM, llama.cpp server,
+   LM Studio):
+   ```
+   LLM_API=openai
+   LLM_BASE_URL=http://<vpn-host>:8000/v1
+   LLM_MODEL=<name the server lists under /v1/models>
+   ```
+   or for Ollama on another machine: `LLM_API=ollama`, `LLM_BASE_URL=http://<vpn-host>:11434`. No API key is sent.
+3. Connect the VPN yourself, then check the endpoint (exit 0 = reachable, model served, one tiny call answered):
+   ```
+   uv run depgraph --config config/run.yaml check-llm
+   ```
+4. Run the stages one at a time as usual: `uv run depgraph --config config/run.yaml g0`, then `g1` … `g5`.
+
+On the LLM server:
+- it must listen on the VPN interface, not only on `127.0.0.1` (Ollama: `OLLAMA_HOST=0.0.0.0`; vLLM `--host 0.0.0.0`);
+- with `LLM_API=openai` the context length is the server's own setting (vLLM `--max-model-len`, llama.cpp `-c`,
+  LM Studio load settings): `llm.num_ctx` cannot be sent there, so set at least 8192 on the server;
+- `top_k`, `seed` and Qwen's thinking switch (`chat_template_kwargs.enable_thinking`) are sent as extra fields; vLLM
+  and llama.cpp server honour them; check others with a smoke run before measuring.
+
+If the VPN is down or the host is wrong, connecting fails after `llm.connect_timeout_s` (10 s) per attempt, is
+retried `llm.max_attempts` times (3, pause `retry_backoff_s` × attempt), and the stage stops with exit code 2 and a
+message naming the URL and `LLM_BASE_URL`. A slow answer is a different error: it waits up to `llm.timeout_s`
+(600 s). Answers already in `cache/llm.sqlite` are reused after a stop, and the cache does not depend on the URL,
+so moving the server keeps it (switching between `ollama` and `openai` does not: their answers are kept apart).
+
 ## Outputs
 
 - `output/<run_id>/` — JSONL per stage and `stats/` (not in Git)
@@ -70,7 +106,8 @@ do not keep e5, the LLM and anything else heavy loaded together. On the M3 Pro, 
 Every stage is deterministic and resumable: G1 and G2 skip work if their outputs already match their inputs
 (`--force` rebuilds), and G3/G4 never repeat a cached LLM call.
 
-Exit codes: 0 ok; 2 setup problem (dataset folder or holdout, stale corpus, missing `.env` keys, Neo4j unreachable); 3 stop rule in the
+Exit codes: 0 ok; 2 setup problem (dataset folder or holdout, stale corpus, missing `.env` keys, Neo4j unreachable,
+LLM server unreachable or model not served); 3 stop rule in the
 first calls (G3/G4) or failed Neo4j checks (G5); 4 post-G4 checkpoint not met.
 
 ## Code layout
@@ -140,7 +177,9 @@ Windows/Linux, the default wheel with MPS on macOS).
 
 ## LLM calls and thinking mode
 
-LLM calls go to Ollama's native `/api/chat` (not `/v1`, which ignores `num_ctx` and has no `top_k`).
+With `llm.api: ollama` (default) LLM calls go to Ollama's native `/api/chat` (not `/v1`, which ignores `num_ctx`
+and has no `top_k`). With `llm.api: openai` they go to `<base_url>/chat/completions` on an OpenAI-compatible server
+(see "Run on macOS with an LLM on another machine"); all wire-format code is in `src/depgraph/infra/llm.py`.
 Every call is cached in `cache/llm.sqlite`; re-running a stage never repeats a cached call. Back up `cache/`
 outside Git after each stage on the run machine.
 

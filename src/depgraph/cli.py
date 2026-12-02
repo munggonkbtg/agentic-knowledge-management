@@ -33,6 +33,17 @@ def _setup_logging() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from depgraph.infra.llm import LLMError
+
+    try:
+        return _main(argv)
+    except LLMError as e:
+        # an unreachable or misconfigured LLM server is a setup problem: a clear message, no traceback
+        print(f"LLM error: {e}", file=sys.stderr)
+        return 2
+
+
+def _main(argv: list[str] | None) -> int:
     # Windows consoles default to cp1252; reports contain Thai and symbols such as ×
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -42,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", help=f"YAML config (or set {ENV_VAR})")
     sub = p.add_subparsers(dest="stage", required=True)
     g0 = sub.add_parser("g0", help="ingest dataset.root into the run's corpus, statistics, environment checks")
-    g0.add_argument("--no-env", action="store_true", help="skip Ollama / tokenizer / Neo4j checks")
+    g0.add_argument("--no-env", action="store_true", help="skip LLM server / tokenizer / Neo4j checks")
     g1 = sub.add_parser("g1", help="structural nodes and edges (CONTAINS, REFERENCES)")
     g1.add_argument("--force", action="store_true", help="rebuild even if outputs match the inputs")
     g2 = sub.add_parser("g2", help="e5 embeddings and RELATED edges")
@@ -53,6 +64,9 @@ def main(argv: list[str] | None = None) -> int:
         "--candidates-only",
         action="store_true",
         help="stop after def-use and candidate matching (no counterfactual calls)",
+    )
+    sub.add_parser(
+        "check-llm", help="check the LLM endpoint (VPN up? model served? one tiny call); exit 0 ok, 2 not ok"
     )
     sub.add_parser("g5", help="load this run into Neo4j (credentials from .env) and run the checks")
     mcs = sub.add_parser(
@@ -101,6 +115,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     cfg = load_config(args.config)
+
+    if args.stage == "check-llm":
+        from depgraph.infra.envcheck import check_llm
+
+        res = check_llm(cfg)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        if not res.get("ok"):
+            print(f"LLM check failed: {res.get('error', 'see output')}", file=sys.stderr)
+            return 2
+        return 0
 
     if args.stage in ("g0", "g1"):
         from depgraph.infra.corpus import CorpusMissing

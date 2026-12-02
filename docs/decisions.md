@@ -258,6 +258,20 @@ Each item says who decided it. Anything not listed follows the plan as written.
     folder are now unresolved at ingest (95 unresolved links) instead of out of scope; that file is not loaded into
     Neo4j. G0 is much faster (6 pages instead of 419). `dev_concepts.yaml` and `run.yaml` still read `kubernetes/`.
 
+57. **LLM endpoint from `.env`; a second wire format for OpenAI-compatible servers.** The service runs on the Mac
+    and the LLM may sit on another machine reached over VPN, served by an OpenAI-compatible server. `LLM_API`,
+    `LLM_BASE_URL`, `LLM_MODEL` (repo `.env` first, then the shell, as for the Neo4j keys) replace `llm.api`,
+    `llm.base_url`, `llm.model` in `load_config`, so every caller (G3, G4, model check, G0/`check-llm`) reads one
+    setting; the names used are recorded as `env_overrides` (never the values). `llm.api: openai` posts to
+    `<base_url>/chat/completions` (base_url ends in `/v1`) with `temperature`, `top_p`, `top_k`, `seed`,
+    `max_tokens` and `chat_template_kwargs.enable_thinking`; `num_ctx` cannot be sent, so the server's context
+    length must be set to at least `llm.num_ctx` (decision 19 still holds for Ollama, which stays on its native
+    API). The cache key gets `api` only for non-Ollama servers, so existing Ollama caches stay valid, and never
+    the URL, so moving a server keeps the cache. Connect timeout (`connect_timeout_s`, 10 s) is separate from the
+    generation timeout (`timeout_s`), and `max_attempts`/`retry_backoff_s` moved from code constants into the
+    config; an unreachable server ends a stage with exit 2 and a message naming the URL, the VPN and
+    `LLM_BASE_URL`. No API key: the server needs none (researcher, 2026-12-02).
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

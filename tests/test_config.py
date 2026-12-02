@@ -55,3 +55,55 @@ def test_no_config_stops(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv(ENV_VAR, raising=False)
     with pytest.raises(SystemExit, match="no config given"):
         load_config()
+
+
+# ---------------------------------------------------------------- LLM endpoint from .env / environment
+
+
+def test_without_env_the_yaml_endpoint_is_used(cfg):
+    assert cfg.llm.base_url == "http://ollama.invalid:11434" and cfg.llm.api == "ollama"
+    assert cfg.env_overrides == []
+
+
+def test_dotenv_overrides_the_yaml_llm_section(make_config, tmp_path: Path):
+    (tmp_path / ".env").write_text(
+        "NEO4J_URI=\nLLM_API=openai\nLLM_BASE_URL=http://10.8.0.5:8000/v1/\nLLM_MODEL=qwen-27b\n", encoding="utf-8"
+    )
+    cfg = make_config()
+    assert (cfg.llm.api, cfg.llm.base_url, cfg.llm.model) == ("openai", "http://10.8.0.5:8000/v1", "qwen-27b")
+    assert cfg.env_overrides == ["LLM_API", "LLM_BASE_URL", "LLM_MODEL"]
+    assert cfg.llm.top_k == 20  # everything else still comes from the yaml
+    assert "10.8.0.5" not in str(cfg.env_overrides)  # only names are recorded
+
+
+def test_shell_environment_is_used_when_dotenv_lacks_the_key(make_config, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LLM_BASE_URL", "http://llm.vpn.invalid:11434")
+    cfg = make_config()
+    assert cfg.llm.base_url == "http://llm.vpn.invalid:11434" and cfg.env_overrides == ["LLM_BASE_URL"]
+
+
+def test_dotenv_wins_over_the_shell(make_config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LLM_MODEL", "from-shell")
+    (tmp_path / ".env").write_text("LLM_MODEL=from-dotenv\n", encoding="utf-8")
+    assert make_config().llm.model == "from-dotenv"
+
+
+def test_empty_env_values_are_ignored(make_config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LLM_MODEL", "  ")
+    (tmp_path / ".env").write_text("LLM_BASE_URL=\n", encoding="utf-8")
+    cfg = make_config()
+    assert cfg.llm.base_url == "http://ollama.invalid:11434" and cfg.env_overrides == []
+
+
+@pytest.mark.parametrize("url", ["10.8.0.5:8000/v1", "ftp://host", "localhost"])
+def test_bad_base_url_names_the_variable(make_config, tmp_path: Path, url: str):
+    (tmp_path / ".env").write_text(f"LLM_BASE_URL={url}\n", encoding="utf-8")
+    with pytest.raises(ValidationError, match="LLM_BASE_URL must start with http:// or https://"):
+        make_config()
+
+
+def test_model_check_variant_still_overrides_the_env_model(make_config, tmp_path: Path):
+    (tmp_path / ".env").write_text("LLM_MODEL=from-env\n", encoding="utf-8")
+    cfg = make_config()
+    assert cfg.with_llm(model="variant:7b").llm.model == "variant:7b"
+    assert cfg.with_llm(thinking=True).llm.model == "from-env"
