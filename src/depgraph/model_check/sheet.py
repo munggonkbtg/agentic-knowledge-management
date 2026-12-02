@@ -23,11 +23,11 @@ import random
 from pathlib import Path
 from typing import Any
 
-from .config import Config
-from .depends import page_title
-from .g3_depends_within import window_pairs
-from .jsonl import read_jsonl, write_json
-from .runinfo import now_utc
+from depgraph.config import Config
+from depgraph.infra.jsonl import read_jsonl, write_json
+from depgraph.infra.runinfo import now_utc
+from depgraph.pipeline.depends import page_title
+from depgraph.pipeline.g3_depends_within import window_pairs
 
 GROUPS = ("g4_candidate", "g3_window", "random")
 QUESTION = (

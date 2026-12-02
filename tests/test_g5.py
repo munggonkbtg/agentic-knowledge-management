@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from depgraph.g5_neo4j import EDGE_TYPES, G5Error, batches, edge_row, load_edges_query, node_row, select_edges
-from depgraph.schemas import edge_id
+from depgraph.core.schemas import edge_id
+from depgraph.pipeline.g5_neo4j import EDGE_TYPES, G5Error, batches, edge_row, load_edges_query, node_row, select_edges
 
 
 def e(etype, s, t, **attrs):

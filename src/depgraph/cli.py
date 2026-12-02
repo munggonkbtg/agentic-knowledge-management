@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 
-from .config import ENV_VAR, load_config
+from depgraph.config import ENV_VAR, load_config
 
 
 def _print_summary(stats: dict) -> None:
@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(args.config)
 
     if args.stage == "g0":
-        from .g0_corpus import run_g0
+        from depgraph.pipeline.g0_corpus import run_g0
 
         stats = run_g0(cfg, check_env=not args.no_env)
         _print_summary(stats)
@@ -63,14 +63,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.stage == "g1":
-        from .g1_structural import run_g1
+        from depgraph.pipeline.g1_structural import run_g1
 
         stats = run_g1(cfg, force=args.force)
         _print_summary(stats)
         return 0
 
     if args.stage == "g3":
-        from .g3_depends_within import StopRule, run_g3
+        from depgraph.pipeline.g3_depends_within import StopRule, run_g3
 
         try:
             stats = run_g3(cfg)
@@ -85,8 +85,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.stage == "g4":
-        from .g4_depends_cross import StopRule as G4Stop
-        from .g4_depends_cross import run_g4
+        from depgraph.pipeline.g4_depends_cross import StopRule as G4Stop
+        from depgraph.pipeline.g4_depends_cross import run_g4
 
         try:
             stats = run_g4(cfg, candidates_only=args.candidates_only)
@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.stage == "g5":
-        from .g5_neo4j import G5Error, run_g5
+        from depgraph.pipeline.g5_neo4j import G5Error, run_g5
 
         try:
             stats = run_g5(cfg)
@@ -116,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.stage == "model-check-sheet":
-        from .model_check import build_sheet
+        from depgraph.model_check.sheet import build_sheet
 
         reviewers = [r.strip() for r in args.reviewers.split(",") if r.strip()]
         stats = build_sheet(cfg, cfg.paths.model_check, reviewers)
@@ -124,13 +124,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.stage == "model-check-extend":
-        from .model_check import build_extra_sheet
+        from depgraph.model_check.sheet import build_extra_sheet
 
         _print_summary(build_extra_sheet(cfg, cfg.paths.model_check))
         return 0
 
     if args.stage == "model-check-run":
-        from .model_check_run import run_variant
+        from depgraph.model_check.run import run_variant
 
         _print_summary(run_variant(cfg, args.variant, args.repeat))
         return 0
@@ -138,14 +138,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage == "model-check-report":
         from pathlib import Path as _P
 
-        from .model_check_run import build_report
+        from depgraph.model_check.run import build_report
 
         rep = build_report(cfg, _P(args.candidates_file) if args.candidates_file else None)
         print((cfg.paths.model_check / "report.md").read_text(encoding="utf-8"))
         return 0
 
     if args.stage == "g2":
-        from .g2_related import run_g2
+        from depgraph.pipeline.g2_related import run_g2
 
         stats = run_g2(cfg, force=args.force)
         _print_summary(stats)

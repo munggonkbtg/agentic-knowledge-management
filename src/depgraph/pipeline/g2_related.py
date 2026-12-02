@@ -26,11 +26,12 @@ from typing import Any
 
 import numpy as np
 
-from .config import Config
-from .g0_corpus import quantiles
-from .jsonl import read_jsonl, sha256_text, write_json, write_jsonl
-from .runinfo import now_utc, record_stage
-from .schemas import Edge, edge_id
+from depgraph.config import Config
+from depgraph.core.hashing import sha256_text
+from depgraph.core.schemas import Edge, edge_id
+from depgraph.infra.jsonl import read_jsonl, write_json, write_jsonl
+from depgraph.infra.runinfo import now_utc, record_stage
+from depgraph.pipeline.g0_corpus import quantiles
 
 G2_VERSION = "g2-v2"
 COSINE_DECIMALS = 6

@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 
 from depgraph.config import load_config
-from depgraph.depends import failure_rates, judge
-from depgraph.evidence import quote_found
-from depgraph.g3_depends_within import window_pairs
-from depgraph.llm import LLMClient, load_prompt, parse_json_object, strip_thinking
+from depgraph.core.evidence import quote_found
+from depgraph.infra.llm import LLMClient, load_prompt, parse_json_object, strip_thinking
+from depgraph.pipeline.depends import failure_rates, judge
+from depgraph.pipeline.g3_depends_within import window_pairs
 
 REPO = Path(__file__).resolve().parent.parent
 TEXT = "### Restart policy\n\nThe `restartPolicy` field applies to **all containers** in the Pod.\nValues: Always, OnFailure."
@@ -178,7 +178,7 @@ def test_prompt_has_no_unfilled_placeholders():
 
 
 def test_page_title_is_heading_not_whole_page():
-    from depgraph.depends import page_title
+    from depgraph.pipeline.depends import page_title
 
     nodes = {"d": {"heading_path": ["Pod Lifecycle"], "text": "Pod Lifecycle\n\n" + "very long page " * 500}}
     assert page_title(nodes, "d") == "Pod Lifecycle"

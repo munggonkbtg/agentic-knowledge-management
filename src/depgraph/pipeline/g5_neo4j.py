@@ -20,10 +20,10 @@ from typing import Any
 
 from dotenv import load_dotenv
 
-from .config import Config
-from .g2_related import criteria
-from .jsonl import read_jsonl, write_json
-from .runinfo import now_utc, record_stage
+from depgraph.config import Config
+from depgraph.infra.jsonl import read_jsonl, write_json
+from depgraph.infra.runinfo import now_utc, record_stage
+from depgraph.pipeline.g2_related import criteria
 
 NEO4J_KEYS = ("NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD")
 EDGE_FILES = {

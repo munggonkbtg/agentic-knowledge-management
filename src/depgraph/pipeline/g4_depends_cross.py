@@ -23,13 +23,21 @@ from typing import Any
 
 import numpy as np
 
-from .config import Config
-from .depends import PROMPT_NAME, Judgement, call_stats, failure_rates, judge, page_title
-from .jsonl import read_jsonl, write_json, write_jsonl
-from .llm import LLMClient, load_prompt
-from .runinfo import now_utc, record_stage
-from .schemas import Edge, edge_id
-from .terms import Candidate, build_index, clean_terms, match_candidates, nearest_defined, normalise_term, unique_terms
+from depgraph.config import Config
+from depgraph.core.schemas import Edge, edge_id
+from depgraph.core.terms import (
+    Candidate,
+    build_index,
+    clean_terms,
+    match_candidates,
+    nearest_defined,
+    normalise_term,
+    unique_terms,
+)
+from depgraph.infra.jsonl import read_jsonl, write_json, write_jsonl
+from depgraph.infra.llm import LLMClient, load_prompt
+from depgraph.infra.runinfo import now_utc, record_stage
+from depgraph.pipeline.depends import PROMPT_NAME, Judgement, call_stats, failure_rates, judge, page_title
 
 DEF_USE_PROMPT = "def_use_extract_v1"
 
@@ -120,7 +128,7 @@ def extract_def_use(
 def term_similarity(cfg: Config, used: list[str], defined: list[str]) -> tuple[dict, dict[str, Any]]:
     if not used or not defined:
         return {}, {"used_terms": len(used), "defined_terms": len(defined), "skipped": "no terms"}
-    from .g2_related import embed_texts  # loads e5 on the configured device and frees it afterwards
+    from depgraph.pipeline.g2_related import embed_texts  # loads e5 on the configured device and frees it afterwards
 
     vecs, info = embed_texts(cfg, used + defined)
     u, d = vecs[: len(used)].astype(np.float64), vecs[len(used) :].astype(np.float64)

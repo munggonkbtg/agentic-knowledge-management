@@ -6,7 +6,7 @@ import csv
 
 import pytest
 
-from depgraph.model_check import SHEET_COLS, _has_labels, sample_pairs, write_sheet
+from depgraph.model_check.sheet import SHEET_COLS, _has_labels, sample_pairs, write_sheet
 
 
 def sec(doc, i, tokens=100):
@@ -77,7 +77,7 @@ def test_small_pools_do_not_fail(n):
 
 
 def test_extra_batch_adds_new_pairs_only_and_is_seeded():
-    from depgraph.model_check import sample_extra
+    from depgraph.model_check.sheet import sample_extra
 
     first = sample_pairs(SECTIONS, CANDS, window=2, per_group=5, seed=13, min_tokens=20)
     extra = {"g4_candidate": 4, "g3_window": 6}
@@ -96,7 +96,7 @@ def test_extra_batch_adds_new_pairs_only_and_is_seeded():
 def test_later_batches_found_in_pairs_or_meta(tmp_path):
     import json
 
-    from depgraph.model_check import later_batches
+    from depgraph.model_check.sheet import later_batches
 
     assert later_batches(tmp_path) == []
     (tmp_path / "pairs.jsonl").write_text(

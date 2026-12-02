@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from depgraph.model_check_run import cohen_kappa, score, unstable_pairs
+from depgraph.model_check.run import cohen_kappa, score, unstable_pairs
 
 
 def test_score_counts_edge_as_positive_and_skips_unsure():
@@ -36,7 +36,7 @@ def test_unstable_pairs():
 def test_merge_gold_and_score_by_group():
     import pytest
 
-    from depgraph.model_check_run import merge_gold, score_by_group
+    from depgraph.model_check.run import merge_gold, score_by_group
 
     gold = merge_gold({"mc-01": "yes", "mc-02": "no"}, {"batch2_sheet.csv": {"mc-03": "yes", "mc-04": ""}})
     assert gold == {"mc-01": "yes", "mc-02": "no", "mc-03": "yes", "mc-04": ""}

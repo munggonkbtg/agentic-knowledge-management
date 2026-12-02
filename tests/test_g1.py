@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from depgraph.g1_structural import build_structural, page_section, to_section, validate_graph
-from depgraph.schemas import Edge, edge_id
+from depgraph.core.schemas import Edge, edge_id
+from depgraph.pipeline.g1_structural import build_structural, page_section, to_section, validate_graph
 
 A, B, C = "docs/a.md", "docs/b.md", "other/c.md"
 

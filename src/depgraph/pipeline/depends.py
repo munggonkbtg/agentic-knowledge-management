@@ -6,8 +6,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from .evidence import quote_found
-from .llm import CallResult, LLMClient, Prompt
+from depgraph.core.evidence import quote_found
+from depgraph.infra.llm import CallResult, LLMClient, Prompt
 
 ANSWERS = ("yes", "no", "unsure")
 PROMPT_NAME = "depends_counterfactual_v1"

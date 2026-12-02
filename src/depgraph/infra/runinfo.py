@@ -9,8 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .config import Config
-from .jsonl import write_json
+from depgraph.config import Config
+from depgraph.infra.jsonl import write_json
 
 
 def _git(repo: Path, *args: str) -> str | None:

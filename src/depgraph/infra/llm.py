@@ -20,9 +20,9 @@ from typing import Any
 
 import httpx
 
-from .config import Config
-from .jsonl import sha256_text
-from .runinfo import now_utc
+from depgraph.config import Config
+from depgraph.core.hashing import sha256_text
+from depgraph.infra.runinfo import now_utc
 
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 

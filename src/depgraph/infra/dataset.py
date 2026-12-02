@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .config import Config
-from .jsonl import iter_jsonl, sha256_file
+from depgraph.config import Config
+from depgraph.infra.jsonl import iter_jsonl, sha256_file
 
 K8S_FILES = ("documents.jsonl", "units.jsonl", "edges.jsonl", "link_masks.jsonl")
 

@@ -17,11 +17,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from .config import Config
-from .dataset import K8S_FILES, load_corpus, manifest_check
-from .jsonl import sha256_text, write_json, write_jsonl
-from .runinfo import now_utc, record_stage
-from .schemas import Edge, Node, OutOfScopeLink, edge_id
+from depgraph.config import Config
+from depgraph.core.hashing import sha256_text
+from depgraph.core.schemas import Edge, Node, OutOfScopeLink, edge_id
+from depgraph.infra.dataset import K8S_FILES, load_corpus, manifest_check
+from depgraph.infra.jsonl import write_json, write_jsonl
+from depgraph.infra.runinfo import now_utc, record_stage
 
 G1_VERSION = "g1-v1"  # bump when the logic changes; part of the resume fingerprint
 STRUCTURAL = ("document", "section")
@@ -260,7 +261,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
             return old
 
     corpus = load_corpus(cfg)
-    from .tokens import embedding_token_count
+    from depgraph.infra.tokens import embedding_token_count
 
     def needs_truncation(text: str) -> bool:
         return embedding_token_count(cfg.embedding, text) > cfg.embedding.max_tokens

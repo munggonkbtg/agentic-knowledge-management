@@ -29,13 +29,13 @@ from typing import Any
 
 import httpx
 
-from .config import Config
-from .depends import PROMPT_NAME, judge, page_title
-from .g3_depends_within import window_pairs
-from .g4_depends_cross import DEF_USE_PROMPT
-from .jsonl import read_jsonl, write_json
-from .llm import LLMClient, load_prompt
-from .runinfo import now_utc
+from depgraph.config import Config
+from depgraph.infra.jsonl import read_jsonl, write_json
+from depgraph.infra.llm import LLMClient, load_prompt
+from depgraph.infra.runinfo import now_utc
+from depgraph.pipeline.depends import PROMPT_NAME, judge, page_title
+from depgraph.pipeline.g3_depends_within import window_pairs
+from depgraph.pipeline.g4_depends_cross import DEF_USE_PROMPT
 
 # ---------------------------------------------------------------- run one variant
 

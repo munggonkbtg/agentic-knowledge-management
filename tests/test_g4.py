@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import numpy as np
 
-from depgraph.terms import build_index, clean_terms, match_candidates, nearest_defined, normalise_term, unique_terms
+from depgraph.core.terms import (
+    build_index,
+    clean_terms,
+    match_candidates,
+    nearest_defined,
+    normalise_term,
+    unique_terms,
+)
 
 
 def test_normalise_term():

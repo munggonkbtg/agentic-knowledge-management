@@ -8,11 +8,11 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from .config import Config
-from .dataset import load_corpus, manifest_check
-from .envcheck import check_neo4j, check_ollama, check_tokenizer
-from .jsonl import write_json
-from .runinfo import now_utc, record_stage
+from depgraph.config import Config
+from depgraph.infra.dataset import load_corpus, manifest_check
+from depgraph.infra.envcheck import check_neo4j, check_ollama, check_tokenizer
+from depgraph.infra.jsonl import write_json
+from depgraph.infra.runinfo import now_utc, record_stage
 
 HIST_BINS = [0, 20, 50, 100, 200, 512, 1024, 2048]
 
@@ -106,7 +106,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
     if check_env:
         tok = check_tokenizer(cfg)
         if tok["ok"]:
-            from .tokens import embedding_token_count
+            from depgraph.infra.tokens import embedding_token_count
 
             e5 = [embedding_token_count(cfg.embedding, u["text"]) for u in sections]
             stats["sections"]["tokens_embedding"] = {

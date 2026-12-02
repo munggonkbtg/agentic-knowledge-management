@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from .config import EmbeddingConfig
+from depgraph.config import EmbeddingConfig
 
 
 @lru_cache(maxsize=2)

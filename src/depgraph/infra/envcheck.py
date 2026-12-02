@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 from dotenv import load_dotenv
 
-from .config import Config
+from depgraph.config import Config
 
 NEO4J_KEYS = ("NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD")
 
@@ -70,7 +70,7 @@ def check_ollama(cfg: Config) -> dict[str, Any]:
 
 def check_tokenizer(cfg: Config) -> dict[str, Any]:
     try:
-        from .tokens import embedding_token_count
+        from depgraph.infra.tokens import embedding_token_count
 
         n = embedding_token_count(cfg.embedding, "Pods are the smallest deployable units.")
         return {

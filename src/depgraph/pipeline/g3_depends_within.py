@@ -16,12 +16,12 @@ import time
 from collections import defaultdict
 from typing import Any
 
-from .config import Config
-from .depends import PROMPT_NAME, Judgement, call_stats, failure_rates, judge
-from .jsonl import read_jsonl, write_json, write_jsonl
-from .llm import LLMClient, load_prompt
-from .runinfo import now_utc, record_stage
-from .schemas import Edge, edge_id
+from depgraph.config import Config
+from depgraph.core.schemas import Edge, edge_id
+from depgraph.infra.jsonl import read_jsonl, write_json, write_jsonl
+from depgraph.infra.llm import LLMClient, load_prompt
+from depgraph.infra.runinfo import now_utc, record_stage
+from depgraph.pipeline.depends import PROMPT_NAME, Judgement, call_stats, failure_rates, judge
 
 
 class StopRule(SystemExit):
