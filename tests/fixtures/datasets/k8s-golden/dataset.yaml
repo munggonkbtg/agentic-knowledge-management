@@ -1,9 +1,12 @@
-# Kubernetes English docs at T0 (kms-dataset v0.2 corpus). Data only: every rule below was a code constant in v0.2.
+# Kubernetes English docs at T0 (2021-01-01). Data only: how to read docs/, for any engine that wants the hints.
+# docs/ holds the 419 pages of the knowledge base, byte-identical to content/en/docs/ at source.sha.
+# The scope rules below are the ones that selected those 419 pages from content/en/docs/; they are kept as a record
+# and still apply if more files from the source tree are added.
 name: k8s-t0
 version: "0.3"
 license: CC-BY-4.0
 domain: Kubernetes
-id_prefix: content/en/docs/
+id_prefix: content/en/docs/     # document id = id_prefix + path under docs/ (the ids of v0.2 and its labels)
 dialect: hugo
 tokenizer: o200k_base
 source:
@@ -29,16 +32,8 @@ hugo:
   content_root: content/en/
   docs_url_prefix: /docs/
   site_hosts: [kubernetes.io, www.kubernetes.io]
-  i18n_file: i18n/en.toml
+  i18n_file: i18n/en.toml       # _site/i18n/en.toml = i18n/en.toml at source.sha
   # v0.2 looked for static/_redirects.base, which does not exist at T0, so no redirects were applied
   redirects_file: null
   glossary_dir: content/en/docs/reference/glossary/
   api_reference_prefix: /docs/reference/kubernetes-api/
-
-# Draft for kms-dataset `datasets/k8s-t0/dataset.yaml` (redesign phase 3). Until then, build the folder by hand:
-#   git -C ../kms-dataset/data/raw/k8s-website -c core.autocrlf=false archive --format=tar <source.sha> content/en/docs
-#     | tar -x  ->  move content/en/docs/* to <folder>/docs/
-#   git -C ../kms-dataset/data/raw/k8s-website show <source.sha>:i18n/en.toml > <folder>/_site/i18n/en.toml
-#   copy this file to <folder>/dataset.yaml (without these comments if you like)
-#   uv run depgraph ingest --dataset <folder> --out <out>
-#   uv run depgraph parity-check --corpus <out> --against ../kms-dataset/data/processed/k8s

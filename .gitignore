@@ -19,6 +19,8 @@ stats/
 *.npz
 *.sqlite
 *.jsonl
+# expected ingest output of the real-page fixture (tests/test_golden_k8s.py)
+!tests/fixtures/golden/**/*.jsonl
 models/
 
 # python
@@ -45,5 +47,3 @@ model_check/*
 htmlcov/
 dist/
 
-# local dataset folders (raw markdown; until kms-dataset v0.3 holds them, decision 53)
-data/

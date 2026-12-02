@@ -2,12 +2,12 @@
 
 Pilot that builds a **document dependency graph** (Document / Section nodes; `CONTAINS`, `REFERENCES`,
 `RELATED`, `DEPENDS` edges) from a folder of raw markdown. The pilot uses the Kubernetes `concepts/` pages at the
-T0 snapshot of [kms-dataset](https://github.com/Munggon221133/kms-dataset) v0.2.
+T0 snapshot in [kms-dataset](https://github.com/Munggon221133/kms-dataset) v0.3 (`datasets/k8s-t0`).
 
 - Plan: [`docs/pilot_plan.md`](docs/pilot_plan.md)
 - Changes from the plan and data-driven decisions: [`docs/decisions.md`](docs/decisions.md)
 - Code audit and the 2026-12 restructure: [`docs/audit_2026-12.md`](docs/audit_2026-12.md)
-- Redesign (raw markdown in, dataset-agnostic engine): [`docs/redesign_plan.md`](docs/redesign_plan.md) — phases 1–2 done
+- Redesign (raw markdown in, dataset-agnostic engine): [`docs/redesign_plan.md`](docs/redesign_plan.md) — phases 1–4 done
 
 | Stage | Status | Command |
 | --- | --- | --- |
@@ -22,8 +22,8 @@ T0 snapshot of [kms-dataset](https://github.com/Munggon221133/kms-dataset) v0.2.
 ## Setup (same on Windows and macOS)
 
 ```
-git clone https://github.com/Munggon221133/kms-dataset.git      # next to this repo, checkout v0.2
-git -C kms-dataset checkout v0.2
+git clone https://github.com/Munggon221133/kms-dataset.git      # next to this repo, checkout v0.3
+git -C kms-dataset checkout v0.3
 git clone https://github.com/munggonkbtg/agentic-knowledge-management.git
 cd agentic-knowledge-management
 uv sync --extra embed      # torch + sentence-transformers, needed from G2 on
@@ -33,17 +33,16 @@ The run config says where the data is:
 
 ```yaml
 dataset:
-  root: data/datasets/k8s-t0        # docs/**/*.md (+ dataset.yaml, _site/); read-only; relative to this repo
-  holdout: ../kms-dataset/data/processed/k8s/link_masks.jsonl   # optional: links left out of the graph (RQ1)
+  root: ../kms-dataset/datasets/k8s-t0   # docs/**/*.md (+ dataset.yaml, _site/); read-only; relative to this repo
+  holdout: ../kms-dataset/eval/k8s-t0/rq1/link_masks.jsonl   # optional: links left out of the graph (RQ1)
 scope:
   include: ["concepts/**"]          # globs relative to docs/
   limit_docs: null
 ```
 
 A new dataset is a folder with `docs/` (and a `dataset.yaml` if it is not plain CommonMark; see
-`docs/datasets/k8s-t0.dataset.yaml`) plus a run config pointing at it. G0 ingests it; every later stage reads only
-`output/<run_id>/corpus/`. Until kms-dataset v0.3 ships raw markdown, build `data/datasets/k8s-t0` (git-ignored)
-from the K8s clone with the steps in the comments of `docs/datasets/k8s-t0.dataset.yaml`. G0 and G1 stop
+`../kms-dataset/datasets/k8s-t0/dataset.yaml`) plus a run config pointing at it: no code change. G0 ingests it;
+every later stage reads only `output/<run_id>/corpus/`. G0 and G1 stop
 (exit code 2) if the folder cannot be ingested, the holdout file is missing, or the corpus was built from another
 folder.
 
@@ -102,7 +101,7 @@ the tests replace them with small fakes.
 
 ```
 uv sync --extra embed            # without --extra embed, uv removes torch from .venv
-uv run pytest                    # 162 tests, ~5 s; add --cov=depgraph for coverage
+uv run pytest                    # 164 tests, ~5 s; add --cov=depgraph for coverage
 uv run ruff check .              # lint (pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify)
 uv run ruff format .             # formatting, line length 120
 uv run mypy                      # type check of src/depgraph (all functions annotated)

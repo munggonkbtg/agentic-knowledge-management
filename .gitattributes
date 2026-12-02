@@ -2,3 +2,5 @@
 *.png binary
 # labelled sheets: keep the bytes exactly as the reviewer saved them
 model_check/*.csv -text
+# real-page fixtures: raw files byte for byte as at their source (one K8s page has CRLF)
+tests/fixtures/datasets/** -text

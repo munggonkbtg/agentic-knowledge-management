@@ -215,6 +215,25 @@ Each item says who decided it. Anything not listed follows the plan as written.
     call. The uncached calls come from decision 51 (masked links removed from 9 pods nodes' text), not from this
     change; they need Ollama once.
 
+54. **The configs read kms-dataset v0.3; a real-page golden test replaces the v0.2 dependency (phase 4).**
+    kms-dataset v0.3 (phase 3) holds raw markdown in `datasets/k8s-t0/` (`docs/` = the 419 knowledge-base pages,
+    stored as their git blobs at T0, plus `dataset.yaml` and `_site/i18n/en.toml`) and evaluation data in `eval/`;
+    its code is at tag `v0.2` / branch `legacy/kmsdata`. Ingest of that folder equals the v0.2 corpus in every
+    field and id (419 documents, 19,433 units, 21,321 edges). Only the 419 pages are stored, not all 736 files of
+    `content/en/docs/`: the corpus is the same, and links to pages outside the knowledge base become unresolved
+    (698 instead of 151) instead of out-of-scope. All three configs now use `dataset.root:
+    ../kms-dataset/datasets/k8s-t0` and `dataset.holdout: ../kms-dataset/eval/k8s-t0/rq1/link_masks.jsonl`; the
+    local `data/datasets` copy and `docs/datasets/k8s-t0.dataset.yaml` are gone. `tests/test_golden_k8s.py`
+    ingests 13 real pages (13 shortcode kinds, tabs, mermaid, figure, glossary tooltips, an HTML link, one CRLF
+    page; 950 units, 976 edges) and compares with `tests/fixtures/golden/k8s/`, which was checked against v0.2
+    when written: documents and units equal v0.2's records for those pages, edges equal v0.2's edges with both
+    ends in the fixture. `parity-check` stays as a general tool. Fixture files keep their bytes (`-text`).
+    Gate, `dev-pods-01` g0→g5 from kms-dataset v0.3 (2026-12-02): G1 files byte-identical to the pre-switch
+    `g1-v2` run; G3 510 calls, all cached (0 new); G4 48 new calls (the first G4 since decision 51 changed 11
+    nodes' text), 191 candidates, 5 cross-document DEPENDS = 0.0725 per section, so the post-G4 checkpoint (0.1)
+    is still not met (exit 4, as before); G5 loaded 6 Document + 69 Section nodes, 69 CONTAINS, 22 REFERENCES,
+    258 RELATED, 37 DEPENDS, all checks passed.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
