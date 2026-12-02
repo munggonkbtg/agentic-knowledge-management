@@ -12,64 +12,41 @@ Outputs: stats/g5_neo4j.json, runs/<run_id>/stats_g5.json.
 
 from __future__ import annotations
 
-import os
 import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
-
 from depgraph.config import Config
-from depgraph.infra.jsonl import read_jsonl, write_json
+from depgraph.core.related import check_load_criterion, criteria
+from depgraph.infra.jsonl import read_jsonl
+from depgraph.infra.neo4j_store import (
+    EDGE_TYPES,
+    INDEX,
+    delete_run,
+    edge_row,
+    load_credentials,
+    load_edges,
+    node_row,
+    server_version,
+)
+from depgraph.infra.neo4j_store import load_nodes as load_node_rows
 from depgraph.infra.runinfo import now_utc, record_stage
-from depgraph.pipeline.g2_related import criteria
+from depgraph.pipeline.common import load_nodes, write_stage_stats
 
-NEO4J_KEYS = ("NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD")
 EDGE_FILES = {
     "CONTAINS": ["edges_structural.jsonl"],
     "REFERENCES": ["edges_structural.jsonl"],
     "RELATED": ["edges_related.jsonl"],
     "DEPENDS": ["edges_depends_within.jsonl", "edges_depends_cross.jsonl"],
 }
-EDGE_TYPES = tuple(EDGE_FILES)
+if tuple(EDGE_FILES) != EDGE_TYPES:  # every schema edge type needs its source files, in schema order
+    raise RuntimeError(f"EDGE_FILES {tuple(EDGE_FILES)} does not match the schema edge types {EDGE_TYPES}")
+BATCH_SIZE_RANGE = (500, 1000)  # decision #2
 
 
 class G5Error(SystemExit):
-    pass
-
-
-# ---------------------------------------------------------------- pure helpers (unit-tested)
-
-
-def _primitive(v: Any) -> bool:
-    return (
-        v is None
-        or isinstance(v, (str, int, float, bool))
-        or (isinstance(v, list) and all(isinstance(x, (str, int, float, bool)) for x in v))
-    )
-
-
-def node_row(n: dict) -> dict:
-    return {"node_id": n["node_id"], "props": {k: v for k, v in n.items() if _primitive(v)}}
-
-
-def edge_row(e: dict) -> dict:
-    """Flatten an edge to Neo4j properties (maps are not allowed as properties)."""
-    props = {
-        "edge_id": e["edge_id"],
-        "edge_type": e["edge_type"],
-        "run_id": e["run_id"],
-        "cross_document": e["cross_document"],
-        "directed": e["directed"],
-        "method": e["method"],
-    }
-    for k, v in e.get("attrs", {}).items():
-        if k in props:
-            continue
-        if _primitive(v):
-            props[k] = v
-    return {"source": e["source"], "target": e["target"], "props": props}
+    """G5 stop: a string code is a setup problem (CLI exit 2), the int 3 means the post-load checks failed."""
 
 
 def select_edges(
@@ -92,8 +69,9 @@ def select_edges(
         by_type["RELATED"] = []
     else:
         rules = criteria(thresholds, top_k)
-        if load_criterion not in rules:
-            raise G5Error(f"STOP: related.load_criterion {load_criterion!r} is not one of {sorted(rules)}")
+        problem = check_load_criterion(load_criterion, rules)
+        if problem:
+            raise G5Error(problem)
         rule = rules[load_criterion]
         by_type["RELATED"] = [
             e
@@ -109,30 +87,7 @@ def select_edges(
     return by_type
 
 
-def batches(rows: list, size: int):
-    for i in range(0, len(rows), size):
-        yield rows[i : i + size]
-
-
-# ---------------------------------------------------------------- Cypher
-
-INDEX = "CREATE INDEX dgnode_run_node IF NOT EXISTS FOR (n:DGNode) ON (n.run_id, n.node_id)"
-DELETE_NODES = "MATCH (n:DGNode) WHERE n.run_id = $run_id WITH n LIMIT $limit DETACH DELETE n RETURN count(n) AS n"
-LOAD_NODES = {
-    "Document": "UNWIND $rows AS r CREATE (n:DGNode:Document) SET n = r.props",
-    "Section": "UNWIND $rows AS r CREATE (n:DGNode:Section) SET n = r.props",
-}
-
-
-def load_edges_query(etype: str) -> str:
-    assert etype in EDGE_TYPES  # relationship types cannot be parameters; only these fixed names are used
-    return (
-        "UNWIND $rows AS r "
-        "MATCH (a:DGNode {run_id: $run_id, node_id: r.source}) "
-        "MATCH (b:DGNode {run_id: $run_id, node_id: r.target}) "
-        f"CREATE (a)-[e:{etype}]->(b) SET e = r.props RETURN count(e) AS n"
-    )
-
+# ---------------------------------------------------------------- read-back checks (Cypher)
 
 CHECKS = {
     "nodes_by_label": (
@@ -173,42 +128,33 @@ EXAMPLE_DEPENDENTS = (
 # ---------------------------------------------------------------- stage
 
 
-def _credentials(cfg: Config) -> tuple[str, tuple[str, str]]:
-    load_dotenv(cfg.config_file.parent.parent / ".env", override=True)  # .env wins over the shell
-    missing = [k for k in NEO4J_KEYS if not os.environ.get(k)]
-    if missing:
-        raise G5Error(f"STOP: {', '.join(missing)} not set in .env (see .env.example)")
-    return os.environ["NEO4J_URI"], (os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"])
-
-
-def _delete_run(session, run_id: str, limit: int = 5000) -> dict[str, int]:
-    """Delete only this run's nodes, in batches; DETACH removes their relationships (all of this run)."""
-    removed = 0
-    while True:
-        n = session.run(DELETE_NODES, run_id=run_id, limit=limit).single()["n"]
-        removed += n
-        if n == 0:
-            return {"nodes": removed}
+def _single(session: Any, query: str, **params: Any) -> Any:
+    record = session.run(query, **params).single()
+    if record is None:
+        raise G5Error(f"STOP: Neo4j returned no row for {query[:40]!r}...")
+    return record
 
 
 def run_g5(cfg: Config) -> dict[str, Any]:
     from neo4j import GraphDatabase
+    from neo4j.exceptions import AuthError, ServiceUnavailable
 
     out = cfg.out_dir
-    if not (out / "nodes.jsonl").exists():
-        raise G5Error("STOP: nodes.jsonl not found; run g1 first")
-    nodes = read_jsonl(out / "nodes.jsonl")
+    nodes = list(load_nodes(cfg, error=G5Error).values())
     rel = cfg.related
     edges = select_edges(out, rel.load_criterion, rel.thresholds, rel.top_k)
     expected_nodes = Counter(n["node_type"] for n in nodes)
     expected_edges = {t: len(v) for t, v in edges.items()}
     size = cfg.neo4j.batch_size
-    if not 500 <= size <= 1000:
-        raise G5Error(f"STOP: neo4j.batch_size {size} outside 500-1000")
+    lo, hi = BATCH_SIZE_RANGE
+    if not lo <= size <= hi:
+        raise G5Error(f"STOP: neo4j.batch_size {size} outside {lo}-{hi}")
 
-    uri, auth = _credentials(cfg)
+    creds = load_credentials(cfg.config_file.parent.parent / ".env")
+    if isinstance(creds, list):
+        raise G5Error(f"STOP: {', '.join(creds)} not set in .env (see .env.example)")
+    uri, auth = creds
     t0 = time.perf_counter()
-    from neo4j.exceptions import AuthError, ServiceUnavailable
 
     with GraphDatabase.driver(uri, auth=auth) as drv:
         try:
@@ -221,40 +167,29 @@ def run_g5(cfg: Config) -> dict[str, Any]:
             ) from None
         except ServiceUnavailable:
             raise G5Error("STOP: cannot reach NEO4J_URI (instance paused, wrong URI or no network).") from None
-        server = drv.get_server_info()
-        comps = drv.execute_query(
-            "CALL dbms.components() YIELD name, versions, edition RETURN name, versions, edition"
-        ).records
-        version = {
-            "agent": server.agent,
-            "components": [{"name": r["name"], "versions": r["versions"], "edition": r["edition"]} for r in comps],
-        }
+        version = server_version(drv)
         with drv.session() as s:
             s.run(INDEX).consume()
-            removed = _delete_run(s, cfg.run_id)
+            removed = delete_run(s, cfg.run_id)
             t_load = time.perf_counter()
             for label in ("Document", "Section"):
-                rows = [node_row(n) for n in nodes if n["node_type"] == label]
-                for b in batches(rows, size):
-                    s.run(LOAD_NODES[label], rows=b).consume()
-            created = Counter()
+                load_node_rows(s, label, [node_row(n) for n in nodes if n["node_type"] == label], size)
+            created: Counter[str] = Counter()
             for etype in EDGE_TYPES:
-                rows = [edge_row(e) for e in edges[etype]]
-                for b in batches(rows, size):
-                    created[etype] += s.run(load_edges_query(etype), rows=b, run_id=cfg.run_id).single()["n"]
+                created[etype] = load_edges(s, etype, [edge_row(e) for e in edges[etype]], cfg.run_id, size)
             load_s = time.perf_counter() - t_load
 
             got_nodes = {r["k"]: r["n"] for r in s.run(CHECKS["nodes_by_label"], run_id=cfg.run_id)}
             got_edges = {r["k"]: r["n"] for r in s.run(CHECKS["edges_by_type"], run_id=cfg.run_id)}
             check_vals = {
-                k: s.run(q, run_id=cfg.run_id).single()["n"]
+                k: _single(s, q, run_id=cfg.run_id)["n"]
                 for k, q in CHECKS.items()
                 if k not in ("nodes_by_label", "edges_by_type")
             }
             example: dict[str, Any] = {}
             top = s.run(EXAMPLE_TARGET, run_id=cfg.run_id).single()
             if top:
-                r = s.run(EXAMPLE_DEPENDENTS, run_id=cfg.run_id, node_id=top["id"]).single()
+                r = _single(s, EXAMPLE_DEPENDENTS, run_id=cfg.run_id, node_id=top["id"])
                 example = {
                     "section": top["id"],
                     "direct_dependents": sorted(r["direct"]),
@@ -290,8 +225,7 @@ def run_g5(cfg: Config) -> dict[str, Any]:
         "load_seconds": round(load_s, 1),
         "wall_seconds": round(time.perf_counter() - t0, 1),
     }
-    write_json(out / "stats" / "g5_neo4j.json", stats)
-    write_json(cfg.run_dir / "stats_g5.json", stats)
+    write_stage_stats(cfg, "g5_neo4j", "stats_g5", stats)
     record_stage(cfg, "g5", {"neo4j_server": version, "checks_passed": checks["passed"]})
     if not checks["passed"]:
         raise G5Error(3)

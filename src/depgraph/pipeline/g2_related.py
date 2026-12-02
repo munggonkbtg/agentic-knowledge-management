@@ -18,9 +18,7 @@ from __future__ import annotations
 import csv
 import json
 import random
-import time
 from collections import Counter
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -28,25 +26,19 @@ import numpy as np
 
 from depgraph.config import Config
 from depgraph.core.hashing import sha256_text
+from depgraph.core.related import Pair, Rule, check_load_criterion, criteria, min_rank
 from depgraph.core.schemas import Edge, edge_id
-from depgraph.infra.jsonl import read_jsonl, write_json, write_jsonl
+from depgraph.core.stats import quantiles
+from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, cosine_matrix, embed_texts
+from depgraph.infra.jsonl import write_json, write_jsonl
 from depgraph.infra.runinfo import now_utc, record_stage
-from depgraph.pipeline.g0_corpus import quantiles
+from depgraph.pipeline.common import load_nodes, sections_of
 
 G2_VERSION = "g2-v2"
 COSINE_DECIMALS = 6
 
-Pair = dict[str, Any]  # {"source", "target", "cosine", "rank_source", "rank_target"}
-
 
 # ---------------------------------------------------------------- pure helpers (unit-tested)
-
-
-def cosine_matrix(emb: np.ndarray) -> np.ndarray:
-    """Cosine of every pair. Rows are re-normalised so the result does not depend on the encoder's flag."""
-    x = emb.astype(np.float64)
-    x /= np.linalg.norm(x, axis=1, keepdims=True)
-    return x @ x.T
 
 
 def neighbour_ranks(ids: list[str], sims: np.ndarray, k: int) -> dict[tuple[int, int], int]:
@@ -85,25 +77,7 @@ def select_pairs(ids: list[str], sims: np.ndarray, min_cosine: float, max_k: int
     return sorted(out, key=lambda p: (p["source"], p["target"]))
 
 
-def _min_rank(p: Pair) -> int | None:
-    rs = [r for r in (p["rank_source"], p["rank_target"]) if r is not None]
-    return min(rs) if rs else None
-
-
-def criteria(cfg_thresholds: list[float], cfg_top_k: list[int]) -> dict[str, Callable[[Pair], bool]]:
-    """Every selection rule the researcher can choose from, by name (also the load_criterion syntax)."""
-    out: dict[str, Callable[[Pair], bool]] = {}
-    for t in sorted(cfg_thresholds):
-        out[f"cosine:{t:.2f}"] = lambda p, t=t: p["cosine"] >= t
-    for k in sorted(cfg_top_k):
-        out[f"top_k:{k}"] = lambda p, k=k: (_min_rank(p) or k + 1) <= k
-        out[f"mutual_top_k:{k}"] = lambda p, k=k: (p["rank_source"] or k + 1) <= k and (p["rank_target"] or k + 1) <= k
-    return out
-
-
-def criterion_stats(
-    pairs: list[Pair], doc_of: dict[str, str], rules: dict[str, Callable[[Pair], bool]]
-) -> dict[str, Any]:
+def criterion_stats(pairs: list[Pair], doc_of: dict[str, str], rules: dict[str, Rule]) -> dict[str, Any]:
     n = len(doc_of)
     out: dict[str, Any] = {}
     for name, rule in rules.items():
@@ -131,9 +105,9 @@ def cosine_histogram(values: np.ndarray, step: float) -> dict[str, int]:
     return {f"[{lo:.2f},{hi:.2f})": int(c) for lo, hi, c in zip(edges[:-1], edges[1:], counts) if c}
 
 
-def review_bands(thresholds: list[float], top_k: list[int]) -> list[tuple[str, Callable[[Pair], bool]]]:
+def review_bands(thresholds: list[float], top_k: list[int]) -> list[tuple[str, Rule]]:
     """Disjoint bands: cosine [t_i, t_{i+1}) (last [t_max, 1]) and neighbour rank (k_{i-1}, k_i]."""
-    bands: list[tuple[str, Callable[[Pair], bool]]] = []
+    bands: list[tuple[str, Rule]] = []
     ts = sorted(thresholds)
     for i, lo in enumerate(ts):
         hi = ts[i + 1] if i + 1 < len(ts) else None
@@ -141,9 +115,7 @@ def review_bands(thresholds: list[float], top_k: list[int]) -> list[tuple[str, C
         bands.append((label, lambda p, lo=lo, hi=hi: p["cosine"] >= lo and (hi is None or p["cosine"] < hi)))
     prev = 0
     for k in sorted(top_k):
-        bands.append(
-            (f"rank {prev + 1}-{k}", lambda p, lo=prev, hi=k: (r := _min_rank(p)) is not None and lo < r <= hi)
-        )
+        bands.append((f"rank {prev + 1}-{k}", lambda p, lo=prev, hi=k: (r := min_rank(p)) is not None and lo < r <= hi))
         prev = k
     return bands
 
@@ -159,43 +131,6 @@ def sample_bands(
         for p in sorted(rng.sample(band, min(k, len(band))), key=lambda p: (-p["cosine"], p["source"])):
             rows.append({"band": label, **p})
     return rows
-
-
-# ---------------------------------------------------------------- embedding (GPU / MPS)
-
-
-def embed_texts(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
-    import torch
-    from sentence_transformers import SentenceTransformer
-
-    emb = cfg.embedding
-    t0 = time.perf_counter()
-    model = SentenceTransformer(emb.model, revision=emb.revision, device=emb.device)
-    model.max_seq_length = emb.max_tokens  # model card: inputs are truncated at 512 tokens
-    load_s = time.perf_counter() - t0
-    t1 = time.perf_counter()
-    vecs = model.encode(
-        [emb.prefix + t for t in texts],
-        batch_size=emb.batch_size,
-        normalize_embeddings=True,
-        convert_to_numpy=True,
-        show_progress_bar=False,
-    )
-    encode_s = time.perf_counter() - t1
-    info = {
-        "device": str(model.device),
-        "load_seconds": round(load_s, 2),
-        "encode_seconds": round(encode_s, 2),
-        "max_seq_length": model.max_seq_length,
-        "dim": int(vecs.shape[1]),
-        "torch": torch.__version__,
-    }
-    if emb.device.startswith("cuda") and torch.cuda.is_available():
-        info["gpu_peak_mem_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
-    del model  # free GPU memory before anything else runs
-    if emb.device.startswith("cuda") and torch.cuda.is_available():
-        torch.cuda.empty_cache()
-    return vecs.astype(np.float32), info
 
 
 # ---------------------------------------------------------------- stage
@@ -258,15 +193,12 @@ def _write_sample(path: Path, rows: list[dict], nodes: dict[str, dict]) -> None:
 
 def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     out = cfg.out_dir
-    nodes_path = out / "nodes.jsonl"
-    if not nodes_path.exists():
-        raise SystemExit("STOP: nodes.jsonl not found; run g1 first")
-    nodes = {n["node_id"]: n for n in read_jsonl(nodes_path)}
-    sections = sorted((n for n in nodes.values() if n["node_type"] == "Section"), key=lambda n: n["node_id"])
+    nodes = load_nodes(cfg)
+    sections = sections_of(nodes)
     ids = [s["node_id"] for s in sections]
     fp = _fingerprint(cfg, sections)
 
-    emb_path, ids_path = out / "embeddings.npy", out / "embeddings_ids.json"
+    emb_path, ids_path = out / EMBEDDINGS_FILE, out / EMBEDDING_IDS_FILE
     embed_info: dict[str, Any]
     if (
         not force
@@ -320,8 +252,9 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     n_edges = write_jsonl(out / "edges_related.jsonl", edges, Edge, "edge_id")
 
     rules = criteria(rel.thresholds, rel.top_k)
-    if rel.load_criterion is not None and rel.load_criterion not in rules:
-        raise SystemExit(f"STOP: related.load_criterion {rel.load_criterion!r} not one of {sorted(rules)}")
+    problem = check_load_criterion(rel.load_criterion, rules)
+    if problem:
+        raise SystemExit(problem)
     sample = sample_bands(pairs, rel.thresholds, rel.top_k, rel.sample_per_band, cfg.seed)
     _write_sample(out / "review" / "related_sample.csv", sample, nodes)
 

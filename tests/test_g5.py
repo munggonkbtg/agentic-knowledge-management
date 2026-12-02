@@ -7,7 +7,8 @@ import json
 import pytest
 
 from depgraph.core.schemas import edge_id
-from depgraph.pipeline.g5_neo4j import EDGE_TYPES, G5Error, batches, edge_row, load_edges_query, node_row, select_edges
+from depgraph.infra.neo4j_store import EDGE_TYPES, batches, edge_row, load_edges_query, node_row
+from depgraph.pipeline.g5_neo4j import G5Error, select_edges
 
 
 def e(etype, s, t, **attrs):
@@ -85,5 +86,5 @@ def test_batches_and_query_types():
     assert [len(b) for b in batches(list(range(1200)), 500)] == [500, 500, 200]
     for t in EDGE_TYPES:
         assert f"[e:{t}]" in load_edges_query(t) and "$run_id" in load_edges_query(t)
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError):  # an explicit check, so it also holds under python -O
         load_edges_query("DROP")

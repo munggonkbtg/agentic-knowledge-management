@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 
 from depgraph.config import ENV_VAR, load_config
@@ -14,11 +15,25 @@ def _print_summary(stats: dict) -> None:
     print(json.dumps(keep, indent=2, ensure_ascii=False)[:6000])
 
 
+def _setup_logging() -> None:
+    """Progress lines from the stages go to stderr as plain text; stdout keeps the JSON summary only.
+
+    Only the `depgraph` logger is configured, so library INFO logs (httpx logs every request) stay hidden."""
+    log = logging.getLogger("depgraph")
+    if not log.handlers:
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+
 def main(argv: list[str] | None = None) -> int:
     # Windows consoles default to cp1252; reports contain Thai and symbols such as ×
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
+    _setup_logging()
     p = argparse.ArgumentParser(prog="depgraph", description="document dependency graph pilot")
     p.add_argument("--config", help=f"YAML config (or set {ENV_VAR})")
     sub = p.add_subparsers(dest="stage", required=True)
@@ -70,7 +85,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.stage == "g3":
-        from depgraph.pipeline.g3_depends_within import StopRule, run_g3
+        from depgraph.pipeline.common import StopRule
+        from depgraph.pipeline.g3_depends_within import run_g3
 
         try:
             stats = run_g3(cfg)
@@ -85,12 +101,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.stage == "g4":
-        from depgraph.pipeline.g4_depends_cross import StopRule as G4Stop
+        from depgraph.pipeline.common import StopRule
         from depgraph.pipeline.g4_depends_cross import run_g4
 
         try:
             stats = run_g4(cfg, candidates_only=args.candidates_only)
-        except G4Stop as e:
+        except StopRule as e:
             reason = (
                 "post-G4 checkpoint: fewer than 0.1 cross-document DEPENDS per section"
                 if e.code == 4
@@ -140,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
 
         from depgraph.model_check.run import build_report
 
-        rep = build_report(cfg, _P(args.candidates_file) if args.candidates_file else None)
+        build_report(cfg, _P(args.candidates_file) if args.candidates_file else None)
         print((cfg.paths.model_check / "report.md").read_text(encoding="utf-8"))
         return 0
 

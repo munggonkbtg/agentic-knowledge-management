@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import os
 import time
 from typing import Any
 
 import httpx
-from dotenv import load_dotenv
 
 from depgraph.config import Config
-
-NEO4J_KEYS = ("NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD")
+from depgraph.infra.neo4j_store import load_credentials, server_version
 
 
 def check_ollama(cfg: Config) -> dict[str, Any]:
@@ -84,25 +81,16 @@ def check_tokenizer(cfg: Config) -> dict[str, Any]:
 
 
 def check_neo4j(cfg: Config) -> dict[str, Any]:
-    load_dotenv(cfg.config_file.parent.parent / ".env", override=True)  # .env wins over the shell
-    if not all(os.environ.get(k) for k in NEO4J_KEYS):
+    creds = load_credentials(cfg.config_file.parent.parent / ".env")
+    if isinstance(creds, list):
         return {"ok": None, "status": "not checked: NEO4J_* not set in .env"}
+    uri, auth = creds
     try:
         from neo4j import GraphDatabase
 
-        with GraphDatabase.driver(
-            os.environ["NEO4J_URI"], auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"])
-        ) as drv:
+        with GraphDatabase.driver(uri, auth=auth) as drv:
             drv.verify_connectivity()
-            info = drv.get_server_info()
-            rec = drv.execute_query(
-                "CALL dbms.components() YIELD name, versions, edition RETURN name, versions, edition"
-            ).records
-        return {
-            "ok": True,
-            "agent": info.agent,
-            "components": [{"name": r["name"], "versions": r["versions"], "edition": r["edition"]} for r in rec],
-        }
-    except Exception as e:  # noqa: BLE001
+            return {"ok": True, **server_version(drv)}
+    except Exception as e:  # noqa: BLE001 - G0 reports every failure instead of stopping
         # only the exception type: never risk echoing connection details into stats or logs
         return {"ok": False, "error": type(e).__name__}

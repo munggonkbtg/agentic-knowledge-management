@@ -33,9 +33,7 @@ from depgraph.config import Config
 from depgraph.infra.jsonl import read_jsonl, write_json
 from depgraph.infra.llm import LLMClient, load_prompt
 from depgraph.infra.runinfo import now_utc
-from depgraph.pipeline.depends import PROMPT_NAME, judge, page_title
-from depgraph.pipeline.g3_depends_within import window_pairs
-from depgraph.pipeline.g4_depends_cross import DEF_USE_PROMPT
+from depgraph.pipeline.depends import DEF_USE_PROMPT, PROMPT_NAME, judge, page_title, window_pairs
 
 # ---------------------------------------------------------------- run one variant
 

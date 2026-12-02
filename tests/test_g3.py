@@ -10,8 +10,7 @@ import pytest
 from depgraph.config import load_config
 from depgraph.core.evidence import quote_found
 from depgraph.infra.llm import LLMClient, load_prompt, parse_json_object, strip_thinking
-from depgraph.pipeline.depends import failure_rates, judge
-from depgraph.pipeline.g3_depends_within import window_pairs
+from depgraph.pipeline.depends import failure_rates, judge, window_pairs
 
 REPO = Path(__file__).resolve().parent.parent
 TEXT = "### Restart policy\n\nThe `restartPolicy` field applies to **all containers** in the Pod.\nValues: Always, OnFailure."

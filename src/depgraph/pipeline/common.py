@@ -1,0 +1,54 @@
+"""Helpers shared by the stage modules: loading the G1 nodes, stop rules, progress lines, writing stage stats."""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import Any
+
+from depgraph.config import Config
+from depgraph.infra.jsonl import read_jsonl, write_json
+
+log = logging.getLogger("depgraph")
+
+PROGRESS_EVERY = 25  # calls between progress lines
+
+
+class StopRule(SystemExit):
+    """A stage stopped on a plan rule; the exit code says which (3 = first-calls rule, 4 = post-G4 checkpoint)."""
+
+
+def load_nodes(cfg: Config, error: type[SystemExit] = SystemExit) -> dict[str, dict[str, Any]]:
+    """G1 nodes of this run by node_id (in file order, which is node_id order). Stops if G1 has not run."""
+    path = cfg.out_dir / "nodes.jsonl"
+    if not path.exists():
+        raise error("STOP: nodes.jsonl not found; run g1 first")
+    return {n["node_id"]: n for n in read_jsonl(path)}
+
+
+def sections_of(nodes: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Section nodes sorted by node_id."""
+    return sorted((n for n in nodes.values() if n["node_type"] == "Section"), key=lambda n: n["node_id"])
+
+
+def stop_rule_hit(rates: dict[str, Any], cfg: Config) -> dict[str, Any] | None:
+    """The plan's stop rule for DEPENDS judgements (decisions #24, #32): after the first
+    `depends.stop_check_calls` calls, stop when parse failures or missing evidence exceed `depends.stop_max_rate`.
+
+    `rates` is `failure_rates()` of those calls. Returns the stop record, or None to go on."""
+    lim = cfg.depends.stop_max_rate
+    if rates["parse_error_rate"] > lim or rates["evidence_missing_rate"] > lim:
+        return {"after_calls": cfg.depends.stop_check_calls, "limit": lim, **rates}
+    return None
+
+
+def progress(tag: str, k: int, n: int, t0: float, detail: str = "") -> None:
+    """Log `[tag] k/n calls, <detail>Ns` every PROGRESS_EVERY calls and at the last one."""
+    if k % PROGRESS_EVERY == 0 or k == n:
+        log.info("[%s] %d/%d calls, %s%.0fs", tag, k, n, detail, time.perf_counter() - t0)
+
+
+def write_stage_stats(cfg: Config, name: str, run_name: str, stats: dict[str, Any]) -> None:
+    """Write stats to output/<run_id>/stats/<name>.json and the run record runs/<run_id>/<run_name>.json."""
+    write_json(cfg.out_dir / "stats" / f"{name}.json", stats)
+    write_json(cfg.run_dir / f"{run_name}.json", stats)

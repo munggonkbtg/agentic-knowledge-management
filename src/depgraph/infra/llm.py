@@ -144,6 +144,12 @@ class LLMClient:
         self.db.close()
         self.http.close()
 
+    def __enter__(self) -> LLMClient:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
     def unload(self) -> None:
         """Ask Ollama to free the model now (keep_alive 0) so e5 can use the GPU without both loaded."""
         url = self.cfg.llm.base_url.rstrip("/") + "/api/generate"

@@ -11,47 +11,16 @@ Stops with exit code 3 when the plan's stop rule fires after the first `depends.
 
 from __future__ import annotations
 
-import sys
 import time
-from collections import defaultdict
 from typing import Any
 
 from depgraph.config import Config
 from depgraph.core.schemas import Edge, edge_id
-from depgraph.infra.jsonl import read_jsonl, write_json, write_jsonl
+from depgraph.infra.jsonl import write_jsonl
 from depgraph.infra.llm import LLMClient, load_prompt
 from depgraph.infra.runinfo import now_utc, record_stage
-from depgraph.pipeline.depends import PROMPT_NAME, Judgement, call_stats, failure_rates, judge
-
-
-class StopRule(SystemExit):
-    pass
-
-
-def window_pairs(sections: list[dict], window: int) -> list[tuple[str, str, int]]:
-    """Directed (A, B, distance) pairs: both directions of every within-document pair at most `window` apart."""
-    by_doc: dict[str, list[dict]] = defaultdict(list)
-    for s in sections:
-        by_doc[s["doc_id"]].append(s)
-    out = []
-    for doc in sorted(by_doc):
-        secs = sorted(by_doc[doc], key=lambda s: (s["order"], s["node_id"]))
-        for i in range(len(secs)):
-            for j in range(i + 1, min(len(secs), i + window + 1)):
-                a, b = secs[i]["node_id"], secs[j]["node_id"]
-                out += [(a, b, j - i), (b, a, j - i)]
-    return out
-
-
-def check_stop(js: list[Judgement], cfg: Config) -> dict[str, Any] | None:
-    n = cfg.depends.stop_check_calls
-    if len(js) != n:
-        return None
-    r = failure_rates(js)
-    lim = cfg.depends.stop_max_rate
-    if r["parse_error_rate"] > lim or r["evidence_missing_rate"] > lim:
-        return {"after_calls": n, "limit": lim, **r}
-    return None
+from depgraph.pipeline.common import StopRule, load_nodes, progress, sections_of, stop_rule_hit, write_stage_stats
+from depgraph.pipeline.depends import PROMPT_NAME, Judgement, call_stats, failure_rates, judge, window_pairs
 
 
 def to_edge(j: Judgement, run_id: str, distance: int) -> Edge:
@@ -77,35 +46,25 @@ def to_edge(j: Judgement, run_id: str, distance: int) -> Edge:
 
 def run_g3(cfg: Config) -> dict[str, Any]:
     out = cfg.out_dir
-    if not (out / "nodes.jsonl").exists():
-        raise SystemExit("STOP: nodes.jsonl not found; run g1 first")
-    nodes = {n["node_id"]: n for n in read_jsonl(out / "nodes.jsonl")}
-    sections = [n for n in nodes.values() if n["node_type"] == "Section"]
+    nodes = load_nodes(cfg)
+    sections = sections_of(nodes)
     pairs = window_pairs(sections, cfg.depends.window)
     prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
-    client = LLMClient(cfg)
 
     js: list[Judgement] = []
     dist: dict[tuple[str, str], int] = {}
     stopped: dict[str, Any] | None = None
     t0 = time.perf_counter()
-    try:
+    with LLMClient(cfg) as client:
         for k, (a, b, d) in enumerate(pairs, 1):
             j = judge(client, prompt, nodes, a, b)
             js.append(j)
             dist[(a, b)] = d
-            if k % 25 == 0 or k == len(pairs):
-                print(
-                    f"[g3] {k}/{len(pairs)} calls, {sum(x.outcome == 'edge' for x in js)} edges, "
-                    f"{time.perf_counter() - t0:.0f}s",
-                    file=sys.stderr,
-                    flush=True,
-                )
-            stopped = check_stop(js, cfg)
-            if stopped:
-                break
-    finally:
-        client.close()
+            progress("g3", k, len(pairs), t0, f"{sum(x.outcome == 'edge' for x in js)} edges, ")
+            if k == cfg.depends.stop_check_calls:
+                stopped = stop_rule_hit(failure_rates(js), cfg)
+                if stopped:
+                    break
 
     edges = [to_edge(j, cfg.run_id, dist[(j.source, j.target)]) for j in js if j.outcome == "edge"]
     unsure = [j.record() | {"window_distance": dist[(j.source, j.target)]} for j in js if j.outcome == "unsure"]
@@ -147,8 +106,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
             "stopped": stopped,
         },
     }
-    write_json(out / "stats" / "g3_depends_within.json", stats)
-    write_json(cfg.run_dir / "stats_g3.json", stats)
+    write_stage_stats(cfg, "g3_depends_within", "stats_g3", stats)
     record_stage(cfg, "g3", {"edges": len(edges), "calls": len(js), "stopped": bool(stopped)})
     if stopped:
         raise StopRule(3)

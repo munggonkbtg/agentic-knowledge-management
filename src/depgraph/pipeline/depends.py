@@ -1,16 +1,19 @@
-"""Counterfactual DEPENDS judgement shared by G3 (within document) and G4 (across documents)."""
+"""DEPENDS logic shared by G3 (within document), G4 (across documents) and the model check: the G3 window pairs,
+the counterfactual judgement and its failure / call statistics."""
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
 from depgraph.core.evidence import quote_found
+from depgraph.core.stats import timing_stats
 from depgraph.infra.llm import CallResult, LLMClient, Prompt
 
 ANSWERS = ("yes", "no", "unsure")
-PROMPT_NAME = "depends_counterfactual_v1"
+PROMPT_NAME = "depends_counterfactual_v1"  # versioned prompt file; never edit it, add a _v2 (README)
+DEF_USE_PROMPT = "def_use_extract_v1"
 
 
 @dataclass
@@ -37,6 +40,21 @@ class Judgement:
         d = {k: v for k, v in self.__dict__.items() if k not in ("extra", "cache_hit", "thinking_chars")}
         d.update(self.extra)
         return d
+
+
+def window_pairs(sections: list[dict], window: int) -> list[tuple[str, str, int]]:
+    """Directed (A, B, distance) pairs: both directions of every within-document pair at most `window` apart."""
+    by_doc: dict[str, list[dict]] = defaultdict(list)
+    for s in sections:
+        by_doc[s["doc_id"]].append(s)
+    out = []
+    for doc in sorted(by_doc):
+        secs = sorted(by_doc[doc], key=lambda s: (s["order"], s["node_id"]))
+        for i in range(len(secs)):
+            for j in range(i + 1, min(len(secs), i + window + 1)):
+                a, b = secs[i]["node_id"], secs[j]["node_id"]
+                out += [(a, b, j - i), (b, a, j - i)]
+    return out
 
 
 def page_title(nodes: dict[str, dict], doc_id: str) -> str:
@@ -121,7 +139,6 @@ def failure_rates(js: list[Judgement]) -> dict[str, Any]:
 
 def call_stats(js: list[Judgement]) -> dict[str, Any]:
     new = [j for j in js if not j.cache_hit]
-    secs = sorted(j.seconds for j in js if j.seconds is not None)
     return {
         "calls": len(js),
         "cache_hits": len(js) - len(new),
@@ -130,9 +147,7 @@ def call_stats(js: list[Judgement]) -> dict[str, Any]:
         "answers": dict(Counter(j.answer or "none" for j in js)),
         "prompt_tokens": sum(j.prompt_tokens or 0 for j in js),
         "completion_tokens": sum(j.completion_tokens or 0 for j in js),
-        "llm_seconds_total": round(sum(secs), 1),
-        "seconds_per_call_mean": round(sum(secs) / len(secs), 2) if secs else None,
-        "seconds_per_call_median": secs[len(secs) // 2] if secs else None,
+        **timing_stats([j.seconds for j in js if j.seconds is not None]),
         "answer_truncated": sum(j.done_reason == "length" for j in js),
         **{k: v for k, v in failure_rates(js).items() if k != "calls"},
     }

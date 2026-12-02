@@ -5,10 +5,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from depgraph.core.related import criteria
 from depgraph.core.schemas import Edge, edge_id
+from depgraph.infra.embedding import cosine_matrix
 from depgraph.pipeline.g2_related import (
-    cosine_matrix,
-    criteria,
     criterion_stats,
     neighbour_ranks,
     review_bands,

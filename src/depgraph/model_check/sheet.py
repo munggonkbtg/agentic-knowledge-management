@@ -26,8 +26,7 @@ from typing import Any
 from depgraph.config import Config
 from depgraph.infra.jsonl import read_jsonl, write_json
 from depgraph.infra.runinfo import now_utc
-from depgraph.pipeline.depends import page_title
-from depgraph.pipeline.g3_depends_within import window_pairs
+from depgraph.pipeline.depends import page_title, window_pairs
 
 GROUPS = ("g4_candidate", "g3_window", "random")
 QUESTION = (

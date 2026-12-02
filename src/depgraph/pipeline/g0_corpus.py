@@ -9,50 +9,11 @@ from collections import defaultdict
 from typing import Any
 
 from depgraph.config import Config
+from depgraph.core.stats import count_window_pairs, cross_document_ordered_pairs, histogram, quantiles
 from depgraph.infra.dataset import load_corpus, manifest_check
 from depgraph.infra.envcheck import check_neo4j, check_ollama, check_tokenizer
 from depgraph.infra.jsonl import write_json
 from depgraph.infra.runinfo import now_utc, record_stage
-
-HIST_BINS = [0, 20, 50, 100, 200, 512, 1024, 2048]
-
-
-def quantiles(xs: list[int]) -> dict[str, float]:
-    if not xs:
-        return {}
-    s = sorted(xs)
-
-    def q(p: float) -> float:
-        k = (len(s) - 1) * p
-        lo, hi = int(k), min(int(k) + 1, len(s) - 1)
-        return round(s[lo] + (s[hi] - s[lo]) * (k - lo), 1)
-
-    return {
-        "n": len(s),
-        "min": s[0],
-        "p10": q(0.1),
-        "p25": q(0.25),
-        "p50": q(0.5),
-        "p75": q(0.75),
-        "p90": q(0.9),
-        "p99": q(0.99),
-        "max": s[-1],
-        "mean": round(sum(s) / len(s), 1),
-    }
-
-
-def histogram(xs: list[int], bins: list[int] = HIST_BINS) -> dict[str, int]:
-    out: dict[str, int] = {}
-    edges: list[int | None] = [*bins, None]
-    for lo, hi in zip(edges[:-1], edges[1:]):
-        label = f"{lo}-{hi - 1}" if hi is not None else f">={lo}"
-        out[label] = sum(1 for x in xs if x >= lo and (hi is None or x < hi))
-    return out
-
-
-def window_pairs(sizes: list[int], window: int) -> int:
-    """Undirected within-document section pairs at most `window` positions apart (the G3 pairs)."""
-    return sum(min(window, n - 1 - i) for n in sizes for i in range(n))
 
 
 def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
@@ -69,7 +30,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
     for u in sections:
         by_doc[u["doc_id"]] += 1
     sizes = list(by_doc.values())
-    g3_pairs = window_pairs(sizes, cfg.depends.window)
+    g3_pairs = count_window_pairs(sizes, cfg.depends.window)
 
     stats: dict[str, Any] = {
         "stage": "G0",
@@ -99,7 +60,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
             "g3_window": cfg.depends.window,
             "g3_undirected_pairs": g3_pairs,
             "g3_directed_llm_calls": 2 * g3_pairs,
-            "cross_document_ordered_pairs_all": len(sections) ** 2 - sum(n * n for n in sizes),
+            "cross_document_ordered_pairs_all": cross_document_ordered_pairs(sizes),
         },
     }
 
