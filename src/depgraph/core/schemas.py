@@ -69,7 +69,7 @@ class Edge(BaseModel):
 
 
 class OutOfScopeLink(BaseModel):
-    """A dataset REFERENCES link whose target lies outside scope.doc_prefix; kept out of the graph."""
+    """A corpus REFERENCES link whose target lies outside the run's scope; kept out of the graph."""
 
     model_config = ConfigDict(extra="forbid")
 

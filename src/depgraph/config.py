@@ -41,9 +41,18 @@ class EmbeddingConfig(_Section):
     batch_size: int = 8
 
 
+class DatasetConfig(_Section):
+    """The dataset this run builds on: a folder of raw markdown (see core/dataset_spec.py), read-only."""
+
+    root: Path
+    holdout: Path | None = None  # JSONL of links hidden from the graph (kms-dataset link_masks.jsonl format)
+
+
 class ScopeConfig(_Section):
-    doc_prefix: str
-    limit_docs: int | None = None
+    """Which corpus documents this run uses: globs on the path relative to the dataset's docs/ folder."""
+
+    include: list[str] = ["**"]
+    limit_docs: int | None = None  # first N doc_ids (sorted) after include; None = all
 
 
 class RelatedConfig(_Section):
@@ -78,7 +87,6 @@ class ModelCheckConfig(_Section):
 
 
 class PathsConfig(_Section):
-    dataset: Path
     output: Path
     cache: Path
     runs: Path
@@ -91,6 +99,7 @@ class Config(_Section):
     seed: int
     llm: LLMConfig
     embedding: EmbeddingConfig
+    dataset: DatasetConfig
     scope: ScopeConfig
     related: RelatedConfig
     depends: DependsConfig
@@ -101,16 +110,13 @@ class Config(_Section):
 
     # ---- derived locations -------------------------------------------------
     @property
-    def dataset_processed(self) -> Path:
-        return self.paths.dataset / "data" / "processed"
-
-    @property
-    def k8s_dir(self) -> Path:
-        return self.dataset_processed / "k8s"
-
-    @property
     def out_dir(self) -> Path:
         return self.paths.output / self.run_id
+
+    @property
+    def corpus_dir(self) -> Path:
+        """Ingest output: documents/units/edges.jsonl + manifest.json (written by g0 or `ingest`)."""
+        return self.out_dir / "corpus"
 
     @property
     def run_dir(self) -> Path:
@@ -139,8 +145,15 @@ def load_config(path: str | Path | None = None) -> Config:
     cfg_path = Path(path).resolve()
     raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     root = repo_root(cfg_path)
-    for key, value in raw["paths"].items():
+
+    def resolve(value: str) -> Path:
         p = Path(value)
-        raw["paths"][key] = p if p.is_absolute() else (root / p).resolve()
+        return p if p.is_absolute() else (root / p).resolve()
+
+    for key, value in raw["paths"].items():
+        raw["paths"][key] = resolve(value)
+    for key in ("root", "holdout"):
+        if (raw.get("dataset") or {}).get(key):
+            raw["dataset"][key] = resolve(raw["dataset"][key])
     raw["config_file"] = cfg_path
     return Config.model_validate(raw)

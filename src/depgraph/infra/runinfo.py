@@ -1,4 +1,4 @@
-"""runs/<run_id>/config.json: effective config, code commit and dataset commit for every stage run."""
+"""runs/<run_id>/config.json: effective config, code commit and dataset folder (+ its git commit, if any)."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def record_stage(cfg: Config, stage: str, extra: dict[str, Any] | None = None) -
     data["run_id"] = cfg.run_id
     data["config"] = cfg.dump()
     data["code"] = git_info(code_root)
-    data["dataset"] = git_info(cfg.paths.dataset)
+    data["dataset"] = {"root": str(cfg.dataset.root), **git_info(cfg.dataset.root)}
     data["host"] = {"system": platform.system(), "machine": platform.machine(), "python": platform.python_version()}
     data.setdefault("stages", {})[stage] = {
         "finished_at": now_utc(),

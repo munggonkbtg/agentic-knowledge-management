@@ -199,6 +199,22 @@ Each item says who decided it. Anything not listed follows the plan as written.
     setup problems (no `docs/`, invalid or unreadable `dataset.yaml`, no document in scope) stop with a one-line
     `STOP:` message and exit code 2, before anything is written.
 
+53. **G0 ingests raw markdown; G1 reads only the run's corpus (redesign phase 2).** The run config names a dataset
+    folder (`dataset.root`: `docs/` + optional `dataset.yaml`) and an optional holdout file (`dataset.holdout`, the
+    RQ1 link masks); `scope.include` (globs relative to `docs/`) replaces `scope.doc_prefix`. G0 runs ingest into
+    `output/<run_id>/corpus/` and reports statistics from it; G1 reads that corpus and the holdout, never the dataset
+    folder, and stops if the corpus is missing or was built from another `dataset.root`. G1's resume fingerprint
+    hashes the corpus files and the holdout. Removed: `infra/dataset.py`, the `MANIFEST.json` checksum check (the
+    corpus manifest records the sha256 of every input file instead), `paths.dataset`. Until kms-dataset v0.3 holds
+    raw markdown (phase 3), the K8s T0 folder is built locally into `data/datasets/k8s-t0` (git-ignored; recipe in
+    `docs/datasets/k8s-t0.dataset.yaml`), and the holdout still comes from
+    `../kms-dataset/data/processed/k8s/link_masks.jsonl`. Gate: G1 `nodes.jsonl`, `edges_structural.jsonl` and
+    `edges_out_of_scope.jsonl` byte-identical to the pre-switch `g1-v2` run for `dev-pods-01` (6 documents, 69
+    sections) and `dev-concepts-01` (109 documents, 1,254 sections). G3 replay on `dev-pods-01`: the old and the
+    new code make the same requests (18 cache hits, then the same first uncached request), so phase 2 changes no LLM
+    call. The uncached calls come from decision 51 (masked links removed from 9 pods nodes' text), not from this
+    change; they need Ollama once.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

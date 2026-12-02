@@ -1,18 +1,18 @@
 # agentic-knowledge-management — document dependency graph pilot
 
 Pilot that builds a **document dependency graph** (Document / Section nodes; `CONTAINS`, `REFERENCES`,
-`RELATED`, `DEPENDS` edges) from the Kubernetes `concepts/` pages of
-[kms-dataset](https://github.com/Munggon221133/kms-dataset) v0.2.
+`RELATED`, `DEPENDS` edges) from a folder of raw markdown. The pilot uses the Kubernetes `concepts/` pages at the
+T0 snapshot of [kms-dataset](https://github.com/Munggon221133/kms-dataset) v0.2.
 
 - Plan: [`docs/pilot_plan.md`](docs/pilot_plan.md)
 - Changes from the plan and data-driven decisions: [`docs/decisions.md`](docs/decisions.md)
 - Code audit and the 2026-12 restructure: [`docs/audit_2026-12.md`](docs/audit_2026-12.md)
-- Redesign (raw markdown in, dataset-agnostic engine): [`docs/redesign_plan.md`](docs/redesign_plan.md) — phase 1 done
+- Redesign (raw markdown in, dataset-agnostic engine): [`docs/redesign_plan.md`](docs/redesign_plan.md) — phases 1–2 done
 
 | Stage | Status | Command |
 | --- | --- | --- |
-| Ingest raw markdown → corpus (phase 1; G1 does not read it yet) | done, byte-identical to v0.2 on K8s T0 | `uv run depgraph ingest --dataset <folder> [--out <dir>]` |
-| G0 corpus check | done | `uv run depgraph --config config/dev.yaml g0 [--no-env]` |
+| G0 ingest `dataset.root` → `output/<run_id>/corpus/`, statistics, env checks | done, byte-identical to v0.2 on K8s T0 | `uv run depgraph --config config/dev.yaml g0 [--no-env]` |
+| (ingest only, any folder) | done | `uv run depgraph ingest --dataset <folder> [--out <dir>]` |
 | G1 structural nodes/edges | done | `uv run depgraph --config config/dev.yaml g1 [--force]` |
 | G2 embedding + RELATED | done | `uv run depgraph --config config/dev.yaml g2 [--force]` |
 | G3 DEPENDS within documents | done | `uv run depgraph --config config/dev.yaml g3` |
@@ -29,9 +29,23 @@ cd agentic-knowledge-management
 uv sync --extra embed      # torch + sentence-transformers, needed from G2 on
 ```
 
-`paths.dataset` in the config points at `../kms-dataset`. The dataset is read-only; if
-`data/processed/k8s/units.jsonl` is missing, build it inside kms-dataset with `uv run kmsdata acquire`
-then `uv run kmsdata build-all`. G0 stops (exit code 2) if checksums do not match `MANIFEST.json`.
+The run config says where the data is:
+
+```yaml
+dataset:
+  root: data/datasets/k8s-t0        # docs/**/*.md (+ dataset.yaml, _site/); read-only; relative to this repo
+  holdout: ../kms-dataset/data/processed/k8s/link_masks.jsonl   # optional: links left out of the graph (RQ1)
+scope:
+  include: ["concepts/**"]          # globs relative to docs/
+  limit_docs: null
+```
+
+A new dataset is a folder with `docs/` (and a `dataset.yaml` if it is not plain CommonMark; see
+`docs/datasets/k8s-t0.dataset.yaml`) plus a run config pointing at it. G0 ingests it; every later stage reads only
+`output/<run_id>/corpus/`. Until kms-dataset v0.3 ships raw markdown, build `data/datasets/k8s-t0` (git-ignored)
+from the K8s clone with the steps in the comments of `docs/datasets/k8s-t0.dataset.yaml`. G0 and G1 stop
+(exit code 2) if the folder cannot be ingested, the holdout file is missing, or the corpus was built from another
+folder.
 
 Neo4j Aura: copy `.env.example` to `.env` and fill in `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`.
 `.env` is git-ignored and is the only place credentials live.
@@ -49,14 +63,14 @@ do not keep e5, the LLM and anything else heavy loaded together. On the M3 Pro, 
 ## Outputs
 
 - `output/<run_id>/` — JSONL per stage and `stats/` (not in Git)
-- `runs/<run_id>/config.json` — effective config, code commit, dataset commit, per-stage records (not in Git, except
+- `runs/<run_id>/config.json` — effective config, code commit, dataset folder (+ its git commit), per-stage records (not in Git, except
   the run machine's file, which is force-added with the reports)
 - `cache/` — LLM cache (from G3), back up outside Git after each stage on the run machine
 
 Every stage is deterministic and resumable: G1 and G2 skip work if their outputs already match their inputs
 (`--force` rebuilds), and G3/G4 never repeat a cached LLM call.
 
-Exit codes: 0 ok; 2 setup problem (dataset checksum, missing `.env` keys, Neo4j unreachable); 3 stop rule in the
+Exit codes: 0 ok; 2 setup problem (dataset folder or holdout, stale corpus, missing `.env` keys, Neo4j unreachable); 3 stop rule in the
 first calls (G3/G4) or failed Neo4j checks (G5); 4 post-G4 checkpoint not met.
 
 ## Code layout
@@ -68,7 +82,7 @@ src/depgraph/
   core/           pure logic, no I/O: output schemas and ids, evidence check, term matching, RELATED rules, stats,
                   link masking; markdown/ (sections, blocks, links, edges), dialects/ (commonmark, hugo),
                   dataset_spec.py (dataset.yaml) and scope.py (which files are documents)
-  infra/          the outside world: JSON(L) files, run records, dataset, dataset folders (source.py), tokenizer,
+  infra/          the outside world: JSON(L) files, run records, dataset folders (source.py), the run's corpus (corpus.py), tokenizer,
                   Ollama + SQLite cache (llm),
                   e5 embeddings (torch imported lazily), Neo4j (credentials, Cypher, batched loads)
   pipeline/       one module per stage (ingest, g0_corpus ... g5_neo4j) plus shared helpers (common.py,
@@ -88,7 +102,7 @@ the tests replace them with small fakes.
 
 ```
 uv sync --extra embed            # without --extra embed, uv removes torch from .venv
-uv run pytest                    # 157 tests, ~5 s; add --cov=depgraph for coverage
+uv run pytest                    # 162 tests, ~5 s; add --cov=depgraph for coverage
 uv run ruff check .              # lint (pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify)
 uv run ruff format .             # formatting, line length 120
 uv run mypy                      # type check of src/depgraph (all functions annotated)

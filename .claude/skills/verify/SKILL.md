@@ -19,6 +19,14 @@ scratch folder with `--out` where the command has it.
   128 static_generated).
 - Read-only check: hash the dataset folder before and after ingest.
 
+## G0/G1 from the dataset folder
+
+- Copy `config/dev.yaml` to a scratch folder with absolute `dataset.root`/`holdout`, `paths.output`/`runs` in scratch
+  and `paths.cache`/`prompts` pointing at the repo; then `g0 --no-env` and `g1` with that config.
+- Local K8s folder: `data/datasets/k8s-t0` (git-ignored). Expected G1: dev-pods-01 6 documents / 69 sections /
+  22 REFERENCES; dev-concepts-01 109 / 1,254 / 528.
+- G3 replay without calling Ollama: set `llm.base_url` to `http://127.0.0.1:9`; an uncached call then fails.
+
 ## Gotchas
 
 - `uv add` / `uv sync` without `--extra embed` removes torch; run `uv sync --extra embed` before G2/G4.

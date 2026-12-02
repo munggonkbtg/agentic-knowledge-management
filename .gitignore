@@ -44,3 +44,6 @@ model_check/*
 .coverage
 htmlcov/
 dist/
+
+# local dataset folders (raw markdown; until kms-dataset v0.3 holds them, decision 53)
+data/

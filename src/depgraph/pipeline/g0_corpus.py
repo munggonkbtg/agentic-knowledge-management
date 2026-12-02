@@ -1,6 +1,8 @@
-"""G0: dataset checksum vs MANIFEST, section / token statistics, environment checks.
+"""G0: ingest the dataset into this run's corpus, section / token statistics, environment checks.
 
-Output: output/<run_id>/stats/g0_corpus.json. The CLI stops (exit code 2) when a checksum does not match.
+Ingest reads `dataset.root` (raw markdown, read-only) and writes output/<run_id>/corpus/ (pipeline/ingest.py);
+every later stage reads only that corpus. Output: output/<run_id>/stats/g0_corpus.json. The CLI stops (exit code 2)
+when the dataset folder cannot be ingested or the holdout file is missing.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ from typing import Any
 
 from depgraph.config import Config
 from depgraph.core.stats import count_window_pairs, cross_document_ordered_pairs, histogram, quantiles
-from depgraph.infra.dataset import load_corpus, manifest_check
+from depgraph.infra.corpus import load_corpus
 from depgraph.infra.envcheck import check_neo4j, check_ollama, check_tokenizer
 from depgraph.infra.jsonl import write_json
 from depgraph.infra.runinfo import now_utc, record_stage
@@ -19,9 +21,9 @@ SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections (cf. mo
 
 
 def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
-    checks = manifest_check(cfg)
-    checksum_ok = all(v["match"] for v in checks.values())
+    from depgraph.pipeline.ingest import run_ingest
 
+    ingest = run_ingest(cfg.dataset.root, cfg.corpus_dir)
     corpus = load_corpus(cfg)
     sections = sorted(
         (u for u in corpus.units.values() if u["unit_type"] == "section" and u["doc_id"] in corpus.scope_doc_set),
@@ -39,10 +41,10 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
         "run_id": cfg.run_id,
         "created_at": now_utc(),
         "measured": "all values are counted from the data; nothing is estimated",
-        "checksum": {"ok": checksum_ok, "files": checks},
+        "ingest": {k: ingest[k] for k in ("dataset", "dialect", "fingerprint", "files", "units", "edges")},
+        "holdout": {"file": str(cfg.dataset.holdout) if cfg.dataset.holdout else None, "links": len(corpus.masks)},
         "scope": {
-            "doc_prefix": cfg.scope.doc_prefix,
-            "limit_docs": cfg.scope.limit_docs,
+            **cfg.scope.model_dump(),
             "n_documents": len(corpus.scope_docs),
             "doc_ids": corpus.scope_docs,
         },
@@ -55,7 +57,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
                 f"n_over_{cfg.embedding.max_tokens}": sum(t > cfg.embedding.max_tokens for t in toks),
                 f"n_under_{SHORT_SECTION_TOKENS}": sum(t < SHORT_SECTION_TOKENS for t in toks),
                 "total": sum(toks),
-                "note": "dataset n_tokens (tiktoken o200k_base)",
+                "note": "corpus n_tokens (tiktoken, dataset.yaml tokenizer; o200k_base by default)",
             },
         },
         "pair_counts": {
@@ -84,6 +86,8 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
     write_json(cfg.out_dir / "stats" / "g0_corpus.json", stats)
     neo = stats.get("environment", {}).get("neo4j", {})
     record_stage(
-        cfg, "g0", {"checksum_ok": checksum_ok, "neo4j_server": neo.get("components") if neo.get("ok") else None}
+        cfg,
+        "g0",
+        {"corpus_fingerprint": ingest["fingerprint"], "neo4j_server": neo.get("components") if neo.get("ok") else None},
     )
     return stats

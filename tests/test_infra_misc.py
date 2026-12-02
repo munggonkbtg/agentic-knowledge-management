@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from depgraph import cli
-from depgraph.infra.dataset import select_docs
+from depgraph.infra.corpus import select_docs
 from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, load_section_embeddings, normalise_rows
 from depgraph.infra.runinfo import record_stage
 
@@ -34,7 +34,7 @@ def test_load_section_embeddings(tmp_path):
 # ---------------------------------------------------------------- dataset scope
 
 
-def test_select_docs_by_prefix_sorted_and_limited():
+def test_select_docs_by_glob_sorted_and_limited():
     units = {
         u: {"unit_type": t, "doc_id": d}
         for u, t, d in [
@@ -44,8 +44,10 @@ def test_select_docs_by_prefix_sorted_and_limited():
             ("x/z", "document", "x/z"),
         ]
     }
-    assert select_docs(units, "c/", None) == ["c/a", "c/b"]
-    assert select_docs(units, "c/", 1) == ["c/a"]
+    assert select_docs(units, "", ["c/**"], None) == ["c/a", "c/b"]
+    assert select_docs(units, "", ["c/**"], 1) == ["c/a"]
+    assert select_docs(units, "c/", ["b", "z"], None) == ["c/b"]  # globs match the path after id_prefix
+    assert select_docs(units, "", ["**"], None) == ["c/a", "c/b", "x/z"]
 
 
 # ---------------------------------------------------------------- run records

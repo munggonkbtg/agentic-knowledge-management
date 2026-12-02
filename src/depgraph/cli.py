@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="depgraph", description="document dependency graph pilot")
     p.add_argument("--config", help=f"YAML config (or set {ENV_VAR})")
     sub = p.add_subparsers(dest="stage", required=True)
-    g0 = sub.add_parser("g0", help="dataset checksum, corpus statistics, environment checks")
+    g0 = sub.add_parser("g0", help="ingest dataset.root into the run's corpus, statistics, environment checks")
     g0.add_argument("--no-env", action="store_true", help="skip Ollama / tokenizer / Neo4j checks")
     g1 = sub.add_parser("g1", help="structural nodes and edges (CONTAINS, REFERENCES)")
     g1.add_argument("--force", action="store_true", help="rebuild even if outputs match the inputs")
@@ -102,20 +102,22 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = load_config(args.config)
 
-    if args.stage == "g0":
-        from depgraph.pipeline.g0_corpus import run_g0
+    if args.stage in ("g0", "g1"):
+        from depgraph.infra.corpus import CorpusMissing
+        from depgraph.pipeline.ingest import IngestError
 
-        stats = run_g0(cfg, check_env=not args.no_env)
-        _print_summary(stats)
-        if not stats["checksum"]["ok"]:
-            print("STOP: dataset checksum does not match MANIFEST.json", file=sys.stderr)
+        try:
+            if args.stage == "g0":
+                from depgraph.pipeline.g0_corpus import run_g0
+
+                stats = run_g0(cfg, check_env=not args.no_env)
+            else:
+                from depgraph.pipeline.g1_structural import run_g1
+
+                stats = run_g1(cfg, force=args.force)
+        except (IngestError, CorpusMissing) as e:
+            print(e.code, file=sys.stderr)
             return 2
-        return 0
-
-    if args.stage == "g1":
-        from depgraph.pipeline.g1_structural import run_g1
-
-        stats = run_g1(cfg, force=args.force)
         _print_summary(stats)
         return 0
 

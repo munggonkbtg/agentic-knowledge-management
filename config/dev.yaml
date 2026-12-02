@@ -27,8 +27,12 @@ embedding:
   max_tokens: 512
   batch_size: 8
 
+dataset:
+  root: data/datasets/k8s-t0             # raw markdown folder (docs/ + dataset.yaml); read-only; relative to this repo
+  holdout: ../kms-dataset/data/processed/k8s/link_masks.jsonl   # RQ1 masked links; left out of the graph
+
 scope:
-  doc_prefix: content/en/docs/concepts/workloads/pods/
+  include: ["concepts/workloads/pods/**"]   # globs relative to docs/
   limit_docs: 10                         # first N doc_ids after sorting; null = all
 
 related:
@@ -66,7 +70,6 @@ neo4j:
   batch_size: 500                        # UNWIND batch, 500-1000
 
 paths:
-  dataset: ../kms-dataset                # read-only; relative to this repo
   output: output
   cache: cache
   runs: runs

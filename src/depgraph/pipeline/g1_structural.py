@@ -1,6 +1,7 @@
 """G1: structural nodes and edges.
 
-Inputs (kms-dataset, read-only): units.jsonl, edges.jsonl, link_masks.jsonl.
+Inputs: this run's corpus (output/<run_id>/corpus/units.jsonl, edges.jsonl, written by g0) and the optional
+holdout file (`dataset.holdout`, kms-dataset link_masks.jsonl format).
 Outputs (output/<run_id>/): nodes.jsonl, edges_structural.jsonl, edges_out_of_scope.jsonl, stats/g1_structural.json.
 
 - Nodes: units of type document and section whose doc is in scope. Masked links are removed from their text
@@ -24,7 +25,7 @@ from depgraph.config import Config
 from depgraph.core.hashing import sha256_text
 from depgraph.core.masking import mask_href, masked_texts, remove_link
 from depgraph.core.schemas import Edge, Node, OutOfScopeLink, edge_id
-from depgraph.infra.dataset import K8S_FILES, load_corpus, manifest_check
+from depgraph.infra.corpus import corpus_inputs, load_corpus
 from depgraph.infra.jsonl import write_json, write_jsonl
 from depgraph.infra.runinfo import now_utc, record_stage
 
@@ -255,13 +256,13 @@ def validate_graph(nodes: list[Node], edges: list[Edge], masks: list[dict]) -> d
     }
 
 
-def _fingerprint(cfg: Config, manifest: dict[str, Any]) -> str:
+def _fingerprint(cfg: Config, inputs: dict[str, Any]) -> str:
     parts = {
         "version": G1_VERSION,
         "run_id": cfg.run_id,
         "scope": cfg.scope.model_dump(),
         "embedding": [cfg.embedding.model, cfg.embedding.revision, cfg.embedding.prefix, cfg.embedding.max_tokens],
-        "inputs": {k: v["actual"] for k, v in manifest.items()},
+        "inputs": inputs,
     }
     return sha256_text(repr(sorted(parts.items())))
 
@@ -274,10 +275,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
 
     out = cfg.out_dir
     stats_path = out / "stats" / "g1_structural.json"
-    manifest = manifest_check(cfg, K8S_FILES)
-    if not all(v["match"] for v in manifest.values()):
-        raise SystemExit("STOP: dataset checksum does not match MANIFEST.json (run g0)")
-    fp = _fingerprint(cfg, manifest)
+    fp = _fingerprint(cfg, corpus_inputs(cfg))
     if not force and stats_path.exists() and all((out / f).exists() for f in OUT_FILES):
         old = json.loads(stats_path.read_text(encoding="utf-8"))
         if old.get("fingerprint") == fp:
@@ -307,7 +305,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
         "created_at": now_utc(),
         "fingerprint": fp,
         "measured": "all values are counted from the data; nothing is estimated",
-        "scope": {"doc_prefix": cfg.scope.doc_prefix, "n_documents": len(corpus.scope_docs)},
+        "scope": {**cfg.scope.model_dump(), "n_documents": len(corpus.scope_docs)},
         "files": {"nodes.jsonl": n_nodes, "edges_structural.jsonl": n_edges, "edges_out_of_scope.jsonl": n_oos},
         "nodes": {
             "Document": nt["Document"],
