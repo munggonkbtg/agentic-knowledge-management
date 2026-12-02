@@ -5,6 +5,7 @@ Pilot that builds a **document dependency graph** (Document / Section nodes; `CO
 T0 snapshot in [kms-dataset](https://github.com/Munggon221133/kms-dataset) (`kubernetes/`, v0.1 layout).
 
 - Plan: [`docs/pilot_plan.md`](docs/pilot_plan.md)
+- Workflow diagram (draw.io; open in diagrams.net or the VS Code Draw.io extension): [`docs/graph_workflow.drawio`](docs/graph_workflow.drawio)
 - Changes from the plan and data-driven decisions: [`docs/decisions.md`](docs/decisions.md)
 - Code audit and the 2026-12 restructure: [`docs/audit_2026-12.md`](docs/audit_2026-12.md)
 - Redesign (raw markdown in, dataset-agnostic engine): [`docs/redesign_plan.md`](docs/redesign_plan.md) — phases 1–4 done
