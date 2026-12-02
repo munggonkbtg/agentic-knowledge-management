@@ -15,6 +15,8 @@ from depgraph.infra.envcheck import check_neo4j, check_ollama, check_tokenizer
 from depgraph.infra.jsonl import write_json
 from depgraph.infra.runinfo import now_utc, record_stage
 
+SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections (cf. model_check.min_tokens, #39)
+
 
 def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
     checks = manifest_check(cfg)
@@ -51,7 +53,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
                 "quantiles": quantiles(toks),
                 "histogram": histogram(toks),
                 f"n_over_{cfg.embedding.max_tokens}": sum(t > cfg.embedding.max_tokens for t in toks),
-                "n_under_20": sum(t < 20 for t in toks),
+                f"n_under_{SHORT_SECTION_TOKENS}": sum(t < SHORT_SECTION_TOKENS for t in toks),
                 "total": sum(toks),
                 "note": "dataset n_tokens (tiktoken o200k_base)",
             },

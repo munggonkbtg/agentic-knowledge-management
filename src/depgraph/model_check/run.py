@@ -1,4 +1,5 @@
-"""Model check, steps 2-3: run each variant on the labelled pairs (30, plus batch 2 if built), then summarise against the human labels.
+"""Model check, steps 2-3: run each variant on the labelled pairs (mc-01..30 plus batch 2, mc-31..70),
+then summarise against the human labels.
 
 Run (one variant at a time, so only one model is in memory):
     depgraph --config config/run.yaml model-check-run --variant A            # repeat 0
@@ -380,7 +381,8 @@ def render_md(r: dict[str, Any]) -> str:
     L += [
         "## Quality and cost (repeat 0)",
         "",
-        "| variant | model | thinking | precision | recall | accuracy | scored | parse err | evidence missing | s/pair mean (median) | def-use s mean | tokens in/out | cut by max_tokens |",
+        "| variant | model | thinking | precision | recall | accuracy | scored | parse err | evidence missing "
+        "| s/pair mean (median) | def-use s mean | tokens in/out | cut by max_tokens |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for k, v in r["variants"].items():

@@ -71,16 +71,17 @@ def extract_def_use(
             prompt, title=page_title(nodes, s["doc_id"]), heading=" > ".join(s["heading_path"]), text=s["text"]
         )
         p = res.parsed
-        ok = isinstance(p, dict) and isinstance(p.get("defines"), list) and isinstance(p.get("uses"), list)
+        d = p if isinstance(p, dict) else {}
+        ok = isinstance(d.get("defines"), list) and isinstance(d.get("uses"), list)
         parse_fail += not ok
         hits += res.cache_hit
         tokens_in += res.prompt_tokens or 0
         tokens_out += res.completion_tokens or 0
         if res.seconds is not None:
             secs.append(res.seconds)
-        defines = clean_terms(p.get("defines") if ok else None, limit)
+        defines = clean_terms(d.get("defines") if ok else None, limit)
         def_norm = {normalise_term(t) for t in defines}
-        uses = [t for t in clean_terms(p.get("uses") if ok else None, limit) if normalise_term(t) not in def_norm]
+        uses = [t for t in clean_terms(d.get("uses") if ok else None, limit) if normalise_term(t) not in def_norm]
         rows.append(
             {
                 "node_id": s["node_id"],

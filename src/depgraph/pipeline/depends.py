@@ -34,6 +34,7 @@ class Judgement:
     seconds: float | None
     done_reason: str | None
     extra: dict[str, Any] = field(default_factory=dict)
+    thinking_chars: int = 0  # length of the model's thinking; for the model check, not written to judgement files
 
     def record(self) -> dict[str, Any]:
         # cache_hit is run-specific (counted in stats); leaving it out keeps re-runs byte-identical
@@ -101,7 +102,7 @@ def judge(
         outcome = "edge" if (found_a and found_b) else "yes_evidence_missing"
     else:
         outcome = answer
-    j = Judgement(
+    return Judgement(
         source=a_id,
         target=b_id,
         outcome=outcome,
@@ -118,9 +119,8 @@ def judge(
         seconds=res.seconds,
         done_reason=res.done_reason,
         extra={"matched_term": matched_term} if matched_term else {},
+        thinking_chars=len(res.thinking or ""),
     )
-    j.thinking_chars = len(res.thinking or "")  # not written to judgement files; used by the model check
-    return j
 
 
 def failure_rates(js: list[Judgement]) -> dict[str, Any]:

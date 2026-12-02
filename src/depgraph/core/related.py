@@ -22,11 +22,23 @@ def criteria(thresholds: list[float], top_k: list[int]) -> dict[str, Rule]:
     """Every selection rule the researcher can choose from, by name (also the load_criterion syntax)."""
     out: dict[str, Rule] = {}
     for t in sorted(thresholds):
-        out[f"cosine:{t:.2f}"] = lambda p, t=t: p["cosine"] >= t
+        out[f"cosine:{t:.2f}"] = _cosine_at_least(t)
     for k in sorted(top_k):
-        out[f"top_k:{k}"] = lambda p, k=k: (min_rank(p) or k + 1) <= k
-        out[f"mutual_top_k:{k}"] = lambda p, k=k: (p["rank_source"] or k + 1) <= k and (p["rank_target"] or k + 1) <= k
+        out[f"top_k:{k}"] = _within_top_k(k)
+        out[f"mutual_top_k:{k}"] = _mutual_top_k(k)
     return out
+
+
+def _cosine_at_least(t: float) -> Rule:
+    return lambda p: p["cosine"] >= t
+
+
+def _within_top_k(k: int) -> Rule:
+    return lambda p: (min_rank(p) or k + 1) <= k
+
+
+def _mutual_top_k(k: int) -> Rule:
+    return lambda p: (p["rank_source"] or k + 1) <= k and (p["rank_target"] or k + 1) <= k
 
 
 def check_load_criterion(load_criterion: str | None, rules: dict[str, Rule]) -> str | None:

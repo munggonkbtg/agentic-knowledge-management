@@ -8,19 +8,23 @@ from typing import Any
 import httpx
 
 from depgraph.config import Config
+from depgraph.infra.llm import ERROR_TEXT_CHARS, MAX_ATTEMPTS, RETRY_BACKOFF_S
 from depgraph.infra.neo4j_store import load_credentials, server_version
+
+TAGS_TIMEOUT_S = 10  # GET /api/tags only lists local models
+SMOKE_NUM_PREDICT = 16  # enough tokens for the one-word smoke answer
 
 
 def check_ollama(cfg: Config) -> dict[str, Any]:
     base = cfg.llm.base_url.rstrip("/")
     out: dict[str, Any] = {"base_url": base, "model": cfg.llm.model}
     try:
-        r = httpx.get(f"{base}/api/tags", timeout=10)
+        r = httpx.get(f"{base}/api/tags", timeout=TAGS_TIMEOUT_S)
         r.raise_for_status()
         models = sorted(m["name"] for m in r.json().get("models", []))
         out["model_available"] = cfg.llm.model in models
         out["models_listed"] = models
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001 - G0 reports every failure instead of stopping
         out["ok"] = False
         out["error"] = f"{type(e).__name__}: {e}"
         return out
@@ -31,16 +35,16 @@ def check_ollama(cfg: Config) -> dict[str, Any]:
         "model": cfg.llm.model,
         "stream": False,
         "think": False,
-        "options": {"num_predict": 16, "num_ctx": cfg.llm.num_ctx},
+        "options": {"num_predict": SMOKE_NUM_PREDICT, "num_ctx": cfg.llm.num_ctx},
         "messages": [{"role": "user", "content": "Reply with the single word OK."}],
     }
     errors: list[str] = []
-    for attempt in range(1, 4):  # first call may fail while Ollama is still loading the model
+    for attempt in range(1, MAX_ATTEMPTS + 1):  # first call may fail while Ollama is still loading the model
         t0 = time.perf_counter()
         try:
             r = httpx.post(f"{base}/api/chat", json=body, timeout=cfg.llm.timeout_s)
             if r.status_code >= 400:
-                raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+                raise RuntimeError(f"HTTP {r.status_code}: {r.text[:ERROR_TEXT_CHARS]}")
             data = r.json()
             msg = data["message"]
             out["smoke_call"] = {
@@ -55,9 +59,10 @@ def check_ollama(cfg: Config) -> dict[str, Any]:
             }
             out["ok"] = True
             break
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001 - every failure is recorded in the G0 stats
             errors.append(f"attempt {attempt}: {type(e).__name__}: {e}")
-            time.sleep(5 * attempt)
+            if attempt < MAX_ATTEMPTS:
+                time.sleep(RETRY_BACKOFF_S * attempt)
     else:
         out["ok"] = False
     if errors:
@@ -76,7 +81,7 @@ def check_tokenizer(cfg: Config) -> dict[str, Any]:
             "sample_tokens": n,
             "note": "tokenizer only; model weights are loaded in G2",
         }
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001 - G0 reports every failure instead of stopping
         return {"ok": False, "model": cfg.embedding.model, "error": f"{type(e).__name__}: {e}"}
 
 

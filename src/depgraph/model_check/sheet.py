@@ -167,11 +167,15 @@ def write_sheet(path: Path, pairs: list[dict], nodes: dict[str, dict]) -> None:
             )
 
 
+def _require_run_inputs(run: Path) -> None:
+    for name in ("nodes.jsonl", "candidates.jsonl"):
+        if not (run / name).exists():
+            raise SystemExit(f"STOP: {run / name} not found; run g1 and `g4 --candidates-only` first")
+
+
 def build_sheet(cfg: Config, out_dir: Path, reviewers: list[str]) -> dict[str, Any]:
     run = cfg.out_dir
-    for f in ("nodes.jsonl", "candidates.jsonl"):
-        if not (run / f).exists():
-            raise SystemExit(f"STOP: {run / f} not found; run g1 and `g4 --candidates-only` first")
+    _require_run_inputs(run)
     sheets = [out_dir / "sheet.csv"] + [out_dir / f"sheet_{r}.csv" for r in reviewers]
     labelled = [str(p) for p in sheets if _has_labels(p)]
     if labelled:
@@ -243,9 +247,7 @@ def build_extra_sheet(cfg: Config, out_dir: Path, batch: int = 2) -> dict[str, A
             "(in Git, decision 49); use a new batch number instead."
         )
     run = cfg.out_dir
-    for f in ("nodes.jsonl", "candidates.jsonl"):
-        if not (run / f).exists():
-            raise SystemExit(f"STOP: {run / f} not found; run g1 and `g4 --candidates-only` first")
+    _require_run_inputs(run)
 
     existing = [p for p in read_jsonl(pairs_path) if p.get("batch", 1) < batch]
     nodes = {n["node_id"]: n for n in read_jsonl(run / "nodes.jsonl")}

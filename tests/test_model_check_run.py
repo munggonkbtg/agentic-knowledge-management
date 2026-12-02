@@ -19,9 +19,9 @@ def test_score_without_positives():
 
 
 def test_cohen_kappa_known_values():
-    a = {f"p{i}": l for i, l in enumerate(["yes"] * 5 + ["no"] * 5)}
+    a = {f"p{i}": lab for i, lab in enumerate(["yes"] * 5 + ["no"] * 5)}
     assert cohen_kappa(a, dict(a))["kappa"] == 1.0
-    b = {f"p{i}": l for i, l in enumerate(["yes", "yes", "yes", "no", "no", "no", "no", "no", "yes", "yes"])}
+    b = {f"p{i}": lab for i, lab in enumerate(["yes", "yes", "yes", "no", "no", "no", "no", "no", "yes", "yes"])}
     k = cohen_kappa(a, b)  # 6/10 agree, expected 0.5 -> kappa 0.2
     assert k["observed_agreement"] == 0.6 and k["kappa"] == 0.2
     assert cohen_kappa({"p1": ""}, {"p1": "yes"})["n"] == 0

@@ -4,11 +4,17 @@ Why the native API (decision 2026-12-01, docs/decisions.md): Ollama's OpenAI-com
 per-request num_ctx and has no top_k, so config values would silently not apply.
 
 Cache key = sha256(prompt version, model tag, revision, sampling, thinking, filled prompt). A cached call is
-never sent again, so a stopped run resumes without repeating LLM work. Errors are not cached.
+never sent again, so a stopped run resumes without repeating LLM work. HTTP errors are not cached; an answer
+that is not valid JSON IS cached (parsed_json NULL), so a re-run reproduces the same parse_error instead of
+asking again.
+
+Retries: transport errors (connection refused, timeouts) and HTTP 5xx are retried MAX_ATTEMPTS times with a
+growing pause (the first call may fail while Ollama loads the model); HTTP 4xx is a request error and fails at once.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -25,6 +31,13 @@ from depgraph.core.hashing import sha256_text
 from depgraph.infra.runinfo import now_utc
 
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+MAX_ATTEMPTS = 3
+RETRY_BACKOFF_S = 5  # pause after attempt k is k * RETRY_BACKOFF_S seconds
+ERROR_TEXT_CHARS = 300  # how much of an error response body goes into the exception message
+
+
+class LLMError(RuntimeError):
+    """An LLM call that failed for good (after retries, on HTTP 4xx, or with an unusable response)."""
 
 
 # ---------------------------------------------------------------- prompts
@@ -153,10 +166,9 @@ class LLMClient:
     def unload(self) -> None:
         """Ask Ollama to free the model now (keep_alive 0) so e5 can use the GPU without both loaded."""
         url = self.cfg.llm.base_url.rstrip("/") + "/api/generate"
-        try:
+        # best effort: Ollama frees the model after its own keep-alive timeout anyway
+        with contextlib.suppress(httpx.HTTPError):
             self.http.post(url, json={"model": self.cfg.llm.model, "keep_alive": 0})
-        except Exception:  # noqa: BLE001 - best effort; Ollama frees it after its own timeout anyway
-            pass
 
     # the part of the request that defines the answer; everything here is in the cache key
     def _request(self, prompt: Prompt, user_text: str, repeat: int = 0) -> dict[str, Any]:
@@ -164,7 +176,7 @@ class LLMClient:
         think: bool | str = False
         if llm.thinking:
             think = llm.reasoning_effort or True
-        req = {
+        req: dict[str, Any] = {
             "model": llm.model,
             "revision": llm.revision,
             "prompt_version": prompt.version,
@@ -182,6 +194,33 @@ class LLMClient:
         if repeat:
             req["repeat"] = repeat  # only repeats add the key, so repeat 0 shares the cache with the pipeline
         return req
+
+    def _post_chat(self, body: dict[str, Any]) -> tuple[dict[str, Any], float]:
+        """POST /api/chat with retries; returns (response JSON, seconds of the successful attempt)."""
+        url = self.cfg.llm.base_url.rstrip("/") + "/api/chat"
+        last: Exception | None = None
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            t0 = time.perf_counter()
+            try:
+                r = self.http.post(url, json=body)
+            except httpx.TransportError as e:
+                last = e
+            else:
+                if r.status_code < 400:
+                    try:
+                        data = r.json()
+                    except ValueError as e:
+                        raise LLMError(f"Ollama returned a body that is not JSON: {r.text[:ERROR_TEXT_CHARS]}") from e
+                    if not isinstance(data, dict):
+                        raise LLMError(f"Ollama returned {type(data).__name__}, expected a JSON object")
+                    return data, time.perf_counter() - t0
+                err = f"HTTP {r.status_code}: {r.text[:ERROR_TEXT_CHARS]}"
+                if r.status_code < 500:
+                    raise LLMError(err)  # bad request / unknown model: retrying cannot help
+                last = LLMError(err)
+            if attempt < MAX_ATTEMPTS:
+                time.sleep(RETRY_BACKOFF_S * attempt)
+        raise LLMError(f"LLM call failed after {MAX_ATTEMPTS} attempts: {last}") from last
 
     def call(self, prompt: Prompt, repeat: int = 0, **fields: str) -> CallResult:
         user_text = prompt.user.substitute(**fields)
@@ -212,23 +251,10 @@ class LLMClient:
             "options": req["options"],
             "stream": False,
         }
-        url = self.cfg.llm.base_url.rstrip("/") + "/api/chat"
-        last: Exception | None = None
-        for attempt in range(1, 4):
-            t0 = time.perf_counter()
-            try:
-                r = self.http.post(url, json=body)
-                if r.status_code >= 400:
-                    raise RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
-                data = r.json()
-                break
-            except Exception as e:  # noqa: BLE001 - retried, then raised
-                last = e
-                time.sleep(5 * attempt)
-        else:
-            raise RuntimeError(f"LLM call failed after 3 attempts: {last}")
-        seconds = time.perf_counter() - t0
-        msg = data.get("message", {})
+        data, seconds = self._post_chat(body)
+        msg = data.get("message")
+        if not isinstance(msg, dict):
+            raise LLMError(f"Ollama response has no 'message' object (keys: {sorted(data)})")
         raw = msg.get("content") or ""
         thinking = msg.get("thinking") or None
         parsed = parse_json_object(raw)

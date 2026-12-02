@@ -113,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
                 else "parse failures or missing evidence over the limit in the first calls"
             )
             print(f"STOP: {reason}; see {cfg.out_dir / 'stats' / 'g4_depends_cross.json'}", file=sys.stderr)
-            return int(e.code)
+            return e.code if isinstance(e.code, int) else 1
         _print_summary(stats)
         return 0
 

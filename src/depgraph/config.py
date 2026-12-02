@@ -13,7 +13,8 @@ ENV_VAR = "DEPGRAPH_CONFIG"
 
 
 class _Section(BaseModel):
-    model_config = ConfigDict(extra="allow")
+    # a misspelled key is an error, not a silently ignored setting (every config/*.yaml validates)
+    model_config = ConfigDict(extra="forbid")
 
 
 class LLMConfig(_Section):

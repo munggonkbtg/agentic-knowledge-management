@@ -60,7 +60,7 @@ def select_pairs(ids: list[str], sims: np.ndarray, min_cosine: float, max_k: int
     keep: set[tuple[int, int]] = {(min(i, j), max(i, j)) for i, j in ranks}
     iu, ju = np.triu_indices(len(ids), k=1)
     hi = sims[iu, ju] >= min_cosine
-    keep |= set(zip(iu[hi].tolist(), ju[hi].tolist()))
+    keep |= set(zip(iu[hi].tolist(), ju[hi].tolist(), strict=True))
     out: list[Pair] = []
     for i, j in keep:
         a, b = (i, j) if ids[i] < ids[j] else (j, i)
@@ -102,7 +102,15 @@ def criterion_stats(pairs: list[Pair], doc_of: dict[str, str], rules: dict[str, 
 def cosine_histogram(values: np.ndarray, step: float) -> dict[str, int]:
     edges = np.round(np.arange(-1.0, 1.0 + step / 2, step), 4)
     counts, _ = np.histogram(values, bins=edges)
-    return {f"[{lo:.2f},{hi:.2f})": int(c) for lo, hi, c in zip(edges[:-1], edges[1:], counts) if c}
+    return {f"[{lo:.2f},{hi:.2f})": int(c) for lo, hi, c in zip(edges[:-1], edges[1:], counts, strict=True) if c}
+
+
+def _cosine_band(lo: float, hi: float | None) -> Rule:
+    return lambda p: p["cosine"] >= lo and (hi is None or p["cosine"] < hi)
+
+
+def _rank_band(lo: int, hi: int) -> Rule:
+    return lambda p: (r := min_rank(p)) is not None and lo < r <= hi
 
 
 def review_bands(thresholds: list[float], top_k: list[int]) -> list[tuple[str, Rule]]:
@@ -112,10 +120,10 @@ def review_bands(thresholds: list[float], top_k: list[int]) -> list[tuple[str, R
     for i, lo in enumerate(ts):
         hi = ts[i + 1] if i + 1 < len(ts) else None
         label = f"cosine [{lo:.2f},{hi:.2f})" if hi is not None else f"cosine [{lo:.2f},1.00]"
-        bands.append((label, lambda p, lo=lo, hi=hi: p["cosine"] >= lo and (hi is None or p["cosine"] < hi)))
+        bands.append((label, _cosine_band(lo, hi)))
     prev = 0
     for k in sorted(top_k):
-        bands.append((f"rank {prev + 1}-{k}", lambda p, lo=prev, hi=k: (r := min_rank(p)) is not None and lo < r <= hi))
+        bands.append((f"rank {prev + 1}-{k}", _rank_band(prev, k)))
         prev = k
     return bands
 
@@ -280,6 +288,7 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
                 for k, v in zip(
                     ["min", "p10", "p25", "p50", "p75", "p90", "p99", "max"],
                     np.quantile(upper, [0, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 1]),
+                    strict=True,
                 )
             }
             if upper.size

@@ -5,8 +5,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+
+import numpy as np
 
 _STRIP = re.compile(r"[`\"'*_()\[\]{}<>]")
 _NONWORD = re.compile(r"[^\w\s./-]")
@@ -95,7 +97,7 @@ def match_candidates(
     doc_of: dict[str, str],
     similar: dict[str, list[tuple[str, float]]],
     per_section: int,
-    section_cosine=None,
+    section_cosine: Callable[[str, str], float] | None = None,
 ) -> list[Candidate]:
     """Pair each section with sections in OTHER documents that define a term it uses.
 
@@ -146,7 +148,7 @@ def unique_terms(def_use: dict[str, dict], key: str) -> list[str]:
 def nearest_defined(
     used: Iterable[str],
     defined: list[str],
-    sims,
+    sims: np.ndarray,
     min_cosine: float,
     used_index: dict[str, int],
     def_index: dict[str, int],
