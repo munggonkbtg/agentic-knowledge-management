@@ -249,6 +249,15 @@ Each item says who decided it. Anything not listed follows the plan as written.
     `dataset.holdout: ../kms-dataset/kubernetes/eval/rq1/link_masks.jsonl`; existing corpora must be rebuilt
     once with g0 (the corpus records the dataset folder it was built from).
 
+56. **Test runs use their own dataset folder, `kubernetes_test/`.** At the researcher's request, kms-dataset has a
+    second folder with only the 6 pages of `concepts/workloads/pods/`, copied byte for byte at the same paths (same
+    ids), with the same `dataset.yaml` except `name`. `config/dev.yaml` (`dev-pods-01`) now reads it with
+    `scope.include: ["**"]`; the holdout stays `kubernetes/eval/rq1/link_masks.jsonl` (only the masks whose source is
+    in these pages apply: 9). Checked: G1 `nodes.jsonl` and `edges_structural.jsonl` are byte-identical to the run on
+    the full `kubernetes/` folder. `edges_out_of_scope.jsonl` drops from 34 to 0: links to pages outside the test
+    folder are now unresolved at ingest (95 unresolved links) instead of out of scope; that file is not loaded into
+    Neo4j. G0 is much faster (6 pages instead of 419). `dev_concepts.yaml` and `run.yaml` still read `kubernetes/`.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

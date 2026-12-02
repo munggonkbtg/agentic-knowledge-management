@@ -23,8 +23,9 @@ scratch folder with `--out` where the command has it.
 
 - Copy `config/dev.yaml` to a scratch folder with absolute `dataset.root`/`holdout`, `paths.output`/`runs` in scratch
   and `paths.cache`/`prompts` pointing at the repo; then `g0 --no-env` and `g1` with that config.
-- K8s folder: `../kms-dataset/kubernetes` (kms-dataset, v0.1 layout, untagged). Expected G1: dev-pods-01 6 documents / 69 sections /
-  22 REFERENCES; dev-concepts-01 109 / 1,254 / 528.
+- K8s folders: `../kms-dataset/kubernetes` (419 pages; dev_concepts.yaml, run.yaml) and `../kms-dataset/kubernetes_test`
+  (the 6 pods pages; dev.yaml). Expected G1: dev-pods-01 6 documents / 69 sections / 22 REFERENCES / 9 masks,
+  0 out-of-scope links (95 unresolved at ingest); dev-concepts-01 109 / 1,254 / 528.
 - G3 replay without calling Ollama: set `llm.base_url` to `http://127.0.0.1:9`; an uncached call then fails.
 
 ## Gotchas

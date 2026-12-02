@@ -54,7 +54,7 @@ Neo4j Aura: copy `.env.example` to `.env` and fill in `NEO4J_URI`, `NEO4J_USERNA
 
 | | config | LLM (Ollama) | embedding device | scope |
 | --- | --- | --- | --- | --- |
-| dev (Windows, RTX 2060 6 GB) | `config/dev.yaml` | `qwen3.5:4b-q4_K_M` | `cuda` | `concepts/workloads/pods/` (6 pages) |
+| dev (Windows, RTX 2060 6 GB) | `config/dev.yaml` | `qwen3.5:4b-q4_K_M` | `cuda` | `kms-dataset/kubernetes_test` (the 6 `concepts/workloads/pods/` pages) |
 | run (M3 Pro 36 GB) | `config/run.yaml` | Qwen3.8-27B 4-bit (confirm tag with `ollama list`) | `mps` | all of `concepts/` |
 
 Pick the config with `--config` or the `DEPGRAPH_CONFIG` environment variable. Run one stage at a time;
