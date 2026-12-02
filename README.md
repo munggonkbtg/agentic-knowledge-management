@@ -6,14 +6,15 @@ Pilot that builds a **document dependency graph** (Document / Section nodes; `CO
 
 - Plan: [`docs/pilot_plan.md`](docs/pilot_plan.md)
 - Changes from the plan and data-driven decisions: [`docs/decisions.md`](docs/decisions.md)
+- Code audit and the 2026-12 restructure: [`docs/audit_2026-12.md`](docs/audit_2026-12.md)
 
 | Stage | Status | Command |
 | --- | --- | --- |
-| G0 corpus check | done | `uv run depgraph --config config/dev.yaml g0` |
-| G1 structural nodes/edges | done | `uv run depgraph --config config/dev.yaml g1` |
-| G2 embedding + RELATED | done | `uv run depgraph --config config/dev.yaml g2` |
+| G0 corpus check | done | `uv run depgraph --config config/dev.yaml g0 [--no-env]` |
+| G1 structural nodes/edges | done | `uv run depgraph --config config/dev.yaml g1 [--force]` |
+| G2 embedding + RELATED | done | `uv run depgraph --config config/dev.yaml g2 [--force]` |
 | G3 DEPENDS within documents | done | `uv run depgraph --config config/dev.yaml g3` |
-| G4 DEPENDS across documents | done on dev subset; post-G4 checkpoint not met (exit 4) | `uv run depgraph --config config/dev.yaml g4` |
+| G4 DEPENDS across documents | done on dev subset; post-G4 checkpoint not met (exit 4) | `uv run depgraph --config config/dev.yaml g4 [--candidates-only]` |
 | G5 load into Neo4j Aura + checks | done (Neo4j 5.27-aura) | `uv run depgraph --config config/dev.yaml g5` |
 
 ## Setup (same on Windows and macOS)
@@ -50,13 +51,48 @@ do not keep e5, the LLM and anything else heavy loaded together. On the M3 Pro, 
   the run machine's file, which is force-added with the reports)
 - `cache/` — LLM cache (from G3), back up outside Git after each stage on the run machine
 
-Every stage is deterministic and resumable: G1 skips work if its outputs already match its inputs (`--force` rebuilds).
+Every stage is deterministic and resumable: G1 and G2 skip work if their outputs already match their inputs
+(`--force` rebuilds), and G3/G4 never repeat a cached LLM call.
 
-## Tests
+Exit codes: 0 ok; 2 setup problem (dataset checksum, missing `.env` keys, Neo4j unreachable); 3 stop rule in the
+first calls (G3/G4) or failed Neo4j checks (G5); 4 post-G4 checkpoint not met.
+
+## Code layout
 
 ```
-uv run pytest
+src/depgraph/
+  cli.py          the `depgraph` command: parses arguments, loads the config, runs one stage, maps exit codes
+  config.py       YAML -> validated pydantic models; unknown keys are an error
+  core/           pure logic, no I/O: output schemas and ids, evidence check, term matching, RELATED rules, stats
+  infra/          the outside world: JSON(L) files, run records, dataset, tokenizer, Ollama + SQLite cache (llm),
+                  e5 embeddings (torch imported lazily), Neo4j (credentials, Cypher, batched loads)
+  pipeline/       one module per stage (g0_corpus ... g5_neo4j) plus shared helpers (common.py, depends.py)
+  model_check/    the human-labelled sheet (sheet.py) and the variant runner / report (run.py)
+tests/            pytest; no Ollama, GPU, model download or Neo4j needed (fakes in conftest.py / test_stages.py)
+config/ prompts/ docs/ model_check/   configs, versioned prompts, plan + decisions, the committed gold labels
 ```
+
+Imports point inwards: `cli -> pipeline / model_check -> infra -> core` (`config` is shared). A stage never imports
+another stage; what two stages share lives in `pipeline/common.py`, `pipeline/depends.py`, `core/` or `infra/`.
+Why: each stage can be read, tested and re-run on its own, and the Ollama, torch and Neo4j specifics stay in one
+place each. There are no interfaces or factories on purpose: there is one LLM backend and one graph store, and
+the tests replace them with small fakes.
+
+## Development
+
+```
+uv sync --extra embed            # without --extra embed, uv removes torch from .venv
+uv run pytest                    # 117 tests, ~5 s; add --cov=depgraph for coverage
+uv run ruff check .              # lint (pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify)
+uv run ruff format .             # formatting, line length 120
+uv run mypy                      # type check of src/depgraph (all functions annotated)
+uv build                         # wheel + sdist
+```
+
+Tool settings live in `pyproject.toml`. `git config blame.ignoreRevsFile .git-blame-ignore-revs` hides the
+formatting-only commit from `git blame`. Add a dependency with `uv add` (runtime) or `uv add --dev` (tools) so
+`uv.lock` stays in step; `torch` and `sentence-transformers` stay in the optional `embed` extra (CUDA wheels on
+Windows/Linux, the default wheel with MPS on macOS).
 
 ## Model check (30 + 40 pairs, before G3/G4 on the run machine)
 

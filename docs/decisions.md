@@ -10,6 +10,7 @@ Each item says who decided it. Anything not listed follows the plan as written.
 3. Every node and edge has `run_id`. Before loading a run, delete only nodes/edges of that `run_id`; never the whole database.
 4. The Neo4j version reported by the server is written to `runs/<run_id>/config.json`.
 5. Only `RELATED` edges at the one threshold the researcher picks (`related.load_threshold`) are loaded into Neo4j; all thresholds stay in JSONL.
+   *(Renamed by #16/#33: the setting is `related.load_criterion`, a rule name such as `top_k:5`.)*
 6. Work stage by stage; stop after G0 + G1 on the dev subset and ask before G2.
 
 ## Data-driven decisions (found in kms-dataset v0.2)
@@ -18,7 +19,9 @@ Each item says who decided it. Anything not listed follows the plan as written.
    `<doc_id>#_intro` section; if a page has no `_intro` section (1 page in `concepts/`), to its first section by `order`.
    `attrs.target_kind` keeps the original target type (`document`, `section`, or `block`). Agreed with the researcher.
 8. **Masked links are still present in `edges.jsonl`** (all 388). G1 removes them by `edge_id` before lifting.
-9. Self-loops created by lifting (a section linking to its own anchor) are dropped and counted in `stats_g1.json`.
+9. Self-loops created by lifting (a section linking to its own anchor) are dropped and counted in `stats_g1.json`
+   *(the file is `output/<run_id>/stats/g1_structural.json`; per-stage stats live under `output/<run_id>/stats/`,
+   and G3-G5 also copy theirs to `runs/<run_id>/stats_g<N>.json`)*.
 10. `truncated_for_embedding` uses the embedding model's tokenizer (multilingual-e5-large), counted with the
     `query: ` prefix and special tokens. The dataset's `n_tokens` is tiktoken `o200k_base`, so G0 reports both counts.
     The final e5 prefix is fixed in G2 after reading the model card.
@@ -111,7 +114,7 @@ Each item says who decided it. Anything not listed follows the plan as written.
 40. The sheet shows both sections and the question, never the group or the matched term, so they cannot steer the
     label. The key is in `model_check/pairs.jsonl`. A sheet that already has labels is never overwritten.
 41. `model_check/` is git-ignored except `report.md`: the labelled sheets are the gold set and need a backup
-    outside Git.
+    outside Git. *(For the sheets, superseded by #49.)*
 
 42. **Fix (bug in my first G4 version):** exact matches all score 1.0, and ties were broken by target `node_id`,
     so the 5 slots per section went to pages whose path sorts first (4 of the first 10 sampled G4 pairs pointed to
@@ -128,7 +131,7 @@ Each item says who decided it. Anything not listed follows the plan as written.
     repeat 0 is the same call as the pipeline and shares its cache.
 46. Time estimate = mean seconds measured on the 30 pairs (and on the def-use calls for their A sections) × call
     counts from the run's own files (G3 window pairs, sections, G4 candidates). Marked as an estimate in the report.
-47. `model_check/pairs.jsonl` is committed (ids and groups, no labels) so both machines use the same 30 pairs.
+47. `model_check/pairs.jsonl` is committed (ids and groups, no labels) so both machines use the same 30 pairs. *(70 pairs since #48.)*
 
 48. **Plan change (user, 2026-12-01): model check grows from 30 to 70 pairs.** The first sheet had 3 `yes` out of 30
     (all G3 window pairs; G4 0/10, random 0/10), so precision and recall would rest on one or two pairs and the
@@ -145,6 +148,18 @@ Each item says who decided it. Anything not listed follows the plan as written.
     local, so kappa appears only in a report written where those copies are (copy them to the run machine by
     hand if two reviewers label). Git history is now the backup; never rewrite those files without a new commit.
     `model-check-sheet` refuses to run once a later batch exists, since it would drop those pairs.
+
+## Code structure (2026-12-02)
+
+50. **Restructure (user-approved plan, no change to results).** The flat package became `core/` (pure logic),
+    `infra/` (files, Ollama, e5, Neo4j), `pipeline/` (one module per stage plus shared helpers) and `model_check/`;
+    imports point inwards and no stage imports another. Kept on purpose: CLI commands, flags and exit codes; every
+    output file name and schema; the LLM request and cache key (pinned in `tests/test_llm_client.py`; a replay of
+    G3 on `dev-pods-01` from a copy of the cache made 0 new calls and wrote byte-identical files); both prompt
+    files; both fingerprint functions (unifying them would invalidate G1/G2 skip checks). Behaviour changes, all
+    on error paths: HTTP 4xx from Ollama fails at once instead of after ~30 s of retries; a response without a
+    `message` raises instead of becoming an empty answer; a misspelled config or model-check variant key is an
+    error; Neo4j writes run as one managed transaction per batch. Details: `docs/audit_2026-12.md`.
 
 ## Observations to carry forward
 

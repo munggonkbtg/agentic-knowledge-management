@@ -1,4 +1,6 @@
-"""Model check, step 1: the 30-pair sheet that humans label (docs/pilot_plan.md, "การทดสอบ model 30 คู่").
+"""Model check, step 1: the sheets that humans label (docs/pilot_plan.md, "การทดสอบ model 30 คู่").
+
+Batch 1 is 30 pairs (mc-01..30, sheet.csv); batch 2 adds 40 (mc-31..70, batch2_sheet.csv, decision 48).
 
 Pairs (seeded, directed "does A depend on B?"):
 - `per_group` from G4 candidates (user -> definer, other document)
@@ -7,7 +9,8 @@ Pairs (seeded, directed "does A depend on B?"):
 No pair appears twice. Sections shorter than `min_tokens` are left out: a title-only section gives a labeller
 nothing to judge (decision recorded in docs/decisions.md).
 
-Files in model_check/ (git-ignored; back them up, the labels are the gold set):
+Files in model_check/ (pairs.jsonl, sheet.csv, batch2_sheet.csv and sheet_meta.json are committed, decision 49;
+the labels are the gold set, so a labelled sheet is never rewritten):
 - pairs.jsonl       key: pair_id, group, source, target, matched_term, ... (NOT shown to labellers)
 - sheet.csv         for labelling: pair_id, both sections' page/heading/text, question, label, note
 - sheet_<name>.csv  one copy per reviewer when reviewers are given, for Cohen's kappa

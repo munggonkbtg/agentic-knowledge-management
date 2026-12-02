@@ -8,7 +8,7 @@ Output: output/<run_id>/embeddings.npy        float32 [n_sections, dim], L2-norm
         output/<run_id>/stats/g2_related.json
 
 A pair is kept if its cosine >= min(related.thresholds) OR one endpoint has the other among its
-max(related.top_k) nearest neighbours (decision 2026-12-01, docs/decisions.md #19). Each edge carries
+max(related.top_k) nearest neighbours (decision 2026-12-01, docs/decisions.md #16). Each edge carries
 `cosine`, `rank_source` and `rank_target` (rank of each endpoint in the other's neighbour list, 1 = nearest),
 so every criterion (cosine:t, top_k:k union, mutual top_k:k) can be filtered at use.
 """

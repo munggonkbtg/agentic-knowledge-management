@@ -55,7 +55,9 @@ def main(argv: list[str] | None = None) -> int:
         help="stop after def-use and candidate matching (no counterfactual calls)",
     )
     sub.add_parser("g5", help="load this run into Neo4j (credentials from .env) and run the checks")
-    mcs = sub.add_parser("model-check-sheet", help="sample the 30 model-check pairs and write the labelling sheet")
+    mcs = sub.add_parser(
+        "model-check-sheet", help="sample the first 30 model-check pairs and write the labelling sheet"
+    )
     mcs.add_argument("--reviewers", default="", help="comma-separated names: one sheet copy per reviewer")
     sub.add_parser(
         "model-check-extend", help="add the model_check.extra pairs as batch 2 (own sheet; first sheet kept)"
