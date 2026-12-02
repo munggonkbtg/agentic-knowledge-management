@@ -1,0 +1,1748 @@
+pair_id,a_page,a_heading,a_text,b_page,b_heading,b_text,question,label,note
+mc-31,Logging Architecture,Logging Architecture > Cluster-level logging architectures > Using a node logging agent,"### Using a node logging agent
+
+![Using a node level logging agent](/images/docs/user-guide/logging/logging-with-node-agent.png)
+
+You can implement cluster-level logging by including a _node-level logging agent_ on each node. The logging agent is a dedicated tool that exposes logs or pushes logs to a backend. Commonly, the logging agent is a container that has access to a directory with log files from all of the application containers on that node.
+
+Because the logging agent must run on every node, it's common to implement it as either a DaemonSet replica, a manifest pod, or a dedicated native process on the node. However the latter two approaches are deprecated and highly discouraged.
+
+Using a node-level logging agent is the most common and encouraged approach for a Kubernetes cluster, because it creates only one agent per node, and it doesn't require any changes to the applications running on the node. However, node-level logging _only works for applications' standard output and standard error_.
+
+Kubernetes doesn't specify a logging agent, but two optional logging agents are packaged with the Kubernetes release: [Stackdriver Logging](/docs/tasks/debug-application-cluster/logging-stackdriver/) for use with Google Cloud Platform, and [Elasticsearch](/docs/tasks/debug-application-cluster/logging-elasticsearch-kibana/). You can find more information and instructions in the dedicated documents. Both use [fluentd](https://www.fluentd.org/) with custom configuration as an agent on the node.",Control Plane-Node Communication,Control Plane-Node Communication,This document catalogs the communication paths between the control plane (really the apiserver) and the Kubernetes cluster. The intent is to allow users to customize their installation to harden the network configuration such that the cluster can be run on an untrusted network (or on fully public IPs on a cloud provider).,"Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย node logging agent และข้อจำกัดครบแล้ว; B กล่าวถึงเส้นทางสื่อสารของ control plane ไม่ใช่การเก็บ log
+mc-32,ReplicationController,ReplicationController > API Object,"## API Object
+
+Replication controller is a top-level resource in the Kubernetes REST API. More details about the
+API object can be found at:
+[ReplicationController API object](/docs/reference/generated/kubernetes-api/[[param ""version""]]/#replicationcontroller-v1-core).",ReplicationController,ReplicationController > Common usage patterns > Using ReplicationControllers with Services,"### Using ReplicationControllers with Services
+
+Multiple ReplicationControllers can sit behind a single service, so that, for example, some traffic
+goes to the old version, and some goes to the new version.
+
+A ReplicationController will never terminate on its own, but it isn't expected to be as long-lived as services. Services may be composed of pods controlled by multiple ReplicationControllers, and it is expected that many ReplicationControllers may be created and destroyed over the lifetime of a service (for instance, to perform an update of pods that run the service). Both services themselves and their clients should remain oblivious to the ReplicationControllers that maintain the pods of the services.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุสถานะของ ReplicationController ใน REST API; B เป็นรูปแบบการใช้งานร่วมกับ Service ไม่ใช่รายละเอียด API object
+mc-33,Deployments,Deployments > Writing a Deployment Spec > Strategy > Rolling Update Deployment > Max Unavailable,"##### Max Unavailable
+
+`.spec.strategy.rollingUpdate.maxUnavailable` is an optional field that specifies the maximum number
+of Pods that can be unavailable during the update process. The value can be an absolute number (for example, 5)
+or a percentage of desired Pods (for example, 10%). The absolute number is calculated from percentage by
+rounding down. The value cannot be 0 if `.spec.strategy.rollingUpdate.maxSurge` is 0. The default value is 25%.
+
+For example, when this value is set to 30%, the old ReplicaSet can be scaled down to 70% of desired
+Pods immediately when the rolling update starts. Once new Pods are ready, old ReplicaSet can be scaled
+down further, followed by scaling up the new ReplicaSet, ensuring that the total number of Pods available
+at all times during the update is at least 70% of the desired Pods.",DaemonSet,DaemonSet > How Daemon Pods are scheduled > Scheduled by default scheduler,"### Scheduled by default scheduler
+
+[[feature-state for-kubernetes-version=""1.17"" state=""stable""]]
+
+A DaemonSet ensures that all eligible nodes run a copy of a Pod. Normally, the
+node that a Pod runs on is selected by the Kubernetes scheduler. However,
+DaemonSet pods are created and scheduled by the DaemonSet controller instead.
+That introduces the following issues:
+
+ * Inconsistent Pod behavior: Normal Pods waiting to be scheduled are created
+   and in `Pending` state, but DaemonSet pods are not created in `Pending`
+   state. This is confusing to the user.
+ * [Pod preemption](/docs/concepts/configuration/pod-priority-preemption/)
+   is handled by default scheduler. When preemption is enabled, the DaemonSet controller
+   will make scheduling decisions without considering pod priority and preemption.
+
+`ScheduleDaemonSetPods` allows you to schedule DaemonSets using the default
+scheduler instead of the DaemonSet controller, by adding the `NodeAffinity` term
+to the DaemonSet pods, instead of the `.spec.nodeName` term. The default
+scheduler is then used to bind the pod to the target host. If node affinity of
+the DaemonSet pod already exists, it is replaced (the original node affinity was taken into account before selecting the target host). The DaemonSet controller only
+performs these operations when creating or modifying DaemonSet pods, and no
+changes are made to the `spec.template` of the DaemonSet.
+
+```yaml
+nodeAffinity:
+  requiredDuringSchedulingIgnoredDuringExecution:
+    nodeSelectorTerms:
+    - matchFields:
+      - key: metadata.name
+        operator: In
+        values:
+        - target-host-name
+```
+
+In addition, `node.kubernetes.io/unschedulable:NoSchedule` toleration is added
+automatically to DaemonSet Pods. The default scheduler ignores
+`unschedulable` Nodes when scheduling DaemonSet Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ให้ความหมาย ค่าเริ่มต้น และตัวอย่าง maxUnavailable ครบ; B กล่าวถึงการ schedule DaemonSet
+mc-34,Persistent Volumes,Persistent Volumes > Lifecycle of a volume and claim > Expanding Persistent Volumes Claims > Recovering from Failure when Expanding Volumes,"#### Recovering from Failure when Expanding Volumes
+
+If expanding underlying storage fails, the cluster administrator can manually recover the Persistent Volume Claim (PVC) state and cancel the resize requests. Otherwise, the resize requests are continuously retried by the controller without administrator intervention.
+
+1. Mark the PersistentVolume(PV) that is bound to the PersistentVolumeClaim(PVC) with `Retain` reclaim policy.
+2. Delete the PVC. Since PV has `Retain` reclaim policy - we will not lose any data when we recreate the PVC.
+3. Delete the `claimRef` entry from PV specs, so as new PVC can bind to it. This should make the PV `Available`.
+4. Re-create the PVC with smaller size than PV and set `volumeName` field of the PVC to the name of the PV. This should bind new PVC to existing PV.
+5. Don't forget to restore the reclaim policy of the PV.",Persistent Volumes,Persistent Volumes > Persistent Volumes > Capacity,"### Capacity
+
+Generally, a PV will have a specific storage capacity. This is set using the PV's `capacity` attribute. See the Kubernetes [Resource Model](https://git.k8s.io/community/contributors/design-proposals/scheduling/resources.md) to understand the units expected by `capacity`.
+
+Currently, storage size is the only resource that can be set or requested. Future attributes may include IOPS, throughput, etc.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุขั้นตอนกู้คืนและเงื่อนไขขนาด PVC เทียบกับ PV แล้ว; B เพิ่มชื่อ attribute capacity และข้อมูลหน่วย แต่ไม่จำเป็นต่อขั้นตอน
+mc-35,Volumes,Volumes > Types of Volumes > awsElasticBlockStore > AWS EBS CSI migration complete,"#### AWS EBS CSI migration complete
+
+[[feature-state for_k8s_version=""v1.17"" state=""alpha""]]
+
+To disable the `awsElasticBlockStore` storage plugin from being loaded by the controller manager
+and the kubelet, set the `CSIMigrationAWSComplete` flag to `true`. This feature requires the `ebs.csi.aws.com` Container Storage Interface (CSI) driver installed on all worker nodes.",Volumes,Volumes > Types of Volumes > cephfs,"### cephfs
+
+A `cephfs` volume allows an existing CephFS volume to be
+mounted into your Pod. Unlike `emptyDir`, which is erased when a pod is
+removed, the contents of a `cephfs` volume are preserved and the volume is merely
+unmounted. This means that a `cephfs` volume can be pre-populated with data, and
+that data can be shared between pods. The `cephfs` volume can be mounted by multiple
+writers simultaneously.
+
+Note:
+You must have your own Ceph server running with the share exported before you can use it.
+
+See the [CephFS example](https://github.com/kubernetes/examples/tree/[[param ""githubbranch""]]/volumes/cephfs/) for more details.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุ flag และ CSI driver ที่ต้องติดตั้งแล้ว; B อธิบาย CephFS ซึ่งเป็น volume คนละชนิด
+mc-36,Custom Resources,Custom Resources > Should I add a custom resource to my Kubernetes Cluster?,"## Should I add a custom resource to my Kubernetes Cluster?
+
+When creating a new API, consider whether to
+[aggregate your API with the Kubernetes cluster APIs](/docs/concepts/extend-kubernetes/api-extension/apiserver-aggregation/)
+or let your API stand alone.
+
+| Consider API aggregation if: | Prefer a stand-alone API if: |
+| ---------------------------- | ---------------------------- |
+| Your API is [Declarative](#declarative-apis). | Your API does not fit the [Declarative](#declarative-apis) model. |
+| You want your new types to be readable and writable using `kubectl`.| `kubectl` support is not required |
+| You want to view your new types in a Kubernetes UI, such as dashboard, alongside built-in types. | Kubernetes UI support is not required. |
+| You are developing a new API. | You already have a program that serves your API and works well. |
+| You are willing to accept the format restriction that Kubernetes puts on REST resource paths, such as API Groups and Namespaces. (See the [API Overview](/docs/concepts/overview/kubernetes-api/).) | You need to have specific REST paths to be compatible with an already defined REST API. |
+| Your resources are naturally scoped to a cluster or namespaces of a cluster. | Cluster or namespace scoped resources are a poor fit; you need control over the specifics of resource paths. |
+| You want to reuse [Kubernetes API support features](#common-features). | You don't need those features. |",Custom Resources,Custom Resources > Should I add a custom resource to my Kubernetes Cluster? > Declarative APIs,"### Declarative APIs
+
+In a Declarative API, typically:
+
+ - Your API consists of a relatively small number of relatively small objects (resources).
+ - The objects define configuration of applications or infrastructure.
+ - The objects are updated relatively infrequently.
+ - Humans often need to read and write the objects.
+ - The main operations on the objects are CRUD-y (creating, reading, updating and deleting).
+ - Transactions across objects are not required: the API represents a desired state, not an exact state.
+
+Imperative APIs are not declarative.
+Signs that your API might not be declarative include:
+
+ - The client says ""do this"", and then gets a synchronous response back when it is done.
+ - The client says ""do this"", and then gets an operation ID back, and has to check a separate Operation object to determine completion of the request.
+ - You talk about Remote Procedure Calls (RPCs).
+ - Directly storing large amounts of data; for example, > a few kB per object, or > 1000s of objects.
+ - High bandwidth access (10s of requests per second sustained) needed.
+ - Store end-user data (such as images, PII, etc.) or other large-scale data processed by applications.
+ - The natural operations on the objects are not CRUD-y.
+ - The API is not easily modeled as objects.
+ - You chose to represent pending operations with an operation ID or an operation object.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",yes,A ใช้ความเป็น Declarative API เป็นเกณฑ์เลือก API aggregation แต่ไม่ได้อธิบายวิธีจำแนก; B ให้ลักษณะและเกณฑ์แยก declarative กับ imperative
+mc-37,Volumes,Volumes > Out-of-tree volume plugins,"## Out-of-tree volume plugins
+
+The out-of-tree volume plugins include
+Container Storage Interface (CSI)
+and FlexVolume. These plugins enable storage vendors to create custom storage plugins
+without adding their plugin source code to the Kubernetes repository.
+
+Previously, all volume plugins were ""in-tree"". The ""in-tree"" plugins were built, linked, compiled,
+and shipped with the core Kubernetes binaries. This meant that adding a new storage system to
+Kubernetes (a volume plugin) required checking code into the core Kubernetes code repository.
+
+Both CSI and FlexVolume allow volume plugins to be developed independent of
+the Kubernetes code base, and deployed (installed) on Kubernetes clusters as
+extensions.
+
+For storage vendors looking to create an out-of-tree volume plugin, please refer
+to the [volume plugin FAQ](https://github.com/kubernetes/community/blob/master/sig-storage/volume-plugin-faq.md).",Persistent Volumes,Persistent Volumes > Volume Cloning,"## Volume Cloning
+
+[Volume Cloning](/docs/concepts/storage/volume-pvc-datasource/) only available for CSI volume plugins.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย CSI และ FlexVolume ในฐานะ out-of-tree plugins ได้เอง; B เพิ่มกรณีใช้งาน volume cloning เท่านั้น
+mc-38,Volumes,Volumes > Types of Volumes > hostPath > hostPath configuration example,"#### hostPath configuration example
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-pd
+spec:
+  containers:
+  - image: k8s.gcr.io/test-webserver
+    name: test-container
+    volumeMounts:
+    - mountPath: /test-pd
+      name: test-volume
+  volumes:
+  - name: test-volume
+    hostPath:
+      # directory location on host
+      path: /data
+      # this field is optional
+      type: Directory
+```
+
+Caution:
+The `FileOrCreate` mode does not create the parent directory of the file. If the parent directory
+of the mounted file does not exist, the pod fails to start. To ensure that this mode works,
+you can try to mount directories and files separately, as shown in the
+[`FileOrCreate`configuration](#hostpath-fileorcreate-example).",Volumes,Volumes > Types of Volumes > persistentVolumeClaim,"### persistentVolumeClaim {#persistentvolumeclaim}
+
+A `persistentVolumeClaim` volume is used to mount a
+[PersistentVolume](/docs/concepts/storage/persistent-volumes/) into a Pod. PersistentVolumeClaims
+are a way for users to ""claim"" durable storage (such as a GCE PersistentDisk or an
+iSCSI volume) without knowing the details of the particular cloud environment.
+
+See the information about [PersistentVolumes](/docs/concepts/storage/persistent-volumes/) for more
+details.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ให้ YAML และข้อควรระวังของ hostPath; B เป็นการ mount storage ด้วย PVC ซึ่งไม่จำเป็นต่อ hostPath
+mc-39,Disruptions,Disruptions > How to perform Disruptive Actions on your Cluster,"## How to perform Disruptive Actions on your Cluster
+
+If you are a Cluster Administrator, and you need to perform a disruptive action on all
+the nodes in your cluster, such as a node or system software upgrade, here are some options:
+
+- Accept downtime during the upgrade.
+- Failover to another complete replica cluster.
+   - No downtime, but may be costly both for the duplicated nodes
+     and for human effort to orchestrate the switchover.
+- Write disruption tolerant applications and use PDBs.
+   - No downtime.
+   - Minimal resource duplication.
+   - Allows more automation of cluster administration.
+   - Writing disruption-tolerant applications is tricky, but the work to tolerate voluntary
+     disruptions largely overlaps with work to support autoscaling and tolerating
+     involuntary disruptions.",Disruptions,Disruptions > Separating Cluster Owner and Application Owner Roles,"## Separating Cluster Owner and Application Owner Roles
+
+Often, it is useful to think of the Cluster Manager
+and Application Owner as separate roles with limited knowledge
+of each other. This separation of responsibilities
+may make sense in these scenarios:
+
+- when there are many application teams sharing a Kubernetes cluster, and
+  there is natural specialization of roles
+- when third-party tools or services are used to automate cluster management
+
+Pod Disruption Budgets support this separation of roles by providing an
+interface between the roles.
+
+If you do not have such a separation of responsibilities in your organization,
+you may not need to use Pod Disruption Budgets.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุทางเลือกและผลแลกเปลี่ยนของการทำ disruptive actions แล้ว; B อธิบายการแยกบทบาท ไม่ได้ให้ขั้นตอนใช้ PDB ที่ A ขาด
+mc-40,Init Containers,Init Containers > Detailed behavior > Resources,"### Resources
+
+Given the ordering and execution for init containers, the following rules
+for resource usage apply:
+
+* The highest of any particular resource request or limit defined on all init
+  containers is the *effective init request/limit*
+* The Pod's *effective request/limit* for a resource is the higher of:
+  * the sum of all app containers request/limit for a resource
+  * the effective init request/limit for a resource
+* Scheduling is done based on effective requests/limits, which means
+  init containers can reserve resources for initialization that are not used
+  during the life of the Pod.
+* The QoS (quality of service) tier of the Pod's *effective QoS tier* is the
+  QoS tier for init containers and app containers alike.
+
+Quota and limits are applied based on the effective Pod request and
+limit.
+
+Pod level control groups (cgroups) are based on the effective Pod request and
+limit, the same as the scheduler.",Managing Resources for Containers,Managing Resources for Containers,"When you specify a pod, you can optionally specify how
+much of each resource a Container needs.
+The most common resources to specify are CPU and memory (RAM); there are others.
+
+When you specify the resource _request_ for Containers in a Pod, the scheduler uses this
+information to decide which node to place the Pod on. When you specify a resource _limit_
+for a Container, the kubelet enforces those limits so that the running container is not
+allowed to use more of that resource than the limit you set. The kubelet also reserves
+at least the _request_ amount of that system resource specifically for that container
+to use.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",yes,A คำนวณ effective request/limit และอ้างถึง scheduling กับการบังคับใช้ทรัพยากร โดยไม่ได้อธิบายความต่างของ request และ limit; B ให้ความหมายและหน้าที่ของทั้งสอง
+mc-41,Kubernetes Components,Kubernetes Components > Node Components > kube-proxy,"### kube-proxy
+
+[[glossary_definition length=""all"" term_id=""kube-proxy""]]",Kubernetes Components,Kubernetes Components > Control Plane Components > kube-scheduler,"### kube-scheduler
+
+[[glossary_definition length=""all"" term_id=""kube-scheduler""]]","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A และ B มีเพียง glossary shortcode ของคนละ component; ข้อความ B ไม่ได้ให้ข้อมูลที่จำเป็นต่อ kube-proxy
+mc-42,Persistent Volumes,Persistent Volumes > PersistentVolumeClaims > Selector,"### Selector
+
+Claims can specify a [label selector](/docs/concepts/overview/working-with-objects/labels/#label-selectors) to further filter the set of volumes. Only the volumes whose labels match the selector can be bound to the claim. The selector can consist of two fields:
+
+* `matchLabels` - the volume must have a label with this value
+* `matchExpressions` - a list of requirements made by specifying key, list of values, and operator that relates the key and values. Valid operators include In, NotIn, Exists, and DoesNotExist.
+
+All of the requirements, from both `matchLabels` and `matchExpressions`, are ANDed together – they must all be satisfied in order to match.",Annotations,Annotations > Attaching metadata to objects,"## Attaching metadata to objects
+
+You can use either labels or annotations to attach metadata to Kubernetes
+objects. Labels can be used to select objects and to find
+collections of objects that satisfy certain conditions. In contrast, annotations
+are not used to identify and select objects. The metadata
+in an annotation can be small or large, structured or unstructured, and can
+include characters not permitted by labels.
+
+Annotations, like labels, are key/value maps:
+
+```json
+""metadata"": {
+  ""annotations"": {
+    ""key1"" : ""value1"",
+    ""key2"" : ""value2""
+  }
+}
+```
+
+Here are some examples of information that could be recorded in annotations:
+
+* Fields managed by a declarative configuration layer. Attaching these fields
+  as annotations distinguishes them from default values set by clients or
+  servers, and from auto-generated fields and fields set by
+  auto-sizing or auto-scaling systems.
+
+* Build, release, or image information like timestamps, release IDs, git branch,
+  PR numbers, image hashes, and registry address.
+
+* Pointers to logging, monitoring, analytics, or audit repositories.
+
+* Client library or tool information that can be used for debugging purposes:
+  for example, name, version, and build information.
+
+* User or tool/system provenance information, such as URLs of related objects
+  from other ecosystem components.
+
+* Lightweight rollout tool metadata: for example, config or checkpoints.
+
+* Phone or pager numbers of persons responsible, or directory entries that
+  specify where that information can be found, such as a team web site.
+
+* Directives from the end-user to the implementations to modify behavior or
+  engage non-standard features.
+
+Instead of using annotations, you could store this type of information in an
+external database or directory, but that would make it much harder to produce
+shared client libraries and tools for deployment, management, introspection,
+and the like.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,"A อธิบาย label selector, matchLabels, matchExpressions และเงื่อนไข AND แล้ว; B เพิ่มความต่างระหว่าง labels กับ annotations เท่านั้น"
+mc-43,Container Lifecycle Hooks,Container Lifecycle Hooks > Container hooks > Hook delivery guarantees,"### Hook delivery guarantees
+
+Hook delivery is intended to be *at least once*,
+which means that a hook may be called multiple times for any given event,
+such as for `PostStart` or `PreStop`.
+It is up to the hook implementation to handle this correctly.
+
+Generally, only single deliveries are made.
+If, for example, an HTTP hook receiver is down and is unable to take traffic,
+there is no attempt to resend.
+In some rare cases, however, double delivery may occur.
+For instance, if a kubelet restarts in the middle of sending a hook,
+the hook might be resent after the kubelet comes back up.",Nodes,Nodes > Node status > Node controller > Heartbeats,"#### Heartbeats
+
+Heartbeats, sent by Kubernetes nodes, help determine the availability of a node.
+
+There are two forms of heartbeats: updates of `NodeStatus` and the
+[Lease object](/docs/reference/generated/kubernetes-api/[[latest-version]]/#lease-v1-coordination-k8s-io).
+Each Node has an associated Lease object in the `kube-node-lease`
+namespace.
+Lease is a lightweight resource, which improves the performance
+of the node heartbeats as the cluster scales.
+
+The kubelet is responsible for creating and updating the `NodeStatus` and
+a Lease object.
+
+- The kubelet updates the `NodeStatus` either when there is change in status,
+  or if there has been no update for a configured interval. The default interval
+  for `NodeStatus` updates is 5 minutes (much longer than the 40 second default
+  timeout for unreachable nodes).
+- The kubelet creates and then updates its Lease object every 10 seconds
+  (the default update interval). Lease updates occur independently from the
+  `NodeStatus` updates. If the Lease update fails, the kubelet retries with exponential backoff starting at 200 milliseconds and capped at 7 seconds.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบายการส่ง hook ซ้ำและกรณี kubelet restart ได้เอง; B อธิบาย heartbeat และ Lease ไม่ใช่ hook delivery
+mc-44,Pod Priority and Preemption,Pod Priority and Preemption > Preemption > User exposed information,"### User exposed information
+
+When Pod P preempts one or more Pods on Node N, `nominatedNodeName` field of Pod
+P's status is set to the name of Node N. This field helps scheduler track
+resources reserved for Pod P and also gives users information about preemptions
+in their clusters.
+
+Please note that Pod P is not necessarily scheduled to the ""nominated Node"".
+After victim Pods are preempted, they get their graceful termination period. If
+another node becomes available while scheduler is waiting for the victim Pods to
+terminate, scheduler will use the other node to schedule Pod P. As a result
+`nominatedNodeName` and `nodeName` of Pod spec are not always the same. Also, if
+scheduler preempts Pods on Node N, but then a higher priority Pod than Pod P
+arrives, scheduler may give Node N to the new higher priority Pod. In such a
+case, scheduler clears `nominatedNodeName` of Pod P. By doing this, scheduler
+makes Pod P eligible to preempt Pods on another Node.",Pod Priority and Preemption,Pod Priority and Preemption > Preemption,"## Preemption
+
+When Pods are created, they go to a queue and wait to be scheduled. The
+scheduler picks a Pod from the queue and tries to schedule it on a Node. If no
+Node is found that satisfies all the specified requirements of the Pod,
+preemption logic is triggered for the pending Pod. Let's call the pending Pod P.
+Preemption logic tries to find a Node where removal of one or more Pods with
+lower priority than P would enable P to be scheduled on that Node. If such a
+Node is found, one or more lower priority Pods get evicted from the Node. After
+the Pods are gone, P can be scheduled on the Node.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",yes,A ใช้ Pod P และเหตุการณ์ preemption เป็นฐานในการอธิบาย nominatedNodeName; B นิยาม P และอธิบายเงื่อนไขการขับ Pod ที่ priority ต่ำกว่าเพื่อให้ P ถูก schedule
+mc-45,Secrets,Secrets > Using Secrets > Using Secrets as environment variables,"### Using Secrets as environment variables
+
+To use a secret in an environment variable
+in a Pod:
+
+1. Create a secret or use an existing one. Multiple Pods can reference the same secret.
+1. Modify your Pod definition in each container that you wish to consume the value of a secret key to add an environment variable for each secret key you wish to consume. The environment variable that consumes the secret key should populate the secret's name and key in `env[].valueFrom.secretKeyRef`.
+1. Modify your image and/or command line so that the program looks for values in the specified environment variables.
+
+This is an example of a Pod that uses secrets from environment variables:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: secret-env-pod
+spec:
+  containers:
+  - name: mycontainer
+    image: redis
+    env:
+      - name: SECRET_USERNAME
+        valueFrom:
+          secretKeyRef:
+            name: mysecret
+            key: username
+      - name: SECRET_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: mysecret
+            key: password
+  restartPolicy: Never
+```",Ingress,Ingress > Types of Ingress > TLS,"### TLS
+
+You can secure an Ingress by specifying a secret
+that contains a TLS private key and certificate. The Ingress resource only
+supports a single TLS port, 443, and assumes TLS termination at the ingress point
+(traffic to the Service and its Pods is in plaintext).
+If the TLS configuration section in an Ingress specifies different hosts, they are
+multiplexed on the same port according to the hostname specified through the
+SNI TLS extension (provided the Ingress controller supports SNI). The TLS secret
+must contain keys named `tls.crt` and `tls.key` that contain the certificate
+and private key to use for TLS. For example:
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: testsecret-tls
+  namespace: default
+data:
+  tls.crt: base64 encoded cert
+  tls.key: base64 encoded key
+type: kubernetes.io/tls
+```
+
+Referencing this secret in an Ingress tells the Ingress controller to
+secure the channel from the client to the load balancer using TLS. You need to make
+sure the TLS secret you created came from a certificate that contains a Common
+Name (CN), also known as a Fully Qualified Domain Name (FQDN) for `https-example.foo.com`.
+
+Note:
+Keep in mind that TLS will not work on the default rule because the
+certificates would have to be issued for all the possible sub-domains. Therefore,
+`hosts` in the `tls` section need to explicitly match the `host` in the `rules`
+section.
+
+[[codenew file=""service/networking/tls-example-ingress.yaml""]]
+
+Note:
+There is a gap between TLS features supported by various Ingress
+controllers. Please refer to documentation on
+[nginx](https://kubernetes.github.io/ingress-nginx/user-guide/tls/),
+[GCE](https://git.k8s.io/ingress-gce/README.md#frontend-https), or any other
+platform specific Ingress controller to understand how TLS works in your environment.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ให้ขั้นตอนและตัวอย่าง secretKeyRef สำหรับ environment variables ครบ; B ใช้ Secret สำหรับ Ingress TLS คนละกรณี
+mc-46,Kubernetes Components,Kubernetes Components > Node Components,"## Node Components
+
+Node components run on every node, maintaining running pods and providing the Kubernetes runtime environment.",Kubernetes Components,Kubernetes Components > Control Plane Components > kube-apiserver,"### kube-apiserver
+
+[[glossary_definition length=""all"" term_id=""kube-apiserver""]]","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ให้หน้าที่ของ node components แล้ว; B มีเพียง glossary shortcode ของ kube-apiserver ซึ่งไม่เติมข้อมูลที่ A ต้องใช้
+mc-47,API Priority and Fairness,API Priority and Fairness > Concepts,"## Concepts
+There are several distinct features involved in the API Priority and Fairness
+feature. Incoming requests are classified by attributes of the request using
+_FlowSchemas_, and assigned to priority levels. Priority levels add a degree of
+isolation by maintaining separate concurrency limits, so that requests assigned
+to different priority levels cannot starve each other. Within a priority level,
+a fair-queuing algorithm prevents requests from different _flows_ from starving
+each other, and allows for requests to be queued to prevent bursty traffic from
+causing failed requests when the average load is acceptably low.",API Priority and Fairness,API Priority and Fairness > Concepts > Priority Levels,"### Priority Levels
+Without APF enabled, overall concurrency in
+the API server is limited by the `kube-apiserver` flags
+`--max-requests-inflight` and `--max-mutating-requests-inflight`. With APF
+enabled, the concurrency limits defined by these flags are summed and then the sum is divided up
+among a configurable set of _priority levels_. Each incoming request is assigned
+to a single priority level, and each priority level will only dispatch as many
+concurrent requests as its configuration allows.
+
+The default configuration, for example, includes separate priority levels for
+leader-election requests, requests from built-in controllers, and requests from
+Pods. This means that an ill-behaved Pod that floods the API server with
+requests cannot prevent leader election or actions by the built-in controllers
+from succeeding.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบายการจำแนก request การแยก concurrency limit และ fair queuing แล้ว; B ขยายรายละเอียดการจัดสรร limit และตัวอย่าง priority levels
+mc-48,Pod Topology Spread Constraints,Pod Topology Spread Constraints,"[[feature-state for_k8s_version=""v1.19"" state=""stable""]]
+
+You can use _topology spread constraints_ to control how Pods are spread across your cluster among failure-domains such as regions, zones, nodes, and other user-defined topology domains. This can help to achieve high availability as well as efficient resource utilization.
+
+Note:
+In versions of Kubernetes before v1.19, you must enable the `EvenPodsSpread`
+[feature gate](/docs/reference/command-line-tools-reference/feature-gates/) on
+the [API server](/docs/concepts/overview/components/#kube-apiserver) and the
+[scheduler](/docs/reference/generated/kube-scheduler/) in order to use Pod
+topology spread constraints.",EndpointSlices,EndpointSlices > EndpointSlice resources > Topology information,"### Topology information {#topology}
+
+[[feature-state for_k8s_version=""v1.20"" state=""deprecated""]]
+
+Note:
+The topology field in EndpointSlices has been deprecated and will be removed in
+a future release. A new `nodeName` field will be used instead of setting
+`kubernetes.io/hostname` in topology. It was determined that other topology
+fields covering zone and region would be better represented as EndpointSlice
+labels that would apply to all endpoints within the EndpointSlice.
+
+Each endpoint within an EndpointSlice can contain relevant topology information.
+This is used to indicate where an endpoint is, containing information about the
+corresponding Node, zone, and region. When the values are available, the
+control plane sets the following Topology labels for EndpointSlices:
+
+* `kubernetes.io/hostname` - The name of the Node this endpoint is on.
+* `topology.kubernetes.io/zone` - The zone this endpoint is in.
+* `topology.kubernetes.io/region` - The region this endpoint is in.
+
+The values of these labels are derived from resources associated with each
+endpoint in a slice. The hostname label represents the value of the NodeName
+field on the corresponding Pod. The zone and region labels represent the value
+of the labels with the same names on the corresponding Node.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย topology spread และ feature gate แล้ว; B กล่าวถึง topology metadata ของ EndpointSlice ไม่ใช่การกระจาย Pod
+mc-49,Managing Resources for Containers,Managing Resources for Containers > Extended resources > Managing extended resources > Node-level extended resources > Other resources,"##### Other resources
+To advertise a new node-level extended resource, the cluster operator can
+submit a `PATCH` HTTP request to the API server to specify the available
+quantity in the `status.capacity` for a node in the cluster. After this
+operation, the node's `status.capacity` will include a new resource. The
+`status.allocatable` field is updated automatically with the new resource
+asynchronously by the kubelet. Note that because the scheduler uses the	node
+`status.allocatable` value when evaluating Pod fitness, there may be a short
+delay between patching the node capacity with a new resource and the first Pod
+that requests the resource to be scheduled on that node.
+
+**Example:**
+
+Here is an example showing how to use `curl` to form an HTTP request that
+advertises five ""example.com/foo"" resources on node `k8s-node-1` whose master
+is `k8s-master`.
+
+```shell
+curl --header ""Content-Type: application/json-patch+json"" \
+--request PATCH \
+--data '[{""op"": ""add"", ""path"": ""/status/capacity/example.com~1foo"", ""value"": ""5""}]' \
+http://k8s-master:8080/api/v1/nodes/k8s-node-1/status
+```
+
+Note:
+In the preceding request, `~1` is the encoding for the character `/`
+in the patch path. The operation path value in JSON-Patch is interpreted as a
+JSON-Pointer. For more details, see
+[IETF RFC 6901, section 3](https://tools.ietf.org/html/rfc6901#section-3).",Pods,Pods > Working with Pods > Pods and controllers,"### Pods and controllers
+
+You can use workload resources to create and manage multiple Pods for you. A controller
+for the resource handles replication and rollout and automatic healing in case of
+Pod failure. For example, if a Node fails, a controller notices that Pods on that
+Node have stopped working and creates a replacement Pod. The scheduler places the
+replacement Pod onto a healthy Node.
+
+Here are some examples of workload resources that manage one or more Pods:
+
+* Deployment
+* StatefulSet
+* DaemonSet","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ให้ขั้นตอน PATCH status.capacity และอธิบาย status.allocatable แล้ว; B กล่าวถึง workload controller และการสร้าง Pod ทดแทน
+mc-50,Volumes,Volumes > Types of Volumes > awsElasticBlockStore > Creating an AWS EBS volume,"#### Creating an AWS EBS volume
+
+Before you can use an EBS volume with a pod, you need to create it.
+
+```shell
+aws ec2 create-volume --availability-zone=eu-west-1a --size=10 --volume-type=gp2
+```
+
+Make sure the zone matches the zone you brought up your cluster in. Check that the size and EBS volume
+type are suitable for your use.",Managing Resources for Containers,Managing Resources for Containers > Local ephemeral storage > How Pods with ephemeral-storage requests are scheduled,"### How Pods with ephemeral-storage requests are scheduled
+
+When you create a Pod, the Kubernetes scheduler selects a node for the Pod to
+run on. Each node has a maximum amount of local ephemeral storage it can provide for Pods. For more information, see [Node Allocatable](/docs/tasks/administer-cluster/reserve-compute-resources/#node-allocatable).
+
+The scheduler ensures that the sum of the resource requests of the scheduled Containers is less than the capacity of the node.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ให้คำสั่งสร้าง EBS volume และเงื่อนไข availability zone; B กล่าวถึงการ schedule ด้วย local ephemeral storage
+mc-51,Persistent Volumes,Persistent Volumes > Lifecycle of a volume and claim > Expanding Persistent Volumes Claims,"### Expanding Persistent Volumes Claims
+
+[[feature-state for_k8s_version=""v1.11"" state=""beta""]]
+
+Support for expanding PersistentVolumeClaims (PVCs) is now enabled by default. You can expand
+the following types of volumes:
+
+* gcePersistentDisk
+* awsElasticBlockStore
+* Cinder
+* glusterfs
+* rbd
+* Azure File
+* Azure Disk
+* Portworx
+* FlexVolumes
+* CSI
+
+You can only expand a PVC if its storage class's `allowVolumeExpansion` field is set to true.
+
+``` yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gluster-vol-default
+provisioner: kubernetes.io/glusterfs
+parameters:
+  resturl: ""http://192.168.10.100:8080""
+  restuser: """"
+  secretNamespace: """"
+  secretName: """"
+allowVolumeExpansion: true
+```
+
+To request a larger volume for a PVC, edit the PVC object and specify a larger
+size. This triggers expansion of the volume that backs the underlying PersistentVolume. A
+new PersistentVolume is never created to satisfy the claim. Instead, an existing volume is resized.",Storage Classes,Storage Classes > The StorageClass Resource > Allow Volume Expansion,"### Allow Volume Expansion
+
+[[feature-state for_k8s_version=""v1.11"" state=""beta""]]
+
+PersistentVolumes can be configured to be expandable. This feature when set to `true`,
+allows the users to resize the volume by editing the corresponding PVC object.
+
+The following types of volumes support volume expansion, when the underlying
+StorageClass has the field `allowVolumeExpansion` set to true.
+
+Volume type | Required Kubernetes version
+:---------- | :--------------------------
+gcePersistentDisk | 1.11
+awsElasticBlockStore | 1.11
+Cinder | 1.11
+glusterfs | 1.11
+rbd | 1.11
+Azure File | 1.11
+Azure Disk | 1.11
+Portworx | 1.11
+FlexVolume | 1.13
+CSI | 1.14 (alpha), 1.16 (beta)
+
+Note:
+You can only use the volume expansion feature to grow a Volume, not to shrink it.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุชนิด volume เงื่อนไข allowVolumeExpansion ตัวอย่าง StorageClass และวิธีเพิ่มขนาด PVC แล้ว; B เพิ่มรายละเอียดเวอร์ชันและข้อห้าม shrink ซึ่งไม่จำเป็นต่อขั้นตอนเพิ่มขนาดที่ A ระบุ
+mc-52,Namespaces,Namespaces > Working with Namespaces > Setting the namespace for a request,"### Setting the namespace for a request
+
+To set the namespace for a current request, use the `--namespace` flag.
+
+For example:
+
+```shell
+kubectl run nginx --image=nginx --namespace=<insert-namespace-name-here>
+kubectl get pods --namespace=<insert-namespace-name-here>
+```",Deployments,Deployments > Creating a Deployment,"## Creating a Deployment
+
+The following is an example of a Deployment. It creates a ReplicaSet to bring up three `nginx` Pods:
+
+[[codenew file=""controllers/nginx-deployment.yaml""]]
+
+In this example:
+
+* A Deployment named `nginx-deployment` is created, indicated by the `.metadata.name` field.
+* The Deployment creates three replicated Pods, indicated by the `.spec.replicas` field.
+* The `.spec.selector` field defines how the Deployment finds which Pods to manage.
+  In this case, you simply select a label that is defined in the Pod template (`app: nginx`).
+  However, more sophisticated selection rules are possible,
+  as long as the Pod template itself satisfies the rule.
+
+  Note:
+  The `.spec.selector.matchLabels` field is a map of {key,value} pairs.
+  A single {key,value} in the `matchLabels` map is equivalent to an element of `matchExpressions`,
+  whose key field is ""key"" the operator is ""In"", and the values array contains only ""value"".
+  All of the requirements, from both `matchLabels` and `matchExpressions`, must be satisfied in order to match.
+
+* The `template` field contains the following sub-fields:
+  * The Pods are labeled `app: nginx`using the `.metadata.labels` field.
+  * The Pod template's specification, or `.template.spec` field, indicates that
+  the Pods run one container, `nginx`, which runs the `nginx`
+  [Docker Hub](https://hub.docker.com/) image at version 1.14.2.
+  * Create one container and name it `nginx` using the `.spec.template.spec.containers[0].name` field.
+
+Before you begin, make sure your Kubernetes cluster is up and running.
+Follow the steps given below to create the above Deployment:
+
+1. Create the Deployment by running the following command:
+
+   ```shell
+   kubectl apply -f https://k8s.io/examples/controllers/nginx-deployment.yaml
+   ```
+
+  Note:
+  You can specify the `--record` flag to write the command executed in the resource annotation `kubernetes.io/change-cause`.
+  The recorded change is useful for future introspection. For example, to see the commands executed in each Deployment revision.
+
+2. Run `kubectl get deployments` to check if the Deployment was created.
+
+   If the Deployment is still being created, the output is similar to the following:
+   ```
+   NAME READY UP-TO-DATE AVAILABLE AGE
+   nginx-deployment 0/3 0 0 1s
+   ```
+   When you inspect the Deployments in your cluster, the following fields are displayed:
+   * `NAME` lists the names of the Deployments in the namespace.
+   * `READY` displays how many replicas of the application are available to your users. It follows the pattern ready/desired.
+   * `UP-TO-DATE` displays the number of replicas that have been updated to achieve the desired state.
+   * `AVAILABLE` displays how many replicas of the application are available to your users.
+   * `AGE` displays the amount of time that the application has been running.
+
+   Notice how the number of desired replicas is 3 according to `.spec.replicas` field.
+
+3. To see the Deployment rollout status, run `kubectl rollout status deployment/nginx-deployment`.
+
+   The output is similar to:
+   ```
+   Waiting for rollout to finish: 2 out of 3 new replicas have been updated...
+   deployment ""nginx-deployment"" successfully rolled out
+   ```
+
+4. Run the `kubectl get deployments` again a few seconds later.
+   The output is similar to this:
+   ```
+   NAME READY UP-TO-DATE AVAILABLE AGE
+   nginx-deployment 3/3 3 3 18s
+   ```
+   Notice that the Deployment has created all three replicas, and all replicas are up-to-date (they contain the latest Pod template) and available.
+
+5. To see the ReplicaSet (`rs`) created by the Deployment, run `kubectl get rs`. The output is similar to this:
+   ```
+   NAME DESIRED CURRENT READY AGE
+   nginx-deployment-75675f5897 3 3 3 18s
+   ```
+   ReplicaSet output shows the following fields:
+
+   * `NAME` lists the names of the ReplicaSets in the namespace.
+   * `DESIRED` displays the desired number of _replicas_ of the application, which you define when you create the Deployment. This is the _desired state_.
+   * `CURRENT` displays how many replicas are currently running.
+   * `READY` displays how many replicas of the application are available to your users.
+   * `AGE` displays the amount of time that the application has been running.
+
+   Notice that the name of the ReplicaSet is always formatted as `[DEPLOYMENT-NAME]-[RANDOM-STRING]`.
+   The random string is randomly generated and uses the `pod-template-hash` as a seed.
+
+6. To see the labels automatically generated for each Pod, run `kubectl get pods --show-labels`.
+   The output is similar to:
+   ```
+   NAME READY STATUS RESTARTS AGE LABELS
+   nginx-deployment-75675f5897-7ci7o 1/1 Running 0 18s app=nginx,pod-template-hash=3123191453
+   nginx-deployment-75675f5897-kzszj 1/1 Running 0 18s app=nginx,pod-template-hash=3123191453
+   nginx-deployment-75675f5897-qqcnn 1/1 Running 0 18s app=nginx,pod-template-hash=3123191453
+   ```
+   The created ReplicaSet ensures that there are three `nginx` Pods.
+
+Note:
+You must specify an appropriate selector and Pod template labels in a Deployment
+(in this case, `app: nginx`).
+
+Do not overlap labels or selectors with other controllers (including other Deployments and StatefulSets). Kubernetes doesn't stop you from overlapping, and if multiple controllers have overlapping selectors those controllers might conflict and behave unexpectedly.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ให้ flag --namespace พร้อมตัวอย่างที่ใช้ได้เอง; B อธิบายการสร้าง Deployment ไม่ได้ให้ข้อมูล namespace ที่ขาด
+mc-53,Controlling Access to the Kubernetes API,Controlling Access to the Kubernetes API > Admission control,"## Admission control
+
+Admission Control modules are software modules that can modify or reject requests.
+In addition to the attributes available to Authorization modules, Admission
+Control modules can access the contents of the object that is being created or modified.
+
+Admission controllers act on requests that create, modify, delete, or connect to (proxy) an object.
+Admission controllers do not act on requests that merely read objects.
+When multiple admission controllers are configured, they are called in order.
+
+This is shown as step **3** in the diagram.
+
+Unlike Authentication and Authorization modules, if any admission controller module
+rejects, then the request is immediately rejected.
+
+In addition to rejecting objects, admission controllers can also set complex defaults for
+fields.
+
+The available Admission Control modules are described in [Admission Controllers](/docs/reference/access-authn-authz/admission-controllers/).
+
+Once a request passes all admission controllers, it is validated using the validation routines
+for the corresponding API object, and then written to the object store (shown as step **4**).",Controlling Access to the Kubernetes API,Controlling Access to the Kubernetes API > API server ports and IPs,"## API server ports and IPs
+
+The previous discussion applies to requests sent to the secure port of the API server
+(the typical case). The API server can actually serve on 2 ports:
+
+By default the Kubernetes API server serves HTTP on 2 ports:
+
+  1. `localhost` port:
+
+      - is intended for testing and bootstrap, and for other components of the master node
+        (scheduler, controller-manager) to talk to the API
+      - no TLS
+      - default is port 8080, change with `--insecure-port` flag.
+      - default IP is localhost, change with `--insecure-bind-address` flag.
+      - request **bypasses** authentication and authorization modules.
+      - request handled by admission control module(s).
+      - protected by need to have host access
+
+  2. “Secure port”:
+
+      - use whenever possible
+      - uses TLS. Set cert with `--tls-cert-file` and key with `--tls-private-key-file` flag.
+      - default is port 6443, change with `--secure-port` flag.
+      - default IP is first non-localhost network interface, change with `--bind-address` flag.
+      - request handled by authentication and authorization modules.
+      - request handled by admission control module(s).
+      - authentication and authorization modules run.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบายหน้าที่ ลำดับและผลของ admission control แล้ว; B เพิ่มบริบท secure/insecure ports ซึ่งทั้งสองยังผ่าน admission control
+mc-54,Extending your Kubernetes Cluster,Extending your Kubernetes Cluster > API Extensions > API Access Extensions,"### API Access Extensions
+
+When a request reaches the Kubernetes API Server, it is first Authenticated, then Authorized, then subject to various types of Admission Control. See [Controlling Access to the Kubernetes API](/docs/concepts/security/controlling-access/) for more on this flow.
+
+Each of these steps offers extension points.
+
+Kubernetes has several built-in authentication methods that it supports. It can also sit behind an authenticating proxy, and it can send a token from an Authorization header to a remote service for verification (a webhook). All of these methods are covered in the [Authentication documentation](/docs/reference/access-authn-authz/authentication/).",API Priority and Fairness,API Priority and Fairness > Enabling/Disabling API Priority and Fairness,"## Enabling/Disabling API Priority and Fairness
+
+The API Priority and Fairness feature is controlled by a feature gate
+and is enabled by default. See
+[Feature Gates](/docs/reference/command-line-tools-reference/feature-gates/)
+for a general explanation of feature gates and how to enable and
+disable them. The name of the feature gate for APF is
+""APIPriorityAndFairness"". This feature also involves an API Group with: (a) a
+`v1alpha1` version, disabled by default, and (b) a `v1beta1`
+version, enabled by default. You can disable the feature
+gate and API group v1beta1 version by adding the following
+command-line flags to your `kube-apiserver` invocation:
+
+```shell
+kube-apiserver \
+--feature-gates=APIPriorityAndFairness=false \
+--runtime-config=flowcontrol.apiserver.k8s.io/v1beta1=false \
+ # …and other flags as usual
+```
+
+Alternatively, you can enable the v1alpha1 version of the API group
+with `--runtime-config=flowcontrol.apiserver.k8s.io/v1beta1=true`.
+
+The command-line flag `--enable-priority-and-fairness=false` will disable the
+API Priority and Fairness feature, even if other flags have enabled it.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย extension points และ authentication methods; B เป็นการเปิดปิด API Priority and Fairness ไม่ใช่ข้อกำหนดของ extension points ใน A
+mc-55,DNS for Services and Pods,DNS for Services and Pods > Pods > Pod's hostname and subdomain fields,"### Pod's hostname and subdomain fields
+
+Currently when a pod is created, its hostname is the Pod's `metadata.name` value.
+
+The Pod spec has an optional `hostname` field, which can be used to specify the
+Pod's hostname. When specified, it takes precedence over the Pod's name to be
+the hostname of the pod. For example, given a Pod with `hostname` set to
+""`my-host`"", the Pod will have its hostname set to ""`my-host`"".
+
+The Pod spec also has an optional `subdomain` field which can be used to specify
+its subdomain. For example, a Pod with `hostname` set to ""`foo`"", and `subdomain`
+set to ""`bar`"", in namespace ""`my-namespace`"", will have the fully qualified
+domain name (FQDN) ""`foo.bar.my-namespace.svc.cluster-domain.example`"".
+
+Example:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: default-subdomain
+spec:
+  selector:
+    name: busybox
+  clusterIP: None
+  ports:
+  - name: foo # Actually, no port is needed.
+    port: 1234
+    targetPort: 1234
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: busybox1
+  labels:
+    name: busybox
+spec:
+  hostname: busybox-1
+  subdomain: default-subdomain
+  containers:
+  - image: busybox:1.28
+    command:
+      - sleep
+      - ""3600""
+    name: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: busybox2
+  labels:
+    name: busybox
+spec:
+  hostname: busybox-2
+  subdomain: default-subdomain
+  containers:
+  - image: busybox:1.28
+    command:
+      - sleep
+      - ""3600""
+    name: busybox
+```
+
+If there exists a headless service in the same namespace as the pod and with
+the same name as the subdomain, the cluster's DNS Server also returns an A or AAAA
+record for the Pod's fully qualified hostname.
+For example, given a Pod with the hostname set to ""`busybox-1`"" and the subdomain set to
+""`default-subdomain`"", and a headless Service named ""`default-subdomain`"" in
+the same namespace, the pod will see its own FQDN as
+""`busybox-1.default-subdomain.my-namespace.svc.cluster-domain.example`"". DNS serves an
+A or AAAA record at that name, pointing to the Pod's IP. Both pods ""`busybox1`"" and
+""`busybox2`"" can have their distinct A or AAAA records.
+
+The Endpoints object can specify the `hostname` for any endpoint addresses,
+along with its IP.
+
+Note:
+Because A or AAAA records are not created for Pod names, `hostname` is required for the Pod's A or AAAA
+record to be created. A Pod with no `hostname` but with `subdomain` will only create the
+A or AAAA record for the headless service (`default-subdomain.my-namespace.svc.cluster-domain.example`),
+pointing to the Pod's IP address. Also, Pod needs to become ready in order to have a
+record unless `publishNotReadyAddresses=True` is set on the Service.",DNS for Services and Pods,DNS for Services and Pods > Pods > Pod's DNS Policy,"### Pod's DNS Policy
+
+DNS policies can be set on a per-pod basis. Currently Kubernetes supports the
+following pod-specific DNS policies. These policies are specified in the
+`dnsPolicy` field of a Pod Spec.
+
+- ""`Default`"": The Pod inherits the name resolution configuration from the node
+  that the pods run on.
+  See [related discussion](/docs/tasks/administer-cluster/dns-custom-nameservers/#inheriting-dns-from-the-node)
+  for more details.
+- ""`ClusterFirst`"": Any DNS query that does not match the configured cluster
+  domain suffix, such as ""`www.kubernetes.io`"", is forwarded to the upstream
+  nameserver inherited from the node. Cluster administrators may have extra
+  stub-domain and upstream DNS servers configured.
+  See [related discussion](/docs/tasks/administer-cluster/dns-custom-nameservers/#effects-on-pods)
+  for details on how DNS queries are handled in those cases.
+- ""`ClusterFirstWithHostNet`"": For Pods running with hostNetwork, you should
+  explicitly set its DNS policy ""`ClusterFirstWithHostNet`"".
+- ""`None`"": It allows a Pod to ignore DNS settings from the Kubernetes
+  environment. All DNS settings are supposed to be provided using the
+  `dnsConfig` field in the Pod Spec.
+  See [Pod's DNS config](#pod-dns-config) subsection below.
+
+Note:
+""Default"" is not the default DNS policy. If `dnsPolicy` is not
+explicitly specified, then ""ClusterFirst"" is used.
+
+The example below shows a Pod with its DNS policy set to
+""`ClusterFirstWithHostNet`"" because it has `hostNetwork` set to `true`.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: busybox
+  namespace: default
+spec:
+  containers:
+  - image: busybox:1.28
+    command:
+      - sleep
+      - ""3600""
+    imagePullPolicy: IfNotPresent
+    name: busybox
+  restartPolicy: Always
+  hostNetwork: true
+  dnsPolicy: ClusterFirstWithHostNet
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,"A อธิบาย hostname, subdomain, FQDN และเงื่อนไข DNS record พร้อมตัวอย่างแล้ว; B อธิบายนโยบายการ resolve DNS ซึ่งไม่จำเป็นต่อการสร้าง record ตาม A"
+mc-56,Network Plugins,Network Plugins > Network Plugin Requirements > CNI,"### CNI
+
+The CNI plugin is selected by passing Kubelet the `--network-plugin=cni` command-line option. Kubelet reads a file from `--cni-conf-dir` (default `/etc/cni/net.d`) and uses the CNI configuration from that file to set up each pod's network. The CNI configuration file must match the [CNI specification](https://github.com/containernetworking/cni/blob/master/SPEC.md#network-configuration), and any required CNI plugins referenced by the configuration must be present in `--cni-bin-dir` (default `/opt/cni/bin`).
+
+If there are multiple CNI configuration files in the directory, the kubelet uses the configuration file that comes first by name in lexicographic order.
+
+In addition to the CNI plugin specified by the configuration file, Kubernetes requires the standard CNI [`lo`](https://github.com/containernetworking/plugins/blob/master/plugins/main/loopback/loopback.go) plugin, at minimum version 0.2.0",Init Containers,Init Containers > Detailed behavior,"## Detailed behavior
+
+During Pod startup, the kubelet delays running init containers until the networking
+and storage are ready. Then the kubelet runs the Pod's init containers in the order
+they appear in the Pod's spec.
+
+Each init container must exit successfully before
+the next container starts. If a container fails to start due to the runtime or
+exits with failure, it is retried according to the Pod `restartPolicy`. However,
+if the Pod `restartPolicy` is set to Always, the init containers use
+`restartPolicy` OnFailure.
+
+A Pod cannot be `Ready` until all init containers have succeeded. The ports on an
+init container are not aggregated under a Service. A Pod that is initializing
+is in the `Pending` state but should have a condition `Initialized` set to true.
+
+If the Pod [restarts](#pod-restart-reasons), or is restarted, all init containers
+must execute again.
+
+Changes to the init container spec are limited to the container image field.
+Altering an init container image field is equivalent to restarting the Pod.
+
+Because init containers can be restarted, retried, or re-executed, init container
+code should be idempotent. In particular, code that writes to files on `EmptyDirs`
+should be prepared for the possibility that an output file already exists.
+
+Init containers have all of the fields of an app container. However, Kubernetes
+prohibits `readinessProbe` from being used because init containers cannot
+define readiness distinct from completion. This is enforced during validation.
+
+Use `activeDeadlineSeconds` on the Pod and `livenessProbe` on the container to
+prevent init containers from failing forever. The active deadline includes init
+containers.
+
+The name of each app and init container in a Pod must be unique; a
+validation error is thrown for any container sharing a name with another.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,"A ระบุ flags, directory และข้อกำหนด CNI plugin แล้ว; B อธิบายลำดับ init containers หลัง network พร้อมใช้งาน ไม่ใช่การตั้งค่า CNI"
+mc-57,StatefulSets,StatefulSets > Update Strategies,"## Update Strategies
+
+In Kubernetes 1.7 and later, StatefulSet's `.spec.updateStrategy` field allows you to configure
+and disable automated rolling updates for containers, labels, resource request/limits, and
+annotations for the Pods in a StatefulSet.",Nodes,Nodes > Management > Manual Node administration,"### Manual Node administration
+
+You can create and modify Node objects using
+kubectl.
+
+When you want to create Node objects manually, set the kubelet flag `--register-node=false`.
+
+You can modify Node objects regardless of the setting of `--register-node`.
+For example, you can set labels on an existing Node, or mark it unschedulable.
+
+You can use labels on Nodes in conjunction with node selectors on Pods to control
+scheduling. For example, you can constrain a Pod to only be eligible to run on
+a subset of the available nodes.
+
+Marking a node as unschedulable prevents the scheduler from placing new pods onto
+that Node, but does not affect existing Pods on the Node. This is useful as a
+preparatory step before a node reboot or other maintenance.
+
+To mark a Node unschedulable, run:
+
+```shell
+kubectl cordon $NODENAME
+```
+
+Note:
+Pods that are part of a daemonset tolerate
+being run on an unschedulable Node. DaemonSets typically provide node-local services
+that should run on the Node even if it is being drained of workload applications.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุหน้าที่ของ StatefulSet updateStrategy; B อธิบายการจัดการ Node ด้วยมือ ไม่ได้ให้รายละเอียด updateStrategy
+mc-58,Init Containers,Init Containers > Detailed behavior,"## Detailed behavior
+
+During Pod startup, the kubelet delays running init containers until the networking
+and storage are ready. Then the kubelet runs the Pod's init containers in the order
+they appear in the Pod's spec.
+
+Each init container must exit successfully before
+the next container starts. If a container fails to start due to the runtime or
+exits with failure, it is retried according to the Pod `restartPolicy`. However,
+if the Pod `restartPolicy` is set to Always, the init containers use
+`restartPolicy` OnFailure.
+
+A Pod cannot be `Ready` until all init containers have succeeded. The ports on an
+init container are not aggregated under a Service. A Pod that is initializing
+is in the `Pending` state but should have a condition `Initialized` set to true.
+
+If the Pod [restarts](#pod-restart-reasons), or is restarted, all init containers
+must execute again.
+
+Changes to the init container spec are limited to the container image field.
+Altering an init container image field is equivalent to restarting the Pod.
+
+Because init containers can be restarted, retried, or re-executed, init container
+code should be idempotent. In particular, code that writes to files on `EmptyDirs`
+should be prepared for the possibility that an output file already exists.
+
+Init containers have all of the fields of an app container. However, Kubernetes
+prohibits `readinessProbe` from being used because init containers cannot
+define readiness distinct from completion. This is enforced during validation.
+
+Use `activeDeadlineSeconds` on the Pod and `livenessProbe` on the container to
+prevent init containers from failing forever. The active deadline includes init
+containers.
+
+The name of each app and init container in a Pod must be unique; a
+validation error is thrown for any container sharing a name with another.",Init Containers,Init Containers > Using init containers > Examples > Init containers in use,"#### Init containers in use
+
+This example defines a simple Pod that has two init containers.
+The first waits for `myservice`, and the second waits for `mydb`. Once both
+init containers complete, the Pod runs the app container from its `spec` section.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp-pod
+  labels:
+    app: myapp
+spec:
+  containers:
+  - name: myapp-container
+    image: busybox:1.28
+    command: ['sh', '-c', 'echo The app is running! && sleep 3600']
+  initContainers:
+  - name: init-myservice
+    image: busybox:1.28
+    command: ['sh', '-c', ""until nslookup myservice.$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace).svc.cluster.local; do echo waiting for myservice; sleep 2; done""]
+  - name: init-mydb
+    image: busybox:1.28
+    command: ['sh', '-c', ""until nslookup mydb.$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace).svc.cluster.local; do echo waiting for mydb; sleep 2; done""]
+```
+
+You can start this Pod by running:
+
+```shell
+kubectl apply -f myapp.yaml
+```
+```
+pod/myapp-pod created
+```
+
+And check on its status with:
+```shell
+kubectl get -f myapp.yaml
+```
+```
+NAME READY STATUS RESTARTS AGE
+myapp-pod 0/1 Init:0/2 0 6m
+```
+
+or for more details:
+```shell
+kubectl describe -f myapp.yaml
+```
+```
+Name: myapp-pod
+Namespace: default
+[...]
+Labels: app=myapp
+Status: Pending
+[...]
+Init Containers:
+  init-myservice:
+[...]
+    State: Running
+[...]
+  init-mydb:
+[...]
+    State: Waiting
+      Reason: PodInitializing
+    Ready: False
+[...]
+Containers:
+  myapp-container:
+[...]
+    State: Waiting
+      Reason: PodInitializing
+    Ready: False
+[...]
+Events:
+  FirstSeen LastSeen Count From SubObjectPath Type Reason Message
+  --------- -------- ----- ---- ------------- -------- ------ -------
+  16s 16s 1 {default-scheduler } Normal Scheduled Successfully assigned myapp-pod to 172.17.4.201
+  16s 16s 1 {kubelet 172.17.4.201} spec.initContainers{init-myservice} Normal Pulling pulling image ""busybox""
+  13s 13s 1 {kubelet 172.17.4.201} spec.initContainers{init-myservice} Normal Pulled Successfully pulled image ""busybox""
+  13s 13s 1 {kubelet 172.17.4.201} spec.initContainers{init-myservice} Normal Created Created container with docker id 5ced34a04634; Security:[seccomp=unconfined]
+  13s 13s 1 {kubelet 172.17.4.201} spec.initContainers{init-myservice} Normal Started Started container with docker id 5ced34a04634
+```
+
+To see logs for the init containers in this Pod, run:
+```shell
+kubectl logs myapp-pod -c init-myservice # Inspect the first init container
+kubectl logs myapp-pod -c init-mydb # Inspect the second init container
+```
+
+At this point, those init containers will be waiting to discover Services named
+`mydb` and `myservice`.
+
+Here's a configuration you can use to make those Services appear:
+
+```yaml
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: myservice
+spec:
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 9376
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mydb
+spec:
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 9377
+```
+
+To create the `mydb` and `myservice` services:
+
+```shell
+kubectl apply -f services.yaml
+```
+```
+service/myservice created
+service/mydb created
+```
+
+You'll then see that those init containers complete, and that the `myapp-pod`
+Pod moves into the Running state:
+
+```shell
+kubectl get -f myapp.yaml
+```
+```
+NAME READY STATUS RESTARTS AGE
+myapp-pod 1/1 Running 0 9m
+```
+
+This simple example should provide some inspiration for you to create your own
+init containers. [What's next](#whats-next) contains a link to a more detailed example.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบายลำดับและข้อจำกัดของ init containers ได้เอง; B เป็นตัวอย่างสาธิตพฤติกรรมดังกล่าว ไม่ใช่เงื่อนไขที่ A ต้องใช้
+mc-59,DaemonSet,DaemonSet > Writing a DaemonSet Spec > Pod Selector,"### Pod Selector
+
+The `.spec.selector` field is a pod selector. It works the same as the `.spec.selector` of
+a [Job](/docs/concepts/workloads/controllers/job/).
+
+As of Kubernetes 1.8, you must specify a pod selector that matches the labels of the
+`.spec.template`. The pod selector will no longer be defaulted when left empty. Selector
+defaulting was not compatible with `kubectl apply`. Also, once a DaemonSet is created,
+its `.spec.selector` can not be mutated. Mutating the pod selector can lead to the
+unintentional orphaning of Pods, and it was found to be confusing to users.
+
+The `.spec.selector` is an object consisting of two fields:
+
+* `matchLabels` - works the same as the `.spec.selector` of a [ReplicationController](/docs/concepts/workloads/controllers/replicationcontroller/).
+* `matchExpressions` - allows to build more sophisticated selectors by specifying key,
+  list of values and an operator that relates the key and values.
+
+When the two are specified the result is ANDed.
+
+If the `.spec.selector` is specified, it must match the `.spec.template.metadata.labels`. Config with these not matching will be rejected by the API.",Jobs,Jobs > Advanced usage > Specifying your own Pod selector,"### Specifying your own Pod selector
+
+Normally, when you create a Job object, you do not specify `.spec.selector`.
+The system defaulting logic adds this field when the Job is created.
+It picks a selector value that will not overlap with any other jobs.
+
+However, in some cases, you might need to override this automatically set selector.
+To do this, you can specify the `.spec.selector` of the Job.
+
+Be very careful when doing this. If you specify a label selector which is not
+unique to the pods of that Job, and which matches unrelated Pods, then pods of the unrelated
+job may be deleted, or this Job may count other Pods as completing it, or one or both
+Jobs may refuse to create Pods or run to completion. If a non-unique selector is
+chosen, then other controllers (e.g. ReplicationController) and their Pods may behave
+in unpredictable ways too. Kubernetes will not stop you from making a mistake when
+specifying `.spec.selector`.
+
+Here is an example of a case when you might want to use this feature.
+
+Say Job `old` is already running. You want existing Pods
+to keep running, but you want the rest of the Pods it creates
+to use a different pod template and for the Job to have a new name.
+You cannot update the Job because these fields are not updatable.
+Therefore, you delete Job `old` but _leave its pods
+running_, using `kubectl delete jobs/old --cascade=false`.
+Before deleting it, you make a note of what selector it uses:
+
+```shell
+kubectl get job old -o yaml
+```
+The output is similar to this:
+```yaml
+kind: Job
+metadata:
+  name: old
+  ...
+spec:
+  selector:
+    matchLabels:
+      controller-uid: a8f3d00d-c6d2-11e5-9f87-42010af00002
+  ...
+```
+
+Then you create a new Job with name `new` and you explicitly specify the same selector.
+Since the existing Pods have label `controller-uid=a8f3d00d-c6d2-11e5-9f87-42010af00002`,
+they are controlled by Job `new` as well.
+
+You need to specify `manualSelector: true` in the new Job since you are not using
+the selector that the system normally generates for you automatically.
+
+```yaml
+kind: Job
+metadata:
+  name: new
+  ...
+spec:
+  manualSelector: true
+  selector:
+    matchLabels:
+      controller-uid: a8f3d00d-c6d2-11e5-9f87-42010af00002
+  ...
+```
+
+The new Job itself will have a different uid from `a8f3d00d-c6d2-11e5-9f87-42010af00002`. Setting
+`manualSelector: true` tells the system to that you know what you are doing and to allow this
+mismatch.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย selector ของ DaemonSet และกฎการ match ครบ แม้อ้างถึง Job; B เป็นกรณี override selector ของ Job โดยเฉพาะ ไม่ใช่ขั้นตอนที่ DaemonSet ต้องใช้
+mc-60,Persistent Volumes,Persistent Volumes > Lifecycle of a volume and claim > Expanding Persistent Volumes Claims > CSI Volume expansion,"#### CSI Volume expansion
+
+[[feature-state for_k8s_version=""v1.16"" state=""beta""]]
+
+Support for expanding CSI volumes is enabled by default but it also requires a specific CSI driver to support volume expansion. Refer to documentation of the specific CSI driver for more information.",Persistent Volumes,Persistent Volumes > Lifecycle of a volume and claim > Expanding Persistent Volumes Claims > Resizing a volume containing a file system,"#### Resizing a volume containing a file system
+
+You can only resize volumes containing a file system if the file system is XFS, Ext3, or Ext4.
+
+When a volume contains a file system, the file system is only resized when a new Pod is using
+the PersistentVolumeClaim in `ReadWrite` mode. File system expansion is either done when a Pod is starting up
+or when a Pod is running and the underlying file system supports online expansion.
+
+FlexVolumes allow resize if the driver is set with the `RequiresFSResize` capability to `true`.
+The FlexVolume can be resized on Pod restart.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุว่าต้องใช้ CSI driver ที่รองรับ expansion; B อธิบายการขยาย filesystem และ FlexVolume แต่ไม่ได้ให้ข้อมูลว่า CSI driver ใดรองรับ
+mc-61,Connecting Applications with Services,Connecting Applications with Services > What's next,"## What's next
+
+* Learn more about [Using a Service to Access an Application in a Cluster](/docs/tasks/access-application-cluster/service-access-application-cluster/)
+* Learn more about [Connecting a Front End to a Back End Using a Service](/docs/tasks/access-application-cluster/connecting-frontend-backend/)
+* Learn more about [Creating an External Load Balancer](/docs/tasks/access-application-cluster/create-external-load-balancer/)",Connecting Applications with Services,Connecting Applications with Services > Accessing the Service,"## Accessing the Service
+
+Kubernetes supports 2 primary modes of finding a Service - environment variables
+and DNS. The former works out of the box while the latter requires the
+[CoreDNS cluster addon](https://releases.k8s.io/[[param ""githubbranch""]]/cluster/addons/dns/coredns).
+Note:
+If the service environment variables are not desired (because possible clashing with expected program ones,
+too many variables to process, only using DNS, etc) you can disable this mode by setting the `enableServiceLinks`
+flag to `false` on the [pod spec](/docs/reference/generated/kubernetes-api/[[param ""version""]]/#pod-v1-core).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A เป็นรายการลิงก์สำหรับศึกษาเพิ่มเติม ไม่มีคำอธิบายหรือขั้นตอนที่ต้องใช้ข้อมูลวิธีค้นหา Service ใน B
+mc-62,Pod Security Policies,Pod Security Policies > Authorizing Policies > Via RBAC,"### Via RBAC
+
+[RBAC](/docs/reference/access-authn-authz/rbac/) is a standard Kubernetes
+authorization mode, and can easily be used to authorize use of policies.
+
+First, a `Role` or `ClusterRole` needs to grant access to `use` the desired
+policies. The rules to grant access look like this:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: <role name>
+rules:
+- apiGroups: ['policy']
+  resources: ['podsecuritypolicies']
+  verbs: ['use']
+  resourceNames:
+  - <list of policies to authorize>
+```
+
+Then the `(Cluster)Role` is bound to the authorized user(s):
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: <binding name>
+roleRef:
+  kind: ClusterRole
+  name: <role name>
+  apiGroup: rbac.authorization.k8s.io
+subjects:
+# Authorize specific service accounts:
+- kind: ServiceAccount
+  name: <authorized service account name>
+  namespace: <authorized pod namespace>
+# Authorize specific users (not recommended):
+- kind: User
+  apiGroup: rbac.authorization.k8s.io
+  name: <authorized user name>
+```
+
+If a `RoleBinding` (not a `ClusterRoleBinding`) is used, it will only grant
+usage for pods being run in the same namespace as the binding. This can be
+paired with system groups to grant access to all pods run in the namespace:
+```yaml
+# Authorize all service accounts in a namespace:
+- kind: Group
+  apiGroup: rbac.authorization.k8s.io
+  name: system:serviceaccounts
+# Or equivalently, all authenticated users in a namespace:
+- kind: Group
+  apiGroup: rbac.authorization.k8s.io
+  name: system:authenticated
+```
+
+For more examples of RBAC bindings, see [Role Binding
+Examples](/docs/reference/access-authn-authz/rbac#role-binding-examples).
+For a complete example of authorizing a PodSecurityPolicy, see
+[below](#example).",Pod Security Policies,Pod Security Policies > Enabling Pod Security Policies,"## Enabling Pod Security Policies
+
+Pod security policy control is implemented as an optional (but recommended)
+[admission
+controller](/docs/reference/access-authn-authz/admission-controllers/#podsecuritypolicy). PodSecurityPolicies
+are enforced by [enabling the admission
+controller](/docs/reference/access-authn-authz/admission-controllers/#how-do-i-turn-on-an-admission-control-plug-in),
+but doing so without authorizing any policies **will prevent any pods from being
+created** in the cluster.
+
+Since the pod security policy API (`policy/v1beta1/podsecuritypolicy`) is
+enabled independently of the admission controller, for existing clusters it is
+recommended that policies are added and authorized before enabling the admission
+controller.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ให้ขั้นตอน authorize policy ด้วย RBAC และตัวอย่าง binding ครบ; B กล่าวถึงการเปิด admission controller และแนะนำให้ authorize ก่อน จึงไม่ใช่สิ่งที่ต้องทำก่อนขั้นตอน A
+mc-63,EndpointSlices,EndpointSlices > EndpointSlice resources > Management,"### Management
+
+Most often, the control plane (specifically, the endpoint slice
+controller) creates and
+manages EndpointSlice objects. There are a variety of other use cases for
+EndpointSlices, such as service mesh implementations, that could result in other
+entities or controllers managing additional sets of EndpointSlices.
+
+To ensure that multiple entities can manage EndpointSlices without interfering
+with each other, Kubernetes defines the
+label
+`endpointslice.kubernetes.io/managed-by`, which indicates the entity managing
+an EndpointSlice.
+The endpoint slice controller sets `endpointslice-controller.k8s.io` as the value
+for this label on all EndpointSlices it manages. Other entities managing
+EndpointSlices should also set a unique value for this label.",EndpointSlices,EndpointSlices > EndpointSlice resources > Duplicate endpoints,"### Duplicate endpoints
+
+Due to the nature of EndpointSlice changes, endpoints may be represented in more
+than one EndpointSlice at the same time. This naturally occurs as changes to
+different EndpointSlice objects can arrive at the Kubernetes client watch/cache
+at different times. Implementations using EndpointSlice must be able to have the
+endpoint appear in more than one slice. A reference implementation of how to
+perform endpoint deduplication can be found in the `EndpointSliceCache`
+implementation in `kube-proxy`.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย managed-by label เพื่อแยกผู้จัดการ EndpointSlice แล้ว; B อธิบายปัญหา endpoint ซ้ำและ deduplication ซึ่งเป็นคนละกลไก
+mc-64,Extending your Kubernetes Cluster,Extending your Kubernetes Cluster > API Extensions > API Access Extensions,"### API Access Extensions
+
+When a request reaches the Kubernetes API Server, it is first Authenticated, then Authorized, then subject to various types of Admission Control. See [Controlling Access to the Kubernetes API](/docs/concepts/security/controlling-access/) for more on this flow.
+
+Each of these steps offers extension points.
+
+Kubernetes has several built-in authentication methods that it supports. It can also sit behind an authenticating proxy, and it can send a token from an Authorization header to a remote service for verification (a webhook). All of these methods are covered in the [Authentication documentation](/docs/reference/access-authn-authz/authentication/).",The Kubernetes API,The Kubernetes API > OpenAPI specification,"## OpenAPI specification {#api-specification}
+
+Complete API details are documented using [OpenAPI](https://www.openapis.org/).
+
+The Kubernetes API server serves an OpenAPI spec via the `/openapi/v2` endpoint.
+You can request the response format using request headers as follows:
+
+<table>
+  <caption style=""display:none"">Valid request header values for OpenAPI v2 queries</caption>
+  <thead>
+     <tr>
+        <th>Header</th>
+        <th style=""min-width: 50%;"">Possible values</th>
+        <th>Notes</th>
+     </tr>
+  </thead>
+  <tbody>
+     <tr>
+        <td><code>Accept-Encoding</code></td>
+        <td><code>gzip</code></td>
+        <td><em>not supplying this header is also acceptable</em></td>
+     </tr>
+     <tr>
+        <td rowspan=""3""><code>Accept</code></td>
+        <td><code>application/com.github.proto-openapi.spec.v2@v1.0+protobuf</code></td>
+        <td><em>mainly for intra-cluster use</em></td>
+     </tr>
+     <tr>
+        <td><code>application/json</code></td>
+        <td><em>default</em></td>
+     </tr>
+     <tr>
+        <td><code>*</code></td>
+        <td><em>serves </em><code>application/json</code></td>
+     </tr>
+  </tbody>
+</table>
+
+Kubernetes implements an alternative Protobuf based serialization format that
+is primarily intended for intra-cluster communication. For more information
+about this format, see the [Kubernetes Protobuf serialization](https://github.com/kubernetes/community/blob/master/contributors/design-proposals/api-machinery/protobuf.md) design proposal and the
+Interface Definition Language (IDL) files for each schema located in the Go
+packages that define the API objects.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,"A อธิบาย authentication, authorization และ admission extension points; B อธิบายการเรียก OpenAPI specification ไม่ได้เติมข้อมูลที่ A ต้องใช้"
+mc-65,Custom Resources,"Custom Resources > Preparing to install a custom resource > Authentication, authorization, and auditing","### Authentication, authorization, and auditing
+
+CRDs always use the same authentication, authorization, and audit logging as the built-in resources of your API server.
+
+If you use RBAC for authorization, most RBAC roles will not grant access to the new resources (except the cluster-admin role or any role created with wildcard rules). You'll need to explicitly grant access to the new resources. CRDs and Aggregated APIs often come bundled with new role definitions for the types they add.
+
+Aggregated API servers may or may not use the same authentication, authorization, and auditing as the primary API server.",Custom Resources,Custom Resources > What's next,"## What's next
+
+* Learn how to [Extend the Kubernetes API with the aggregation layer](/docs/concepts/extend-kubernetes/api-extension/apiserver-aggregation/).
+
+* Learn how to [Extend the Kubernetes API with CustomResourceDefinition](/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย auth และ RBAC ของ CRD/Aggregated API ได้เอง; B เป็นลิงก์ศึกษาเพิ่มเติม ไม่ได้ให้คำอธิบายหรือขั้นตอนที่ A ขาด
+mc-66,Ingress,Ingress > Terminology,"## Terminology
+
+For clarity, this guide defines the following terms:
+
+* Node: A worker machine in Kubernetes, part of a cluster.
+* Cluster: A set of Nodes that run containerized applications managed by Kubernetes. For this example, and in most common Kubernetes deployments, nodes in the cluster are not part of the public internet.
+* Edge router: A router that enforces the firewall policy for your cluster. This could be a gateway managed by a cloud provider or a physical piece of hardware.
+* Cluster network: A set of links, logical or physical, that facilitate communication within a cluster according to the Kubernetes [networking model](/docs/concepts/cluster-administration/networking/).
+* Service: A Kubernetes service that identifies a set of Pods using label selectors. Unless mentioned otherwise, Services are assumed to have virtual IPs only routable within the cluster network.",Ingress,Ingress > The Ingress resource,"## The Ingress resource
+
+A minimal Ingress resource example:
+
+[[codenew file=""service/networking/minimal-ingress.yaml""]]
+
+As with all other Kubernetes resources, an Ingress needs `apiVersion`, `kind`, and `metadata` fields.
+The name of an Ingress object must be a valid
+[DNS subdomain name](/docs/concepts/overview/working-with-objects/names#dns-subdomain-names).
+For general information about working with config files, see [deploying applications](/docs/tasks/run-application/run-stateless-application-deployment/), [configuring containers](/docs/tasks/configure-pod-container/configure-pod-configmap/), [managing resources](/docs/concepts/cluster-administration/manage-deployment/).
+ Ingress frequently uses annotations to configure some options depending on the Ingress controller, an example of which
+ is the [rewrite-target annotation](https://github.com/kubernetes/ingress-nginx/blob/master/docs/examples/rewrite/README.md).
+Different [Ingress controller](/docs/concepts/services-networking/ingress-controllers) support different annotations. Review the documentation for
+ your choice of Ingress controller to learn which annotations are supported.
+
+The Ingress [spec](https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#spec-and-status)
+has all the information needed to configure a load balancer or proxy server. Most importantly, it
+contains a list of rules matched against all incoming requests. Ingress resource only supports rules
+for directing HTTP(S) traffic.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A เป็นคำนิยามศัพท์ที่อธิบายได้เอง; B กล่าวถึงโครงสร้าง Ingress resource ไม่ได้เป็นฐานจำเป็นของคำนิยาม
+mc-67,DNS for Services and Pods,DNS for Services and Pods > Pods > Pod's setHostnameAsFQDN field,"### Pod's setHostnameAsFQDN field {#pod-sethostnameasfqdn-field}
+
+[[feature-state for_k8s_version=""v1.20"" state=""beta""]]
+
+When a Pod is configured to have fully qualified domain name (FQDN), its hostname is the short hostname. For example, if you have a Pod with the fully qualified domain name `busybox-1.default-subdomain.my-namespace.svc.cluster-domain.example`, then by default the `hostname` command inside that Pod returns `busybox-1` and the `hostname --fqdn` command returns the FQDN.
+
+When you set `setHostnameAsFQDN: true` in the Pod spec, the kubelet writes the Pod's FQDN into the hostname for that Pod's namespace. In this case, both `hostname` and `hostname --fqdn` return the Pod's FQDN.
+
+Note:
+In Linux, the hostname field of the kernel (the `nodename` field of `struct utsname`) is limited to 64 characters.
+
+If a Pod enables this feature and its FQDN is longer than 64 character, it will fail to start. The Pod will remain in `Pending` status (`ContainerCreating` as seen by `kubectl`) generating error events, such as Failed to construct FQDN from pod hostname and cluster domain, FQDN `long-FQDN` is too long (64 characters is the max, 70 characters requested). One way of improving user experience for this scenario is to create an [admission webhook controller](/docs/reference/access-authn-authz/extensible-admission-controllers/#admission-webhooks) to control FQDN size when users create top level objects, for example, Deployment.",Managing Resources for Containers,Managing Resources for Containers > Local ephemeral storage > Ephemeral storage consumption management,"### Ephemeral storage consumption management {#resource-emphemeralstorage-consumption}
+
+If the kubelet is managing local ephemeral storage as a resource, then the
+kubelet measures storage use in:
+
+- `emptyDir` volumes, except _tmpfs_ `emptyDir` volumes
+- directories holding node-level logs
+- writeable container layers
+
+If a Pod is using more ephemeral storage than you allow it to, the kubelet
+sets an eviction signal that triggers Pod eviction.
+
+For container-level isolation, if a Container's writable layer and log
+usage exceeds its storage limit, the kubelet marks the Pod for eviction.
+
+For pod-level isolation the kubelet works out an overall Pod storage limit by
+summing the limits for the containers in that Pod. In this case, if the sum of
+the local ephemeral storage usage from all containers and also the Pod's `emptyDir`
+volumes exceeds the overall Pod storage limit, then the kubelet also marks the Pod
+for eviction.
+
+Caution:
+If the kubelet is not measuring local ephemeral storage, then a Pod
+that exceeds its local storage limit will not be evicted for breaching
+local storage resource limits.
+
+However, if the filesystem space for writeable container layers, node-level logs,
+or `emptyDir` volumes falls low, the node
+taints itself as short on local storage
+and this taint triggers eviction for any Pods that don't specifically tolerate the taint.
+
+See the supported [configurations](#configurations-for-local-ephemeral-storage)
+for ephemeral local storage.
+
+The kubelet supports different ways to measure Pod storage use:
+
+The kubelet performs regular, scheduled checks that scan each
+`emptyDir` volume, container log directory, and writeable container layer.
+
+The scan measures how much space is used.
+
+Note:
+In this mode, the kubelet does not track open file descriptors
+for deleted files.
+
+If you (or a container) create a file inside an `emptyDir` volume,
+something then opens that file, and you delete the file while it is
+still open, then the inode for the deleted file stays until you close
+that file but the kubelet does not categorize the space as in use.
+
+[[feature-state for_k8s_version=""v1.15"" state=""alpha""]]
+
+Project quotas are an operating-system level feature for managing
+storage use on filesystems. With Kubernetes, you can enable project
+quotas for monitoring storage use. Make sure that the filesystem
+backing the `emptyDir` volumes, on the node, provides project quota support.
+For example, XFS and ext4fs offer project quotas.
+
+Note:
+Project quotas let you monitor storage use; they do not enforce limits.
+
+Kubernetes uses project IDs starting from `1048576`. The IDs in use are
+registered in `/etc/projects` and `/etc/projid`. If project IDs in
+this range are used for other purposes on the system, those project
+IDs must be registered in `/etc/projects` and `/etc/projid` so that
+Kubernetes does not use them.
+
+Quotas are faster and more accurate than directory scanning. When a
+directory is assigned to a project, all files created under a
+directory are created in that project, and the kernel merely has to
+keep track of how many blocks are in use by files in that project.
+If a file is created and deleted, but has an open file descriptor,
+it continues to consume space. Quota tracking records that space accurately
+whereas directory scans overlook the storage used by deleted files.
+
+If you want to use project quotas, you should:
+
+* Enable the `LocalStorageCapacityIsolationFSQuotaMonitoring=true`
+  [feature gate](/docs/reference/command-line-tools-reference/feature-gates/)
+  in the kubelet configuration.
+
+* Ensure that the root filesystem (or optional runtime filesystem)
+  has project quotas enabled. All XFS filesystems support project quotas.
+  For ext4 filesystems, you need to enable the project quota tracking feature
+  while the filesystem is not mounted.
+  ```bash
+  # For ext4, with /dev/block-device not mounted
+  sudo tune2fs -O project -Q prjquota /dev/block-device
+  ```
+
+* Ensure that the root filesystem (or optional runtime filesystem) is
+  mounted with project quotas enabled. For both XFS and ext4fs, the
+  mount option is named `prjquota`.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย setHostnameAsFQDN และข้อจำกัด 64 ตัวอักษร; B กล่าวถึงการวัดและจำกัด ephemeral storage ไม่เกี่ยวกับ hostname
+mc-68,Secrets,Secrets > Using Secrets > Using Secrets as files from a Pod > Secret files permissions,"#### Secret files permissions
+
+You can set the file access permission bits for a single Secret key.
+If you don't specify any permissions, `0644` is used by default.
+You can also set a default mode for the entire Secret volume and override per key if needed.
+
+For example, you can specify a default mode like this:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mypod
+spec:
+  containers:
+  - name: mypod
+    image: redis
+    volumeMounts:
+    - name: foo
+      mountPath: ""/etc/foo""
+  volumes:
+  - name: foo
+    secret:
+      secretName: mysecret
+      defaultMode: 0400
+```
+
+Then, the secret will be mounted on `/etc/foo` and all the files created by the
+secret volume mount will have permission `0400`.
+
+Note that the JSON spec doesn't support octal notation, so use the value 256 for
+0400 permissions. If you use YAML instead of JSON for the Pod, you can use octal
+notation to specify permissions in a more natural way.
+
+Note if you `kubectl exec` into the Pod, you need to follow the symlink to find
+the expected file mode. For example,
+
+Check the secrets file mode on the pod.
+```
+kubectl exec mypod -it sh
+
+cd /etc/foo
+ls -l
+```
+
+The output is similar to this:
+```
+total 0
+lrwxrwxrwx 1 root root 15 May 18 00:18 password -> ..data/password
+lrwxrwxrwx 1 root root 15 May 18 00:18 username -> ..data/username
+```
+
+Follow the symlink to find the correct file mode.
+
+```
+cd /etc/foo/..data
+ls -l
+```
+
+The output is similar to this:
+```
+total 8
+-r-------- 1 root root 12 May 18 00:18 password
+-r-------- 1 root root 5 May 18 00:18 username
+```
+
+You can also use mapping, as in the previous example, and specify different
+permissions for different files like this:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mypod
+spec:
+  containers:
+  - name: mypod
+    image: redis
+    volumeMounts:
+    - name: foo
+      mountPath: ""/etc/foo""
+  volumes:
+  - name: foo
+    secret:
+      secretName: mysecret
+      items:
+      - key: username
+        path: my-group/my-username
+        mode: 0777
+```
+
+In this case, the file resulting in `/etc/foo/my-group/my-username` will have
+permission value of `0777`. If you use JSON, owing to JSON limitations, you
+must specify the mode in decimal notation, `511`.
+
+Note that this permission value might be displayed in decimal notation if you
+read it later.",Secrets,Secrets > Using Secrets > Using Secrets as environment variables > Environment variables are not updated after a secret update,"#### Environment variables are not updated after a secret update
+
+If a container already consumes a Secret in an environment variable, a Secret update will not be seen by the container unless it is restarted.
+There are third party solutions for triggering restarts when secrets change.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุ permission modes และตัวอย่าง Secret volume ครบ; B กล่าวถึงการอัปเดต Secret ผ่าน environment variables ซึ่งเป็นคนละวิธีใช้งาน
+mc-69,Pod Priority and Preemption,"Pod Priority and Preemption > Preemption > Limitations of preemption > PodDisruptionBudget is supported, but not guaranteed","#### PodDisruptionBudget is supported, but not guaranteed
+
+A [PodDisruptionBudget](/docs/concepts/workloads/pods/disruptions/) (PDB)
+allows application owners to limit the number of Pods of a replicated application
+that are down simultaneously from voluntary disruptions. Kubernetes supports
+PDB when preempting Pods, but respecting PDB is best effort. The scheduler tries
+to find victims whose PDB are not violated by preemption, but if no such victims
+are found, preemption will still happen, and lower priority Pods will be removed
+despite their PDBs being violated.",Pods,Pods > Working with Pods,"## Working with Pods
+
+You'll rarely create individual Pods directly in Kubernetes—even singleton Pods. This
+is because Pods are designed as relatively ephemeral, disposable entities. When
+a Pod gets created (directly by you, or indirectly by a
+controller), the new Pod is
+scheduled to run on a node in your cluster.
+The Pod remains on that node until the Pod finishes execution, the Pod object is deleted,
+the Pod is *evicted* for lack of resources, or the node fails.
+
+Note:
+Restarting a container in a Pod should not be confused with restarting a Pod. A Pod
+is not a process, but an environment for running container(s). A Pod persists until
+it is deleted.
+
+When you create the manifest for a Pod object, make sure the name specified is a valid
+[DNS subdomain name](/docs/concepts/overview/working-with-objects/names#dns-subdomain-names).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A นิยาม PDB และอธิบายข้อจำกัดในการ preemption แล้ว; B ให้บริบทวงจรชีวิต Pod ทั่วไป ไม่ได้อธิบาย PDB หรือ preemption เพิ่ม
+mc-70,Deployments,Deployments > Creating a Deployment > Pod-template-hash label,"### Pod-template-hash label
+
+Caution:
+Do not change this label.
+
+The `pod-template-hash` label is added by the Deployment controller to every ReplicaSet that a Deployment creates or adopts.
+
+This label ensures that child ReplicaSets of a Deployment do not overlap. It is generated by hashing the `PodTemplate` of the ReplicaSet and using the resulting hash as the label value that is added to the ReplicaSet selector, Pod template labels,
+and in any existing Pods that the ReplicaSet might have.",Labels and Selectors,Labels and Selectors,"_Labels_ are key/value pairs that are attached to objects, such as pods.
+Labels are intended to be used to specify identifying attributes of objects that are meaningful and relevant to users, but do not directly imply semantics to the core system.
+Labels can be used to organize and to select subsets of objects. Labels can be attached to objects at creation time and subsequently added and modified at any time.
+Each object can have a set of key/value labels defined. Each Key must be unique for a given object.
+
+```json
+""metadata"": {
+  ""labels"": {
+    ""key1"" : ""value1"",
+    ""key2"" : ""value2""
+  }
+}
+```
+
+Labels allow for efficient queries and watches and are ideal for use in UIs
+and CLIs. Non-identifying information should be recorded using
+[annotations](/docs/concepts/overview/working-with-objects/annotations/).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบายที่มา หน้าที่ และตำแหน่งของ pod-template-hash แล้ว; B เป็นนิยาม label ทั่วไป ไม่จำเป็นต่อการเข้าใจข้อห้ามแก้ label นี้

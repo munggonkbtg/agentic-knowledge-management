@@ -1,0 +1,1330 @@
+﻿pair_id,a_page,a_heading,a_text,b_page,b_heading,b_text,question,label,note
+mc-01,Jobs,Jobs > Clean up finished jobs automatically > TTL mechanism for finished Jobs,"### TTL mechanism for finished Jobs
+
+[[feature-state for_k8s_version=""v1.12"" state=""alpha""]]
+
+Another way to clean up finished Jobs (either `Complete` or `Failed`)
+automatically is to use a TTL mechanism provided by a
+[TTL controller](/docs/concepts/workloads/controllers/ttlafterfinished/) for
+finished resources, by specifying the `.spec.ttlSecondsAfterFinished` field of
+the Job.
+
+When the TTL controller cleans up the Job, it will delete the Job cascadingly,
+i.e. delete its dependent objects, such as Pods, together with the Job. Note
+that when the Job is deleted, its lifecycle guarantees, such as finalizers, will
+be honored.
+
+For example:
+
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pi-with-ttl
+spec:
+  ttlSecondsAfterFinished: 100
+  template:
+    spec:
+      containers:
+      - name: pi
+        image: perl
+        command: [""perl"", ""-Mbignum=bpi"", ""-wle"", ""print bpi(2000)""]
+      restartPolicy: Never
+```
+
+The Job `pi-with-ttl` will be eligible to be automatically deleted, `100`
+seconds after it finishes.
+
+If the field is set to `0`, the Job will be eligible to be automatically deleted
+immediately after it finishes. If the field is unset, this Job won't be cleaned
+up by the TTL controller after it finishes.
+
+Note that this TTL mechanism is alpha, with feature gate `TTLAfterFinished`. For
+more information, see the documentation for
+[TTL controller](/docs/concepts/workloads/controllers/ttlafterfinished/) for
+finished resources.",Ingress Controllers,Ingress Controllers,"In order for the Ingress resource to work, the cluster must have an ingress controller running.
+
+Unlike other types of controllers which run as part of the `kube-controller-manager` binary, Ingress controllers
+are not started automatically with a cluster. Use this page to choose the ingress controller implementation
+that best fits your cluster.
+
+Kubernetes as a project supports and maintains [AWS](https://github.com/kubernetes-sigs/aws-load-balancer-controller#readme), [GCE](https://git.k8s.io/ingress-gce/README.md#readme), and
+  [nginx](https://git.k8s.io/ingress-nginx/README.md#readme) ingress controllers.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย TTL ของ Job และตัวอย่างครบแล้ว; Ingress controller ใน B ไม่เกี่ยวข้อง
+mc-02,The Kubernetes API,The Kubernetes API > API groups and versioning > API changes,"### API changes
+
+Any system that is successful needs to grow and change as new use cases emerge or existing ones change.
+Therefore, Kubernetes has designed the Kubernetes API to continuously change and grow.
+The Kubernetes project aims to _not_ break compatibility with existing clients, and to maintain that
+compatibility for a length of time so that other projects have an opportunity to adapt.
+
+In general, new API resources and new resource fields can be added often and frequently.
+Elimination of resources or fields requires following the
+[API deprecation policy](/docs/reference/using-api/deprecation-policy/).
+
+Kubernetes makes a strong commitment to maintain compatibility for official Kubernetes APIs
+once they reach general availability (GA), typically at API version `v1`. Additionally,
+Kubernetes keeps compatibility even for _beta_ API versions wherever feasible:
+if you adopt a beta API you can continue to interact with your cluster using that API,
+even after the feature goes stable.
+
+Note:
+Although Kubernetes also aims to maintain compatibility for _alpha_ APIs versions, in some
+circumstances this is not possible. If you use any alpha API versions, check the release notes
+for Kubernetes when upgrading your cluster, in case the API did change.
+
+Refer to [API versions reference](/docs/reference/using-api/#api-versioning)
+for more details on the API version level definitions.",Configuration Best Practices,Configuration Best Practices > General Configuration Tips,"## General Configuration Tips
+
+- When defining configurations, specify the latest stable API version.
+
+- Configuration files should be stored in version control before being pushed to the cluster. This allows you to quickly roll back a configuration change if necessary. It also aids cluster re-creation and restoration.
+
+- Write your configuration files using YAML rather than JSON. Though these formats can be used interchangeably in almost all scenarios, YAML tends to be more user-friendly.
+
+- Group related objects into a single file whenever it makes sense. One file is often easier to manage than several. See the [guestbook-all-in-one.yaml](https://github.com/kubernetes/examples/tree/[[param ""githubbranch""]]/guestbook/all-in-one/guestbook-all-in-one.yaml) file as an example of this syntax.
+
+- Note also that many `kubectl` commands can be called on a directory. For example, you can call `kubectl apply` on a directory of config files.
+
+- Don't specify default values unnecessarily: simple, minimal configuration will make errors less likely.
+
+- Put object descriptions in annotations, to allow better introspection.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบายนโยบายความเข้ากันได้ของ API เอง; B เป็นคำแนะนำการเขียน configuration
+mc-03,Scheduling Framework,Scheduling Framework > Framework workflow > Extension points > QueueSort,"### QueueSort {#queue-sort}
+
+These plugins are used to sort Pods in the scheduling queue. A queue sort plugin
+essentially provides a `Less(Pod1, Pod2)` function. Only one queue sort
+plugin may be enabled at a time.",Persistent Volumes,Persistent Volumes > Lifecycle of a volume and claim > Reserving a PersistentVolume,"### Reserving a PersistentVolume
+
+The control plane can [bind PersistentVolumeClaims to matching PersistentVolumes](#binding) in the
+cluster. However, if you want a PVC to bind to a specific PV, you need to pre-bind them.
+
+By specifying a PersistentVolume in a PersistentVolumeClaim, you declare a binding between that specific PV and PVC.
+If the PersistentVolume exists and has not reserved PersistentVolumeClaims through its `claimRef` field, then the PersistentVolume and PersistentVolumeClaim will be bound.
+
+The binding happens regardless of some volume matching criteria, including node affinity.
+The control plane still checks that [storage class](/docs/concepts/storage/storage-classes/), access modes, and requested storage size are valid.
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: foo-pvc
+  namespace: foo
+spec:
+  storageClassName: """" # Empty string must be explicitly set otherwise default StorageClass will be set
+  volumeName: foo-pv
+  ...
+```
+
+This method does not guarantee any binding privileges to the PersistentVolume. If other PersistentVolumeClaims could use the PV that you specify, you first need to reserve that storage volume. Specify the relevant PersistentVolumeClaim in the `claimRef` field of the PV so that other PVCs can not bind to it.
+
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: foo-pv
+spec:
+  storageClassName: """"
+  claimRef:
+    name: foo-pvc
+    namespace: foo
+  ...
+```
+
+This is useful if you want to consume PersistentVolumes that have their `claimPolicy` set
+to `Retain`, including cases where you are reusing an existing PV.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,การจัดลำดับ scheduling queue ไม่ต้องใช้วิธีจอง PV ใน B
+mc-04,Volumes,Volumes > Types of Volumes > vsphereVolume > vSphere CSI migration,"#### vSphere CSI migration {#vsphere-csi-migration}
+
+[[feature-state for_k8s_version=""v1.19"" state=""beta""]]
+
+The `CSIMigration` feature for `vsphereVolume`, when enabled, redirects all plugin operations
+from the existing in-tree plugin to the `csi.vsphere.vmware.com` CSI driver. In order to use this feature, the
+[vSphere CSI driver](https://github.com/kubernetes-sigs/vsphere-csi-driver)
+must be installed on the cluster and the `CSIMigration` and `CSIMigrationvSphere`
+[feature gates](/docs/reference/command-line-tools-reference/feature-gates/) must be enabled.
+
+This also requires minimum vSphere vCenter/ESXi Version to be 7.0u1 and minimum HW Version to be VM version 15.
+
+Note:
+The following StorageClass parameters from the built-in `vsphereVolume` plugin are not supported by the vSphere CSI driver:
+
+* `diskformat`
+* `hostfailurestotolerate`
+* `forceprovisioning`
+* `cachereservation`
+* `diskstripes`
+* `objectspacereservation`
+* `iopslimit`
+
+Existing volumes created using these parameters will be migrated to the vSphere CSI driver,
+but new volumes created by the vSphere CSI driver will not be honoring these parameters.",Volumes,Volumes > Using subPath,"## Using subPath {#using-subpath}
+
+Sometimes, it is useful to share one volume for multiple uses in a single pod.
+The `volumeMounts.subPath` property specifies a sub-path inside the referenced volume
+instead of its root.
+
+The following example shows how to configure a Pod with a LAMP stack (Linux Apache MySQL PHP)
+using a single, shared volume. This sample `subPath` configuration is not recommended
+for production use.
+
+The PHP application's code and assets map to the volume's `html` folder and
+the MySQL database is stored in the volume's `mysql` folder. For example:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: my-lamp-site
+spec:
+    containers:
+    - name: mysql
+      image: mysql
+      env:
+      - name: MYSQL_ROOT_PASSWORD
+        value: ""rootpasswd""
+      volumeMounts:
+      - mountPath: /var/lib/mysql
+        name: site-data
+        subPath: mysql
+    - name: php
+      image: php:7.0-apache
+      volumeMounts:
+      - mountPath: /var/www/html
+        name: site-data
+        subPath: html
+    volumes:
+    - name: site-data
+      persistentVolumeClaim:
+        claimName: my-lamp-site-data
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุเงื่อนไขและข้อจำกัดของ CSI migration เอง; subPath ไม่ใช่ prerequisite
+mc-05,Volume Snapshots,Volume Snapshots > Lifecycle of a volume snapshot and volume snapshot content > Provisioning Volume Snapshot > Pre-provisioned,"#### Pre-provisioned {#static}
+A cluster administrator creates a number of `VolumeSnapshotContents`. They carry the details of the real volume snapshot on the storage system which is available for use by cluster users. They exist in the Kubernetes API and are available for consumption.",Volume Snapshots,Volume Snapshots > Lifecycle of a volume snapshot and volume snapshot content > Provisioning Volume Snapshot,"### Provisioning Volume Snapshot
+
+There are two ways snapshots may be provisioned: pre-provisioned or dynamically provisioned.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย pre-provisioned snapshot เอง; B เพียงแจกแจงสองรูปแบบการ provisioning
+mc-06,Network Policies,Network Policies > Default policies > Default deny all ingress traffic,"### Default deny all ingress traffic
+
+You can create a ""default"" isolation policy for a namespace by creating a NetworkPolicy that selects all pods but does not allow any ingress traffic to those pods.
+
+[[codenew file=""service/networking/network-policy-default-deny-ingress.yaml""]]
+
+This ensures that even pods that aren't selected by any other NetworkPolicy will still be isolated. This policy does not change the default egress isolation behavior.",Volumes,Volumes > Types of Volumes > rbd,"### rbd
+
+An `rbd` volume allows a
+[Rados Block Device](https://ceph.com/docs/master/rbd/rbd/) (RBD) volume to mount into your
+Pod. Unlike `emptyDir`, which is erased when a pod is removed, the contents of
+an `rbd` volume are preserved and the volume is unmounted. This
+means that a RBD volume can be pre-populated with data, and that data can
+be shared between pods.
+
+Note:
+You must have a Ceph installation running before you can use RBD.
+
+A feature of RBD is that it can be mounted as read-only by multiple consumers
+simultaneously. This means that you can pre-populate a volume with your dataset
+and then serve it in parallel from as many pods as you need. Unfortunately,
+RBD volumes can only be mounted by a single consumer in read-write mode.
+Simultaneous writers are not allowed.
+
+See the [RBD example](https://github.com/kubernetes/examples/tree/[[param ""githubbranch""]]/volumes/rbd)
+for more details.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,นโยบาย deny ingress ไม่ต้องใช้ข้อมูล RBD volume
+mc-07,Runtime Class,Runtime Class > Setup > 1. Configure the CRI implementation on nodes,"### 1. Configure the CRI implementation on nodes
+
+The configurations available through RuntimeClass are Container Runtime Interface (CRI)
+implementation dependent. See the corresponding documentation ([below](#cri-configuration)) for your
+CRI implementation for how to configure.
+
+Note:
+RuntimeClass assumes a homogeneous node configuration across the cluster by default (which means
+that all nodes are configured the same way with respect to container runtimes). To support
+heterogenous node configurations, see [Scheduling](#scheduling) below.
+
+The configurations have a corresponding `handler` name, referenced by the RuntimeClass. The
+handler must be a valid DNS 1123 label (alpha-numeric + `-` characters).",Runtime Class,Runtime Class > Usage > CRI Configuration > dockershim,"#### dockershim
+
+Kubernetes built-in dockershim CRI does not support runtime handlers.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",yes,A ระบุว่าการตั้งค่า handler ขึ้นกับ CRI; B ให้ข้อจำกัดสำคัญว่า dockershim ไม่รองรับ runtime handler จึงจำเป็นสำหรับผู้อ่านที่ใช้ CRI นี้
+mc-08,Volumes,Volumes > Types of Volumes > gitRepo (deprecated),"### gitRepo (deprecated) {#gitrepo}
+
+Warning:
+The `gitRepo` volume type is deprecated. To provision a container with a git repo, mount an [EmptyDir](#emptydir) into an InitContainer that clones the repo using git, then mount the [EmptyDir](#emptydir) into the Pod's container.
+
+A `gitRepo` volume is an example of a volume plugin. This plugin
+mounts an empty directory and clones a git repository into this directory
+for your Pod to use.
+
+Here is an example of a `gitRepo` volume:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: server
+spec:
+  containers:
+  - image: nginx
+    name: nginx
+    volumeMounts:
+    - mountPath: /mypath
+      name: git-volume
+  volumes:
+  - name: git-volume
+    gitRepo:
+      repository: ""git@somewhere:me/my-git-repository.git""
+      revision: ""22f1d8406d464b0c0874075539c1f2e96c253775""
+```",Container Lifecycle Hooks,Container Lifecycle Hooks,"This page describes how kubelet managed Containers can use the Container lifecycle hook framework
+to run code triggered by events during their management lifecycle.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย gitRepo และทางเลือก InitContainer เอง; lifecycle hook ใน B ไม่ใช่ขั้นตอนที่ต้องใช้
+mc-09,Disruptions,Disruptions > How to perform Disruptive Actions on your Cluster,"## How to perform Disruptive Actions on your Cluster
+
+If you are a Cluster Administrator, and you need to perform a disruptive action on all
+the nodes in your cluster, such as a node or system software upgrade, here are some options:
+
+- Accept downtime during the upgrade.
+- Failover to another complete replica cluster.
+   - No downtime, but may be costly both for the duplicated nodes
+     and for human effort to orchestrate the switchover.
+- Write disruption tolerant applications and use PDBs.
+   - No downtime.
+   - Minimal resource duplication.
+   - Allows more automation of cluster administration.
+   - Writing disruption-tolerant applications is tricky, but the work to tolerate voluntary
+     disruptions largely overlaps with work to support autoscaling and tolerating
+     involuntary disruptions.",Deployments,Deployments > Deployment status,"## Deployment status
+
+A Deployment enters various states during its lifecycle. It can be [progressing](#progressing-deployment) while
+rolling out a new ReplicaSet, it can be [complete](#complete-deployment), or it can [fail to progress](#failed-deployment).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,ทางเลือกในการทำ disruptive actions และ PDB ไม่ต้องอาศัยสถานะ rollout ของ Deployment
+mc-10,Cluster Networking,Cluster Networking > How to implement the Kubernetes networking model > CNI-Genie from Huawei,"### CNI-Genie from Huawei
+
+[CNI-Genie](https://github.com/Huawei-PaaS/CNI-Genie) is a CNI plugin that enables Kubernetes to [simultaneously have access to different implementations](https://github.com/Huawei-PaaS/CNI-Genie/blob/master/docs/multiple-cni-plugins/README.md#what-cni-genie-feature-1-multiple-cni-plugins-enables) of the [Kubernetes network model](/docs/concepts/cluster-administration/networking/#the-kubernetes-network-model) in runtime. This includes any implementation that runs as a [CNI plugin](https://github.com/containernetworking/cni#3rd-party-plugins), such as [Flannel](https://github.com/coreos/flannel#flannel), [Calico](https://docs.projectcalico.org/), [Romana](https://romana.io), [Weave-net](https://www.weave.works/products/weave-net/).
+
+CNI-Genie also supports [assigning multiple IP addresses to a pod](https://github.com/Huawei-PaaS/CNI-Genie/blob/master/docs/multiple-ips/README.md#feature-2-extension-cni-genie-multiple-ip-addresses-per-pod), each from a different CNI plugin.",Cluster Networking,Cluster Networking > How to implement the Kubernetes networking model > Contiv,"### Contiv
+
+[Contiv](https://github.com/contiv/netplugin) provides configurable networking (native l3 using BGP, overlay using vxlan, classic l2, or Cisco-SDN/ACI) for various use cases. [Contiv](https://contiv.io) is all open sourced.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบายความสามารถของ CNI-Genie เอง; Contiv เป็นอีก implementation หนึ่ง
+mc-11,Ingress,Ingress > Prerequisites,"## Prerequisites
+
+You must have an [Ingress controller](/docs/concepts/services-networking/ingress-controllers) to satisfy an Ingress. Only creating an Ingress resource has no effect.
+
+You may need to deploy an Ingress controller such as [ingress-nginx](https://kubernetes.github.io/ingress-nginx/deploy/). You can choose from a number of
+[Ingress controllers](/docs/concepts/services-networking/ingress-controllers).
+
+Ideally, all Ingress controllers should fit the reference specification. In reality, the various Ingress
+controllers operate slightly differently.
+
+Note:
+Make sure you review your Ingress controller's documentation to understand the caveats of choosing it.",Ingress,Ingress > The Ingress resource > DefaultBackend,"### DefaultBackend {#default-backend}
+
+An Ingress with no rules sends all traffic to a single default backend. The `defaultBackend` is conventionally a configuration option
+of the [Ingress controller](/docs/concepts/services-networking/ingress-controllers) and is not specified in your Ingress resources.
+
+If none of the hosts or paths match the HTTP request in the Ingress objects, the traffic is
+routed to your default backend.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุข้อกำหนดว่าต้องมี Ingress controller เอง; default backend เป็นรายละเอียดเพิ่มเติม
+mc-12,StatefulSets,StatefulSets,"StatefulSet is the workload API object used to manage stateful applications.
+
+[[glossary_definition length=""all"" term_id=""statefulset""]]",Logging Architecture,Logging Architecture > Basic logging in Kubernetes,"## Basic logging in Kubernetes
+
+In this section, you can see an example of basic logging in Kubernetes that
+outputs data to the standard output stream. This demonstration uses
+a pod specification with a container that writes some text to standard output
+once per second.
+
+[[codenew file=""debug/counter-pod.yaml""]]
+
+To run this pod, use the following command:
+
+```shell
+kubectl apply -f https://k8s.io/examples/debug/counter-pod.yaml
+```
+The output is:
+```
+pod/counter created
+```
+
+To fetch the logs, use the `kubectl logs` command, as follows:
+
+```shell
+kubectl logs counter
+```
+The output is:
+```
+0: Mon Jan 1 00:00:00 UTC 2001
+1: Mon Jan 1 00:00:01 UTC 2001
+2: Mon Jan 1 00:00:02 UTC 2001
+...
+```
+
+You can use `kubectl logs` to retrieve logs from a previous instantiation of a container with `--previous` flag, in case the container has crashed. If your pod has multiple containers, you should specify which container's logs you want to access by appending a container name to the command. See the [`kubectl logs` documentation](/docs/reference/generated/kubectl/kubectl-commands#logs) for more details.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,นิยาม StatefulSet ไม่ต้องอาศัยตัวอย่างการอ่าน container logs
+mc-13,EndpointSlices,EndpointSlices > EndpointSlice resources > Conditions > Serving,"#### Serving
+
+[[feature-state for_k8s_version=""v1.20"" state=""alpha""]]
+
+`serving` is identical to the `ready` condition, except it does not account for terminating states.
+Consumers of the EndpointSlice API should check this condition if they care about pod readiness while
+the pod is also terminating.
+
+Note:
+
+Although `serving` is almost identical to `ready`, it was added to prevent break the existing meaning
+of `ready`. It may be unexpected for existing clients if `ready` could be `true` for terminating
+endpoints, since historically terminating endpoints were never included in the Endpoints or
+EndpointSlice API to begin with. For this reason, `ready` is _always_ `false` for terminating
+endpoints, and a new condition `serving` was added in v1.20 so that clients can track readiness
+for terminating pods independent of the existing semantics for `ready`.",Service,Service > Defining a Service > EndpointSlices,"### EndpointSlices
+
+[[feature-state for_k8s_version=""v1.17"" state=""beta""]]
+
+EndpointSlices are an API resource that can provide a more scalable alternative
+to Endpoints. Although conceptually quite similar to Endpoints, EndpointSlices
+allow for distributing network endpoints across multiple resources. By default,
+an EndpointSlice is considered ""full"" once it reaches 100 endpoints, at which
+point additional EndpointSlices will be created to store any additional
+endpoints.
+
+EndpointSlices provide additional attributes and functionality which is
+described in detail in [EndpointSlices](/docs/concepts/services-networking/endpoint-slices/).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบายความต่างระหว่าง serving และ ready เอง; B ให้ภาพรวม EndpointSlice แต่ไม่ได้อธิบายเงื่อนไข ready เพิ่มเติม
+mc-14,Garbage Collection,Garbage Collection > Controlling how the garbage collector deletes dependents > Setting the cascading deletion policy,"### Setting the cascading deletion policy
+
+To control the cascading deletion policy, set the `propagationPolicy`
+field on the `deleteOptions` argument when deleting an Object. Possible values include ""Orphan"",
+""Foreground"", or ""Background"".
+
+Here's an example that deletes dependents in background:
+
+```shell
+kubectl proxy --port=8080
+curl -X DELETE localhost:8080/apis/apps/v1/namespaces/default/replicasets/my-repset \
+  -d '{""kind"":""DeleteOptions"",""apiVersion"":""v1"",""propagationPolicy"":""Background""}' \
+  -H ""Content-Type: application/json""
+```
+
+Here's an example that deletes dependents in foreground:
+
+```shell
+kubectl proxy --port=8080
+curl -X DELETE localhost:8080/apis/apps/v1/namespaces/default/replicasets/my-repset \
+  -d '{""kind"":""DeleteOptions"",""apiVersion"":""v1"",""propagationPolicy"":""Foreground""}' \
+  -H ""Content-Type: application/json""
+```
+
+Here's an example that orphans dependents:
+
+```shell
+kubectl proxy --port=8080
+curl -X DELETE localhost:8080/apis/apps/v1/namespaces/default/replicasets/my-repset \
+  -d '{""kind"":""DeleteOptions"",""apiVersion"":""v1"",""propagationPolicy"":""Orphan""}' \
+  -H ""Content-Type: application/json""
+```
+
+kubectl also supports cascading deletion.
+To delete dependents automatically using kubectl, set `--cascade` to true. To
+orphan dependents, set `--cascade` to false. The default value for `--cascade`
+is true.
+
+Here's an example that orphans the dependents of a ReplicaSet:
+
+```shell
+kubectl delete replicaset my-repset --cascade=false
+```",ReplicaSet,ReplicaSet > Working with ReplicaSets > Deleting just a ReplicaSet,"### Deleting just a ReplicaSet
+
+You can delete a ReplicaSet without affecting any of its Pods using [`kubectl delete`](/docs/reference/generated/kubectl/kubectl-commands#delete) with the `--cascade=false` option.
+When using the REST API or the `client-go` library, you must set `propagationPolicy` to `Orphan`.
+For example:
+```shell
+kubectl proxy --port=8080
+curl -X DELETE 'localhost:8080/apis/apps/v1/namespaces/default/replicasets/frontend' \
+> -d '{""kind"":""DeleteOptions"",""apiVersion"":""v1"",""propagationPolicy"":""Orphan""}' \
+> -H ""Content-Type: application/json""
+```
+
+Once the original is deleted, you can create a new ReplicaSet to replace it. As long
+as the old and new `.spec.selector` are the same, then the new one will adopt the old Pods.
+However, it will not make any effort to make existing Pods match a new, different pod template.
+To update Pods to a new spec in a controlled way, use a
+[Deployment](/docs/concepts/workloads/controllers/deployment/#creating-a-deployment), as ReplicaSets do not support a rolling update directly.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุ propagationPolicy และตัวอย่าง --cascade=false ครบแล้ว; B เป็นกรณีใช้งานเฉพาะ ReplicaSet
+mc-15,Volumes,Volumes > Types of Volumes > vsphereVolume > vSphere CSI migration complete,"#### vSphere CSI migration complete {#vsphere-csi-migration-complete}
+
+[[feature-state for_k8s_version=""v1.19"" state=""beta""]]
+
+To turn off the `vsphereVolume` plugin from being loaded by the controller manager and the kubelet, you need to set this feature flag to `true`. You must install a `csi.vsphere.vmware.com` CSI driver on all worker nodes.",Volumes,Volumes > Types of Volumes > vsphereVolume > vSphere CSI migration,"#### vSphere CSI migration {#vsphere-csi-migration}
+
+[[feature-state for_k8s_version=""v1.19"" state=""beta""]]
+
+The `CSIMigration` feature for `vsphereVolume`, when enabled, redirects all plugin operations
+from the existing in-tree plugin to the `csi.vsphere.vmware.com` CSI driver. In order to use this feature, the
+[vSphere CSI driver](https://github.com/kubernetes-sigs/vsphere-csi-driver)
+must be installed on the cluster and the `CSIMigration` and `CSIMigrationvSphere`
+[feature gates](/docs/reference/command-line-tools-reference/feature-gates/) must be enabled.
+
+This also requires minimum vSphere vCenter/ESXi Version to be 7.0u1 and minimum HW Version to be VM version 15.
+
+Note:
+The following StorageClass parameters from the built-in `vsphereVolume` plugin are not supported by the vSphere CSI driver:
+
+* `diskformat`
+* `hostfailurestotolerate`
+* `forceprovisioning`
+* `cachereservation`
+* `diskstripes`
+* `objectspacereservation`
+* `iopslimit`
+
+Existing volumes created using these parameters will be migrated to the vSphere CSI driver,
+but new volumes created by the vSphere CSI driver will not be honoring these parameters.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",yes,การปิด in-tree plugin ใน A เป็นขั้นต่อจาก migration ใน B ซึ่งอธิบายการ redirect ไป CSI driver และ feature gates ที่ต้องเปิดก่อน
+mc-16,Persistent Volumes,Persistent Volumes > Raw Block Volume Support > Pod specification adding Raw Block Device path in container,"### Pod specification adding Raw Block Device path in container
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-with-block-volume
+spec:
+  containers:
+    - name: fc-container
+      image: fedora:26
+      command: [""/bin/sh"", ""-c""]
+      args: [ ""tail -f /dev/null"" ]
+      volumeDevices:
+        - name: data
+          devicePath: /dev/xvda
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: block-pvc
+```
+
+Note:
+When adding a raw block device for a Pod, you specify the device path in the container instead of a mount path.",CSI Volume Cloning,CSI Volume Cloning > Provisioning,"## Provisioning
+
+Clones are provisioned just like any other PVC with the exception of adding a dataSource that references an existing PVC in the same namespace.
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+    name: clone-of-pvc-1
+    namespace: myns
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: cloning
+  resources:
+    requests:
+      storage: 5Gi
+  dataSource:
+    kind: PersistentVolumeClaim
+    name: pvc-1
+```
+
+Note:
+You must specify a capacity value for `spec.resources.requests.storage`, and the value you specify must be the same or larger than the capacity of the source volume.
+
+The result is a new PVC with the name `clone-of-pvc-1` that has the exact same content as the specified source `pvc-1`.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A แสดงการใช้ volumeDevices กับ block-pvc; B สร้าง PVC แบบ clone ไม่ได้กำหนด raw block PVC ที่ A ใช้
+mc-17,Logging Architecture,Logging Architecture > Cluster-level logging architectures > Using a sidecar container with the logging agent,"### Using a sidecar container with the logging agent
+
+You can use a sidecar container in one of the following ways:
+
+* The sidecar container streams application logs to its own `stdout`.
+* The sidecar container runs a logging agent, which is configured to pick up logs from an application container.",Logging Architecture,Logging Architecture > Basic logging in Kubernetes,"## Basic logging in Kubernetes
+
+In this section, you can see an example of basic logging in Kubernetes that
+outputs data to the standard output stream. This demonstration uses
+a pod specification with a container that writes some text to standard output
+once per second.
+
+[[codenew file=""debug/counter-pod.yaml""]]
+
+To run this pod, use the following command:
+
+```shell
+kubectl apply -f https://k8s.io/examples/debug/counter-pod.yaml
+```
+The output is:
+```
+pod/counter created
+```
+
+To fetch the logs, use the `kubectl logs` command, as follows:
+
+```shell
+kubectl logs counter
+```
+The output is:
+```
+0: Mon Jan 1 00:00:00 UTC 2001
+1: Mon Jan 1 00:00:01 UTC 2001
+2: Mon Jan 1 00:00:02 UTC 2001
+...
+```
+
+You can use `kubectl logs` to retrieve logs from a previous instantiation of a container with `--previous` flag, in case the container has crashed. If your pod has multiple containers, you should specify which container's logs you want to access by appending a container name to the command. See the [`kubectl logs` documentation](/docs/reference/generated/kubectl/kubectl-commands#logs) for more details.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A แจกแจงสองวิธีใช้ logging sidecar ได้เอง; B สาธิต kubectl logs ไม่ใช่ขั้นตอนตั้งค่า sidecar
+mc-18,Adding entries to Pod /etc/hosts with HostAliases,Adding entries to Pod /etc/hosts with HostAliases > Adding additional entries with hostAliases,"## Adding additional entries with hostAliases
+
+In addition to the default boilerplate, you can add additional entries to the
+`hosts` file.
+For example: to resolve `foo.local`, `bar.local` to `127.0.0.1` and `foo.remote`,
+`bar.remote` to `10.1.2.3`, you can configure HostAliases for a Pod under
+`.spec.hostAliases`:
+
+[[codenew file=""service/networking/hostaliases-pod.yaml""]]
+
+You can start a Pod with that configuration by running:
+
+```shell
+kubectl apply -f https://k8s.io/examples/service/networking/hostaliases-pod.yaml
+```
+
+```
+pod/hostaliases-pod created
+```
+
+Examine a Pod's details to see its IPv4 address and its status:
+
+```shell
+kubectl get pod --output=wide
+```
+
+```
+NAME READY STATUS RESTARTS AGE IP NODE
+hostaliases-pod 0/1 Completed 0 6s 10.200.0.5 worker0
+```
+
+The `hosts` file content looks like this:
+
+```shell
+kubectl logs hostaliases-pod
+```
+
+```
+# Kubernetes-managed hosts file.
+127.0.0.1	localhost
+::1	localhost ip6-localhost ip6-loopback
+fe00::0	ip6-localnet
+fe00::0	ip6-mcastprefix
+fe00::1	ip6-allnodes
+fe00::2	ip6-allrouters
+10.200.0.5	hostaliases-pod
+
+# Entries added by HostAliases.
+127.0.0.1	foo.local	bar.local
+10.1.2.3	foo.remote	bar.remote
+```
+
+with the additional entries specified at the bottom.",Jobs,Jobs > Running an example Job,"## Running an example Job
+
+Here is an example Job config. It computes π to 2000 places and prints it out.
+It takes around 10s to complete.
+
+[[codenew file=""controllers/job.yaml""]]
+
+You can run the example with this command:
+
+```shell
+kubectl apply -f https://kubernetes.io/examples/controllers/job.yaml
+```
+The output is similar to this:
+```
+job.batch/pi created
+```
+
+Check on the status of the Job with `kubectl`:
+
+```shell
+kubectl describe jobs/pi
+```
+The output is similar to this:
+```
+Name: pi
+Namespace: default
+Selector: controller-uid=c9948307-e56d-4b5d-8302-ae2d7b7da67c
+Labels: controller-uid=c9948307-e56d-4b5d-8302-ae2d7b7da67c
+                job-name=pi
+Annotations: kubectl.kubernetes.io/last-applied-configuration:
+                  {""apiVersion"":""batch/v1"",""kind"":""Job"",""metadata"":{""annotations"":{},""name"":""pi"",""namespace"":""default""},""spec"":{""backoffLimit"":4,""template"":...
+Parallelism: 1
+Completions: 1
+Start Time: Mon, 02 Dec 2019 15:20:11 +0200
+Completed At: Mon, 02 Dec 2019 15:21:16 +0200
+Duration: 65s
+Pods Statuses: 0 Running / 1 Succeeded / 0 Failed
+Pod Template:
+  Labels: controller-uid=c9948307-e56d-4b5d-8302-ae2d7b7da67c
+           job-name=pi
+  Containers:
+   pi:
+    Image: perl
+    Port: <none>
+    Host Port: <none>
+    Command:
+      perl
+      -Mbignum=bpi
+      -wle
+      print bpi(2000)
+    Environment: <none>
+    Mounts: <none>
+  Volumes: <none>
+Events:
+  Type Reason Age From Message
+  ---- ------ ---- ---- -------
+  Normal SuccessfulCreate 14m job-controller Created pod: pi-5rwd7
+```
+
+To view completed Pods of a Job, use `kubectl get pods`.
+
+To list all the Pods that belong to a Job in a machine readable form, you can use a command like this:
+
+```shell
+pods=$(kubectl get pods --selector=job-name=pi --output=jsonpath='{.items[*].metadata.name}')
+echo $pods
+```
+The output is similar to this:
+```
+pi-5rwd7
+```
+
+Here, the selector is the same as the selector for the Job. The `--output=jsonpath` option specifies an expression
+that just gets the name from each Pod in the returned list.
+
+View the standard output of one of the pods:
+
+```shell
+kubectl logs $pods
+```
+The output is similar to this:
+```shell
+3.1415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679821480865132823066470938446095505822317253594081284811174502841027019385211055596446229489549303819644288109756659334461284756482337867831652712019091456485669234603486104543266482133936072602491412737245870066063155881748815209209628292540917153643678925903600113305305488204665213841469519415116094330572703657595919530921861173819326117931051185480744623799627495673518857527248912279381830119491298336733624406566430860213949463952247371907021798609437027705392171762931767523846748184676694051320005681271452635608277857713427577896091736371787214684409012249534301465495853710507922796892589235420199561121290219608640344181598136297747713099605187072113499999983729780499510597317328160963185950244594553469083026425223082533446850352619311881710100031378387528865875332083814206171776691473035982534904287554687311595628638823537875937519577818577805321712268066130019278766111959092164201989380952572010654858632788659361533818279682303019520353018529689957736225994138912497217752834791315155748572424541506959508295331168617278558890750983817546374649393192550604009277016711390098488240128583616035637076601047101819429555961989467678374494482553797747268471040475346462080466842590694912933136770289891521047521620569660240580381501935112533824300355876402474964732639141992726042699227967823547816360093417216412199245863150302861829745557067498385054945885869269956909272107975093029553211653449872027559602364806654991198818347977535663698074265425278625518184175746728909777727938000816470600161452491921732172147723501414419735685481613611573525521334757418494684385233239073941433345477624168625189835694855620992192221842725502542568876717904946016534668049886272327917860857843838279679766814541009538837863609506800642251252051173929848960841284886269456042419652850222106611863067442786220391949450471237137869609563643719172874677646575739624138908658326459958133904780275901
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A มีคำสั่งและผลลัพธ์ HostAliases เอง; ตัวอย่าง Job ใน B ไม่จำเป็น
+mc-19,Service,Service > Discovering services > DNS,"### DNS
+
+You can (and almost always should) set up a DNS service for your Kubernetes
+cluster using an [add-on](/docs/concepts/cluster-administration/addons/).
+
+A cluster-aware DNS server, such as CoreDNS, watches the Kubernetes API for new
+Services and creates a set of DNS records for each one. If DNS has been enabled
+throughout your cluster then all Pods should automatically be able to resolve
+Services by their DNS name.
+
+For example, if you have a Service called `my-service` in a Kubernetes
+namespace `my-ns`, the control plane and the DNS Service acting together
+create a DNS record for `my-service.my-ns`. Pods in the `my-ns` namespace
+should be able to find it by simply doing a name lookup for `my-service`
+(`my-service.my-ns` would also work).
+
+Pods in other namespaces must qualify the name as `my-service.my-ns`. These names
+will resolve to the cluster IP assigned for the Service.
+
+Kubernetes also supports DNS SRV (Service) records for named ports. If the
+`my-service.my-ns` Service has a port named `http` with the protocol set to
+`TCP`, you can do a DNS SRV query for `_http._tcp.my-service.my-ns` to discover
+the port number for `http`, as well as the IP address.
+
+The Kubernetes DNS server is the only way to access `ExternalName` Services.
+You can find more information about `ExternalName` resolution in
+[DNS Pods and Services](/docs/concepts/services-networking/dns-pod-service/).",Service,Service > Publishing Services (ServiceTypes),"## Publishing Services (ServiceTypes) {#publishing-services-service-types}
+
+For some parts of your application (for example, frontends) you may want to expose a
+Service onto an external IP address, that's outside of your cluster.
+
+Kubernetes `ServiceTypes` allow you to specify what kind of Service you want.
+The default is `ClusterIP`.
+
+`Type` values and their behaviors are:
+
+* `ClusterIP`: Exposes the Service on a cluster-internal IP. Choosing this value
+  makes the Service only reachable from within the cluster. This is the
+  default `ServiceType`.
+* [`NodePort`](#nodeport): Exposes the Service on each Node's IP at a static port
+  (the `NodePort`). A `ClusterIP` Service, to which the `NodePort` Service
+  routes, is automatically created. You'll be able to contact the `NodePort` Service,
+  from outside the cluster,
+  by requesting `<NodeIP>:<NodePort>`.
+* [`LoadBalancer`](#loadbalancer): Exposes the Service externally using a cloud
+  provider's load balancer. `NodePort` and `ClusterIP` Services, to which the external
+  load balancer routes, are automatically created.
+* [`ExternalName`](#externalname): Maps the Service to the contents of the
+  `externalName` field (e.g. `foo.bar.example.com`), by returning a `CNAME` record
+  with its value. No proxying of any kind is set up.
+  Note: You need either `kube-dns` version 1.7 or CoreDNS version 0.0.8 or higher
+  to use the `ExternalName` type.
+
+You can also use [Ingress](/docs/concepts/services-networking/ingress/) to expose your Service. Ingress is not a Service type, but it acts as the entry point for your cluster. It lets you consolidate your routing rules
+into a single resource as it can expose multiple services under the same IP address.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",yes,A ระบุว่า DNS เป็นวิธีเดียวในการเข้าถึง ExternalName แต่ไม่ได้อธิบายชนิดนี้; B ให้ความหมาย CNAME และการไม่ใช้ proxy ซึ่งทำให้เข้าใจข้อยกเว้นนี้ครบ
+mc-20,Pod Security Standards,Pod Security Standards > FAQ > What about sandboxed Pods?,"### What about sandboxed Pods?
+
+There is not currently an API standard that controls whether a Pod is considered sandboxed or
+not. Sandbox Pods may be identified by the use of a sandboxed runtime (such as gVisor or Kata
+Containers), but there is no standard definition of what a sandboxed runtime is.
+
+The protections necessary for sandboxed workloads can differ from others. For example, the need to
+restrict privileged permissions is lessened when the workload is isolated from the underlying
+kernel. This allows for workloads requiring heightened permissions to still be isolated.
+
+Additionally, the protection of sandboxed workloads is highly dependent on the method of
+sandboxing. As such, no single recommended policy is recommended for all sandboxed workloads.",Cluster Networking,Cluster Networking > The Kubernetes network model,"## The Kubernetes network model
+
+Every `Pod` gets its own IP address. This means you do not need to explicitly
+create links between `Pods` and you almost never need to deal with mapping
+container ports to host ports. This creates a clean, backwards-compatible
+model where `Pods` can be treated much like VMs or physical hosts from the
+perspectives of port allocation, naming, service discovery, load balancing,
+application configuration, and migration.
+
+Kubernetes imposes the following fundamental requirements on any networking
+implementation (barring any intentional network segmentation policies):
+
+   * pods on a node can communicate with all pods on all nodes without NAT
+   * agents on a node (e.g. system daemons, kubelet) can communicate with all
+     pods on that node
+
+Note: For those platforms that support `Pods` running in the host network (e.g.
+Linux):
+
+   * pods in the host network of a node can communicate with all pods on all
+     nodes without NAT
+
+This model is not only less complex overall, but it is principally compatible
+with the desire for Kubernetes to enable low-friction porting of apps from VMs
+to containers. If your job previously ran in a VM, your VM had an IP and could
+talk to other VMs in your project. This is the same basic model.
+
+Kubernetes IP addresses exist at the `Pod` scope - containers within a `Pod`
+share their network namespaces - including their IP address and MAC address.
+This means that containers within a `Pod` can all reach each other's ports on
+`localhost`. This also means that containers within a `Pod` must coordinate port
+usage, but this is no different from processes in a VM. This is called the
+""IP-per-pod"" model.
+
+How this is implemented is a detail of the particular container runtime in use.
+
+It is possible to request ports on the `Node` itself which forward to your `Pod`
+(called host ports), but this is a very niche operation. How that forwarding is
+implemented is also a detail of the container runtime. The `Pod` itself is
+blind to the existence or non-existence of host ports.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย sandboxing และข้อจำกัดของ policy เอง; network model ไม่ได้กำหนด sandboxed runtime
+mc-21,Ingress,Ingress > What is Ingress?,"## What is Ingress?
+
+[Ingress](/docs/reference/generated/kubernetes-api/[[param ""version""]]/#ingress-v1-networking-k8s-io) exposes HTTP and HTTPS routes from outside the cluster to
+services within the cluster.
+Traffic routing is controlled by rules defined on the Ingress resource.
+
+Here is a simple example where an Ingress sends all its traffic to one Service:
+
+graph LR;
+  client([client])-. Ingress-managed <br> load balancer .->ingress[Ingress];
+  ingress-->|routing rule|service[Service];
+  subgraph cluster
+  ingress;
+  service-->pod1[Pod];
+  service-->pod2[Pod];
+  end
+  classDef plain fill:#ddd,stroke:#fff,stroke-width:4px,color:#000;
+  classDef k8s fill:#326ce5,stroke:#fff,stroke-width:4px,color:#fff;
+  classDef cluster fill:#fff,stroke:#bbb,stroke-width:2px,color:#326ce5;
+  class ingress,service,pod1,pod2 k8s;
+  class client plain;
+  class cluster cluster;
+
+An Ingress may be configured to give Services externally-reachable URLs, load balance traffic, terminate SSL / TLS, and offer name-based virtual hosting. An [Ingress controller](/docs/concepts/services-networking/ingress-controllers) is responsible for fulfilling the Ingress, usually with a load balancer, though it may also configure your edge router or additional frontends to help handle the traffic.
+
+An Ingress does not expose arbitrary ports or protocols. Exposing services other than HTTP and HTTPS to the internet typically
+uses a service of type [Service.Type=NodePort](/docs/concepts/services-networking/service/#nodeport) or
+[Service.Type=LoadBalancer](/docs/concepts/services-networking/service/#loadbalancer).",Garbage collection for container images,Garbage collection for container images > User Configuration,"## User Configuration
+
+You can adjust the following thresholds to tune image garbage collection with the following kubelet flags :
+
+1. `image-gc-high-threshold`, the percent of disk usage which triggers image garbage collection.
+Default is 85%.
+2. `image-gc-low-threshold`, the percent of disk usage to which image garbage collection attempts
+to free. Default is 80%.
+
+You can customize the garbage collection policy through the following kubelet flags:
+
+1. `minimum-container-ttl-duration`, minimum age for a finished container before it is
+garbage collected. Default is 0 minute, which means every finished container will be garbage collected.
+2. `maximum-dead-containers-per-container`, maximum number of old instances to be retained
+per container. Default is 1.
+3. `maximum-dead-containers`, maximum number of old instances of containers to retain globally.
+Default is -1, which means there is no global limit.
+
+Containers can potentially be garbage collected before their usefulness has expired. These containers
+can contain logs and other data that can be useful for troubleshooting. A sufficiently large value for
+`maximum-dead-containers-per-container` is highly recommended to allow at least 1 dead container to be
+retained per expected container. A larger value for `maximum-dead-containers` is also recommended for a
+similar reason.
+See [this issue](https://github.com/kubernetes/kubernetes/issues/13287) for more details.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย Ingress และเส้นทาง traffic เอง; การตั้งค่า image garbage collection ไม่เกี่ยวข้อง
+mc-22,Volumes,Volumes > Types of Volumes > projected,"### projected
+
+A `projected` volume maps several existing volume sources into the same directory.
+
+Currently, the following types of volume sources can be projected:
+
+* [`secret`](#secret)
+* [`downwardAPI`](#downwardapi)
+* [`configMap`](#configmap)
+* `serviceAccountToken`
+
+All sources are required to be in the same namespace as the Pod. For more details,
+see the [all-in-one volume design document](https://github.com/kubernetes/community/blob/[[param ""githubbranch""]]/contributors/design-proposals/node/all-in-one-volume.md).",Secrets,Secrets > Using Secrets > Using Secrets as files from a Pod,"### Using Secrets as files from a Pod
+
+To consume a Secret in a volume in a Pod:
+
+1. Create a secret or use an existing one. Multiple Pods can reference the same secret.
+1. Modify your Pod definition to add a volume under `.spec.volumes[]`. Name the volume anything, and have a `.spec.volumes[].secret.secretName` field equal to the name of the Secret object.
+1. Add a `.spec.containers[].volumeMounts[]` to each container that needs the secret. Specify `.spec.containers[].volumeMounts[].readOnly = true` and `.spec.containers[].volumeMounts[].mountPath` to an unused directory name where you would like the secrets to appear.
+1. Modify your image or command line so that the program looks for files in that directory. Each key in the secret `data` map becomes the filename under `mountPath`.
+
+This is an example of a Pod that mounts a Secret in a volume:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mypod
+spec:
+  containers:
+  - name: mypod
+    image: redis
+    volumeMounts:
+    - name: foo
+      mountPath: ""/etc/foo""
+      readOnly: true
+  volumes:
+  - name: foo
+    secret:
+      secretName: mysecret
+```
+
+Each Secret you want to use needs to be referred to in `.spec.volumes`.
+
+If there are multiple containers in the Pod, then each container needs its
+own `volumeMounts` block, but only one `.spec.volumes` is needed per Secret.
+
+You can package many files into one secret, or use many secrets, whichever is convenient.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A นิยาม projected volume และชนิด source เอง; B เป็นการ mount Secret แบบปกติ ไม่ใช่วิธีตั้งค่า projected volume
+mc-23,DNS for Services and Pods,DNS for Services and Pods > Introduction > What things get DNS names?,"### What things get DNS names?
+
+Every Service defined in the cluster (including the DNS server itself) is
+assigned a DNS name. By default, a client Pod's DNS search list will
+include the Pod's own namespace and the cluster's default domain. This is best
+illustrated by example:
+
+Assume a Service named `foo` in the Kubernetes namespace `bar`. A Pod running
+in namespace `bar` can look up this service by simply doing a DNS query for
+`foo`. A Pod running in namespace `quux` can look up this service by doing a
+DNS query for `foo.bar`.
+
+The following sections detail the supported record types and layout that is
+supported. Any other layout or names or queries that happen to work are
+considered implementation details and are subject to change without warning.
+For more up-to-date specification, see
+[Kubernetes DNS-Based Service Discovery](https://github.com/kubernetes/dns/blob/master/docs/specification.md).",DNS for Services and Pods,DNS for Services and Pods > Introduction,"## Introduction
+
+Kubernetes DNS schedules a DNS Pod and Service on the cluster, and configures
+the kubelets to tell individual containers to use the DNS Service's IP to
+resolve DNS names.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย DNS names และ namespace lookup พร้อมตัวอย่างเอง; B เป็นภาพรวมการติดตั้ง DNS
+mc-24,Cloud Controller Manager,Cloud Controller Manager > Cloud controller manager functions > Node controller,"### Node controller
+
+The node controller is responsible for creating Node objects
+when new servers are created in your cloud infrastructure. The node controller obtains information about the
+hosts running inside your tenancy with the cloud provider. The node controller performs the following functions:
+
+1. Initialize a Node object for each server that the controller discovers through the cloud provider API.
+2. Annotating and labelling the Node object with cloud-specific information, such as the region the node
+   is deployed into and the resources (CPU, memory, etc) that it has available.
+3. Obtain the node's hostname and network addresses.
+4. Verifying the node's health. In case a node becomes unresponsive, this controller checks with
+   your cloud provider's API to see if the server has been deactivated / deleted / terminated.
+   If the node has been deleted from the cloud, the controller deletes the Node object from your Kubernetes
+   cluster.
+
+Some cloud provider implementations split this into a node controller and a separate node
+lifecycle controller.",Cluster Networking,Cluster Networking > How to implement the Kubernetes networking model > Kube-OVN,"### Kube-OVN
+
+[Kube-OVN](https://github.com/alauda/kube-ovn) is an OVN-based kubernetes network fabric for enterprises. With the help of OVN/OVS, it provides some advanced overlay network features like subnet, QoS, static IP allocation, traffic mirroring, gateway, openflow-based network policy and service proxy.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,หน้าที่ cloud node controller ไม่ต้องอาศัยรายละเอียด Kube-OVN
+mc-25,DaemonSet,DaemonSet > How Daemon Pods are scheduled > Taints and Tolerations,"### Taints and Tolerations
+
+Although Daemon Pods respect
+[taints and tolerations](/docs/concepts/scheduling-eviction/taint-and-toleration/),
+the following tolerations are added to DaemonSet Pods automatically according to
+the related features.
+
+| Toleration Key | Effect | Version | Description |
+| ---------------------------------------- | ---------- | ------- | ----------- |
+| `node.kubernetes.io/not-ready` | NoExecute | 1.13+ | DaemonSet pods will not be evicted when there are node problems such as a network partition. |
+| `node.kubernetes.io/unreachable` | NoExecute | 1.13+ | DaemonSet pods will not be evicted when there are node problems such as a network partition. |
+| `node.kubernetes.io/disk-pressure` | NoSchedule | 1.8+ | |
+| `node.kubernetes.io/memory-pressure` | NoSchedule | 1.8+ | |
+| `node.kubernetes.io/unschedulable` | NoSchedule | 1.12+ | DaemonSet pods tolerate unschedulable attributes by default scheduler. |
+| `node.kubernetes.io/network-unavailable` | NoSchedule | 1.12+ | DaemonSet pods, who uses host network, tolerate network-unavailable attributes by default scheduler. |",Taints and Tolerations,Taints and Tolerations > Taint Nodes by Condition,"## Taint Nodes by Condition
+
+The node lifecycle controller automatically creates taints corresponding to
+Node conditions with `NoSchedule` effect.
+Similarly the scheduler does not check Node conditions; instead the scheduler checks taints. This assures that Node conditions don't affect what's scheduled onto the Node. The user can choose to ignore some of the Node's problems (represented as Node conditions) by adding appropriate Pod tolerations.
+
+The DaemonSet controller automatically adds the following `NoSchedule`
+tolerations to all daemons, to prevent DaemonSets from breaking.
+
+  * `node.kubernetes.io/memory-pressure`
+  * `node.kubernetes.io/disk-pressure`
+  * `node.kubernetes.io/out-of-disk` (*only for critical pods*)
+  * `node.kubernetes.io/unschedulable` (1.10 or later)
+  * `node.kubernetes.io/network-unavailable` (*host network only*)
+
+Adding these tolerations ensures backward compatibility. You can also add
+arbitrary tolerations to DaemonSets.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A แจกแจง tolerations และ effect ที่เพิ่มอัตโนมัติเอง; B ให้เหตุผลพื้นหลังและรายการที่ซ้ำกันบางส่วน
+mc-26,Ingress,Ingress > What is Ingress?,"## What is Ingress?
+
+[Ingress](/docs/reference/generated/kubernetes-api/[[param ""version""]]/#ingress-v1-networking-k8s-io) exposes HTTP and HTTPS routes from outside the cluster to
+services within the cluster.
+Traffic routing is controlled by rules defined on the Ingress resource.
+
+Here is a simple example where an Ingress sends all its traffic to one Service:
+
+graph LR;
+  client([client])-. Ingress-managed <br> load balancer .->ingress[Ingress];
+  ingress-->|routing rule|service[Service];
+  subgraph cluster
+  ingress;
+  service-->pod1[Pod];
+  service-->pod2[Pod];
+  end
+  classDef plain fill:#ddd,stroke:#fff,stroke-width:4px,color:#000;
+  classDef k8s fill:#326ce5,stroke:#fff,stroke-width:4px,color:#fff;
+  classDef cluster fill:#fff,stroke:#bbb,stroke-width:2px,color:#326ce5;
+  class ingress,service,pod1,pod2 k8s;
+  class client plain;
+  class cluster cluster;
+
+An Ingress may be configured to give Services externally-reachable URLs, load balance traffic, terminate SSL / TLS, and offer name-based virtual hosting. An [Ingress controller](/docs/concepts/services-networking/ingress-controllers) is responsible for fulfilling the Ingress, usually with a load balancer, though it may also configure your edge router or additional frontends to help handle the traffic.
+
+An Ingress does not expose arbitrary ports or protocols. Exposing services other than HTTP and HTTPS to the internet typically
+uses a service of type [Service.Type=NodePort](/docs/concepts/services-networking/service/#nodeport) or
+[Service.Type=LoadBalancer](/docs/concepts/services-networking/service/#loadbalancer).",Service,Service > Publishing Services (ServiceTypes) > Type LoadBalancer,"### Type LoadBalancer {#loadbalancer}
+
+On cloud providers which support external load balancers, setting the `type`
+field to `LoadBalancer` provisions a load balancer for your Service.
+The actual creation of the load balancer happens asynchronously, and
+information about the provisioned balancer is published in the Service's
+`.status.loadBalancer` field.
+For example:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-service
+spec:
+  selector:
+    app: MyApp
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 9376
+  clusterIP: 10.0.171.239
+  type: LoadBalancer
+status:
+  loadBalancer:
+    ingress:
+    - ip: 192.0.2.127
+```
+
+Traffic from the external load balancer is directed at the backend Pods. The cloud provider decides how it is load balanced.
+
+Some cloud providers allow you to specify the `loadBalancerIP`. In those cases, the load-balancer is created
+with the user-specified `loadBalancerIP`. If the `loadBalancerIP` field is not specified,
+the loadBalancer is set up with an ephemeral IP address. If you specify a `loadBalancerIP`
+but your cloud provider does not support the feature, the `loadbalancerIP` field that you
+set is ignored.
+
+Note:
+
+On **Azure**, if you want to use a user-specified public type `loadBalancerIP`, you first need
+to create a static type public IP address resource. This public IP address resource should
+be in the same resource group of the other automatically created resources of the cluster.
+For example, `MC_myResourceGroup_myAKSCluster_eastus`.
+
+Specify the assigned IP address as loadBalancerIP. Ensure that you have updated the securityGroupName in the cloud provider configuration file. For information about troubleshooting `CreatingLoadBalancerFailed` permission issues see, [Use a static IP address with the Azure Kubernetes Service (AKS) load balancer](https://docs.microsoft.com/en-us/azure/aks/static-ip) or [CreatingLoadBalancerFailed on AKS cluster with advanced networking](https://github.com/Azure/AKS/issues/357).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุ LoadBalancer เป็นทางเลือกสำหรับ protocol อื่นอย่างเพียงพอ; B เป็นรายละเอียดการ provision ที่ไม่จำเป็นต่อการเข้าใจ Ingress
+mc-27,Service,Service > Publishing Services (ServiceTypes) > Type ExternalName,"### Type ExternalName {#externalname}
+
+Services of type ExternalName map a Service to a DNS name, not to a typical selector such as
+`my-service` or `cassandra`. You specify these Services with the `spec.externalName` parameter.
+
+This Service definition, for example, maps
+the `my-service` Service in the `prod` namespace to `my.database.example.com`:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-service
+  namespace: prod
+spec:
+  type: ExternalName
+  externalName: my.database.example.com
+```
+
+Note:
+ExternalName accepts an IPv4 address string, but as a DNS names comprised of digits, not as an IP address. ExternalNames that resemble IPv4 addresses are not resolved by CoreDNS or ingress-nginx because ExternalName
+is intended to specify a canonical DNS name. To hardcode an IP address, consider using
+[headless Services](#headless-services).
+
+When looking up the host `my-service.prod.svc.cluster.local`, the cluster DNS Service
+returns a `CNAME` record with the value `my.database.example.com`. Accessing
+`my-service` works in the same way as other Services but with the crucial
+difference that redirection happens at the DNS level rather than via proxying or
+forwarding. Should you later decide to move your database into your cluster, you
+can start its Pods, add appropriate selectors or endpoints, and change the
+Service's `type`.
+
+Warning:
+You may have trouble using ExternalName for some common protocols, including HTTP and HTTPS. If you use ExternalName then the hostname used by clients inside your cluster is different from the name that the ExternalName references.
+
+For protocols that use hostnames this difference may lead to errors or unexpected responses. HTTP requests will have a `Host:` header that the origin server does not recognize; TLS servers will not be able to provide a certificate matching the hostname that the client connected to.
+
+Note:
+This section is indebted to the [Kubernetes Tips - Part
+1](https://akomljen.com/kubernetes-tips-part-1/) blog post from [Alen Komljen](https://akomljen.com/).",Dynamic Volume Provisioning,Dynamic Volume Provisioning > Enabling Dynamic Provisioning,"## Enabling Dynamic Provisioning
+
+To enable dynamic provisioning, a cluster administrator needs to pre-create
+one or more StorageClass objects for users.
+StorageClass objects define which provisioner should be used and what parameters
+should be passed to that provisioner when dynamic provisioning is invoked.
+The name of a StorageClass object must be a valid
+[DNS subdomain name](/docs/concepts/overview/working-with-objects/names#dns-subdomain-names).
+
+The following manifest creates a storage class ""slow"" which provisions standard
+disk-like persistent disks.
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: slow
+provisioner: kubernetes.io/gce-pd
+parameters:
+  type: pd-standard
+```
+
+The following manifest creates a storage class ""fast"" which provisions
+SSD-like persistent disks.
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: fast
+provisioner: kubernetes.io/gce-pd
+parameters:
+  type: pd-ssd
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย ExternalName และ CNAME พร้อม manifest เอง; dynamic provisioning ของ StorageClass ไม่เกี่ยวข้อง
+mc-28,Garbage collection for container images,Garbage collection for container images > Container Collection,"## Container Collection
+
+The policy for garbage collecting containers considers three user-defined variables. `MinAge` is the minimum age at which a container can be garbage collected. `MaxPerPodContainer` is the maximum number of dead containers every single
+pod (UID, container name) pair is allowed to have. `MaxContainers` is the maximum number of total dead containers. These variables can be individually disabled by setting `MinAge` to zero and setting `MaxPerPodContainer` and `MaxContainers` respectively to less than zero.
+
+Kubelet will act on containers that are unidentified, deleted, or outside of the boundaries set by the previously mentioned flags. The oldest containers will generally be removed first. `MaxPerPodContainer` and `MaxContainer` may potentially conflict with each other in situations where retaining the maximum number of containers per pod (`MaxPerPodContainer`) would go outside the allowable range of global dead containers (`MaxContainers`). `MaxPerPodContainer` would be adjusted in this situation: A worst case scenario would be to downgrade `MaxPerPodContainer` to 1 and evict the oldest containers. Additionally, containers owned by pods that have been deleted are removed once they are older than `MinAge`.
+
+Containers that are not managed by kubelet are not subject to container garbage collection.",Connecting Applications with Services,Connecting Applications with Services > Accessing the Service > Environment Variables,"### Environment Variables
+
+When a Pod runs on a Node, the kubelet adds a set of environment variables for
+each active Service. This introduces an ordering problem. To see why, inspect
+the environment of your running nginx Pods (your Pod name will be different):
+
+```shell
+kubectl exec my-nginx-3800858182-jr4a2 -- printenv | grep SERVICE
+```
+```
+KUBERNETES_SERVICE_HOST=10.0.0.1
+KUBERNETES_SERVICE_PORT=443
+KUBERNETES_SERVICE_PORT_HTTPS=443
+```
+
+Note there's no mention of your Service. This is because you created the replicas
+before the Service. Another disadvantage of doing this is that the scheduler might
+put both Pods on the same machine, which will take your entire Service down if
+it dies. We can do this the right way by killing the 2 Pods and waiting for the
+Deployment to recreate them. This time around the Service exists *before* the
+replicas. This will give you scheduler-level Service spreading of your Pods
+(provided all your nodes have equal capacity), as well as the right environment
+variables:
+
+```shell
+kubectl scale deployment my-nginx --replicas=0; kubectl scale deployment my-nginx --replicas=2;
+
+kubectl get pods -l run=my-nginx -o wide
+```
+```
+NAME READY STATUS RESTARTS AGE IP NODE
+my-nginx-3800858182-e9ihh 1/1 Running 0 5s 10.244.2.7 kubernetes-minion-ljyd
+my-nginx-3800858182-j4rm4 1/1 Running 0 5s 10.244.3.8 kubernetes-minion-905m
+```
+
+You may notice that the pods have different names, since they are killed and recreated.
+
+```shell
+kubectl exec my-nginx-3800858182-e9ihh -- printenv | grep SERVICE
+```
+```
+KUBERNETES_SERVICE_PORT=443
+MY_NGINX_SERVICE_HOST=10.0.162.149
+KUBERNETES_SERVICE_HOST=10.0.0.1
+MY_NGINX_SERVICE_PORT=80
+KUBERNETES_SERVICE_PORT_HTTPS=443
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบายตัวแปรและกฎ container garbage collection เอง; environment variables ของ Service ไม่เกี่ยวข้อง
+mc-29,Service,Service > Virtual IPs and service proxies > IPVS proxy mode,"### IPVS proxy mode {#proxy-mode-ipvs}
+
+[[feature-state for_k8s_version=""v1.11"" state=""stable""]]
+
+In `ipvs` mode, kube-proxy watches Kubernetes Services and Endpoints,
+calls `netlink` interface to create IPVS rules accordingly and synchronizes
+IPVS rules with Kubernetes Services and Endpoints periodically.
+This control loop ensures that IPVS status matches the desired
+state.
+When accessing a Service, IPVS directs traffic to one of the backend Pods.
+
+The IPVS proxy mode is based on netfilter hook function that is similar to
+iptables mode, but uses a hash table as the underlying data structure and works
+in the kernel space.
+That means kube-proxy in IPVS mode redirects traffic with lower latency than
+kube-proxy in iptables mode, with much better performance when synchronising
+proxy rules. Compared to the other proxy modes, IPVS mode also supports a
+higher throughput of network traffic.
+
+IPVS provides more options for balancing traffic to backend Pods;
+these are:
+
+* `rr`: round-robin
+* `lc`: least connection (smallest number of open connections)
+* `dh`: destination hashing
+* `sh`: source hashing
+* `sed`: shortest expected delay
+* `nq`: never queue
+
+Note:
+To run kube-proxy in IPVS mode, you must make IPVS available on
+the node before starting kube-proxy.
+
+When kube-proxy starts in IPVS proxy mode, it verifies whether IPVS
+kernel modules are available. If the IPVS kernel modules are not detected, then kube-proxy
+falls back to running in iptables proxy mode.
+
+![Services overview diagram for IPVS proxy](/images/docs/services-ipvs-overview.svg)
+
+In these proxy models, the traffic bound for the Service's IP:Port is
+proxied to an appropriate backend without the clients knowing anything
+about Kubernetes or Services or Pods.
+
+If you want to make sure that connections from a particular client
+are passed to the same Pod each time, you can select the session affinity based
+on the client's IP addresses by setting `service.spec.sessionAffinity` to ""ClientIP""
+(the default is ""None"").
+You can also set the maximum session sticky time by setting
+`service.spec.sessionAffinityConfig.clientIP.timeoutSeconds` appropriately.
+(the default value is 10800, which works out to be 3 hours).",Device Plugins,Device Plugins > Device Plugin integration with the Topology Manager,"## Device Plugin integration with the Topology Manager
+
+[[feature-state for_k8s_version=""v1.18"" state=""beta""]]
+
+The Topology Manager is a Kubelet component that allows resources to be co-ordinated in a Topology aligned manner. In order to do this, the Device Plugin API was extended to include a `TopologyInfo` struct.
+
+```gRPC
+message TopologyInfo {
+	repeated NUMANode nodes = 1;
+}
+
+message NUMANode {
+    int64 ID = 1;
+}
+```
+Device Plugins that wish to leverage the Topology Manager can send back a populated TopologyInfo struct as part of the device registration, along with the device IDs and the health of the device. The device manager will then use this information to consult with the Topology Manager and make resource assignment decisions.
+
+`TopologyInfo` supports a `nodes` field that is either `nil` (the default) or a list of NUMA nodes. This lets the Device Plugin publish that can span NUMA nodes.
+
+An example `TopologyInfo` struct populated for a device by a Device Plugin:
+
+```
+pluginapi.Device{ID: ""25102017"", Health: pluginapi.Healthy, Topology:&pluginapi.TopologyInfo{Nodes: []*pluginapi.NUMANode{&pluginapi.NUMANode{ID: 0,},}}}
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A อธิบาย IPVS proxy mode และข้อกำหนดเอง; Topology Manager ของ device plugin ไม่เกี่ยวข้อง
+mc-30,Service,Service > Publishing Services (ServiceTypes) > Type LoadBalancer > Disabling load balancer NodePort allocation,"#### Disabling load balancer NodePort allocation {#load-balancer-nodeport-allocation}
+
+[[feature-state for_k8s_version=""v1.20"" state=""alpha""]]
+
+Starting in v1.20, you can optionally disable node port allocation for a Service Type=LoadBalancer by setting
+the field `spec.allocateLoadBalancerNodePorts` to `false`. This should only be used for load balancer implementations
+that route traffic directly to pods as opposed to using node ports. By default, `spec.allocateLoadBalancerNodePorts`
+is `true` and type LoadBalancer Services will continue to allocate node ports. If `spec.allocateLoadBalancerNodePorts`
+is set to `false` on an existing Service with allocated node ports, those node ports will NOT be de-allocated automatically.
+You must explicitly remove the `nodePorts` entry in every Service port to de-allocate those node ports.
+You must enable the `ServiceLBNodePortControl` feature gate to use this field.",Service,Service > Publishing Services (ServiceTypes) > Type LoadBalancer > Internal load balancer,"#### Internal load balancer
+
+In a mixed environment it is sometimes necessary to route traffic from Services inside the same
+(virtual) network address block.
+
+In a split-horizon DNS environment you would need two Services to be able to route both external and internal traffic to your endpoints.
+
+To set an internal load balancer, add one of the following annotations to your Service
+depending on the cloud Service provider you're using.
+
+Select one of the tabs.
+
+```yaml
+[...]
+metadata:
+    name: my-service
+    annotations:
+        cloud.google.com/load-balancer-type: ""Internal""
+[...]
+```
+
+```yaml
+[...]
+metadata:
+    name: my-service
+    annotations:
+        service.beta.kubernetes.io/aws-load-balancer-internal: ""true""
+[...]
+```
+
+```yaml
+[...]
+metadata:
+    name: my-service
+    annotations:
+        service.beta.kubernetes.io/azure-load-balancer-internal: ""true""
+[...]
+```
+
+```yaml
+[...]
+metadata:
+    name: my-service
+    annotations:
+        service.kubernetes.io/ibm-load-balancer-cloud-provider-ip-type: ""private""
+[...]
+```
+
+```yaml
+[...]
+metadata:
+    name: my-service
+    annotations:
+        service.beta.kubernetes.io/openstack-internal-load-balancer: ""true""
+[...]
+```
+
+```yaml
+[...]
+metadata:
+    name: my-service
+    annotations:
+        service.beta.kubernetes.io/cce-load-balancer-internal-vpc: ""true""
+[...]
+```
+
+```yaml
+[...]
+metadata:
+  annotations:
+    service.kubernetes.io/qcloud-loadbalancer-internal-subnetid: subnet-xxxxx
+[...]
+```
+
+```yaml
+[...]
+metadata:
+  annotations:
+    service.beta.kubernetes.io/alibaba-cloud-loadbalancer-address-type: ""intranet""
+[...]
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains? / ถ้าผู้อ่านเห็นแค่ A โดยไม่มี B จะเข้าใจหรือทำตาม A ได้ไม่ครบหรือไม่",no,A ระบุวิธีปิด NodePort allocation และ feature gate ครบแล้ว; annotation สำหรับ internal load balancer ใน B เป็นคนละการตั้งค่า

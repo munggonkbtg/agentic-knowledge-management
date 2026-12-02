@@ -138,6 +138,12 @@ Each item says who decided it. Anything not listed follows the plan as written.
     Because groups are sampled at different rates, the report gives precision/recall per group as well as overall;
     the overall row is not a corpus-wide rate. The stop rule is still read from the overall precision, as in the plan.
 
+49. **Change (user, 2026-12-02): the labelled sheets are committed** (`model_check/sheet.csv`,
+    `batch2_sheet.csv`, `sheet_meta.json`), replacing the "back up outside Git" part of decision 41, so the run
+    machine gets the gold labels with `git pull`. The labels and notes are the user's own judgements on public
+    Kubernetes docs (no personal data). Per-reviewer copies (`sheet_<name>.csv`), `results/` and `report.json` stay
+    local. Git history is now the backup; never rewrite those files without a new commit.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

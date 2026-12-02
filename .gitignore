@@ -28,8 +28,12 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
-# model check: sheets hold the human gold labels -> back up outside Git; only the report is committed
+# model check: report, pairs and the human-labelled sheets are committed (decision 49); results/ stay local
 model_check/*
 !model_check/report.md
 # the 30 pairs (section ids + group, no labels) so the run machine uses the same pairs
 !model_check/pairs.jsonl
+# human gold labels (sheet = mc-01..30, batch2 = mc-31..70) and how the pairs were sampled
+!model_check/sheet.csv
+!model_check/batch2_sheet.csv
+!model_check/sheet_meta.json

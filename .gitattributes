@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.png binary
+# labelled sheets: keep the bytes exactly as the reviewer saved them
+model_check/*.csv -text
