@@ -69,7 +69,36 @@ def main(argv: list[str] | None = None) -> int:
     mcr.add_argument("--repeat", type=int, default=0, help="0 = main run; 1, 2, ... = stability re-runs")
     mrep = sub.add_parser("model-check-report", help="summarise all variant runs against the human labels")
     mrep.add_argument("--candidates-file", default=None, help="candidates.jsonl used for the G4 time estimate")
+    ing = sub.add_parser("ingest", help="raw markdown dataset folder -> corpus files (documents, units, edges)")
+    ing.add_argument("--dataset", required=True, help="dataset folder: docs/ (+ dataset.yaml, site files)")
+    ing.add_argument("--out", default=None, help="output folder (default: output/<run_id>/corpus from --config)")
+    par = sub.add_parser("parity-check", help="compare an ingest output with a reference corpus (e.g. v0.2)")
+    par.add_argument("--corpus", required=True, help="ingest output folder")
+    par.add_argument("--against", required=True, help="reference folder with documents/units/edges.jsonl")
     args = p.parse_args(argv)
+
+    if args.stage == "parity-check":
+        from pathlib import Path
+
+        from depgraph.pipeline.parity import parity_check
+
+        res = parity_check(Path(args.corpus), Path(args.against))
+        print(json.dumps(res, indent=2, ensure_ascii=False)[:20000])
+        return 0 if res["identical"] else 3
+
+    if args.stage == "ingest":
+        from pathlib import Path
+
+        from depgraph.pipeline.ingest import IngestError, run_ingest
+
+        out = Path(args.out) if args.out else load_config(args.config).out_dir / "corpus"
+        try:
+            stats = run_ingest(Path(args.dataset), out)
+        except IngestError as e:
+            print(e.code, file=sys.stderr)
+            return 2
+        _print_summary(stats)
+        return 0
 
     cfg = load_config(args.config)
 

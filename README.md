@@ -7,9 +7,11 @@ Pilot that builds a **document dependency graph** (Document / Section nodes; `CO
 - Plan: [`docs/pilot_plan.md`](docs/pilot_plan.md)
 - Changes from the plan and data-driven decisions: [`docs/decisions.md`](docs/decisions.md)
 - Code audit and the 2026-12 restructure: [`docs/audit_2026-12.md`](docs/audit_2026-12.md)
+- Redesign (raw markdown in, dataset-agnostic engine): [`docs/redesign_plan.md`](docs/redesign_plan.md) — phase 1 done
 
 | Stage | Status | Command |
 | --- | --- | --- |
+| Ingest raw markdown → corpus (phase 1; G1 does not read it yet) | done, byte-identical to v0.2 on K8s T0 | `uv run depgraph ingest --dataset <folder> [--out <dir>]` |
 | G0 corpus check | done | `uv run depgraph --config config/dev.yaml g0 [--no-env]` |
 | G1 structural nodes/edges | done | `uv run depgraph --config config/dev.yaml g1 [--force]` |
 | G2 embedding + RELATED | done | `uv run depgraph --config config/dev.yaml g2 [--force]` |
@@ -63,10 +65,14 @@ first calls (G3/G4) or failed Neo4j checks (G5); 4 post-G4 checkpoint not met.
 src/depgraph/
   cli.py          the `depgraph` command: parses arguments, loads the config, runs one stage, maps exit codes
   config.py       YAML -> validated pydantic models; unknown keys are an error
-  core/           pure logic, no I/O: output schemas and ids, evidence check, term matching, RELATED rules, stats
-  infra/          the outside world: JSON(L) files, run records, dataset, tokenizer, Ollama + SQLite cache (llm),
+  core/           pure logic, no I/O: output schemas and ids, evidence check, term matching, RELATED rules, stats,
+                  link masking; markdown/ (sections, blocks, links, edges), dialects/ (commonmark, hugo),
+                  dataset_spec.py (dataset.yaml) and scope.py (which files are documents)
+  infra/          the outside world: JSON(L) files, run records, dataset, dataset folders (source.py), tokenizer,
+                  Ollama + SQLite cache (llm),
                   e5 embeddings (torch imported lazily), Neo4j (credentials, Cypher, batched loads)
-  pipeline/       one module per stage (g0_corpus ... g5_neo4j) plus shared helpers (common.py, depends.py)
+  pipeline/       one module per stage (ingest, g0_corpus ... g5_neo4j) plus shared helpers (common.py,
+                  depends.py) and parity.py (compare an ingest output with a reference corpus)
   model_check/    the human-labelled sheet (sheet.py) and the variant runner / report (run.py)
 tests/            pytest; no Ollama, GPU, model download or Neo4j needed (fakes in conftest.py / test_stages.py)
 config/ prompts/ docs/ model_check/   configs, versioned prompts, plan + decisions, the committed gold labels
@@ -82,7 +88,7 @@ the tests replace them with small fakes.
 
 ```
 uv sync --extra embed            # without --extra embed, uv removes torch from .venv
-uv run pytest                    # 128 tests, ~5 s; add --cov=depgraph for coverage
+uv run pytest                    # 157 tests, ~5 s; add --cov=depgraph for coverage
 uv run ruff check .              # lint (pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify)
 uv run ruff format .             # formatting, line length 120
 uv run mypy                      # type check of src/depgraph (all functions annotated)

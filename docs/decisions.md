@@ -176,6 +176,29 @@ Each item says who decided it. Anything not listed follows the plan as written.
     G1 (177 node texts change on `concepts/`, 11 on `dev-pods-01`); G2 re-embeds, G3/G4 make new LLM calls only for
     pairs that include a changed section (the cache key holds the filled prompt), and G5 reloads.
 
+## Redesign phase 1: ingest raw markdown (2026-12-02)
+
+52. **The markdown parser moved into this repository; dataset rules became data.** Plan: `docs/redesign_plan.md`
+    (user-approved: kms-dataset keeps raw markdown and evaluation data only; K8s as the T0 snapshot; ids must stay
+    those of v0.2). kmsdata's `parse.py`, `mdtext.py`, `links.py` and `graph.build_edges` were ported nearly
+    line by line into `core/markdown/` (dialect-free) and `core/dialects/hugo.py`; a plain `commonmark` dialect
+    (file-path links) is the default for folders without `dataset.yaml`. Every K8s constant (scope exclusions,
+    `content/en/`, `/docs/`, `kubernetes.io`, glossary folder, API-reference prefix, i18n file) is a field of
+    `dataset.yaml` (`core/dataset_spec.py`); the draft for K8s is `docs/datasets/k8s-t0.dataset.yaml`.
+    **Gate met:** `ingest` on `content/en/docs/` at `t0_sha` (736 files, exported with `git archive`) plus
+    `i18n/en.toml` gives `documents.jsonl` (419), `units.jsonl` (19,433) and `edges.jsonl` (21,321)
+    byte-identical to kms-dataset v0.2 (`depgraph parity-check`, exit 0). v0.2 quirks kept on purpose: no
+    redirects (v0.2 looked for `static/_redirects.base`, which does not exist at T0; the file there is
+    `static/_redirects`), i18n strings from T0, the URL index built from every markdown file under `docs/`
+    including out-of-scope ones. Dropped: the `static_generated` link class (it only split unresolved links into
+    two counters; edges are the same). New dependencies: `markdown-it-py` (was already locked at 4.3.0 through
+    another package, same as kms-dataset) and `tiktoken` 0.14.0 (`n_tokens`, `o200k_base`). G0/G1 still read
+    kms-dataset's processed files; switching them to the ingest output is phase 2. Two changes for datasets other
+    than K8s (found by running the CLI): a leading UTF-8 BOM is dropped when a file is read (it hid `---` front
+    matter, so the title was lost and the front matter became a section; K8s T0 has no BOM file, parity holds), and
+    setup problems (no `docs/`, invalid or unreadable `dataset.yaml`, no document in scope) stop with a one-line
+    `STOP:` message and exit code 2, before anything is written.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

@@ -13,6 +13,8 @@ dependencies = [
     "tokenizers>=0.19",
     "sentencepiece>=0.2",
     "numpy>=1.26",
+    "markdown-it-py>=4.3,<5",
+    "tiktoken>=0.14,<0.15",
 ]
 
 [project.optional-dependencies]

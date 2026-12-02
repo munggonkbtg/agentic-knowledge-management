@@ -45,6 +45,20 @@ def write_jsonl(path: Path, records: Iterable[BaseModel | dict], model: type[Bas
     return len(rows)
 
 
+def write_jsonl_ordered(path: Path, rows: Iterable[dict[str, Any]]) -> int:
+    """Write rows as given (order and key order kept, no validation), atomically. For the corpus files, whose
+    layout matches kms-dataset v0.2 byte for byte."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    n = 0
+    with tmp.open("w", encoding="utf-8", newline="\n") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            n += 1
+    os.replace(tmp, path)
+    return n
+
+
 def write_json(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")

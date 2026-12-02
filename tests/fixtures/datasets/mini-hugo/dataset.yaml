@@ -1,0 +1,12 @@
+name: mini-hugo
+domain: Widgets
+id_prefix: content/en/docs/
+dialect: hugo
+source: {sha: abc123}
+scope:
+  exclude: ["glossary/**"]
+  exclude_front_matter_true: [headless]
+  exclude_readme: true
+hugo:
+  site_hosts: [example.org]
+  glossary_dir: content/en/docs/glossary/

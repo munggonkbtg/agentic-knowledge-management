@@ -1,0 +1,179 @@
+"""Parsing and link extraction (ported from kms-dataset tests/test_parse_graph.py and test_mdtext.py)."""
+
+from __future__ import annotations
+
+from depgraph.core.dataset_spec import DatasetSpec, HugoOptions
+from depgraph.core.dialects import SiteData, build_dialect
+from depgraph.core.dialects import hugo as hd
+from depgraph.core.markdown.links import build_edges, corpus_edge_id
+from depgraph.core.markdown.parse import parse_document
+from depgraph.core.markdown.text import classify_href, reference_defs, split_front_matter
+
+I18N_TOML = '[note]\nother = "Note:"\n\n[whatsnext_heading]\nother = "What\'s next"\n'
+OPTS = HugoOptions(
+    site_hosts=["kubernetes.io", "www.kubernetes.io"],
+    glossary_dir="content/en/docs/reference/glossary/",
+    api_reference_prefix="/docs/reference/kubernetes-api/",
+)
+SPEC = DatasetSpec(name="t", dialect="hugo", id_prefix="content/en/docs/", hugo=OPTS)
+
+DOC = """---
+title: Pods
+weight: 10
+---
+
+<!-- overview -->
+
+Intro with {{< glossary_tooltip text="containers" term_id="container" >}}.
+
+## Using Pods {#use}
+
+{{< note >}}
+Run a [runtime](/docs/setup/cri/) first.
+{{< /note >}}
+
+```yaml
+# not a heading
+kind: Pod
+```
+
+### Details
+
+{{< codenew file="pods/simple-pod.yaml" >}}
+
+## {{% heading "whatsnext" %}}
+
+* [Lifecycle](/docs/concepts/pod-lifecycle/)
+"""
+
+
+def words(text: str) -> int:
+    return len(text.split())
+
+
+def dialect(front_matter=None):
+    return build_dialect(SiteData(SPEC, front_matter or {}, {"i18n/en.toml": I18N_TOML}))
+
+
+def _parse():
+    return parse_document("content/en/docs/pods.md", DOC, "sha0", words, dialect())
+
+
+def test_split_front_matter():
+    fm, body, err = split_front_matter("---\ntitle: Pods\nweight: 10\n---\n\n# Hi\n")
+    assert err is None and fm == {"title": "Pods", "weight": 10} and body.strip() == "# Hi"
+    assert split_front_matter("# no fm")[2] == "no_front_matter"
+    assert split_front_matter("+++\ntitle = 'x'\n+++\n")[2] == "toml_front_matter"
+
+
+def test_sections_reconstruct_body_and_ids():
+    doc, units = _parse()
+    body = DOC.split("---\n", 2)[2]
+    secs = [u for u in units if u["unit_type"] == "section"]
+    assert "".join(s["raw_text"] for s in secs) == body
+    assert [s["unit_id"].split("#", 1)[1] for s in secs] == ["_intro", "using-pods", "using-pods/details", "whats-next"]
+    assert secs[1]["anchor"] == "use" and secs[3]["heading_path"] == ["Pods", "What's next"]
+    assert secs[2]["parent_id"] == secs[1]["unit_id"]
+    assert doc["n_units"] == len(units) and len({u["unit_id"] for u in units}) == len(units)
+    assert doc["snapshot_sha"] == "sha0" and doc["front_matter"] == {"title": "Pods", "weight": 10}
+
+
+def test_shortcode_handling_and_note_merge():
+    _, units = _parse()
+    by_id = {u["unit_id"].split("#", 1)[1] if "#" in u["unit_id"] else "doc": u for u in units}
+    assert by_id["_intro#p1"]["text"] == "Intro with containers."
+    # the note opener is merged into the block it wraps, the closer is dropped from the text
+    assert by_id["using-pods#p1"]["text"] == "Note:\nRun a [runtime](/docs/setup/cri/) first."
+    assert by_id["using-pods#c2"]["unit_type"] == "code_block"
+    assert by_id["using-pods/details#p1"]["text"] == '[[codenew file="pods/simple-pod.yaml"]]'
+    assert all(u["text"] for u in units)
+
+
+def test_duplicate_headings_get_suffixes():
+    _, units = parse_document("d.md", "# A\n\nx\n\n# A\n\ny\n", None, words, dialect())
+    secs = [u for u in units if u["unit_type"] == "section"]
+    assert [s["unit_id"] for s in secs] == ["d.md#a", "d.md#a~2"]
+    assert [s["anchor"] for s in secs] == ["a", "a-1"]
+
+
+def test_escaped_shortcode_kept_literally():
+    assert hd.render_shortcodes("{{</* note */>}}", {}, OPTS) == "{{< note >}}"
+
+
+def test_parse_is_deterministic():
+    assert _parse() == _parse()
+
+
+def test_shortcodes():
+    scs = hd.find_shortcodes('{{< glossary_tooltip text="Pods" term_id="pod" >}} {{< note >}}x{{< /note >}}')
+    assert [s.name for s in scs] == ["glossary_tooltip", "note", "note"]
+    assert scs[0].params["term_id"] == "pod" and scs[2].closing
+
+
+def test_extract_links_ref_in_destination_and_reference_style():
+    raw = 'See [ObjectMeta]({{< ref "../definitions/meta#ObjectMeta" >}}) and [svc][s].\n'
+    links = hd.extract_links(raw, reference_defs(raw + "\n[s]: /docs/concepts/service/\n"), OPTS)
+    kinds = [(ln["kind"], ln["href"]) for ln in links]
+    assert ("shortcode_ref", "../definitions/meta#ObjectMeta") in kinds
+    assert ("site_path_docs", "/docs/concepts/service/") in kinds
+
+
+def test_doc_url_classify_resolve():
+    root = "content/en/"
+    assert hd.doc_url("content/en/docs/concepts/workloads/pods/_index.md", root) == "/docs/concepts/workloads/pods/"
+    assert hd.doc_url("content/en/docs/concepts/overview/components.md", root) == "/docs/concepts/overview/components/"
+    hosts = ("kubernetes.io",)
+    assert classify_href("https://kubernetes.io/docs/x/", "/docs/", hosts) == "absolute_url_to_docs"
+    assert classify_href("https://kubernetes.io/docs/x/") == "external"  # no site configured
+    assert classify_href("/docs/x", "/docs/") == "site_path_docs"
+    assert hd.resolve_href("../b/#sec", "/docs/a/page/", OPTS) == ("/docs/a/b/", "sec")
+
+
+def _resolver():
+    idx = {
+        "/docs/a/page/": "content/en/docs/a/page.md",
+        "/docs/ref/definitions/meta/": "content/en/docs/ref/definitions/meta.md",
+        "/docs/ref/new/lease/": "content/en/docs/ref/new/lease.md",
+    }
+    redirects = ({"/docs/ref/old/lease/": "/docs/ref/new/lease/"}, [])
+    return hd.Resolver(idx, redirects, {"pod": "content/en/docs/reference/glossary/pod.md"}, OPTS)
+
+
+def test_resolver_ref_relative_to_file_dir():
+    r = _resolver()
+    assert r.resolve("shortcode_ref", "../definitions/meta#X", "content/en/docs/ref/core/pod.md") == (
+        "content/en/docs/ref/definitions/meta.md",
+        "url_index",
+    )
+
+
+def test_resolver_redirect_glossary_unresolved_external():
+    r = _resolver()
+    page = "content/en/docs/a/page.md"
+    assert r.resolve("site_path_docs", "/docs/ref/old/lease/", page)[1] == "redirect"
+    assert r.resolve("shortcode_glossary_tooltip", "Pod", page)[1] == "glossary"
+    assert r.resolve("site_path_docs", "/docs/nowhere/", page)[1] == "unresolved"
+    assert r.resolve("external", "https://etcd.io/", page)[1] == "external"
+
+
+def test_url_index_aliases_and_redirect_rules():
+    a = "content/en/docs/a.md"
+    idx = hd.build_url_index({a: {"aliases": ["/docs/old-a/"], "slug": "alpha"}}, "content/en/")
+    assert idx == {"/docs/a/": a, "/docs/old-a/": a, "/docs/alpha/": a}
+    exact, splat = hd.parse_redirects("# comment\n/docs/x/ /docs/y/ 301\n/docs/old/* /docs/new/:splat\n")
+    assert exact == {"/docs/x/": "/docs/y/"} and splat == [("/docs/old/", "/docs/new/")]
+
+
+def test_build_edges_contains_references_anchor():
+    a_id, b_id = "content/en/docs/a.md", "content/en/docs/b.md"
+    a = "---\ntitle: A\n---\n\nSee [b](/docs/b/#two) and [ext](https://x.org/).\n"
+    b = "---\ntitle: B\n---\n\n## Two\n\ntext\n"
+    d = dialect({a_id: {"title": "A"}, b_id: {"title": "B"}})
+    units = parse_document(a_id, a, None, words, d)[1] + parse_document(b_id, b, None, words, d)[1]
+    edges, unresolved, stats = build_edges({a_id: a, b_id: b}, units, d)
+    refs = [e for e in edges if e["edge_type"] == "REFERENCES"]
+    assert [(e["source"], e["target"]) for e in refs] == [(a_id + "#_intro#p1", b_id + "#two")]
+    assert refs[0]["edge_id"] == corpus_edge_id(refs[0]["source"], refs[0]["target"], "REFERENCES")
+    assert refs[0]["evidence"]["anchor_resolved"] is True and refs[0]["cross_document"] is True
+    assert stats["method:external"] == 1 and not unresolved
+    assert {e["edge_type"] for e in edges} == {"CONTAINS", "REFERENCES"}
