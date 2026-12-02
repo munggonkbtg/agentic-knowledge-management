@@ -26,7 +26,13 @@ embed = [
 depgraph = "depgraph.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8",
+    "pytest-cov>=5",
+    "ruff>=0.8",
+    "types-pyyaml>=6",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -37,6 +43,38 @@ packages = ["src/depgraph"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["depgraph"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["depgraph"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+packages = ["depgraph"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+# optional heavy extras (embed) ship without type information
+module = ["torch", "torch.*", "sentence_transformers", "sentence_transformers.*", "transformers", "transformers.*"]
+ignore_missing_imports = true
 
 # CUDA build of torch on Windows/Linux; macOS uses the default PyPI wheel (MPS)
 [tool.uv.sources]

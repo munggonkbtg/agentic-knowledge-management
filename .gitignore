@@ -37,3 +37,10 @@ model_check/*
 !model_check/sheet.csv
 !model_check/batch2_sheet.csv
 !model_check/sheet_meta.json
+
+# tool caches and coverage output
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
