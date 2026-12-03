@@ -23,8 +23,7 @@ T0 snapshot in [kms-dataset](https://github.com/Munggon221133/kms-dataset) (`kub
 ## Setup (same on Windows and macOS)
 
 ```
-git clone https://github.com/Munggon221133/kms-dataset.git      # next to this repo
-git -C kms-dataset checkout redesign/raw-markdown          # v0.1 layout (untagged; main once merged)
+git clone https://github.com/Munggon221133/kms-dataset.git      # next to this repo; main has the v0.1 layout
 git clone https://github.com/munggonkbtg/agentic-knowledge-management.git
 cd agentic-knowledge-management
 uv sync --extra embed      # torch + sentence-transformers, needed from G2 on
