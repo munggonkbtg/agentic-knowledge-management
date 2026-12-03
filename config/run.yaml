@@ -9,6 +9,7 @@ llm:
   api: ollama                            # native /api/chat: /v1 ignores num_ctx and has no top_k (decisions #19)
   base_url: http://localhost:11434
   model: qwen3.8:27b-q4_K_M              # CONFIRM exact tag with `ollama list` on the M3 Pro
+  api_key_header: x-bf-vk                # carries LLM_API_KEY from .env (only sent when it is set)
   revision: null                         # Hugging Face commit hash, if known
   thinking: false
   reasoning_effort: null

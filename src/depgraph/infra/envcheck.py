@@ -14,6 +14,8 @@ from depgraph.config import Config
 from depgraph.infra.llm import (
     ERROR_TEXT_CHARS,
     LLMError,
+    auth_headers,
+    auth_summary,
     chat_body,
     http_timeout,
     models_url,
@@ -31,11 +33,14 @@ SMOKE_NUM_PREDICT = 16  # enough tokens for the one-word smoke answer
 def check_llm(cfg: Config) -> dict[str, Any]:
     """Is the LLM server reachable, does it serve llm.model, and does one tiny chat call work?"""
     llm = cfg.llm
-    out: dict[str, Any] = {"api": llm.api, "base_url": llm.base_url, "model": llm.model}
+    out: dict[str, Any] = {"api": llm.api, "base_url": llm.base_url, "model": llm.model, "auth": auth_summary(cfg)}
+    headers = auth_headers(cfg)
     if cfg.env_overrides:
         out["from_env"] = cfg.env_overrides
     try:
-        r = httpx.get(models_url(llm), timeout=httpx.Timeout(MODELS_TIMEOUT_S, connect=llm.connect_timeout_s))
+        r = httpx.get(
+            models_url(llm), timeout=httpx.Timeout(MODELS_TIMEOUT_S, connect=llm.connect_timeout_s), headers=headers
+        )
     except httpx.TransportError as e:
         out["ok"] = False
         out["error"] = unreachable_message(llm, cfg.config_file, 1, e)
@@ -43,6 +48,8 @@ def check_llm(cfg: Config) -> dict[str, Any]:
     if r.status_code >= 400:
         out["ok"] = False
         out["error"] = f"HTTP {r.status_code} from {models_url(llm)}: {r.text[:ERROR_TEXT_CHARS]}"
+        if r.status_code in (401, 403):
+            out["error"] += f" (set LLM_API_KEY in .env; it is sent in header {llm.api_key_header})"
         if llm.api == "openai" and r.status_code == 404:
             out["error"] += " (for an OpenAI-compatible server LLM_BASE_URL usually ends in /v1)"
         return out
@@ -64,7 +71,7 @@ def check_llm(cfg: Config) -> dict[str, Any]:
     t0 = time.perf_counter()
     try:
         # same retries as the pipeline: the first call may fail while the server is still loading the model
-        with httpx.Client(timeout=http_timeout(llm)) as http:
+        with httpx.Client(timeout=http_timeout(llm), headers=headers) as http:
             data, seconds = post_chat(http, llm, body, cfg.config_file)
         ans = parse_answer(llm, data)
     except LLMError as e:

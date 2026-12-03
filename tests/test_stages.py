@@ -108,7 +108,7 @@ def run_cfg(cfg: Config) -> Config:
 def ollama(monkeypatch: pytest.MonkeyPatch) -> Callable[[Judge], FakeOllama]:
     def install(judge: Judge) -> FakeOllama:
         fake = FakeOllama(judge)
-        monkeypatch.setattr(llm.httpx, "Client", lambda timeout: fake)
+        monkeypatch.setattr(llm.httpx, "Client", lambda timeout, headers: fake)
         return fake
 
     return install

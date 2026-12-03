@@ -235,3 +235,24 @@ def test_openai_cache_key_differs_from_ollama_and_ignores_base_url(client: LLMCl
 def test_openai_unload_is_a_no_op(oai: LLMClient):
     oai.http = ScriptedHTTP()  # type: ignore[assignment]  # any HTTP call would fail the test
     oai.unload()
+
+
+# ---------------------------------------------------------------- API key (decision 58)
+
+
+def test_no_api_key_sends_no_auth_header(cfg: Config):
+    assert llm.auth_headers(cfg) == {}
+
+
+def test_api_key_goes_in_the_configured_header_and_never_into_the_config(make_config, tmp_path):
+    (tmp_path / ".env").write_text("LLM_API_KEY=sk-test-123\nLLM_API_KEY_HEADER=x-bf-vk\n", encoding="utf-8")
+    cfg = make_config()
+    assert llm.auth_headers(cfg) == {"x-bf-vk": "sk-test-123"}
+    assert "sk-test-123" not in json.dumps(cfg.dump())
+    with LLMClient(cfg) as c:
+        assert c.http.headers["x-bf-vk"] == "sk-test-123"
+
+
+def test_authorization_header_uses_bearer(make_config, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LLM_API_KEY", "sk-shell")
+    assert llm.auth_headers(make_config()) == {"Authorization": "Bearer sk-shell"}

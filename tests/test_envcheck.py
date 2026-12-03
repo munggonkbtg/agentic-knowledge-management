@@ -23,8 +23,9 @@ def install(monkeypatch: pytest.MonkeyPatch, models: Any, *chat: Any) -> list[st
     """models: the models-list response (dict, int status or exception); chat: scripted chat responses."""
     gets: list[str] = []
 
-    def fake_get(url: str, timeout: Any) -> httpx.Response:
+    def fake_get(url: str, timeout: Any, headers: dict[str, str]) -> httpx.Response:
         gets.append(url)
+        sent_headers.append(headers)
         if isinstance(models, Exception):
             raise models
         if isinstance(models, int):
@@ -33,8 +34,11 @@ def install(monkeypatch: pytest.MonkeyPatch, models: Any, *chat: Any) -> list[st
 
     monkeypatch.setattr(envcheck.httpx, "get", fake_get)
     scripted = ScriptedHTTP(*chat)
-    monkeypatch.setattr(envcheck.httpx, "Client", lambda timeout: _Ctx(scripted))
+    monkeypatch.setattr(envcheck.httpx, "Client", lambda timeout, headers: _Ctx(scripted))
     return gets
+
+
+sent_headers: list[dict[str, str]] = []  # headers of every models GET, across tests
 
 
 class _Ctx:
@@ -110,3 +114,18 @@ def test_cli_stage_with_unreachable_llm_exits_2_without_traceback(
     assert cli.main(["--config", str(cfg.config_file), "g3"]) == 2
     err = capsys.readouterr().err
     assert err.startswith("LLM error: cannot reach the LLM") and "Traceback" not in err
+
+
+def test_api_key_header_is_sent_and_not_reported(make_config, tmp_path, monkeypatch: pytest.MonkeyPatch):
+    (tmp_path / ".env").write_text("LLM_API_KEY=sk-test-123\nLLM_API_KEY_HEADER=x-bf-vk\n", encoding="utf-8")
+    cfg = make_config(llm={"api": "openai", "base_url": "http://llm.invalid:8000/v1"})
+    install(monkeypatch, {"data": [{"id": "test-model:q4"}]}, openai_answer("OK"))
+    res = check_llm(cfg)
+    assert res["ok"] and sent_headers[-1] == {"x-bf-vk": "sk-test-123"}
+    assert res["auth"] == "LLM_API_KEY in header x-bf-vk" and "sk-test-123" not in str(res)
+
+
+def test_401_hints_at_the_api_key(cfg: Config, monkeypatch: pytest.MonkeyPatch):
+    install(monkeypatch, 401)
+    res = check_llm(cfg)
+    assert res["ok"] is False and "LLM_API_KEY" in res["error"]

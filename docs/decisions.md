@@ -270,7 +270,16 @@ Each item says who decided it. Anything not listed follows the plan as written.
     the URL, so moving a server keeps the cache. Connect timeout (`connect_timeout_s`, 10 s) is separate from the
     generation timeout (`timeout_s`), and `max_attempts`/`retry_backoff_s` moved from code constants into the
     config; an unreachable server ends a stage with exit 2 and a message naming the URL, the VPN and
-    `LLM_BASE_URL`. No API key: the server needs none (researcher, 2026-12-02).
+    `LLM_BASE_URL`. No API key: the server needs none (researcher, 2026-12-02). Superseded on the key by 58.
+
+58. **LLM API key from `.env`, sent in a configurable header.** The OpenAI-compatible endpoint now needs a key in
+    header `x-bf-vk` (researcher, 2026-12-03). `LLM_API_KEY` (repo `.env` first, then the shell) is read by
+    `llm_api_key()` when an HTTP client is built and never enters `Config`, so `runs/<run_id>/config.json`,
+    `env_overrides` and `check-llm` output never hold it (`check-llm` reports only `auth`: the header name).
+    The header name is `llm.api_key_header` (yaml; `x-bf-vk` in all three configs, default `Authorization`, which
+    sends `Bearer <key>`), overridable per machine with `LLM_API_KEY_HEADER`. No key set → no header sent, so local
+    Ollama is unchanged. The key is not in the cache key: it does not change answers. A 401/403 from the models
+    list names `LLM_API_KEY` in the error.
 
 ## Observations to carry forward
 

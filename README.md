@@ -76,7 +76,10 @@ environment check all read that one `llm` setting. The names that were used are 
    LLM_BASE_URL=http://<vpn-host>:8000/v1
    LLM_MODEL=<name the server lists under /v1/models>
    ```
-   or for Ollama on another machine: `LLM_API=ollama`, `LLM_BASE_URL=http://<vpn-host>:11434`. No API key is sent.
+   or for Ollama on another machine: `LLM_API=ollama`, `LLM_BASE_URL=http://<vpn-host>:11434`.
+   If the server needs a key, add `LLM_API_KEY=<key>`: it is sent in the header `llm.api_key_header`
+   (`x-bf-vk` in `config/*.yaml`; `LLM_API_KEY_HEADER` in `.env` overrides it, and `Authorization` sends
+   `Bearer <key>`). The key is never written to `runs/` or printed; `check-llm` shows only the header name.
 3. Connect the VPN yourself, then check the endpoint (exit 0 = reachable, model served, one tiny call answered):
    ```
    uv run depgraph --config config/run.yaml check-llm

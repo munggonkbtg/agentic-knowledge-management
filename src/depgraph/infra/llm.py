@@ -32,7 +32,7 @@ from typing import Any
 
 import httpx
 
-from depgraph.config import Config, LLMConfig
+from depgraph.config import Config, LLMConfig, llm_api_key
 from depgraph.core.hashing import sha256_text
 from depgraph.infra.runinfo import now_utc
 
@@ -57,6 +57,20 @@ def models_url(llm: LLMConfig) -> str:
 
 def http_timeout(llm: LLMConfig) -> httpx.Timeout:
     return httpx.Timeout(llm.timeout_s, connect=llm.connect_timeout_s)
+
+
+def auth_headers(cfg: Config) -> dict[str, str]:
+    """The API-key header for every LLM request, or {} when LLM_API_KEY is not set (decision 58)."""
+    key = llm_api_key(cfg.config_file)
+    if not key:
+        return {}
+    header = cfg.llm.api_key_header
+    return {header: f"Bearer {key}" if header.lower() == "authorization" else key}
+
+
+def auth_summary(cfg: Config) -> str:
+    """How requests are authenticated, without the key: for check-llm output."""
+    return f"LLM_API_KEY in header {cfg.llm.api_key_header}" if llm_api_key(cfg.config_file) else "none"
 
 
 def served_models(llm: LLMConfig, data: Any) -> list[str]:
@@ -297,7 +311,7 @@ class LLMClient:
         self.db = sqlite3.connect(cfg.paths.cache / "llm.sqlite")
         self.db.execute(SCHEMA)
         self.db.commit()
-        self.http = httpx.Client(timeout=http_timeout(cfg.llm))
+        self.http = httpx.Client(timeout=http_timeout(cfg.llm), headers=auth_headers(cfg))
 
     def close(self) -> None:
         self.db.close()
