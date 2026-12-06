@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -90,6 +91,19 @@ def test_credentials_come_from_the_env_file(tmp_path: Path, monkeypatch: pytest.
     assert load_credentials(env) == ["NEO4J_PASSWORD"]
     env.write_text(env.read_text(encoding="utf-8") + "NEO4J_PASSWORD=test-only\n", encoding="utf-8")
     assert load_credentials(env) == ("neo4j+s://example.invalid", ("neo4j", "test-only"))
+    assert not any(k in os.environ for k in NEO4J_KEYS)  # the file is read, the process environment left alone
+
+
+def test_env_file_wins_over_the_shell_and_empty_means_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("NEO4J_URI", "neo4j://shell")
+    monkeypatch.setenv("NEO4J_USERNAME", "shell-user")
+    monkeypatch.setenv("NEO4J_PASSWORD", "shell-pw")
+    env = tmp_path / ".env"
+    env.write_text("NEO4J_URI=neo4j+s://file\nNEO4J_PASSWORD=\n", encoding="utf-8")
+    assert load_credentials(env) == ["NEO4J_PASSWORD"]  # an empty value in .env still overrides the shell
+    env.write_text("NEO4J_URI=neo4j+s://file\n", encoding="utf-8")
+    assert load_credentials(env) == ("neo4j+s://file", ("shell-user", "shell-pw"))
+    assert os.environ["NEO4J_URI"] == "neo4j://shell"
 
 
 def test_server_version():

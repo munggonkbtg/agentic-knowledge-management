@@ -16,7 +16,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, get_args
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
 from depgraph.core.schemas import EdgeType
 
@@ -34,12 +34,15 @@ T = TypeVar("T")
 
 
 def load_credentials(env_file: Path) -> tuple[str, tuple[str, str]] | list[str]:
-    """(uri, (user, password)) from `env_file` (.env wins over the shell), or the list of missing key names."""
-    load_dotenv(env_file, override=True)
-    missing = [k for k in NEO4J_KEYS if not os.environ.get(k)]
+    """(uri, (user, password)) from `env_file` (.env wins over the shell), or the list of missing key names.
+
+    Reads the file without touching os.environ (like config.llm_api_key)."""
+    file = {k: v for k, v in dotenv_values(env_file).items() if v is not None}
+    env = {k: file.get(k, os.environ.get(k)) for k in NEO4J_KEYS}
+    missing = [k for k in NEO4J_KEYS if not env[k]]
     if missing:
         return missing
-    return os.environ["NEO4J_URI"], (os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"])
+    return str(env["NEO4J_URI"]), (str(env["NEO4J_USERNAME"]), str(env["NEO4J_PASSWORD"]))
 
 
 def server_version(drv: Driver) -> dict[str, Any]:
