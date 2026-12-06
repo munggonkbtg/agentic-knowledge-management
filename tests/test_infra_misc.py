@@ -71,8 +71,7 @@ def test_help_lists_every_stage(capsys: pytest.CaptureFixture[str]):
         cli.main(["--help"])
     assert e.value.code == 0
     out = capsys.readouterr().out
-    for stage in ("g0", "g1", "g2", "g3", "g4", "g5", "model-check-sheet", "model-check-extend",
-                  "model-check-run", "model-check-report"):  # fmt: skip
+    for stage in ("g0", "g1", "g2", "g3", "g4", "g5", "check-llm", "ingest"):
         assert stage in out
 
 

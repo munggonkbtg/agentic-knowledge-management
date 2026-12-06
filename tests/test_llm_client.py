@@ -62,18 +62,9 @@ def test_cache_key_is_stable(client: LLMClient):
     """Pinned keys for the conftest config (re-pinned for decision 59): if this fails, every cached answer in
     cache/llm.sqlite is asked again."""
 
-    def key(repeat: int) -> str:
-        req = client._request(PROBE, PROBE.user.substitute(q="x"), repeat)
-        return sha256_text(json.dumps(req, sort_keys=True, ensure_ascii=False))
-
-    assert key(0) == "3eb2ae3a0ef8d857012ad3f93c203d974fdde8e4668617a6dd7b857fff6c6da7"
-    assert key(2) == "e25edc8070662129016fdbe46dd6682dbf426c2e7c8ef24c9318ef792381ebb0"
-
-
-def test_repeat_zero_shares_the_pipeline_key_and_repeats_do_not(client: LLMClient):
-    r0 = client._request(PROBE, "u", 0)
-    r1 = client._request(PROBE, "u", 1)
-    assert "repeat" not in r0 and r1["repeat"] == 1 and r1["options"]["seed"] == 14
+    req = client._request(PROBE, PROBE.user.substitute(q="x"))
+    key = sha256_text(json.dumps(req, sort_keys=True, ensure_ascii=False))
+    assert key == "3eb2ae3a0ef8d857012ad3f93c203d974fdde8e4668617a6dd7b857fff6c6da7"
 
 
 def test_server_errors_and_transport_errors_are_retried(client: LLMClient, sleeps: list[float]):

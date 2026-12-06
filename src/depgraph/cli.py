@@ -100,36 +100,6 @@ def _g5(args: argparse.Namespace, cfg: Config) -> int:
     return 0
 
 
-def _model_check_sheet(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.model_check.sheet import build_sheet
-
-    reviewers = [r.strip() for r in args.reviewers.split(",") if r.strip()]
-    _print_summary(build_sheet(cfg, cfg.paths.model_check, reviewers))
-    return 0
-
-
-def _model_check_extend(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.model_check.sheet import build_extra_sheet
-
-    _print_summary(build_extra_sheet(cfg, cfg.paths.model_check))
-    return 0
-
-
-def _model_check_run(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.model_check.run import run_variant
-
-    _print_summary(run_variant(cfg, args.variant, args.repeat))
-    return 0
-
-
-def _model_check_report(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.model_check.run import build_report
-
-    build_report(cfg, Path(args.candidates_file) if args.candidates_file else None)
-    print((cfg.paths.model_check / "report.md").read_text(encoding="utf-8"))
-    return 0
-
-
 # ---------------------------------------------------------------- parser
 # set_defaults(handler=..., needs_config=...): with needs_config the handler gets (args, cfg), else (args).
 
@@ -156,30 +126,6 @@ def _add_stage_parsers(sub: argparse._SubParsersAction) -> None:
         parser.set_defaults(handler=handler, needs_config=True)
 
 
-def _add_model_check_parsers(sub: argparse._SubParsersAction) -> None:
-    mcs = sub.add_parser(
-        "model-check-sheet", help="sample the first 30 model-check pairs and write the labelling sheet"
-    )
-    mcs.add_argument("--reviewers", default="", help="comma-separated names: one sheet copy per reviewer")
-    mce = sub.add_parser(
-        "model-check-extend", help="add the model_check.extra pairs as batch 2 (own sheet; first sheet kept)"
-    )
-    mcr = sub.add_parser(
-        "model-check-run", help="run one model-check variant on all pairs in pairs.jsonl (LLM, cached)"
-    )
-    mcr.add_argument("--variant", required=True, help="a key of model_check.variants")
-    mcr.add_argument("--repeat", type=int, default=0, help="0 = main run; 1, 2, ... = stability re-runs")
-    mrep = sub.add_parser("model-check-report", help="summarise all variant runs against the human labels")
-    mrep.add_argument("--candidates-file", default=None, help="candidates.jsonl used for the G4 time estimate")
-    for parser, handler in (
-        (mcs, _model_check_sheet),
-        (mce, _model_check_extend),
-        (mcr, _model_check_run),
-        (mrep, _model_check_report),
-    ):
-        parser.set_defaults(handler=handler, needs_config=True)
-
-
 def _add_corpus_parsers(sub: argparse._SubParsersAction) -> None:
     ing = sub.add_parser("ingest", help="raw markdown dataset folder -> corpus files (documents, units, edges)")
     ing.add_argument("--dataset", required=True, help="dataset folder: docs/ (+ dataset.yaml, site files)")
@@ -194,7 +140,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--verbose", action="store_true", help="debug log on stderr: one line per LLM call, files written")
     sub = p.add_subparsers(dest="stage", required=True)
     _add_stage_parsers(sub)
-    _add_model_check_parsers(sub)
     _add_corpus_parsers(sub)
     return p
 

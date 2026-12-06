@@ -1,6 +1,6 @@
 """Import direction rules from the README ("Code layout"), checked on the source with `ast` (nothing is imported).
 
-    cli -> pipeline / model_check -> infra -> core      config and errors are shared; errors imports nothing
+    cli -> pipeline -> infra -> core      config and errors are shared; errors imports nothing
 
 A stage (pipeline/g<N>_*.py) never imports another stage; what stages share lives in the pipeline libraries
 (common, depends, ingest), core/ or infra/. Imports inside functions count too.
@@ -57,9 +57,6 @@ def _allowed(mod: str) -> tuple[str, ...]:
         if mod.rsplit(".", 1)[-1] in PIPELINE_LIBS:  # a library does not depend on stages or other libraries
             return (*SHARED, "depgraph.core", "depgraph.infra", mod)
         return (*SHARED, "depgraph.core", "depgraph.infra", *libs, mod)
-    if _under(mod, "depgraph.model_check"):
-        return (*SHARED, "depgraph.core", "depgraph.infra", "depgraph.pipeline.common", "depgraph.pipeline.depends",
-                "depgraph.model_check")  # fmt: skip
     return ("depgraph",)  # cli and the package itself
 
 

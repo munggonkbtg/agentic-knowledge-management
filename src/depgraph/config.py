@@ -102,22 +102,11 @@ class Neo4jConfig(_Section):
     batch_size: int = 500
 
 
-class ModelCheckConfig(_Section):
-    per_group: int = 10
-    min_tokens: int = 20
-    repeats: int = 3
-    min_precision: float = 0.6
-    max_hours: float = 72
-    extra: dict[str, int] = {}  # batch 2: more pairs for these groups (g4_candidate, g3_window)
-    variants: dict[str, dict[str, Any]] = {}
-
-
 class PathsConfig(_Section):
     output: Path
     cache: Path
     runs: Path
     prompts: Path
-    model_check: Path = Path("model_check")
 
 
 class Config(_Section):
@@ -130,7 +119,6 @@ class Config(_Section):
     related: RelatedConfig
     depends: DependsConfig
     neo4j: Neo4jConfig
-    model_check: ModelCheckConfig = ModelCheckConfig()
     paths: PathsConfig
     config_file: Path
     env_overrides: list[str] = []  # names of the LLM_* variables that replaced yaml values (never their values)
@@ -151,12 +139,6 @@ class Config(_Section):
 
     def dump(self) -> dict[str, Any]:
         return self.model_dump(mode="json")
-
-    def with_llm(self, **overrides: Any) -> Config:
-        """A copy whose llm settings are overridden (used for model-check variants)."""
-        # validate the merged dict: model_copy(update=...) would silently drop a misspelled variant key
-        llm = LLMConfig.model_validate({**self.llm.model_dump(), **overrides})
-        return self.model_copy(update={"llm": llm})
 
 
 def repo_root(config_file: Path) -> Path:

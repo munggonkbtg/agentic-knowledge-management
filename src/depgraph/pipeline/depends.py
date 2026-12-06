@@ -1,4 +1,4 @@
-"""DEPENDS logic shared by G3 (within document), G4 (across documents) and the model check: the G3 window pairs,
+"""DEPENDS logic shared by G3 (within document) and G4 (across documents): the G3 window pairs,
 the counterfactual judgement and its failure / call statistics."""
 
 from __future__ import annotations
@@ -34,11 +34,10 @@ class Judgement:
     seconds: float | None
     done_reason: str | None
     extra: dict[str, Any] = field(default_factory=dict)
-    thinking_chars: int = 0  # length of the model's thinking; for the model check, not written to judgement files
 
     def record(self) -> dict[str, Any]:
         # cache_hit is run-specific (counted in stats); leaving it out keeps re-runs byte-identical
-        d = {k: v for k, v in self.__dict__.items() if k not in ("extra", "cache_hit", "thinking_chars")}
+        d = {k: v for k, v in self.__dict__.items() if k not in ("extra", "cache_hit")}
         d.update(self.extra)
         return d
 
@@ -71,7 +70,6 @@ def judge(
     a_id: str,
     b_id: str,
     matched_term: str | None = None,
-    repeat: int = 0,
 ) -> Judgement:
     a, b = nodes[a_id], nodes[b_id]
     term_block = ""
@@ -82,7 +80,6 @@ def judge(
         )
     res: CallResult = client.call(
         prompt,
-        repeat=repeat,
         title_a=page_title(nodes, a["doc_id"]),
         heading_a=" > ".join(a["heading_path"]),
         text_a=a["text"],
@@ -119,7 +116,6 @@ def judge(
         seconds=res.seconds,
         done_reason=res.done_reason,
         extra={"matched_term": matched_term} if matched_term else {},
-        thinking_chars=len(res.thinking or ""),
     )
 
 

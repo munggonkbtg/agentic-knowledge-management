@@ -18,7 +18,7 @@ from depgraph.infra.jsonl import write_json
 from depgraph.infra.runinfo import record_stage
 from depgraph.pipeline.common import MEASURED_DATA, stats_header
 
-SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections (cf. model_check.min_tokens, #39)
+SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections (#39)
 
 
 def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:

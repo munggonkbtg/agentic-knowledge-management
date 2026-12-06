@@ -37,7 +37,6 @@ BASE_CONFIG: dict[str, Any] = {
         "cache": "cache",
         "runs": "runs",
         "prompts": str(REPO / "prompts"),
-        "model_check": "model_check",
     },
 }
 

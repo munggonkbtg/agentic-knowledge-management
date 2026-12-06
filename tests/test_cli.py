@@ -85,16 +85,6 @@ def test_stage_without_nodes_stops_with_message(cfg: Config, capsys, stage: str)
     assert code == 2 and "STOP: nodes.jsonl not found; run g1 first" in err
 
 
-def test_model_check_unknown_variant_stops(cfg: Config, capsys):
-    code, _, err = run(cfg_args(cfg, "model-check-run", "--variant", "nope"), capsys)
-    assert code == 2 and "STOP: variant 'nope' not in model_check.variants" in err
-
-
-def test_model_check_report_without_results_stops(cfg: Config, capsys):
-    code, _, err = run(cfg_args(cfg, "model-check-report"), capsys)
-    assert code == 2 and "STOP: no results in" in err
-
-
 def test_no_config_stops(capsys, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("DEPGRAPH_CONFIG", raising=False)
     code, _, err = run(["g1"], capsys)
@@ -155,17 +145,6 @@ def test_successful_stage_prints_json_summary_without_environment(cfg: Config, c
     monkeypatch.setattr(g3_depends_within, "run_g3", lambda _: {"stage": "G3", "edges": 2, "environment": {"x": 1}})
     code, out, _ = run(cfg_args(cfg, "g3"), capsys)
     assert code == 0 and json.loads(out) == {"stage": "G3", "edges": 2}
-
-
-def test_model_check_sheet_and_extend_dispatch(cfg: Config, capsys, monkeypatch: pytest.MonkeyPatch):
-    from depgraph.model_check import sheet
-
-    seen: list[Any] = []
-    monkeypatch.setattr(sheet, "build_sheet", lambda c, d, r: seen.append(("sheet", r)) or {"ok": 1})
-    monkeypatch.setattr(sheet, "build_extra_sheet", lambda c, d: seen.append(("extend",)) or {"ok": 2})
-    assert run(cfg_args(cfg, "model-check-sheet", "--reviewers", "r1, r2"), capsys)[0] == 0
-    assert run(cfg_args(cfg, "model-check-extend"), capsys)[0] == 0
-    assert seen == [("sheet", ["r1", "r2"]), ("extend",)]
 
 
 def test_misspelled_config_key_is_a_setup_error(make_config, capsys):

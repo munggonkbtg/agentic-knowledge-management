@@ -2,7 +2,7 @@
 `<base_url>/chat/completions`, with base_url ending in /v1 (decision 59; Ollama's native API was removed). The context
 length is the server's own setting: it cannot be sent per request.
 
-Every caller (pipeline, model check, environment check) builds URLs, bodies and answers through this module, so the
+Every caller (pipeline, environment check) builds URLs, bodies and answers through this module, so the
 endpoint is configured in one place (`cfg.llm`, which LLM_BASE_URL etc. in .env may override).
 
 Cache key = sha256(prompt version, model, revision, sampling, thinking, filled prompt, api="openai"). The base_url is
@@ -296,7 +296,7 @@ class LLMClient:
         self.close()
 
     # the part of the request that defines the answer; everything here is in the cache key
-    def _request(self, prompt: Prompt, user_text: str, repeat: int = 0) -> dict[str, Any]:
+    def _request(self, prompt: Prompt, user_text: str) -> dict[str, Any]:
         llm = self.cfg.llm
         think: bool | str = False
         if llm.thinking:
@@ -311,18 +311,16 @@ class LLMClient:
                 "top_p": llm.top_p,
                 "top_k": llm.top_k,
                 "max_tokens": llm.max_tokens,
-                "seed": self.cfg.seed + repeat,
+                "seed": self.cfg.seed,
             },
             "messages": [{"role": "system", "content": prompt.system}, {"role": "user", "content": user_text}],
         }
-        if repeat:
-            req["repeat"] = repeat  # only repeats add the key, so repeat 0 shares the cache with the pipeline
         req["api"] = "openai"  # kept from decision 57's key layout (decision 59)
         return req
 
-    def call(self, prompt: Prompt, repeat: int = 0, **fields: str) -> CallResult:
+    def call(self, prompt: Prompt, **fields: str) -> CallResult:
         user_text = prompt.user.substitute(**fields)
-        req = self._request(prompt, user_text, repeat)
+        req = self._request(prompt, user_text)
         key = sha256_text(json.dumps(req, sort_keys=True, ensure_ascii=False))
         row = self.db.execute(
             "SELECT raw, thinking, parsed_json, prompt_tokens, completion_tokens, seconds, "
