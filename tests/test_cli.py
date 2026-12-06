@@ -179,3 +179,11 @@ def test_misspelled_config_key_is_a_setup_error(make_config, capsys):
     code, _, err = run(cfg_args(cfg, "g1"), capsys)
     assert code == 2 and err.startswith("STOP: config test.yaml is invalid") and "sede: Extra inputs" in err
     assert "Traceback" not in err
+
+
+def test_debug_shows_the_traceback(cfg: Config, capsys):
+    """--debug lets the error escape, so the interpreter prints the full traceback."""
+    from depgraph.errors import DepgraphError
+
+    with pytest.raises(DepgraphError, match="run g1 first"):
+        cli.main(["--debug", *cfg_args(cfg, "g3")])
