@@ -8,11 +8,11 @@ from string import Template
 
 import httpx
 import pytest
-from pydantic import ValidationError
 
 from conftest import ScriptedHTTP, chat_answer
 from depgraph.config import Config
 from depgraph.core.hashing import sha256_text
+from depgraph.errors import SetupError
 from depgraph.infra import llm
 from depgraph.infra.llm import LLMClient, LLMError, Prompt
 
@@ -54,7 +54,7 @@ def test_cache_key_marks_the_api_and_has_no_context_length(client: LLMClient):
 
 @pytest.mark.parametrize("removed", [{"api": "openai"}, {"num_ctx": 8192}])
 def test_removed_ollama_keys_are_rejected(make_config, removed: dict):
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+    with pytest.raises(SetupError, match="Extra inputs are not permitted"):
         make_config(llm=removed)
 
 

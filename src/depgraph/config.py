@@ -13,7 +13,9 @@ from typing import Any
 
 import yaml
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+
+from depgraph.errors import DepgraphError, SetupError
 
 ENV_VAR = "DEPGRAPH_CONFIG"
 # environment variable -> llm config key; `.env` wins over the shell, as for the Neo4j credentials
@@ -166,7 +168,7 @@ def load_config(path: str | Path | None = None) -> Config:
     if path is None:
         path = os.environ.get(ENV_VAR)
     if not path:
-        raise SystemExit(f"no config given: pass --config or set {ENV_VAR}")
+        raise DepgraphError(f"no config given: pass --config or set {ENV_VAR}")
     cfg_path = Path(path).resolve()
     raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     root = repo_root(cfg_path)
@@ -182,7 +184,11 @@ def load_config(path: str | Path | None = None) -> Config:
             raw["dataset"][key] = resolve(raw["dataset"][key])
     raw["config_file"] = cfg_path
     raw["env_overrides"] = apply_llm_env(raw.setdefault("llm", {}), root / ".env")
-    return Config.model_validate(raw)
+    try:
+        return Config.model_validate(raw)
+    except ValidationError as e:
+        problems = "; ".join(f"{'.'.join(map(str, x['loc'])) or '(top level)'}: {x['msg']}" for x in e.errors())
+        raise SetupError(f"STOP: config {cfg_path.name} is invalid ({problems})") from e
 
 
 def apply_llm_env(llm: dict[str, Any], env_file: Path) -> list[str]:

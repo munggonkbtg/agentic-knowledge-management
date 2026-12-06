@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from depgraph.config import Config
+from depgraph.errors import DepgraphError
 from depgraph.infra.jsonl import read_jsonl, write_json
 from depgraph.infra.llm import LLMClient, load_prompt
 from depgraph.infra.runinfo import now_utc
@@ -41,13 +42,13 @@ def run_variant(cfg: Config, name: str, repeat: int = 0) -> dict[str, Any]:
     mc_dir = cfg.paths.model_check
     variants = cfg.model_check.variants
     if name not in variants:
-        raise SystemExit(f"STOP: variant {name!r} not in model_check.variants ({sorted(variants)})")
+        raise DepgraphError(f"STOP: variant {name!r} not in model_check.variants ({sorted(variants)})")
     vcfg = cfg.with_llm(**variants[name])
     pairs = read_jsonl(mc_dir / "pairs.jsonl")
     nodes = {n["node_id"]: n for n in read_jsonl(cfg.out_dir / "nodes.jsonl")}
     missing = sorted({x for p in pairs for x in (p["source"], p["target"]) if x not in nodes})
     if missing:
-        raise SystemExit(
+        raise DepgraphError(
             f"STOP: {len(missing)} pair sections not in {cfg.out_dir / 'nodes.jsonl'}; run g1 with a "
             "scope that covers concepts/"
         )
@@ -199,7 +200,7 @@ def merge_gold(first: dict[str, str], batches: dict[str, dict[str, str]]) -> dic
     for name, labels in batches.items():
         dup = sorted(set(out) & set(labels))
         if dup:
-            raise SystemExit(f"STOP: {name} repeats pair_ids already labelled: {dup[:5]}")
+            raise DepgraphError(f"STOP: {name} repeats pair_ids already labelled: {dup[:5]}")
         out.update(labels)
     return out
 
@@ -240,7 +241,7 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
     res_dir = mc_dir / "results"
     results = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(res_dir.glob("*_r*.json"))}
     if not results:
-        raise SystemExit(f"STOP: no results in {res_dir}; run model-check-run first")
+        raise DepgraphError(f"STOP: no results in {res_dir}; run model-check-run first")
     gold, gold_src, kappas = _gold(mc_dir)
     gold_counts = Counter(v or "empty" for v in gold.values())
     group_of = {p["pair_id"]: p["group"] for p in read_jsonl(mc_dir / "pairs.jsonl")}

@@ -25,6 +25,7 @@ from depgraph.core.markdown.links import build_edges
 from depgraph.core.markdown.parse import parse_document
 from depgraph.core.markdown.text import split_front_matter
 from depgraph.core.scope import scope_reason
+from depgraph.errors import SetupError
 from depgraph.infra.jsonl import sha256_file, write_json, write_jsonl_ordered
 from depgraph.infra.runinfo import now_utc
 from depgraph.infra.source import Source, open_source
@@ -82,8 +83,8 @@ def build_corpus(
     return docs, units, edges, details
 
 
-class IngestError(SystemExit):
-    """A setup problem with the dataset folder (CLI: the message, exit code 2). Nothing is written."""
+class IngestError(SetupError):
+    """A setup problem with the dataset folder (exit code 2). Nothing is written."""
 
 
 def _open(dataset_root: Path) -> Source:

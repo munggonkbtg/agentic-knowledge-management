@@ -16,10 +16,11 @@ from typing import Any
 
 from depgraph.config import Config
 from depgraph.core.schemas import Edge, edge_id
+from depgraph.errors import StopRuleError
 from depgraph.infra.jsonl import write_jsonl
 from depgraph.infra.llm import LLMClient, load_prompt
 from depgraph.infra.runinfo import now_utc, record_stage
-from depgraph.pipeline.common import StopRule, load_nodes, progress, sections_of, stop_rule_hit, write_stage_stats
+from depgraph.pipeline.common import load_nodes, progress, sections_of, stop_rule_hit, write_stage_stats
 from depgraph.pipeline.depends import PROMPT_NAME, Judgement, call_stats, failure_rates, judge, window_pairs
 
 
@@ -109,5 +110,9 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     write_stage_stats(cfg, "g3_depends_within", "stats_g3", stats)
     record_stage(cfg, "g3", {"edges": len(edges), "calls": len(js), "stopped": bool(stopped)})
     if stopped:
-        raise StopRule(3)
+        raise StopRuleError(
+            "STOP: parse failures or missing evidence over the limit in the first calls; "
+            f"see {cfg.out_dir / 'stats' / 'g3_depends_within.json'}",
+            3,
+        )
     return stats

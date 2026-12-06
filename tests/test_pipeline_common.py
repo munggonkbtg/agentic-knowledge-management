@@ -8,24 +8,24 @@ import time
 
 import pytest
 
+from depgraph.errors import DepgraphError, SetupError, StopRuleError
 from depgraph.infra.jsonl import write_jsonl
 from depgraph.pipeline.common import (
     PROGRESS_EVERY,
-    StopRule,
     load_nodes,
     progress,
     sections_of,
     stop_rule_hit,
     write_stage_stats,
 )
-from depgraph.pipeline.g5_neo4j import G5Error
 
 
 def test_load_nodes_stops_before_g1(cfg):
-    with pytest.raises(SystemExit, match="run g1 first"):
+    with pytest.raises(DepgraphError, match="run g1 first") as e:
         load_nodes(cfg)
-    with pytest.raises(G5Error):  # G5 keeps its own exception (CLI exit code 2)
-        load_nodes(cfg, error=G5Error)
+    assert e.value.exit_code == 1
+    with pytest.raises(SetupError):  # G5 reports it as a setup problem (exit code 2)
+        load_nodes(cfg, error=SetupError)
 
 
 def test_load_nodes_and_sections(cfg):
@@ -52,9 +52,9 @@ def test_stop_rule(cfg):  # conftest: stop_max_rate 0.25 after 4 calls
 
 
 def test_stop_rule_is_a_system_exit_with_the_code():
-    with pytest.raises(SystemExit) as e:
-        raise StopRule(4)
-    assert e.value.code == 4
+    with pytest.raises(DepgraphError) as e:
+        raise StopRuleError("STOP: x", 4)
+    assert e.value.exit_code == 4 and str(e.value) == "STOP: x"
 
 
 def test_progress_lines(caplog: pytest.LogCaptureFixture):

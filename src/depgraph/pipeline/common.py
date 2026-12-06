@@ -7,6 +7,7 @@ import time
 from typing import Any
 
 from depgraph.config import Config
+from depgraph.errors import DepgraphError
 from depgraph.infra.jsonl import read_jsonl, write_json
 
 log = logging.getLogger("depgraph")
@@ -14,11 +15,7 @@ log = logging.getLogger("depgraph")
 PROGRESS_EVERY = 25  # calls between progress lines
 
 
-class StopRule(SystemExit):
-    """A stage stopped on a plan rule; the exit code says which (3 = first-calls rule, 4 = post-G4 checkpoint)."""
-
-
-def load_nodes(cfg: Config, error: type[SystemExit] = SystemExit) -> dict[str, dict[str, Any]]:
+def load_nodes(cfg: Config, error: type[DepgraphError] = DepgraphError) -> dict[str, dict[str, Any]]:
     """G1 nodes of this run by node_id (in file order, which is node_id order). Stops if G1 has not run."""
     path = cfg.out_dir / "nodes.jsonl"
     if not path.exists():

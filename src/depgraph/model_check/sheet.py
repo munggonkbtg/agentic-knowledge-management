@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from depgraph.config import Config
+from depgraph.errors import DepgraphError
 from depgraph.infra.jsonl import read_jsonl, write_json
 from depgraph.infra.runinfo import now_utc
 from depgraph.pipeline.depends import page_title, window_pairs
@@ -113,7 +114,7 @@ def sample_extra(
     the same pairs. Each new pair carries `batch`."""
     unknown = sorted(set(extra) - {"g4_candidate", "g3_window"})
     if unknown:
-        raise SystemExit(f"STOP: model_check.extra groups must be g4_candidate / g3_window, not {unknown}")
+        raise DepgraphError(f"STOP: model_check.extra groups must be g4_candidate / g3_window, not {unknown}")
     ok = {s["node_id"] for s in sections if s["n_tokens"] >= min_tokens}
     taken = {(p["source"], p["target"]) for p in existing}
     pools = _group_pools(sections, candidates, window)
@@ -173,7 +174,7 @@ def write_sheet(path: Path, pairs: list[dict], nodes: dict[str, dict]) -> None:
 def _require_run_inputs(run: Path) -> None:
     for name in ("nodes.jsonl", "candidates.jsonl"):
         if not (run / name).exists():
-            raise SystemExit(f"STOP: {run / name} not found; run g1 and `g4 --candidates-only` first")
+            raise DepgraphError(f"STOP: {run / name} not found; run g1 and `g4 --candidates-only` first")
 
 
 def build_sheet(cfg: Config, out_dir: Path, reviewers: list[str]) -> dict[str, Any]:
@@ -182,13 +183,13 @@ def build_sheet(cfg: Config, out_dir: Path, reviewers: list[str]) -> dict[str, A
     sheets = [out_dir / "sheet.csv"] + [out_dir / f"sheet_{r}.csv" for r in reviewers]
     labelled = [str(p) for p in sheets if _has_labels(p)]
     if labelled:
-        raise SystemExit(
+        raise DepgraphError(
             f"STOP: these sheets already have labels and would be overwritten: {labelled}. "
             "They are the gold set (in Git, decision 49); do not rebuild them."
         )
     later = later_batches(out_dir)
     if later:
-        raise SystemExit(
+        raise DepgraphError(
             f"STOP: {out_dir} already has batch {later} pairs; rebuilding the first sheet would drop "
             "them from pairs.jsonl and sheet_meta.json."
         )
@@ -240,12 +241,12 @@ def build_extra_sheet(cfg: Config, out_dir: Path, batch: int = 2) -> dict[str, A
     has labels."""
     extra = cfg.model_check.extra
     if not extra:
-        raise SystemExit("STOP: model_check.extra is empty in this config")
+        raise DepgraphError("STOP: model_check.extra is empty in this config")
     pairs_path, sheet = out_dir / "pairs.jsonl", out_dir / batch_sheet_name(batch)
     if not pairs_path.exists():
-        raise SystemExit(f"STOP: {pairs_path} not found; build the first sheet first")
+        raise DepgraphError(f"STOP: {pairs_path} not found; build the first sheet first")
     if _has_labels(sheet):
-        raise SystemExit(
+        raise DepgraphError(
             f"STOP: {sheet} already has labels and would be overwritten. It is part of the gold set "
             "(in Git, decision 49); use a new batch number instead."
         )

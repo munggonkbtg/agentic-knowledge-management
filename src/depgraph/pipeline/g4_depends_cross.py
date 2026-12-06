@@ -35,11 +35,12 @@ from depgraph.core.terms import (
     normalise_term,
     unique_terms,
 )
+from depgraph.errors import StopRuleError
 from depgraph.infra.embedding import embed_texts, load_section_embeddings
 from depgraph.infra.jsonl import write_jsonl
 from depgraph.infra.llm import LLMClient, load_prompt
 from depgraph.infra.runinfo import now_utc, record_stage
-from depgraph.pipeline.common import StopRule, load_nodes, progress, sections_of, stop_rule_hit, write_stage_stats
+from depgraph.pipeline.common import load_nodes, progress, sections_of, stop_rule_hit, write_stage_stats
 from depgraph.pipeline.depends import (
     DEF_USE_PROMPT,
     PROMPT_NAME,
@@ -200,7 +201,12 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
         write_stage_stats(cfg, "g4_depends_cross", "stats_g4", stats)
         record_stage(cfg, "g4", {"edges": stats.get("edges"), "stopped": stats.get("stopped")})
         if code is not None:
-            raise StopRule(code)
+            reason = (
+                f"post-G4 checkpoint: fewer than {CHECKPOINT_MIN_EDGES_PER_SECTION} cross-document DEPENDS per section"
+                if code == 4
+                else "parse failures or missing evidence over the limit in the first calls"
+            )
+            raise StopRuleError(f"STOP: {reason}; see {cfg.out_dir / 'stats' / 'g4_depends_cross.json'}", code)
         return stats
 
     # 1. def-use (LLM)

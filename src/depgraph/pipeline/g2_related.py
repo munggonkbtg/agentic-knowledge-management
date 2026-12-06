@@ -29,6 +29,7 @@ from depgraph.core.hashing import sha256_text
 from depgraph.core.related import Pair, Rule, check_load_criterion, criteria, min_rank
 from depgraph.core.schemas import Edge, edge_id
 from depgraph.core.stats import quantiles
+from depgraph.errors import DepgraphError
 from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, cosine_matrix, embed_texts
 from depgraph.infra.jsonl import write_json, write_jsonl
 from depgraph.infra.runinfo import now_utc, record_stage
@@ -262,7 +263,7 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     rules = criteria(rel.thresholds, rel.top_k)
     problem = check_load_criterion(rel.load_criterion, rules)
     if problem:
-        raise SystemExit(problem)
+        raise DepgraphError(problem)
     sample = sample_bands(pairs, rel.thresholds, rel.top_k, rel.sample_per_band, cfg.seed)
     _write_sample(out / "review" / "related_sample.csv", sample, nodes)
 

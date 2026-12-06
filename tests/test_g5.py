@@ -7,8 +7,9 @@ import json
 import pytest
 
 from depgraph.core.schemas import edge_id
+from depgraph.errors import SetupError
 from depgraph.infra.neo4j_store import EDGE_TYPES, batches, edge_row, load_edges_query, node_row
-from depgraph.pipeline.g5_neo4j import G5Error, select_edges
+from depgraph.pipeline.g5_neo4j import select_edges
 
 
 def e(etype, s, t, **attrs):
@@ -70,7 +71,7 @@ def test_select_edges_filters_related_by_load_criterion(run_dir):
 
 
 def test_unknown_load_criterion_stops(run_dir):
-    with pytest.raises(G5Error):
+    with pytest.raises(SetupError):
         select_edges(run_dir, "cosine:0.5", [0.90], [5])
 
 

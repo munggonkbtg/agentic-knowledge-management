@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from depgraph.config import Config
+from depgraph.errors import DepgraphError
 
 EMBEDDINGS_FILE = "embeddings.npy"
 EMBEDDING_IDS_FILE = "embeddings_ids.json"
@@ -37,7 +38,7 @@ def load_section_embeddings(out_dir: Path) -> tuple[dict[str, int], np.ndarray]:
     """G2's section embeddings: (row index by node_id, unit-length float64 matrix). Stops if G2 has not run."""
     emb_path, ids_path = out_dir / EMBEDDINGS_FILE, out_dir / EMBEDDING_IDS_FILE
     if not (emb_path.exists() and ids_path.exists()):
-        raise SystemExit("STOP: embeddings.npy not found; run g2 first")
+        raise DepgraphError("STOP: embeddings.npy not found; run g2 first")
     node_ids = json.loads(ids_path.read_text(encoding="utf-8"))["node_ids"]
     return {nid: i for i, nid in enumerate(node_ids)}, normalise_rows(np.load(emb_path))
 

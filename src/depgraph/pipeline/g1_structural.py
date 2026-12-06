@@ -25,6 +25,7 @@ from depgraph.config import Config
 from depgraph.core.hashing import sha256_text
 from depgraph.core.masking import mask_href, masked_texts, remove_link
 from depgraph.core.schemas import Edge, Node, OutOfScopeLink, edge_id
+from depgraph.errors import DepgraphError
 from depgraph.infra.corpus import corpus_inputs, load_corpus
 from depgraph.infra.jsonl import write_json, write_jsonl
 from depgraph.infra.runinfo import now_utc, record_stage
@@ -291,7 +292,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
     res = build_structural(corpus.units, corpus.edges, corpus.masks, corpus.scope_docs, cfg.run_id, needs_truncation)
     checks = validate_graph(res.nodes, res.edges, corpus.masks)
     if any(checks.values()):
-        raise SystemExit(f"STOP: G1 graph checks failed: { {k: len(v) for k, v in checks.items()} }")
+        raise DepgraphError(f"STOP: G1 graph checks failed: { {k: len(v) for k, v in checks.items()} }")
 
     n_nodes = write_jsonl(out / "nodes.jsonl", res.nodes, Node, "node_id")
     n_edges = write_jsonl(out / "edges_structural.jsonl", res.edges, Edge, "edge_id")

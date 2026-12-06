@@ -19,6 +19,7 @@ from typing import Any
 
 from depgraph.config import Config
 from depgraph.core.related import check_load_criterion, criteria
+from depgraph.errors import CheckFailed, SetupError
 from depgraph.infra.jsonl import read_jsonl
 from depgraph.infra.neo4j_store import (
     EDGE_TYPES,
@@ -45,10 +46,6 @@ if tuple(EDGE_FILES) != EDGE_TYPES:  # every schema edge type needs its source f
 BATCH_SIZE_RANGE = (500, 1000)  # decision #2
 
 
-class G5Error(SystemExit):
-    """G5 stop: a string code is a setup problem (CLI exit 2), the int 3 means the post-load checks failed."""
-
-
 def select_edges(
     out_dir: Path, load_criterion: str | None, thresholds: list[float], top_k: list[int]
 ) -> dict[str, list[dict]]:
@@ -71,7 +68,7 @@ def select_edges(
         rules = criteria(thresholds, top_k)
         problem = check_load_criterion(load_criterion, rules)
         if problem:
-            raise G5Error(problem)
+            raise SetupError(problem)
         rule = rules[load_criterion]
         by_type["RELATED"] = [
             e
@@ -131,7 +128,7 @@ EXAMPLE_DEPENDENTS = (
 def _single(session: Any, query: str, **params: Any) -> Any:
     record = session.run(query, **params).single()
     if record is None:
-        raise G5Error(f"STOP: Neo4j returned no row for {query[:40]!r}...")
+        raise CheckFailed(f"STOP: Neo4j returned no row for {query[:40]!r}...")
     return record
 
 
@@ -140,7 +137,7 @@ def run_g5(cfg: Config) -> dict[str, Any]:
     from neo4j.exceptions import AuthError, ServiceUnavailable
 
     out = cfg.out_dir
-    nodes = list(load_nodes(cfg, error=G5Error).values())
+    nodes = list(load_nodes(cfg, error=SetupError).values())
     rel = cfg.related
     edges = select_edges(out, rel.load_criterion, rel.thresholds, rel.top_k)
     expected_nodes = Counter(n["node_type"] for n in nodes)
@@ -148,11 +145,11 @@ def run_g5(cfg: Config) -> dict[str, Any]:
     size = cfg.neo4j.batch_size
     lo, hi = BATCH_SIZE_RANGE
     if not lo <= size <= hi:
-        raise G5Error(f"STOP: neo4j.batch_size {size} outside {lo}-{hi}")
+        raise SetupError(f"STOP: neo4j.batch_size {size} outside {lo}-{hi}")
 
     creds = load_credentials(cfg.config_file.parent.parent / ".env")
     if isinstance(creds, list):
-        raise G5Error(f"STOP: {', '.join(creds)} not set in .env (see .env.example)")
+        raise SetupError(f"STOP: {', '.join(creds)} not set in .env (see .env.example)")
     uri, auth = creds
     t0 = time.perf_counter()
 
@@ -160,13 +157,13 @@ def run_g5(cfg: Config) -> dict[str, Any]:
         try:
             drv.verify_connectivity()
         except AuthError:
-            raise G5Error(
+            raise SetupError(
                 "STOP: Neo4j rejected NEO4J_USERNAME / NEO4J_PASSWORD from .env (Unauthorized). "
                 "On Aura the username is 'neo4j' or the instance id; check the downloaded credentials "
                 "file and that the instance is running."
             ) from None
         except ServiceUnavailable:
-            raise G5Error("STOP: cannot reach NEO4J_URI (instance paused, wrong URI or no network).") from None
+            raise SetupError("STOP: cannot reach NEO4J_URI (instance paused, wrong URI or no network).") from None
         version = server_version(drv)
         with drv.session() as s:
             s.run(INDEX).consume()
@@ -228,5 +225,5 @@ def run_g5(cfg: Config) -> dict[str, Any]:
     write_stage_stats(cfg, "g5_neo4j", "stats_g5", stats)
     record_stage(cfg, "g5", {"neo4j_server": version, "checks_passed": checks["passed"]})
     if not checks["passed"]:
-        raise G5Error(3)
+        raise CheckFailed(f"STOP: Neo4j checks failed; see {cfg.out_dir / 'stats' / 'g5_neo4j.json'}")
     return stats

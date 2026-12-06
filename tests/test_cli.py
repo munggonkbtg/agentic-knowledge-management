@@ -75,8 +75,8 @@ def test_g5_without_credentials_exits_2(cfg: Config, capsys, monkeypatch: pytest
     assert code == 2 and "not set in .env" in err
 
 
-# ---------------------------------------------------------------- plain SystemExit("STOP ...") -> exit 1 today
-# (decision D3 in the refactor plan: these become exit 2 once the error model is unified)
+# ---------------------------------------------------------------- DepgraphError("STOP ...") -> exit 1
+# (these were plain SystemExit before the error model; decision D3 in the refactor plan may move them to exit 2)
 
 
 @pytest.mark.parametrize("stage", ["g2", "g3", "g4"])
@@ -114,10 +114,10 @@ def test_stop_rules_map_to_exit_codes(
 ):
     import importlib
 
-    from depgraph.pipeline.common import StopRule
+    from depgraph.errors import StopRuleError
 
     def stop(*a: Any, **k: Any) -> dict:
-        raise StopRule(exit_code)
+        raise StopRuleError(f"STOP: {phrase}; see x", exit_code)
 
     monkeypatch.setattr(importlib.import_module(f"depgraph.pipeline.{module}"), func, stop)
     code, _, err = run(cfg_args(cfg, stage), capsys)
@@ -125,10 +125,11 @@ def test_stop_rules_map_to_exit_codes(
 
 
 def test_g5_failed_checks_exit_3(cfg: Config, capsys, monkeypatch: pytest.MonkeyPatch):
+    from depgraph.errors import CheckFailed
     from depgraph.pipeline import g5_neo4j
 
     def fail(_: Config) -> dict:
-        raise g5_neo4j.G5Error(3)
+        raise CheckFailed("STOP: Neo4j checks failed; see x")
 
     monkeypatch.setattr(g5_neo4j, "run_g5", fail)
     code, _, err = run(cfg_args(cfg, "g5"), capsys)
@@ -170,12 +171,11 @@ def test_model_check_sheet_and_extend_dispatch(cfg: Config, capsys, monkeypatch:
     assert seen == [("sheet", ["r1", "r2"]), ("extend",)]
 
 
-def test_misspelled_config_key_is_a_validation_error(make_config, capsys):
-    """Today a bad config key escapes as a pydantic traceback (refactor T1 turns it into exit 2)."""
-    from pydantic import ValidationError
-
+def test_misspelled_config_key_is_a_setup_error(make_config, capsys):
+    """A bad config key is a setup problem: exit 2 and the key named, no traceback (refactor T1)."""
     cfg = make_config()
     text = Path(cfg.config_file).read_text(encoding="utf-8").replace("seed: 13", "seed: 13\nsede: 1")
     Path(cfg.config_file).write_text(text, encoding="utf-8")
-    with pytest.raises(ValidationError):
-        cli.main(cfg_args(cfg, "g1"))
+    code, _, err = run(cfg_args(cfg, "g1"), capsys)
+    assert code == 2 and err.startswith("STOP: config test.yaml is invalid") and "sede: Extra inputs" in err
+    assert "Traceback" not in err

@@ -15,10 +15,11 @@ import pytest
 
 from depgraph.config import Config
 from depgraph.core.schemas import edge_id
+from depgraph.errors import CheckFailed, SetupError
 from depgraph.infra import neo4j_store
 from depgraph.infra.jsonl import write_jsonl
 from depgraph.pipeline import g5_neo4j
-from depgraph.pipeline.g5_neo4j import CHECKS, EXAMPLE_DEPENDENTS, EXAMPLE_TARGET, G5Error, run_g5
+from depgraph.pipeline.g5_neo4j import CHECKS, EXAMPLE_DEPENDENTS, EXAMPLE_TARGET, run_g5
 
 EDGE_RE = re.compile(r"CREATE \(a\)-\[e:(\w+)\]->\(b\)")
 
@@ -225,9 +226,10 @@ def test_run_g5_loads_this_run_checks_it_and_reports_dependents(cfg: Config, gra
 
 def test_run_g5_blank_evidence_fails_the_checks_with_code_3(cfg: Config, graph: Graph):
     write_run(cfg, depends_evidence=" ")
-    with pytest.raises(G5Error) as e:
+    with pytest.raises(CheckFailed) as e:
         run_g5(cfg)
-    assert e.value.code == 3
+    assert e.value.exit_code == 3
+    assert str(e.value) == f"STOP: Neo4j checks failed; see {cfg.out_dir / 'stats' / 'g5_neo4j.json'}"
     written = json.loads((cfg.out_dir / "stats" / "g5_neo4j.json").read_text(encoding="utf-8"))
     assert written["checks"]["depends_without_evidence"] == 1 and written["checks"]["passed"] is False
 
@@ -238,14 +240,14 @@ def test_run_g5_connection_problems_are_setup_errors(cfg: Config, graph: Graph, 
 
     write_run(cfg)
     monkeypatch.setattr("neo4j.GraphDatabase.driver", lambda uri, auth: Driver(graph, getattr(neo4j.exceptions, exc)()))
-    with pytest.raises(G5Error) as e:
+    with pytest.raises(SetupError) as e:
         run_g5(cfg)
-    assert isinstance(e.value.code, str) and phrase in e.value.code
+    assert e.value.exit_code == 2 and phrase in str(e.value)
 
 
 def test_run_g5_batch_size_outside_range_stops(make_config, graph: Graph):
     cfg = make_config(neo4j={"batch_size": 50})
     write_run(cfg)
-    with pytest.raises(G5Error, match="batch_size 50 outside 500-1000"):
+    with pytest.raises(SetupError, match="batch_size 50 outside 500-1000"):
         run_g5(cfg)
     assert g5_neo4j.BATCH_SIZE_RANGE == (500, 1000)

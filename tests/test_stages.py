@@ -16,11 +16,11 @@ import pytest
 
 from conftest import chat_answer
 from depgraph.config import Config
+from depgraph.errors import StopRuleError
 from depgraph.infra import llm
 from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE
 from depgraph.infra.jsonl import read_jsonl, write_jsonl
 from depgraph.pipeline import g4_depends_cross
-from depgraph.pipeline.common import StopRule
 from depgraph.pipeline.g3_depends_within import run_g3
 from depgraph.pipeline.g4_depends_cross import run_g4
 
@@ -130,9 +130,12 @@ def test_g3_keeps_yes_with_found_quotes_and_resumes_from_cache(run_cfg: Config, 
 
 def test_g3_stop_rule_exits_3(run_cfg: Config, llm_server):
     llm_server(lambda a, b: "garbage")  # every answer is a parse error
-    with pytest.raises(StopRule) as e:
+    with pytest.raises(StopRuleError) as e:
         run_g3(run_cfg)
-    assert e.value.code == 3
+    assert e.value.exit_code == 3
+    assert str(e.value) == "STOP: parse failures or missing evidence over the limit in the first calls; see " + str(
+        run_cfg.out_dir / "stats" / "g3_depends_within.json"
+    )
     stats = json.loads((run_cfg.out_dir / "stats" / "g3_depends_within.json").read_text(encoding="utf-8"))
     assert stats["stop_rule"]["stopped"]["parse_error_rate"] == 1.0
 
@@ -175,7 +178,11 @@ def test_g4_cross_edge_and_checkpoint_pass(g4_inputs: Config, llm_server):
 
 def test_g4_checkpoint_fails_with_exit_4(g4_inputs: Config, llm_server):
     llm_server(lambda a, b: "no")
-    with pytest.raises(StopRule) as e:
+    with pytest.raises(StopRuleError) as e:
         run_g4(g4_inputs)
-    assert e.value.code == 4
+    assert e.value.exit_code == 4
+    assert str(e.value) == (
+        "STOP: post-G4 checkpoint: fewer than 0.1 cross-document DEPENDS per section; see "
+        + str(g4_inputs.out_dir / "stats" / "g4_depends_cross.json")
+    )
     assert json.loads((g4_inputs.run_dir / "stats_g4.json").read_text(encoding="utf-8"))["edges"] == 0

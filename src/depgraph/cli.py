@@ -33,10 +33,15 @@ def _setup_logging() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run one command. Every DepgraphError / LLMError ends here as a message on stderr and an exit code."""
+    from depgraph.errors import DepgraphError
     from depgraph.infra.llm import LLMError
 
     try:
         return _main(argv)
+    except DepgraphError as e:
+        print(e, file=sys.stderr)
+        return e.exit_code
     except LLMError as e:
         # an unreachable or misconfigured LLM server is a setup problem: a clear message, no traceback
         print(f"LLM error: {e}", file=sys.stderr)
@@ -103,15 +108,10 @@ def _main(argv: list[str] | None) -> int:
     if args.stage == "ingest":
         from pathlib import Path
 
-        from depgraph.pipeline.ingest import IngestError, run_ingest
+        from depgraph.pipeline.ingest import run_ingest
 
         out = Path(args.out) if args.out else load_config(args.config).out_dir / "corpus"
-        try:
-            stats = run_ingest(Path(args.dataset), out)
-        except IngestError as e:
-            print(e.code, file=sys.stderr)
-            return 2
-        _print_summary(stats)
+        _print_summary(run_ingest(Path(args.dataset), out))
         return 0
 
     cfg = load_config(args.config)
@@ -126,69 +126,34 @@ def _main(argv: list[str] | None) -> int:
             return 2
         return 0
 
-    if args.stage in ("g0", "g1"):
-        from depgraph.infra.corpus import CorpusMissing
-        from depgraph.pipeline.ingest import IngestError
+    if args.stage == "g0":
+        from depgraph.pipeline.g0_corpus import run_g0
 
-        try:
-            if args.stage == "g0":
-                from depgraph.pipeline.g0_corpus import run_g0
+        _print_summary(run_g0(cfg, check_env=not args.no_env))
+        return 0
 
-                stats = run_g0(cfg, check_env=not args.no_env)
-            else:
-                from depgraph.pipeline.g1_structural import run_g1
+    if args.stage == "g1":
+        from depgraph.pipeline.g1_structural import run_g1
 
-                stats = run_g1(cfg, force=args.force)
-        except (IngestError, CorpusMissing) as e:
-            print(e.code, file=sys.stderr)
-            return 2
-        _print_summary(stats)
+        _print_summary(run_g1(cfg, force=args.force))
         return 0
 
     if args.stage == "g3":
-        from depgraph.pipeline.common import StopRule
         from depgraph.pipeline.g3_depends_within import run_g3
 
-        try:
-            stats = run_g3(cfg)
-        except StopRule:
-            print(
-                "STOP: parse failures or missing evidence over the limit in the first calls; "
-                f"see {cfg.out_dir / 'stats' / 'g3_depends_within.json'}",
-                file=sys.stderr,
-            )
-            return 3
-        _print_summary(stats)
+        _print_summary(run_g3(cfg))
         return 0
 
     if args.stage == "g4":
-        from depgraph.pipeline.common import StopRule
         from depgraph.pipeline.g4_depends_cross import run_g4
 
-        try:
-            stats = run_g4(cfg, candidates_only=args.candidates_only)
-        except StopRule as e:
-            reason = (
-                "post-G4 checkpoint: fewer than 0.1 cross-document DEPENDS per section"
-                if e.code == 4
-                else "parse failures or missing evidence over the limit in the first calls"
-            )
-            print(f"STOP: {reason}; see {cfg.out_dir / 'stats' / 'g4_depends_cross.json'}", file=sys.stderr)
-            return e.code if isinstance(e.code, int) else 1
-        _print_summary(stats)
+        _print_summary(run_g4(cfg, candidates_only=args.candidates_only))
         return 0
 
     if args.stage == "g5":
-        from depgraph.pipeline.g5_neo4j import G5Error, run_g5
+        from depgraph.pipeline.g5_neo4j import run_g5
 
-        try:
-            stats = run_g5(cfg)
-        except G5Error as e:
-            if isinstance(e.code, str):
-                print(e.code, file=sys.stderr)
-                return 2
-            print(f"STOP: Neo4j checks failed; see {cfg.out_dir / 'stats' / 'g5_neo4j.json'}", file=sys.stderr)
-            return 3
+        stats = run_g5(cfg)
         _print_summary({k: v for k, v in stats.items() if k != "neo4j"})
         return 0
 

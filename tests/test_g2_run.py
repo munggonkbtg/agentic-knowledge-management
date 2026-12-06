@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from depgraph.config import Config
+from depgraph.errors import DepgraphError
 from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE
 from depgraph.infra.jsonl import read_jsonl, write_jsonl
 from depgraph.pipeline import g2_related
@@ -97,6 +98,6 @@ def test_run_g2_reuses_matching_embeddings_and_force_re_embeds(g2_cfg: Config, e
 def test_run_g2_unknown_load_criterion_stops_after_writing_edges(make_config, embed_calls):
     cfg = make_config(related={"thresholds": [0.9], "top_k": [2], "load_criterion": "top_k:7"})
     write_jsonl(cfg.out_dir / "nodes.jsonl", _nodes(), None, "node_id")
-    with pytest.raises(SystemExit, match=r"related.load_criterion 'top_k:7' is not one of"):
+    with pytest.raises(DepgraphError, match=r"related.load_criterion 'top_k:7' is not one of"):
         run_g2(cfg)
     assert (cfg.out_dir / "edges_related.jsonl").exists()

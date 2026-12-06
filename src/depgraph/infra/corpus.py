@@ -13,13 +13,14 @@ from typing import Any
 
 from depgraph.config import Config
 from depgraph.core.scope import matches
+from depgraph.errors import SetupError
 from depgraph.infra.jsonl import iter_jsonl, sha256_file
 
 CORPUS_FILES = ("documents.jsonl", "units.jsonl", "edges.jsonl")
 
 
-class CorpusMissing(SystemExit):
-    """No usable corpus for this run (CLI: the message, exit code 2)."""
+class CorpusMissing(SetupError):
+    """No usable corpus for this run (exit code 2)."""
 
 
 @dataclass

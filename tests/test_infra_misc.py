@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from depgraph import cli
+from depgraph.errors import DepgraphError
 from depgraph.infra.corpus import select_docs
 from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, load_section_embeddings, normalise_rows
 from depgraph.infra.runinfo import record_stage
@@ -22,7 +23,7 @@ def test_normalise_rows_gives_unit_rows_in_float64():
 
 
 def test_load_section_embeddings(tmp_path):
-    with pytest.raises(SystemExit, match="run g2 first"):
+    with pytest.raises(DepgraphError, match="run g2 first"):
         load_section_embeddings(tmp_path)
     np.save(tmp_path / EMBEDDINGS_FILE, np.array([[2.0, 0.0], [0.0, 5.0]], dtype=np.float32))
     (tmp_path / EMBEDDING_IDS_FILE).write_text(json.dumps({"node_ids": ["a#1", "b#1"]}), encoding="utf-8")
@@ -81,9 +82,9 @@ def test_unknown_stage_is_a_usage_error():
     assert e.value.code == 2
 
 
-def test_g3_without_g1_output_stops(cfg):
-    with pytest.raises(SystemExit, match="run g1 first"):
-        cli.main(["--config", str(cfg.config_file), "g3"])
+def test_g3_without_g1_output_stops(cfg, capsys):
+    assert cli.main(["--config", str(cfg.config_file), "g3"]) == 1
+    assert "run g1 first" in capsys.readouterr().err
 
 
 def test_logging_setup_is_idempotent_and_scoped():

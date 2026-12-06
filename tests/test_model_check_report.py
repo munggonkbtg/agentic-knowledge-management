@@ -20,6 +20,7 @@ import pytest
 
 from conftest import chat_answer
 from depgraph.config import Config
+from depgraph.errors import DepgraphError
 from depgraph.infra import llm
 from depgraph.infra.jsonl import read_jsonl, write_jsonl
 from depgraph.model_check.run import build_report, run_variant
@@ -124,7 +125,7 @@ def test_run_variant_writes_results_and_reuses_the_cache(mc_cfg: Config, server:
 
 def test_run_variant_stops_when_pair_sections_are_missing(mc_cfg: Config, server: FakeServer):
     write_jsonl(mc_cfg.out_dir / "nodes.jsonl", _nodes()[:3], None, "node_id")
-    with pytest.raises(SystemExit, match="pair sections not in"):
+    with pytest.raises(DepgraphError, match="pair sections not in"):
         run_variant(mc_cfg, "off")
 
 

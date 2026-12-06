@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from depgraph.errors import DepgraphError
 from depgraph.model_check.run import cohen_kappa, score, unstable_pairs
 
 
@@ -40,7 +41,7 @@ def test_merge_gold_and_score_by_group():
 
     gold = merge_gold({"mc-01": "yes", "mc-02": "no"}, {"batch2_sheet.csv": {"mc-03": "yes", "mc-04": ""}})
     assert gold == {"mc-01": "yes", "mc-02": "no", "mc-03": "yes", "mc-04": ""}
-    with pytest.raises(SystemExit):
+    with pytest.raises(DepgraphError):
         merge_gold({"mc-01": "yes"}, {"b": {"mc-01": "no"}})
     pred = {"mc-01": "edge", "mc-02": "edge", "mc-03": "no", "mc-04": "edge"}
     by = score_by_group(

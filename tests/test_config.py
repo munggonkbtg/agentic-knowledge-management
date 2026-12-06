@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from depgraph.config import ENV_VAR, load_config
+from depgraph.errors import DepgraphError, SetupError
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -31,7 +32,7 @@ def test_relative_paths_resolve_against_the_repo_root(cfg, tmp_path: Path):
     [{"run_idd": "typo"}, {"llm": {"temprature": 0.1}}, {"depends": {"windw": 3}}, {"paths": {"outptu": "x"}}],
 )
 def test_misspelled_keys_are_rejected(make_config, override: dict):
-    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+    with pytest.raises(SetupError, match="Extra inputs are not permitted"):
         make_config(**override)
 
 
@@ -53,7 +54,7 @@ def test_config_from_environment_variable(cfg, monkeypatch: pytest.MonkeyPatch):
 
 def test_no_config_stops(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv(ENV_VAR, raising=False)
-    with pytest.raises(SystemExit, match="no config given"):
+    with pytest.raises(DepgraphError, match="no config given"):
         load_config()
 
 
@@ -98,7 +99,7 @@ def test_empty_env_values_are_ignored(make_config, tmp_path: Path, monkeypatch: 
 @pytest.mark.parametrize("url", ["10.8.0.5:8000/v1", "ftp://host", "localhost"])
 def test_bad_base_url_names_the_variable(make_config, tmp_path: Path, url: str):
     (tmp_path / ".env").write_text(f"LLM_BASE_URL={url}\n", encoding="utf-8")
-    with pytest.raises(ValidationError, match="LLM_BASE_URL must start with http:// or https://"):
+    with pytest.raises(SetupError, match="LLM_BASE_URL must start with http:// or https://"):
         make_config()
 
 

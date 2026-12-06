@@ -6,6 +6,7 @@ import csv
 
 import pytest
 
+from depgraph.errors import DepgraphError
 from depgraph.model_check.sheet import SHEET_COLS, _has_labels, sample_pairs, write_sheet
 
 
@@ -89,7 +90,7 @@ def test_extra_batch_adds_new_pairs_only_and_is_seeded():
     assert not old & {(p["source"], p["target"]) for p in e1}
     assert sorted(p["pair_id"] for p in e1) == [f"mc-{i:02d}" for i in range(16, 26)]
     assert all(p["batch"] == 2 for p in e1)
-    with pytest.raises(SystemExit):
+    with pytest.raises(DepgraphError):
         sample_extra(SECTIONS, CANDS, 2, {"random": 5}, 13, 20, first)
 
 
