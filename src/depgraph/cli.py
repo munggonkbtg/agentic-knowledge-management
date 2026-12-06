@@ -19,7 +19,7 @@ def _print_summary(stats: dict) -> None:
 _LOG_HANDLER = "depgraph-cli"
 
 
-def _setup_logging() -> None:
+def _setup_logging(verbose: bool = False) -> None:
     """Progress lines from the stages go to stderr as plain text; stdout keeps the JSON summary only.
 
     Only the `depgraph` logger is configured, so library INFO logs (httpx logs every request) stay hidden."""
@@ -29,7 +29,7 @@ def _setup_logging() -> None:
         handler.set_name(_LOG_HANDLER)
         handler.setFormatter(logging.Formatter("%(message)s"))
         log.addHandler(handler)
-    log.setLevel(logging.INFO)
+    log.setLevel(logging.DEBUG if verbose else logging.INFO)
     log.propagate = False
 
 
@@ -203,6 +203,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="depgraph", description="document dependency graph pilot")
     p.add_argument("--config", help=f"YAML config (or set {ENV_VAR})")
     p.add_argument("--debug", action="store_true", help="on an error, show the full traceback")
+    p.add_argument("--verbose", action="store_true", help="debug log on stderr: one line per LLM call, files written")
     sub = p.add_subparsers(dest="stage", required=True)
     _add_stage_parsers(sub)
     _add_model_check_parsers(sub)
@@ -228,8 +229,8 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    _setup_logging()
     args = build_parser().parse_args(argv)
+    _setup_logging(args.verbose)
     try:
         return _run(args)
     except DepgraphError as e:

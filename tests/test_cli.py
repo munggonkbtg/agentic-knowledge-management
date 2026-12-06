@@ -187,3 +187,15 @@ def test_debug_shows_the_traceback(cfg: Config, capsys):
 
     with pytest.raises(DepgraphError, match="run g1 first"):
         cli.main(["--debug", *cfg_args(cfg, "g3")])
+
+
+@pytest.mark.parametrize(("flag", "level"), [([], "INFO"), (["--verbose"], "DEBUG")])
+def test_verbose_turns_on_debug_logging(cfg: Config, capsys, monkeypatch: pytest.MonkeyPatch, flag, level):
+    import logging
+
+    from depgraph.pipeline import g3_depends_within
+
+    monkeypatch.setattr(g3_depends_within, "run_g3", lambda _: {"stage": "G3"})
+    code, out, _ = run([*flag, *cfg_args(cfg, "g3")], capsys)
+    assert code == 0 and json.loads(out) == {"stage": "G3"}  # stdout stays the JSON summary
+    assert logging.getLevelName(logging.getLogger("depgraph").level) == level

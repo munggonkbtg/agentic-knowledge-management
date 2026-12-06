@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
+
+log = logging.getLogger("depgraph")
 
 
 def iter_jsonl(path: Path) -> Iterator[dict[str, Any]]:
@@ -42,6 +45,7 @@ def write_jsonl(path: Path, records: Iterable[BaseModel | dict], model: type[Bas
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
     os.replace(tmp, path)
+    log.debug("wrote %d rows to %s", len(rows), path)
     return len(rows)
 
 
@@ -56,6 +60,7 @@ def write_jsonl_ordered(path: Path, rows: Iterable[dict[str, Any]]) -> int:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             n += 1
     os.replace(tmp, path)
+    log.debug("wrote %d rows to %s", n, path)
     return n
 
 

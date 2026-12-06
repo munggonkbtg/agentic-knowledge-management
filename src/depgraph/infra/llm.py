@@ -18,6 +18,7 @@ once. Connecting has its own short timeout (`llm.connect_timeout_s`) so a VPN th
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 import time
@@ -272,6 +273,9 @@ class CallResult:
     cache_hit: bool
 
 
+log = logging.getLogger("depgraph")
+
+
 class LLMClient:
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -326,6 +330,7 @@ class LLMClient:
             (key,),
         ).fetchone()
         if row:
+            log.debug("llm %s %s: cache hit", prompt.version, key[:12])
             return CallResult(
                 key,
                 json.loads(row[2]) if row[2] else None,
@@ -373,4 +378,14 @@ class LLMClient:
             ),
         )
         self.db.commit()
+        log.debug(
+            "llm %s %s: %.1fs, %s+%s tokens, done=%s, parsed=%s",
+            prompt.version,
+            key[:12],
+            seconds,
+            res.prompt_tokens,
+            res.completion_tokens,
+            res.done_reason,
+            parsed is not None,
+        )
         return res
