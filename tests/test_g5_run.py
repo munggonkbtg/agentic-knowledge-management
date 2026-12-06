@@ -1,0 +1,251 @@
+"""run_g5 against an in-memory stand-in for the Neo4j driver: load, read-back checks, example query, errors.
+
+The fake understands exactly the Cypher that G5 sends (matched against the module's own query constants), keeps
+nodes and relationships in dicts and answers the check queries from them. No database is touched.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from typing import Any
+
+import pytest
+
+from depgraph.config import Config
+from depgraph.core.schemas import edge_id
+from depgraph.infra import neo4j_store
+from depgraph.infra.jsonl import write_jsonl
+from depgraph.pipeline import g5_neo4j
+from depgraph.pipeline.g5_neo4j import CHECKS, EXAMPLE_DEPENDENTS, EXAMPLE_TARGET, G5Error, run_g5
+
+EDGE_RE = re.compile(r"CREATE \(a\)-\[e:(\w+)\]->\(b\)")
+
+
+class Result:
+    def __init__(self, rows: list[dict[str, Any]]):
+        self.rows = rows
+
+    def single(self) -> dict[str, Any] | None:
+        return self.rows[0] if self.rows else None
+
+    def consume(self) -> None:
+        pass
+
+    def __iter__(self):  # type: ignore[no-untyped-def]
+        return iter(self.rows)
+
+
+class Graph:
+    def __init__(self) -> None:
+        self.nodes: dict[tuple[str, str], dict[str, Any]] = {}  # (run_id, node_id) -> {"labels", "props"}
+        self.rels: list[dict[str, Any]] = []  # {"type", "a", "b", "props"}
+        self.queries: list[str] = []
+
+    # -- writes
+    def run(self, query: str, **p: Any) -> Result:
+        self.queries.append(query)
+        if query == neo4j_store.INDEX:
+            return Result([])
+        if query == neo4j_store.DELETE_NODES:
+            keys = [k for k in self.nodes if k[0] == p["run_id"]][: p["limit"]]
+            for k in keys:
+                del self.nodes[k]
+            self.rels = [r for r in self.rels if r["a"] in self.nodes and r["b"] in self.nodes]
+            return Result([{"n": len(keys)}])
+        for label, q in neo4j_store.LOAD_NODES.items():
+            if query == q:
+                for r in p["rows"]:
+                    self.nodes[(r["props"]["run_id"], r["node_id"])] = {"labels": {label}, "props": r["props"]}
+                return Result([])
+        m = EDGE_RE.search(query)
+        if m:
+            n = 0
+            for r in p["rows"]:
+                a, b = (p["run_id"], r["source"]), (p["run_id"], r["target"])
+                if a in self.nodes and b in self.nodes:
+                    self.rels.append({"type": m.group(1), "a": a, "b": b, "props": r["props"]})
+                    n += 1
+            return Result([{"n": n}])
+        return self.read(query, p)
+
+    # -- reads (the check queries)
+    def read(self, query: str, p: dict[str, Any]) -> Result:
+        run = p["run_id"]
+        nodes = {k: v for k, v in self.nodes.items() if k[0] == run}
+        rels = [r for r in self.rels if r["props"]["run_id"] == run]
+        if query == CHECKS["nodes_by_label"]:
+            c = Counter(next(iter(v["labels"])) for v in nodes.values())
+            return Result([{"k": k, "n": n} for k, n in c.items()])
+        if query == CHECKS["edges_by_type"]:
+            return Result([{"k": k, "n": n} for k, n in Counter(r["type"] for r in rels).items()])
+        if query == CHECKS["contains_cycles"]:
+            return Result([{"n": 0}])
+        if query == CHECKS["sections_without_one_parent"]:
+            parents = Counter(r["b"] for r in rels if r["type"] == "CONTAINS")
+            bad = sum(1 for k, v in nodes.items() if "Section" in v["labels"] and parents[k] != 1)
+            return Result([{"n": bad}])
+        if query == CHECKS["depends_without_evidence"]:
+            bad = sum(
+                1
+                for r in rels
+                if r["type"] == "DEPENDS"
+                and not all((r["props"].get(f) or "").strip() for f in ("evidence_source", "evidence_target"))
+            )
+            return Result([{"n": bad}])
+        dep = [(r["a"][1], r["b"][1]) for r in rels if r["type"] == "DEPENDS"]
+        if query == EXAMPLE_TARGET:
+            c = Counter(t for _, t in dep)
+            top = sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))
+            return Result([{"id": top[0][0], "n": top[0][1]}] if top else [])
+        if query == EXAMPLE_DEPENDENTS:
+            s = p["node_id"]
+            direct = sorted({a for a, t in dep if t == s})
+            two = sorted({a for a, x in dep for x2, t in dep if x == x2 and t == s and a not in direct and a != s})
+            return Result([{"direct": direct, "two_hop": two}])
+        raise AssertionError(f"unexpected query: {query[:80]}")
+
+
+class Tx:
+    def __init__(self, g: Graph):
+        self.g = g
+
+    def run(self, query: str, **p: Any) -> Result:
+        return self.g.run(query, **p)
+
+
+class Session:
+    def __init__(self, g: Graph):
+        self.g = g
+
+    def __enter__(self) -> Session:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        pass
+
+    def run(self, query: str, **p: Any) -> Result:
+        return self.g.run(query, **p)
+
+    def execute_write(self, work: Any, *args: Any, **kwargs: Any) -> Any:
+        return work(Tx(self.g), *args, **kwargs)
+
+
+class Driver:
+    def __init__(self, g: Graph, fail: Exception | None = None):
+        self.g, self.fail = g, fail
+
+    def __enter__(self) -> Driver:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        pass
+
+    def verify_connectivity(self) -> None:
+        if self.fail:
+            raise self.fail
+
+    def get_server_info(self) -> Any:
+        return type("Info", (), {"agent": "Neo4j/5.27-fake"})()
+
+    def execute_query(self, query: str) -> Any:
+        rec = {"name": "Neo4j Kernel", "versions": ["5.27"], "edition": "enterprise"}
+        return type("R", (), {"records": [rec]})()
+
+    def session(self) -> Session:
+        return Session(self.g)
+
+
+@pytest.fixture
+def graph(monkeypatch: pytest.MonkeyPatch) -> Graph:
+    g = Graph()
+    monkeypatch.setattr("neo4j.GraphDatabase.driver", lambda uri, auth: Driver(g))
+    for k, v in (("NEO4J_URI", "neo4j+s://fake"), ("NEO4J_USERNAME", "neo4j"), ("NEO4J_PASSWORD", "pw")):
+        monkeypatch.setenv(k, v)
+    return g
+
+
+def _edge(etype: str, s: str, t: str, cross: bool = False, directed: bool = True, **attrs: Any) -> dict[str, Any]:
+    return {"edge_id": edge_id(etype, s, t), "edge_type": etype, "source": s, "target": t, "cross_document": cross,
+            "directed": directed, "method": "test", "run_id": "test-run", "attrs": attrs}  # fmt: skip
+
+
+def write_run(cfg: Config, depends_evidence: str = "quote b") -> None:
+    nodes: list[dict[str, Any]] = []
+    for doc in ("d1", "d2"):
+        nodes.append(
+            {"node_id": doc, "node_type": "Document", "doc_id": doc, "heading_path": [doc], "run_id": "test-run",
+             "text": "...", "order": 0}
+        )  # fmt: skip
+        for i, sec in enumerate(("a", "b"), 1):
+            nodes.append(
+                {"node_id": f"{doc}#{sec}", "node_type": "Section", "doc_id": doc, "run_id": "test-run",
+                 "heading_path": [doc, sec], "text": f"{doc} {sec}", "order": i, "parent_id": doc}
+            )  # fmt: skip
+    out = cfg.out_dir
+    write_jsonl(out / "nodes.jsonl", nodes, None, "node_id")
+    structural = [_edge("CONTAINS", d, f"{d}#{s}") for d in ("d1", "d2") for s in ("a", "b")]
+    structural.append(_edge("REFERENCES", "d1#a", "d2#a", cross=True, count=1, source_unit_ids=["u"],
+                            dataset_edge_ids=["x"], target_kind="section"))  # fmt: skip
+    write_jsonl(out / "edges_structural.jsonl", structural, None, "edge_id")
+    related = [
+        _edge("RELATED", "d1#a", "d2#a", cross=True, directed=False, cosine=0.95, rank_source=1, rank_target=2),
+        _edge("RELATED", "d1#b", "d2#b", cross=True, directed=False, cosine=0.91, rank_source=None, rank_target=None),
+    ]
+    write_jsonl(out / "edges_related.jsonl", related, None, "edge_id")
+    within = [_edge("DEPENDS", "d1#b", "d1#a", evidence_source="quote a", evidence_target=depends_evidence)]
+    (out / "edges_depends_within.jsonl").write_text(
+        "".join(json.dumps(e) + "\n" for e in within), encoding="utf-8"
+    )  # raw write: a blank quote must reach G5 to exercise its check
+    cross = [_edge("DEPENDS", "d2#b", "d1#b", cross=True, evidence_source="q", evidence_target="q2")]
+    write_jsonl(out / "edges_depends_cross.jsonl", cross, None, "edge_id")
+
+
+def test_run_g5_loads_this_run_checks_it_and_reports_dependents(cfg: Config, graph: Graph):
+    write_run(cfg)
+    graph.nodes[("test-run", "stale")] = {"labels": {"Section"}, "props": {"run_id": "test-run"}}
+    graph.nodes[("other-run", "keep")] = {"labels": {"Section"}, "props": {"run_id": "other-run"}}
+    stats = run_g5(cfg)
+    assert stats["removed_before_load"] == {"nodes": 1} and ("other-run", "keep") in graph.nodes
+    assert stats["checks"]["passed"] is True and stats["checks"]["counts_match_files"] is True
+    edges = stats["counts"]["edges"]
+    assert edges["CONTAINS"] == {"file": 4, "created": 4, "neo4j": 4}
+    assert edges["RELATED"]["file"] == 1  # load_criterion top_k:5 keeps only the ranked pair
+    assert edges["DEPENDS"]["neo4j"] == 2 and edges["REFERENCES"]["neo4j"] == 1
+    assert stats["counts"]["nodes"] == {"Document": {"file": 2, "neo4j": 2}, "Section": {"file": 4, "neo4j": 4}}
+    assert stats["example_dependents_query"] == {
+        "section": "d1#a",
+        "direct_dependents": ["d1#b"],
+        "two_hop_dependents": ["d2#b"],
+    }
+    assert stats["neo4j"]["agent"] == "Neo4j/5.27-fake" and stats["related_load_criterion"] == "top_k:5"
+    assert (cfg.out_dir / "stats" / "g5_neo4j.json").exists() and (cfg.run_dir / "stats_g5.json").exists()
+
+
+def test_run_g5_blank_evidence_fails_the_checks_with_code_3(cfg: Config, graph: Graph):
+    write_run(cfg, depends_evidence=" ")
+    with pytest.raises(G5Error) as e:
+        run_g5(cfg)
+    assert e.value.code == 3
+    written = json.loads((cfg.out_dir / "stats" / "g5_neo4j.json").read_text(encoding="utf-8"))
+    assert written["checks"]["depends_without_evidence"] == 1 and written["checks"]["passed"] is False
+
+
+@pytest.mark.parametrize(("exc", "phrase"), [("AuthError", "Unauthorized"), ("ServiceUnavailable", "cannot reach")])
+def test_run_g5_connection_problems_are_setup_errors(cfg: Config, graph: Graph, monkeypatch, exc: str, phrase: str):
+    import neo4j.exceptions
+
+    write_run(cfg)
+    monkeypatch.setattr("neo4j.GraphDatabase.driver", lambda uri, auth: Driver(graph, getattr(neo4j.exceptions, exc)()))
+    with pytest.raises(G5Error) as e:
+        run_g5(cfg)
+    assert isinstance(e.value.code, str) and phrase in e.value.code
+
+
+def test_run_g5_batch_size_outside_range_stops(make_config, graph: Graph):
+    cfg = make_config(neo4j={"batch_size": 50})
+    write_run(cfg)
+    with pytest.raises(G5Error, match="batch_size 50 outside 500-1000"):
+        run_g5(cfg)
+    assert g5_neo4j.BATCH_SIZE_RANGE == (500, 1000)
