@@ -33,6 +33,7 @@ from depgraph.errors import DepgraphError
 from depgraph.infra.jsonl import read_jsonl, write_json
 from depgraph.infra.llm import LLMClient, load_prompt
 from depgraph.infra.runinfo import now_utc
+from depgraph.pipeline.common import load_nodes
 from depgraph.pipeline.depends import DEF_USE_PROMPT, PROMPT_NAME, judge, page_title, window_pairs
 
 # ---------------------------------------------------------------- run one variant
@@ -45,7 +46,7 @@ def run_variant(cfg: Config, name: str, repeat: int = 0) -> dict[str, Any]:
         raise DepgraphError(f"STOP: variant {name!r} not in model_check.variants ({sorted(variants)})")
     vcfg = cfg.with_llm(**variants[name])
     pairs = read_jsonl(mc_dir / "pairs.jsonl")
-    nodes = {n["node_id"]: n for n in read_jsonl(cfg.out_dir / "nodes.jsonl")}
+    nodes = load_nodes(cfg)
     missing = sorted({x for p in pairs for x in (p["source"], p["target"]) if x not in nodes})
     if missing:
         raise DepgraphError(
@@ -306,8 +307,7 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
     }
 
     # pipeline sizes for the time estimate (counted from this config's files)
-    nodes = read_jsonl(cfg.out_dir / "nodes.jsonl")
-    sections = [n for n in nodes if n["node_type"] == "Section"]
+    sections = [n for n in load_nodes(cfg).values() if n["node_type"] == "Section"]
     g3_calls = len(window_pairs(sections, cfg.depends.window))
     cand_path = candidates_file or (cfg.out_dir / "candidates.jsonl")
     n_cands = sum(1 for _ in cand_path.open(encoding="utf-8")) if cand_path.exists() else None

@@ -30,6 +30,7 @@ from depgraph.config import Config
 from depgraph.errors import DepgraphError
 from depgraph.infra.jsonl import read_jsonl, write_json
 from depgraph.infra.runinfo import now_utc
+from depgraph.pipeline.common import load_nodes
 from depgraph.pipeline.depends import page_title, window_pairs
 
 GROUPS = ("g4_candidate", "g3_window", "random")
@@ -194,7 +195,7 @@ def build_sheet(cfg: Config, out_dir: Path, reviewers: list[str]) -> dict[str, A
             "them from pairs.jsonl and sheet_meta.json."
         )
 
-    nodes = {n["node_id"]: n for n in read_jsonl(run / "nodes.jsonl")}
+    nodes = load_nodes(cfg)
     sections = [n for n in nodes.values() if n["node_type"] == "Section"]
     candidates = read_jsonl(run / "candidates.jsonl")
     mc = cfg.model_check
@@ -254,7 +255,7 @@ def build_extra_sheet(cfg: Config, out_dir: Path, batch: int = 2) -> dict[str, A
     _require_run_inputs(run)
 
     existing = [p for p in read_jsonl(pairs_path) if p.get("batch", 1) < batch]
-    nodes = {n["node_id"]: n for n in read_jsonl(run / "nodes.jsonl")}
+    nodes = load_nodes(cfg)
     sections = [n for n in nodes.values() if n["node_type"] == "Section"]
     new = sample_extra(
         sections,
