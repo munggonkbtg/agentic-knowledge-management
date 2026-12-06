@@ -110,16 +110,19 @@ so moving the server keeps it. Answers cached before decision 59 (Ollama, or a k
 Every stage is deterministic and resumable: G1 and G2 skip work if their outputs already match their inputs
 (`--force` rebuilds), and G3/G4 never repeat a cached LLM call.
 
-Exit codes: 0 ok; 2 setup problem (dataset folder or holdout, stale corpus, missing `.env` keys, Neo4j unreachable,
-LLM server unreachable or model not served); 3 stop rule in the
-first calls (G3/G4) or failed Neo4j checks (G5); 4 post-G4 checkpoint not met.
+Exit codes: 0 ok; 1 other STOP (e.g. an earlier stage has not run); 2 setup problem (invalid config, dataset folder
+or holdout, stale corpus, missing `.env` keys, Neo4j unreachable, LLM server unreachable or model not served); 3 stop
+rule in the first calls (G3/G4) or failed Neo4j checks (G5); 4 post-G4 checkpoint not met. The message goes to
+stderr; `--debug` shows the full traceback instead, `--verbose` adds a debug log (one line per LLM call, each file
+written), e.g. `uv run depgraph --config config/dev.yaml --verbose g3`.
 
 ## Code layout
 
 ```
 src/depgraph/
-  cli.py          the `depgraph` command: parses arguments, loads the config, runs one stage, maps exit codes
+  cli.py          the `depgraph` command: one handler per command; the only place errors become exit codes
   config.py       YAML -> validated pydantic models; unknown keys are an error
+  errors.py       DepgraphError (exit 1) and SetupError (2), StopRuleError (3/4), CheckFailed (3)
   core/           pure logic, no I/O: output schemas and ids, evidence check, term matching, RELATED rules, stats,
                   link masking; markdown/ (sections, blocks, links, edges), dialects/ (commonmark, hugo),
                   dataset_spec.py (dataset.yaml) and scope.py (which files are documents)
@@ -133,8 +136,11 @@ tests/            pytest; no LLM server, GPU, model download or Neo4j needed (fa
 config/ prompts/ docs/ model_check/   configs, versioned prompts, plan + decisions, the committed gold labels
 ```
 
-Imports point inwards: `cli -> pipeline / model_check -> infra -> core` (`config` is shared). A stage never imports
-another stage; what two stages share lives in `pipeline/common.py`, `pipeline/depends.py`, `core/` or `infra/`.
+Imports point inwards: `cli -> pipeline / model_check -> infra -> core` (`config` and `errors` are shared; `errors`
+imports nothing, `core` only `core`). A stage never imports another stage; what two stages share lives in the
+pipeline libraries (`common.py`, `depends.py`, `ingest.py`, `parity.py`), `core/` or `infra/`, and `model_check`
+uses only `pipeline/common.py` and `pipeline/depends.py`. `tests/test_architecture.py` checks these rules.
+Library code raises a `DepgraphError` subclass (never `SystemExit`); only `cli.main` prints it and picks the exit code.
 Why: each stage can be read, tested and re-run on its own, and the LLM wire format, torch and Neo4j specifics stay in one
 place each. There are no interfaces or factories on purpose: there is one LLM backend and one graph store, and
 the tests replace them with small fakes.
