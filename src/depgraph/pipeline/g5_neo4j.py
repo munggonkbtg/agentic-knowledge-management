@@ -32,8 +32,8 @@ from depgraph.infra.neo4j_store import (
     server_version,
 )
 from depgraph.infra.neo4j_store import load_nodes as load_node_rows
-from depgraph.infra.runinfo import now_utc, record_stage
-from depgraph.pipeline.common import load_nodes, write_stage_stats
+from depgraph.infra.runinfo import record_stage
+from depgraph.pipeline.common import load_nodes, stats_header, write_stage_stats
 
 EDGE_FILES = {
     "CONTAINS": ["edges_structural.jsonl"],
@@ -208,10 +208,7 @@ def run_g5(cfg: Config) -> dict[str, Any]:
         "passed": ok_counts and all(v == 0 for v in check_vals.values()),
     }
     stats = {
-        "stage": "G5",
-        "run_id": cfg.run_id,
-        "created_at": now_utc(),
-        "measured": "counts read back from Neo4j after loading",
+        **stats_header(cfg, "G5", "counts read back from Neo4j after loading"),
         "neo4j": version,
         "batch_size": size,
         "related_load_criterion": rel.load_criterion,

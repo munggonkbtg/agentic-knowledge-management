@@ -15,7 +15,8 @@ from depgraph.core.stats import count_window_pairs, cross_document_ordered_pairs
 from depgraph.infra.corpus import load_corpus
 from depgraph.infra.envcheck import check_llm, check_neo4j, check_tokenizer
 from depgraph.infra.jsonl import write_json
-from depgraph.infra.runinfo import now_utc, record_stage
+from depgraph.infra.runinfo import record_stage
+from depgraph.pipeline.common import MEASURED_DATA, stats_header
 
 SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections (cf. model_check.min_tokens, #39)
 
@@ -37,10 +38,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
     g3_pairs = count_window_pairs(sizes, cfg.depends.window)
 
     stats: dict[str, Any] = {
-        "stage": "G0",
-        "run_id": cfg.run_id,
-        "created_at": now_utc(),
-        "measured": "all values are counted from the data; nothing is estimated",
+        **stats_header(cfg, "G0", MEASURED_DATA),
         "ingest": {k: ingest[k] for k in ("dataset", "dialect", "fingerprint", "files", "units", "edges")},
         "holdout": {"file": str(cfg.dataset.holdout) if cfg.dataset.holdout else None, "links": len(corpus.masks)},
         "scope": {

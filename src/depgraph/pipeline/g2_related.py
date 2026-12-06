@@ -32,8 +32,8 @@ from depgraph.core.stats import quantiles
 from depgraph.errors import DepgraphError
 from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, cosine_matrix, embed_texts
 from depgraph.infra.jsonl import write_json, write_jsonl
-from depgraph.infra.runinfo import now_utc, record_stage
-from depgraph.pipeline.common import load_nodes, sections_of
+from depgraph.infra.runinfo import record_stage
+from depgraph.pipeline.common import MEASURED_DATA, load_nodes, sections_of, stats_header
 
 G2_VERSION = "g2-v2"
 COSINE_DECIMALS = 6
@@ -268,11 +268,7 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     _write_sample(out / "review" / "related_sample.csv", sample, nodes)
 
     stats = {
-        "stage": "G2",
-        "run_id": cfg.run_id,
-        "created_at": now_utc(),
-        "fingerprint": fp,
-        "measured": "all values are counted from the data; nothing is estimated",
+        **stats_header(cfg, "G2", MEASURED_DATA, fingerprint=fp),
         "embedding": {
             "model": cfg.embedding.model,
             "revision": cfg.embedding.revision,

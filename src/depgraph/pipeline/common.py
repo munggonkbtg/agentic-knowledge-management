@@ -9,10 +9,24 @@ from typing import Any
 from depgraph.config import Config
 from depgraph.errors import DepgraphError
 from depgraph.infra.jsonl import read_jsonl, write_json
+from depgraph.infra.runinfo import now_utc
 
 log = logging.getLogger("depgraph")
 
 PROGRESS_EVERY = 25  # calls between progress lines
+
+
+MEASURED_DATA = "all values are counted from the data; nothing is estimated"
+MEASURED_RUN = "all values are counted from this run; nothing is estimated"
+
+
+def stats_header(cfg: Config, stage: str, measured: str, fingerprint: str | None = None) -> dict[str, Any]:
+    """First keys of every stage's stats file: stage, run_id, created_at, [fingerprint,] measured."""
+    head: dict[str, Any] = {"stage": stage, "run_id": cfg.run_id, "created_at": now_utc()}
+    if fingerprint is not None:
+        head["fingerprint"] = fingerprint
+    head["measured"] = measured
+    return head
 
 
 def load_nodes(cfg: Config, error: type[DepgraphError] = DepgraphError) -> dict[str, dict[str, Any]]:

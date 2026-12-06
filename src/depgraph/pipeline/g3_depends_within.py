@@ -19,8 +19,16 @@ from depgraph.core.schemas import Edge, edge_id
 from depgraph.errors import StopRuleError
 from depgraph.infra.jsonl import write_jsonl
 from depgraph.infra.llm import LLMClient, load_prompt
-from depgraph.infra.runinfo import now_utc, record_stage
-from depgraph.pipeline.common import load_nodes, progress, sections_of, stop_rule_hit, write_stage_stats
+from depgraph.infra.runinfo import record_stage
+from depgraph.pipeline.common import (
+    MEASURED_RUN,
+    load_nodes,
+    progress,
+    sections_of,
+    stats_header,
+    stop_rule_hit,
+    write_stage_stats,
+)
 from depgraph.pipeline.depends import PROMPT_NAME, Judgement, call_stats, failure_rates, judge, window_pairs
 
 
@@ -80,10 +88,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
 
     n_sec = len(sections)
     stats = {
-        "stage": "G3",
-        "run_id": cfg.run_id,
-        "created_at": now_utc(),
-        "measured": "all values are counted from this run; nothing is estimated",
+        **stats_header(cfg, "G3", MEASURED_RUN),
         "model": cfg.llm.model,
         "thinking": cfg.llm.thinking,
         "reasoning_effort": cfg.llm.reasoning_effort,

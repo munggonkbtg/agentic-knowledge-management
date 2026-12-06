@@ -28,7 +28,8 @@ from depgraph.core.schemas import Edge, Node, OutOfScopeLink, edge_id
 from depgraph.errors import DepgraphError
 from depgraph.infra.corpus import corpus_inputs, load_corpus
 from depgraph.infra.jsonl import write_json, write_jsonl
-from depgraph.infra.runinfo import now_utc, record_stage
+from depgraph.infra.runinfo import record_stage
+from depgraph.pipeline.common import MEASURED_DATA, stats_header
 
 G1_VERSION = "g1-v2"  # bump when the logic changes; part of the resume fingerprint (v2: masked links out of text)
 STRUCTURAL = ("document", "section")
@@ -301,11 +302,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
     nt = Counter(n.node_type for n in res.nodes)
     et = Counter(e.edge_type for e in res.edges)
     stats = {
-        "stage": "G1",
-        "run_id": cfg.run_id,
-        "created_at": now_utc(),
-        "fingerprint": fp,
-        "measured": "all values are counted from the data; nothing is estimated",
+        **stats_header(cfg, "G1", MEASURED_DATA, fingerprint=fp),
         "scope": {**cfg.scope.model_dump(), "n_documents": len(corpus.scope_docs)},
         "files": {"nodes.jsonl": n_nodes, "edges_structural.jsonl": n_edges, "edges_out_of_scope.jsonl": n_oos},
         "nodes": {
