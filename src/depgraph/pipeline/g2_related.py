@@ -200,64 +200,79 @@ def _write_sample(path: Path, rows: list[dict], nodes: dict[str, dict]) -> None:
             )
 
 
-def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
+def _embeddings(cfg: Config, sections: list[dict], fp: str, force: bool) -> tuple[np.ndarray, dict[str, Any]]:
+    """Section vectors: reused from embeddings.npy when embeddings_ids.json has the same fingerprint, else e5."""
     out = cfg.out_dir
-    nodes = load_nodes(cfg)
-    sections = sections_of(nodes)
-    ids = [s["node_id"] for s in sections]
-    fp = _fingerprint(cfg, sections)
-
     emb_path, ids_path = out / EMBEDDINGS_FILE, out / EMBEDDING_IDS_FILE
-    embed_info: dict[str, Any]
     if (
         not force
         and emb_path.exists()
         and ids_path.exists()
         and json.loads(ids_path.read_text(encoding="utf-8")).get("fingerprint") == fp
     ):
-        vecs = np.load(emb_path)
-        embed_info = {"skipped": "embeddings already match nodes; use --force to re-embed"}
-    else:
-        vecs, embed_info = embed_texts(cfg, [s["text"] for s in sections])
-        np.save(emb_path, vecs)
-        write_json(
-            ids_path,
-            {
-                "fingerprint": fp,
-                "model": cfg.embedding.model,
-                "revision": cfg.embedding.revision,
-                "prefix": cfg.embedding.prefix,
-                "max_tokens": cfg.embedding.max_tokens,
-                "normalized": True,
-                "node_ids": ids,
-            },
-        )
+        return np.load(emb_path), {"skipped": "embeddings already match nodes; use --force to re-embed"}
+    vecs, embed_info = embed_texts(cfg, [s["text"] for s in sections])
+    np.save(emb_path, vecs)
+    write_json(
+        ids_path,
+        {
+            "fingerprint": fp,
+            "model": cfg.embedding.model,
+            "revision": cfg.embedding.revision,
+            "prefix": cfg.embedding.prefix,
+            "max_tokens": cfg.embedding.max_tokens,
+            "normalized": True,
+            "node_ids": [s["node_id"] for s in sections],
+        },
+    )
+    return vecs, embed_info
+
+
+def _related_edge(p: dict[str, Any], doc_of: dict[str, str], run_id: str) -> Edge:
+    return Edge(
+        edge_id=edge_id("RELATED", p["source"], p["target"]),
+        edge_type="RELATED",
+        source=p["source"],
+        target=p["target"],
+        cross_document=doc_of[p["source"]] != doc_of[p["target"]],
+        directed=False,
+        method="e5_cosine_topk",
+        run_id=run_id,
+        attrs={
+            "cosine": p["cosine"],
+            "rank_source": p["rank_source"],
+            "rank_target": p["rank_target"],
+            "directed": False,
+        },
+    )
+
+
+def _cosine_summary(upper: np.ndarray, histogram_step: float) -> dict[str, Any]:
+    """Quantiles, mean, histogram and near-duplicate count of the cosine over all section pairs."""
+    names = ["min", "p10", "p25", "p50", "p75", "p90", "p99", "max"]
+    qs = np.quantile(upper, [0, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 1]) if upper.size else []
+    return {
+        "quantiles": {k: round(float(v), 4) for k, v in zip(names, qs, strict=True)} if upper.size else {},
+        "mean": round(float(upper.mean()), 4) if upper.size else None,
+        "histogram": cosine_histogram(upper, histogram_step),
+        "pairs_at_or_above_0.99": int((upper >= 0.99).sum()),
+    }
+
+
+def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
+    out = cfg.out_dir
+    nodes = load_nodes(cfg)
+    sections = sections_of(nodes)
+    ids = [s["node_id"] for s in sections]
+    fp = _fingerprint(cfg, sections)
+    vecs, embed_info = _embeddings(cfg, sections, fp, force)
 
     sims = cosine_matrix(vecs)
     upper = sims[np.triu_indices(len(ids), k=1)]
     rel = cfg.related
     pairs = select_pairs(ids, sims, min(rel.thresholds), max(rel.top_k))
     doc_of = {s["node_id"]: s["doc_id"] for s in sections}
-
-    edges = [
-        Edge(
-            edge_id=edge_id("RELATED", p["source"], p["target"]),
-            edge_type="RELATED",
-            source=p["source"],
-            target=p["target"],
-            cross_document=doc_of[p["source"]] != doc_of[p["target"]],
-            directed=False,
-            method="e5_cosine_topk",
-            run_id=cfg.run_id,
-            attrs={
-                "cosine": p["cosine"],
-                "rank_source": p["rank_source"],
-                "rank_target": p["rank_target"],
-                "directed": False,
-            },
-        )
-        for p in pairs
-    ]
+    edges = [_related_edge(p, doc_of, cfg.run_id) for p in pairs]
     n_edges = write_jsonl(out / "edges_related.jsonl", edges, Edge, "edge_id")
 
     rules = criteria(rel.thresholds, rel.top_k)
@@ -279,21 +294,7 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
         "sections": len(ids),
         "sections_truncated_for_embedding": sum(bool(s["truncated_for_embedding"]) for s in sections),
         "pairs_total": int(upper.size),
-        "cosine_all_pairs": {
-            "quantiles": {
-                k: round(float(v), 4)
-                for k, v in zip(
-                    ["min", "p10", "p25", "p50", "p75", "p90", "p99", "max"],
-                    np.quantile(upper, [0, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 1]),
-                    strict=True,
-                )
-            }
-            if upper.size
-            else {},
-            "mean": round(float(upper.mean()), 4) if upper.size else None,
-            "histogram": cosine_histogram(upper, rel.histogram_step),
-            "pairs_at_or_above_0.99": int((upper >= 0.99).sum()),
-        },
+        "cosine_all_pairs": _cosine_summary(upper, rel.histogram_step),
         "kept_rule": f"cosine >= {min(rel.thresholds):.2f} or top_k <= {max(rel.top_k)}",
         "criteria": criterion_stats(pairs, doc_of, rules),
         "files": {"edges_related.jsonl": n_edges, "review/related_sample.csv": len(sample)},

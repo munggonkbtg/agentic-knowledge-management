@@ -89,16 +89,33 @@ def build_structural(
     scope = set(scope_docs)
     masked_ids = {m["edge_id"] for m in masks}
     c: Counter[str] = Counter()
-
-    # ---- nodes (masked links removed from the text first)
-    masked, mask_counts = masked_texts(
-        units, [m for m in masks if units.get(m["source_unit_id"], {}).get("doc_id") in scope]
-    )
-    c.update(mask_counts)
     sections_by_doc: dict[str, list[dict]] = defaultdict(list)
     for u in units.values():
         if u["unit_type"] == "section":
             sections_by_doc[u["doc_id"]].append(u)
+
+    nodes = _build_nodes(units, masks, scope, run_id, needs_truncation, c)
+    node_ids = {n.node_id for n in nodes}
+    out_edges = _build_contains(units, edges, node_ids, run_id, c)
+    groups, out_of_scope = _group_references(units, edges, scope, masked_ids, sections_by_doc, run_id, c)
+    out_edges += _lift_references(units, groups, run_id, c)
+    c["masks_total_in_dataset"] = len(masked_ids)
+    return G1Result(nodes=nodes, edges=out_edges, out_of_scope=out_of_scope, counts=dict(c))
+
+
+def _build_nodes(
+    units: dict[str, dict],
+    masks: list[dict],
+    scope: set[str],
+    run_id: str,
+    needs_truncation: Callable[[str], bool],
+    c: Counter[str],
+) -> list[Node]:
+    """Document and Section nodes of the in-scope documents; masked links are removed from the text first."""
+    masked, mask_counts = masked_texts(
+        units, [m for m in masks if units.get(m["source_unit_id"], {}).get("doc_id") in scope]
+    )
+    c.update(mask_counts)
     nodes = []
     for u in units.values():
         if u["unit_type"] not in STRUCTURAL or u["doc_id"] not in scope:
@@ -121,11 +138,14 @@ def build_structural(
                 run_id=run_id,
             )
         )
-    node_ids = {n.node_id for n in nodes}
+    return nodes
 
-    out_edges: list[Edge] = []
 
-    # ---- CONTAINS
+def _build_contains(
+    units: dict[str, dict], edges: list[dict], node_ids: set[str], run_id: str, c: Counter[str]
+) -> list[Edge]:
+    """Dataset CONTAINS edges from a document or section to a section, both of them nodes."""
+    out: list[Edge] = []
     for e in edges:
         if e["edge_type"] != "CONTAINS":
             continue
@@ -134,7 +154,7 @@ def build_structural(
             continue
         if e["source"] not in node_ids or e["target"] not in node_ids:
             continue
-        out_edges.append(
+        out.append(
             Edge(
                 edge_id=edge_id("CONTAINS", e["source"], e["target"]),
                 edge_type="CONTAINS",
@@ -146,8 +166,22 @@ def build_structural(
             )
         )
         c["contains_" + s["unit_type"] + "_section"] += 1
+    return out
 
-    # ---- REFERENCES
+
+def _group_references(
+    units: dict[str, dict],
+    edges: list[dict],
+    scope: set[str],
+    masked_ids: set[str],
+    sections_by_doc: dict[str, list[dict]],
+    run_id: str,
+    c: Counter[str],
+) -> tuple[dict[tuple[str, str], dict[str, Any]], list[OutOfScopeLink]]:
+    """Dataset REFERENCES links from in-scope sources, lifted to (source section, target section) groups.
+
+    Masked links are dropped, links into documents outside the scope are returned as OutOfScopeLink, and links
+    within one section are dropped."""
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     out_of_scope: list[OutOfScopeLink] = []
     for e in edges:
@@ -191,13 +225,20 @@ def build_structural(
         g["dataset_edge_ids"].add(e["edge_id"])
         g["target_kind"].add(kind)
         c["references_kept_links"] += 1
+    return groups, out_of_scope
 
+
+def _lift_references(
+    units: dict[str, dict], groups: dict[tuple[str, str], dict[str, Any]], run_id: str, c: Counter[str]
+) -> list[Edge]:
+    """One REFERENCES edge per (source section, target section) group."""
+    out: list[Edge] = []
     for (s_sec, t_sec), g in groups.items():
         kinds = g["target_kind"]
         # one lifted edge can merge links to the page and to its _intro anchor; report the page-level kind first
         target_kind = next(k for k in ("document", "section", "block") if k in kinds)
         cross = units[s_sec]["doc_id"] != units[t_sec]["doc_id"]
-        out_edges.append(
+        out.append(
             Edge(
                 edge_id=edge_id("REFERENCES", s_sec, t_sec),
                 edge_type="REFERENCES",
@@ -216,9 +257,7 @@ def build_structural(
         )
         c["references_cross_document" if cross else "references_within_document"] += 1
         c[f"references_target_kind_{target_kind}"] += 1
-
-    c["masks_total_in_dataset"] = len(masked_ids)
-    return G1Result(nodes=nodes, edges=out_edges, out_of_scope=out_of_scope, counts=dict(c))
+    return out
 
 
 def validate_graph(nodes: list[Node], edges: list[Edge], masks: list[dict]) -> dict[str, Any]:

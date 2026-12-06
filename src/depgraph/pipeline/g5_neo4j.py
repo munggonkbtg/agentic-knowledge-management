@@ -132,72 +132,81 @@ def _single(session: Any, query: str, **params: Any) -> Any:
     return record
 
 
-def run_g5(cfg: Config) -> dict[str, Any]:
-    from neo4j import GraphDatabase
-    from neo4j.exceptions import AuthError, ServiceUnavailable
-
-    out = cfg.out_dir
-    nodes = list(load_nodes(cfg, error=SetupError).values())
-    rel = cfg.related
-    edges = select_edges(out, rel.load_criterion, rel.thresholds, rel.top_k)
-    expected_nodes = Counter(n["node_type"] for n in nodes)
-    expected_edges = {t: len(v) for t, v in edges.items()}
+def _batch_size_and_credentials(cfg: Config) -> tuple[int, str, tuple[str, str]]:
+    """neo4j.batch_size checked against BATCH_SIZE_RANGE, and (uri, auth) from .env; SetupError if either is wrong."""
     size = cfg.neo4j.batch_size
     lo, hi = BATCH_SIZE_RANGE
     if not lo <= size <= hi:
         raise SetupError(f"STOP: neo4j.batch_size {size} outside {lo}-{hi}")
-
     creds = load_credentials(cfg.config_file.parent.parent / ".env")
     if isinstance(creds, list):
         raise SetupError(f"STOP: {', '.join(creds)} not set in .env (see .env.example)")
     uri, auth = creds
-    t0 = time.perf_counter()
+    return size, uri, auth
 
-    with GraphDatabase.driver(uri, auth=auth) as drv:
-        try:
-            drv.verify_connectivity()
-        except AuthError:
-            raise SetupError(
-                "STOP: Neo4j rejected NEO4J_USERNAME / NEO4J_PASSWORD from .env (Unauthorized). "
-                "On Aura the username is 'neo4j' or the instance id; check the downloaded credentials "
-                "file and that the instance is running."
-            ) from None
-        except ServiceUnavailable:
-            raise SetupError("STOP: cannot reach NEO4J_URI (instance paused, wrong URI or no network).") from None
-        version = server_version(drv)
-        with drv.session() as s:
-            s.run(INDEX).consume()
-            removed = delete_run(s, cfg.run_id)
-            t_load = time.perf_counter()
-            for label in ("Document", "Section"):
-                load_node_rows(s, label, [node_row(n) for n in nodes if n["node_type"] == label], size)
-            created: Counter[str] = Counter()
-            for etype in EDGE_TYPES:
-                created[etype] = load_edges(s, etype, [edge_row(e) for e in edges[etype]], cfg.run_id, size)
-            load_s = time.perf_counter() - t_load
 
-            got_nodes = {r["k"]: r["n"] for r in s.run(CHECKS["nodes_by_label"], run_id=cfg.run_id)}
-            got_edges = {r["k"]: r["n"] for r in s.run(CHECKS["edges_by_type"], run_id=cfg.run_id)}
-            check_vals = {
-                k: _single(s, q, run_id=cfg.run_id)["n"]
-                for k, q in CHECKS.items()
-                if k not in ("nodes_by_label", "edges_by_type")
-            }
-            example: dict[str, Any] = {}
-            top = s.run(EXAMPLE_TARGET, run_id=cfg.run_id).single()
-            if top:
-                r = _single(s, EXAMPLE_DEPENDENTS, run_id=cfg.run_id, node_id=top["id"])
-                example = {
-                    "section": top["id"],
-                    "direct_dependents": sorted(r["direct"]),
-                    "two_hop_dependents": sorted(r["two_hop"]),
-                }
+def _verify_connectivity(drv: Any) -> None:
+    from neo4j.exceptions import AuthError, ServiceUnavailable
 
+    try:
+        drv.verify_connectivity()
+    except AuthError:
+        raise SetupError(
+            "STOP: Neo4j rejected NEO4J_USERNAME / NEO4J_PASSWORD from .env (Unauthorized). "
+            "On Aura the username is 'neo4j' or the instance id; check the downloaded credentials "
+            "file and that the instance is running."
+        ) from None
+    except ServiceUnavailable:
+        raise SetupError("STOP: cannot reach NEO4J_URI (instance paused, wrong URI or no network).") from None
+
+
+def _load(
+    s: Any, run_id: str, nodes: list[dict[str, Any]], edges: dict[str, list[dict]], size: int
+) -> tuple[dict[str, int], Counter[str], float]:
+    """Index, delete this run_id, load nodes then edges. Returns (removed, edges created by type, load seconds)."""
+    s.run(INDEX).consume()
+    removed = delete_run(s, run_id)
+    t_load = time.perf_counter()
+    for label in ("Document", "Section"):
+        load_node_rows(s, label, [node_row(n) for n in nodes if n["node_type"] == label], size)
+    created: Counter[str] = Counter()
+    for etype in EDGE_TYPES:
+        created[etype] = load_edges(s, etype, [edge_row(e) for e in edges[etype]], run_id, size)
+    return removed, created, time.perf_counter() - t_load
+
+
+def _read_back(s: Any, run_id: str) -> tuple[dict[str, int], dict[str, int], dict[str, int], dict[str, Any]]:
+    """Counts by label and type, the CHECKS values and the example dependents query, read from Neo4j."""
+    got_nodes = {r["k"]: r["n"] for r in s.run(CHECKS["nodes_by_label"], run_id=run_id)}
+    got_edges = {r["k"]: r["n"] for r in s.run(CHECKS["edges_by_type"], run_id=run_id)}
+    check_vals = {
+        k: _single(s, q, run_id=run_id)["n"] for k, q in CHECKS.items() if k not in ("nodes_by_label", "edges_by_type")
+    }
+    example: dict[str, Any] = {}
+    top = s.run(EXAMPLE_TARGET, run_id=run_id).single()
+    if top:
+        r = _single(s, EXAMPLE_DEPENDENTS, run_id=run_id, node_id=top["id"])
+        example = {
+            "section": top["id"],
+            "direct_dependents": sorted(r["direct"]),
+            "two_hop_dependents": sorted(r["two_hop"]),
+        }
+    return got_nodes, got_edges, check_vals, example
+
+
+def _compare(
+    nodes: list[dict[str, Any]],
+    edges: dict[str, list[dict]],
+    created: Counter[str],
+    got_nodes: dict[str, int],
+    got_edges: dict[str, int],
+    check_vals: dict[str, int],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """File counts vs created vs read back, and the checks verdict. Returns (counts, checks)."""
+    expected_nodes = Counter(n["node_type"] for n in nodes)
     counts_match = {
         "nodes": {k: {"file": expected_nodes.get(k, 0), "neo4j": got_nodes.get(k, 0)} for k in ("Document", "Section")},
-        "edges": {
-            t: {"file": expected_edges[t], "created": created[t], "neo4j": got_edges.get(t, 0)} for t in EDGE_TYPES
-        },
+        "edges": {t: {"file": len(edges[t]), "created": created[t], "neo4j": got_edges.get(t, 0)} for t in EDGE_TYPES},
     }
     ok_counts = all(v["file"] == v["neo4j"] for v in counts_match["nodes"].values()) and all(
         v["file"] == v["created"] == v["neo4j"] for v in counts_match["edges"].values()
@@ -207,6 +216,26 @@ def run_g5(cfg: Config) -> dict[str, Any]:
         **{k: v for k, v in check_vals.items()},
         "passed": ok_counts and all(v == 0 for v in check_vals.values()),
     }
+    return counts_match, checks
+
+
+def run_g5(cfg: Config) -> dict[str, Any]:
+    from neo4j import GraphDatabase
+
+    nodes = list(load_nodes(cfg, error=SetupError).values())
+    rel = cfg.related
+    edges = select_edges(cfg.out_dir, rel.load_criterion, rel.thresholds, rel.top_k)
+    size, uri, auth = _batch_size_and_credentials(cfg)
+    t0 = time.perf_counter()
+
+    with GraphDatabase.driver(uri, auth=auth) as drv:
+        _verify_connectivity(drv)
+        version = server_version(drv)
+        with drv.session() as s:
+            removed, created, load_s = _load(s, cfg.run_id, nodes, edges, size)
+            got_nodes, got_edges, check_vals, example = _read_back(s, cfg.run_id)
+
+    counts_match, checks = _compare(nodes, edges, created, got_nodes, got_edges, check_vals)
     stats = {
         **stats_header(cfg, "G5", "counts read back from Neo4j after loading"),
         "neo4j": version,

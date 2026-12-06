@@ -187,43 +187,29 @@ def to_edge(j: Judgement, c: Candidate, run_id: str) -> Edge:
     )
 
 
-def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
+def _finish(cfg: Config, stats: dict[str, Any], t_start: float, code: int | None) -> dict[str, Any]:
+    """Write the stats and run record; raise StopRuleError for code 3 (first-calls rule) or 4 (post-G4 checkpoint)."""
+    stats["wall_seconds"] = round(time.perf_counter() - t_start, 1)
+    write_stage_stats(cfg, "g4_depends_cross", "stats_g4", stats)
+    record_stage(cfg, "g4", {"edges": stats.get("edges"), "stopped": stats.get("stopped")})
+    if code is not None:
+        reason = (
+            f"post-G4 checkpoint: fewer than {CHECKPOINT_MIN_EDGES_PER_SECTION} cross-document DEPENDS per section"
+            if code == 4
+            else "parse failures or missing evidence over the limit in the first calls"
+        )
+        raise StopRuleError(f"STOP: {reason}; see {cfg.out_dir / 'stats' / 'g4_depends_cross.json'}", code)
+    return stats
+
+
+def _candidate_phase(
+    cfg: Config, def_use: dict[str, dict], doc_of: dict[str, str], n_sections: int
+) -> tuple[list[Candidate], dict[str, Any]]:
+    """Steps 2-4: term indexes, matching (e5 on terms), capped candidates. Writes candidates.jsonl.
+
+    Returns the candidates and the stats keys term_matching, index, candidates (in that order)."""
     out = cfg.out_dir
-    nodes = load_nodes(cfg)
-    sections = sections_of(nodes)
-    doc_of = {s["node_id"]: s["doc_id"] for s in sections}
-    t_start = time.perf_counter()
-    stats: dict[str, Any] = {
-        **stats_header(cfg, "G4", MEASURED_RUN),
-        "model": cfg.llm.model,
-        "thinking": cfg.llm.thinking,
-        "reasoning_effort": cfg.llm.reasoning_effort,
-        "sections": len(sections),
-    }
-
-    def finish(code: int | None) -> dict[str, Any]:
-        stats["wall_seconds"] = round(time.perf_counter() - t_start, 1)
-        write_stage_stats(cfg, "g4_depends_cross", "stats_g4", stats)
-        record_stage(cfg, "g4", {"edges": stats.get("edges"), "stopped": stats.get("stopped")})
-        if code is not None:
-            reason = (
-                f"post-G4 checkpoint: fewer than {CHECKPOINT_MIN_EDGES_PER_SECTION} cross-document DEPENDS per section"
-                if code == 4
-                else "parse failures or missing evidence over the limit in the first calls"
-            )
-            raise StopRuleError(f"STOP: {reason}; see {cfg.out_dir / 'stats' / 'g4_depends_cross.json'}", code)
-        return stats
-
-    # 1. def-use (LLM)
-    with LLMClient(cfg) as client:
-        du_rows, stopped, stats["def_use"] = extract_def_use(cfg, client, nodes, sections)
-    write_jsonl(out / "def_use.jsonl", du_rows, None, "node_id")
-    if stopped:
-        stats["stopped"] = stopped
-        return finish(3)
-    def_use = {r["node_id"]: r for r in du_rows}
-
-    # 2-4. indexes, matching, candidates (e5 on terms)
+    stats: dict[str, Any] = {}
     used, defined = unique_terms(def_use, "uses"), unique_terms(def_use, "defines")
     near, stats["term_matching"] = term_similarity(cfg, used, defined)
     # section embeddings from G2 break ties between equally scored definers (plan: G4 input embeddings.npy)
@@ -248,20 +234,23 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
         "exact": sum(c.match == "exact" for c in candidates),
         "embedding": sum(c.match == "embedding" for c in candidates),
         "sections_with_candidates": len(per_section),
-        "per_section_mean_over_all_sections": round(len(candidates) / len(sections), 3) if sections else 0,
+        "per_section_mean_over_all_sections": round(len(candidates) / n_sections, 3) if n_sections else 0,
         "cap_per_section": cfg.depends.candidates_per_section,
         "cross_document_ordered_pairs_all": all_cross,
         "reduction_ratio": round(1 - len(candidates) / all_cross, 6) if all_cross else None,
     }
+    return candidates, stats
 
-    if candidates_only:
-        stats["candidates_only"] = True
-        return finish(None)
 
-    # 5. counterfactual (LLM), user -> definer only
+def _counterfactual_phase(
+    cfg: Config, nodes: dict[str, dict], candidates: list[Candidate]
+) -> tuple[list[Judgement], dict[str, Any] | None, str]:
+    """Step 5: one counterfactual judgement per candidate (user -> definer only), with the first-calls stop rule.
+
+    Returns the judgements, the stop record (or None) and the prompt version."""
     prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
     js: list[Judgement] = []
-    by_pair = {(c.source, c.target): c for c in candidates}
+    stopped: dict[str, Any] | None = None
     t0 = time.perf_counter()
     with LLMClient(cfg) as client:
         for k, c in enumerate(candidates, 1):
@@ -272,7 +261,13 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
                 if hit:
                     stopped = {"step": "counterfactual", **hit}
                     break
+    return js, stopped, prompt.version
 
+
+def _write_judgements(cfg: Config, js: list[Judgement], candidates: list[Candidate]) -> list[Edge]:
+    """Edges, all judgements and the unsure ones to their files. Returns the edges."""
+    out = cfg.out_dir
+    by_pair = {(c.source, c.target): c for c in candidates}
     edges = [to_edge(j, by_pair[(j.source, j.target)], cfg.run_id) for j in js if j.outcome == "edge"]
     write_jsonl(out / "edges_depends_cross.jsonl", edges, Edge, "edge_id")
     judgements = [
@@ -282,23 +277,63 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     write_jsonl(
         out / "depends_cross_unsure.jsonl", [r for r in judgements if r["outcome"] == "unsure"], None, "pair_id"
     )
+    return edges
 
-    n_sec = len(sections)
-    stats["counterfactual"] = {
-        "prompt": prompt.version,
-        **call_stats(js),
-        "first_calls": failure_rates(js[: cfg.depends.stop_check_calls]),
+
+def _edge_stats(
+    cfg: Config, js: list[Judgement], edges: list[Edge], n_sections: int, prompt_version: str
+) -> dict[str, Any]:
+    return {
+        "counterfactual": {
+            "prompt": prompt_version,
+            **call_stats(js),
+            "first_calls": failure_rates(js[: cfg.depends.stop_check_calls]),
+        },
+        "edges": len(edges),
+        "edges_per_section": round(len(edges) / n_sections, 4) if n_sections else 0.0,
+        "edges_by_match": dict(Counter(e.attrs["match"] for e in edges)),
+        "edge_rate_among_candidates": round(len(edges) / len(js), 4) if js else None,
     }
-    stats["edges"] = len(edges)
-    stats["edges_per_section"] = round(len(edges) / n_sec, 4) if n_sec else 0.0
-    stats["edges_by_match"] = dict(Counter(e.attrs["match"] for e in edges))
-    stats["edge_rate_among_candidates"] = round(len(edges) / len(js), 4) if js else None
+
+
+def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
+    nodes = load_nodes(cfg)
+    sections = sections_of(nodes)
+    doc_of = {s["node_id"]: s["doc_id"] for s in sections}
+    t_start = time.perf_counter()
+    stats: dict[str, Any] = {
+        **stats_header(cfg, "G4", MEASURED_RUN),
+        "model": cfg.llm.model,
+        "thinking": cfg.llm.thinking,
+        "reasoning_effort": cfg.llm.reasoning_effort,
+        "sections": len(sections),
+    }
+
+    # 1. def-use (LLM)
+    with LLMClient(cfg) as client:
+        du_rows, stopped, stats["def_use"] = extract_def_use(cfg, client, nodes, sections)
+    write_jsonl(cfg.out_dir / "def_use.jsonl", du_rows, None, "node_id")
     if stopped:
         stats["stopped"] = stopped
-        return finish(3)
+        return _finish(cfg, stats, t_start, 3)
+
+    # 2-4. indexes, matching, candidates (e5 on terms)
+    candidates, candidate_stats = _candidate_phase(cfg, {r["node_id"]: r for r in du_rows}, doc_of, len(sections))
+    stats.update(candidate_stats)
+    if candidates_only:
+        stats["candidates_only"] = True
+        return _finish(cfg, stats, t_start, None)
+
+    # 5. counterfactual (LLM), user -> definer only
+    js, stopped, prompt_version = _counterfactual_phase(cfg, nodes, candidates)
+    edges = _write_judgements(cfg, js, candidates)
+    stats.update(_edge_stats(cfg, js, edges, len(sections), prompt_version))
+    if stopped:
+        stats["stopped"] = stopped
+        return _finish(cfg, stats, t_start, 3)
     stats["post_g4_checkpoint"] = {
         "rule": f"cross-document DEPENDS per section >= {CHECKPOINT_MIN_EDGES_PER_SECTION}",
         "value": stats["edges_per_section"],
         "passed": stats["edges_per_section"] >= CHECKPOINT_MIN_EDGES_PER_SECTION,
     }
-    return finish(None if stats["post_g4_checkpoint"]["passed"] else 4)
+    return _finish(cfg, stats, t_start, None if stats["post_g4_checkpoint"]["passed"] else 4)

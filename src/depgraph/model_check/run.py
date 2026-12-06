@@ -235,6 +235,61 @@ def _gold_first(mc_dir: Path) -> tuple[dict[str, str], str, dict[str, Any]]:
     return {}, "none: no labels yet", kappas
 
 
+REPORT_SETTINGS = ("model", "thinking", "reasoning_effort", "temperature", "top_p", "top_k", "max_tokens")
+
+
+def _estimate(
+    cf_mean: float | None, du_mean: float | None, g3_calls: int, n_sections: int, n_cands: int | None, max_hours: float
+) -> dict[str, Any] | None:
+    """G3 + G4 hours from measured mean seconds × call counts (an estimate); None when a number is missing."""
+    if cf_mean is None or du_mean is None or n_cands is None:
+        return None
+    g3_h = g3_calls * cf_mean / 3600
+    g4_h = (n_sections * du_mean + n_cands * cf_mean) / 3600
+    return {
+        "g3_hours": round(g3_h, 1),
+        "g4_hours": round(g4_h, 1),
+        "total_hours": round(g3_h + g4_h, 1),
+        "over_limit": g3_h + g4_h > max_hours,
+    }
+
+
+def _variant_summary(
+    runs: list[dict[str, Any]],
+    gold: dict[str, str],
+    group_of: dict[str, str],
+    sizes: tuple[int, int, int | None],
+    max_hours: float,
+) -> dict[str, Any]:
+    """Scores, outcome rates, timing and estimate of repeat 0, and stability over all repeats of one variant.
+
+    `sizes` is (g3 calls, sections, G4 candidates or None)."""
+    r0 = runs[0]
+    pred = {p["pair_id"]: p["outcome"] for p in r0["pairs"]}
+    cf_mean, cf_med = _mean_median([p["seconds"] for p in r0["pairs"]])
+    du_mean, du_med = _mean_median([d["seconds"] for d in r0["def_use"]])
+    n = len(r0["pairs"])
+    oc = Counter(pred.values())
+    g3_calls, n_sections, n_cands = sizes
+    return {
+        "settings": {k: r0["settings"].get(k) for k in REPORT_SETTINGS},
+        "score": score(gold, pred) if gold else None,
+        "score_by_group": score_by_group(gold, pred, group_of) if gold else None,
+        "outcomes": dict(oc),
+        "parse_error_rate": round(oc["parse_error"] / n, 4) if n else None,
+        "evidence_missing_rate": round(oc["yes_evidence_missing"] / n, 4) if n else None,
+        "counterfactual_seconds_mean_median": [cf_mean, cf_med],
+        "def_use_seconds_mean_median": [du_mean, du_med],
+        "prompt_tokens_mean": round(statistics.mean(p["prompt_tokens"] or 0 for p in r0["pairs"])),
+        "completion_tokens_mean": round(statistics.mean(p["completion_tokens"] or 0 for p in r0["pairs"])),
+        "thinking_chars_mean": round(statistics.mean(p["thinking_chars"] for p in r0["pairs"])),
+        "answers_cut_by_max_tokens": sum(p["done_reason"] == "length" for p in r0["pairs"]),
+        "repeats": [r["repeat"] for r in runs],
+        "unstable_pairs": unstable_pairs([{p["pair_id"]: p["outcome"] for p in r["pairs"]} for r in runs]),
+        "estimate": _estimate(cf_mean, du_mean, g3_calls, n_sections, n_cands, max_hours),
+    }
+
+
 def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
     mc = cfg.model_check
     mc_dir = cfg.paths.model_check
@@ -260,50 +315,7 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
     variants: dict[str, Any] = {}
     for name in sorted({r["variant"] for r in results.values()}):
         runs = sorted((r for r in results.values() if r["variant"] == name), key=lambda r: r["repeat"])
-        r0 = runs[0]
-        pred = {p["pair_id"]: p["outcome"] for p in r0["pairs"]}
-        cf_mean, cf_med = _mean_median([p["seconds"] for p in r0["pairs"]])
-        du_mean, du_med = _mean_median([d["seconds"] for d in r0["def_use"]])
-        n = len(r0["pairs"])
-        oc = Counter(pred.values())
-        est = None
-        if cf_mean is not None and du_mean is not None and n_cands is not None:
-            g3_h = g3_calls * cf_mean / 3600
-            g4_h = (len(sections) * du_mean + n_cands * cf_mean) / 3600
-            est = {
-                "g3_hours": round(g3_h, 1),
-                "g4_hours": round(g4_h, 1),
-                "total_hours": round(g3_h + g4_h, 1),
-                "over_limit": g3_h + g4_h > mc.max_hours,
-            }
-        variants[name] = {
-            "settings": {
-                k: r0["settings"].get(k)
-                for k in (
-                    "model",
-                    "thinking",
-                    "reasoning_effort",
-                    "temperature",
-                    "top_p",
-                    "top_k",
-                    "max_tokens",
-                )
-            },
-            "score": score(gold, pred) if gold else None,
-            "score_by_group": score_by_group(gold, pred, group_of) if gold else None,
-            "outcomes": dict(oc),
-            "parse_error_rate": round(oc["parse_error"] / n, 4) if n else None,
-            "evidence_missing_rate": round(oc["yes_evidence_missing"] / n, 4) if n else None,
-            "counterfactual_seconds_mean_median": [cf_mean, cf_med],
-            "def_use_seconds_mean_median": [du_mean, du_med],
-            "prompt_tokens_mean": round(statistics.mean(p["prompt_tokens"] or 0 for p in r0["pairs"])),
-            "completion_tokens_mean": round(statistics.mean(p["completion_tokens"] or 0 for p in r0["pairs"])),
-            "thinking_chars_mean": round(statistics.mean(p["thinking_chars"] for p in r0["pairs"])),
-            "answers_cut_by_max_tokens": sum(p["done_reason"] == "length" for p in r0["pairs"]),
-            "repeats": [r["repeat"] for r in runs],
-            "unstable_pairs": unstable_pairs([{p["pair_id"]: p["outcome"] for p in r["pairs"]} for r in runs]),
-            "estimate": est,
-        }
+        variants[name] = _variant_summary(runs, gold, group_of, (g3_calls, len(sections), n_cands), mc.max_hours)
 
     precisions = [
         v["score"]["precision"] for v in variants.values() if v["score"] and v["score"]["precision"] is not None
@@ -339,7 +351,7 @@ def _f(x: Any) -> str:
     return "–" if x is None else (f"{x:.2f}" if isinstance(x, float) else str(x))
 
 
-def render_md(r: dict[str, Any]) -> str:
+def _md_intro(r: dict[str, Any]) -> list[str]:
     L = [
         f"# Model check report ({r['run_id']})",
         "",
@@ -362,7 +374,11 @@ def render_md(r: dict[str, Any]) -> str:
             ),
             "",
         ]
-    L += [
+    return L
+
+
+def _md_quality(r: dict[str, Any]) -> list[str]:
+    L = [
         "## Quality and cost (repeat 0)",
         "",
         "| variant | model | thinking | precision | recall | accuracy | scored | parse err | evidence missing "
@@ -379,7 +395,11 @@ def render_md(r: dict[str, Any]) -> str:
             f"({_f(v['counterfactual_seconds_mean_median'][1])}) | {_f(v['def_use_seconds_mean_median'][0])} | "
             f"{v['prompt_tokens_mean']}/{v['completion_tokens_mean']} | {v['answers_cut_by_max_tokens']} |"
         )
-    L += [
+    return L
+
+
+def _md_groups(r: dict[str, Any]) -> list[str]:
+    L = [
         "",
         "## Precision / recall per group (repeat 0)",
         "",
@@ -397,8 +417,12 @@ def render_md(r: dict[str, Any]) -> str:
                 f"| {k} | {g} | {s['scored']} | {s['tp']} | {s['fp']} | {s['fn']} | {_f(s['precision'])} | "
                 f"{_f(s['recall'])} |"
             )
+    return L
+
+
+def _md_estimate(r: dict[str, Any]) -> list[str]:
     ps = r["pipeline_sizes"]
-    L += [
+    L = [
         "",
         "## Estimated G3 + G4 time (estimate, not measured)",
         "",
@@ -414,7 +438,11 @@ def render_md(r: dict[str, Any]) -> str:
             f"| {k} | {_f(e.get('g3_hours'))} | {_f(e.get('g4_hours'))} | {_f(e.get('total_hours'))} | "
             f"{_f(e.get('over_limit'))} |"
         )
-    L += ["", "## Stability", "", "| variant | repeats | pairs whose outcome changed |", "| --- | --- | --- |"]
+    return L
+
+
+def _md_stability_and_stop_rules(r: dict[str, Any]) -> list[str]:
+    L = ["", "## Stability", "", "| variant | repeats | pairs whose outcome changed |", "| --- | --- | --- |"]
     for k, v in r["variants"].items():
         L.append(f"| {k} | {v['repeats']} | {len(v['unstable_pairs'])} {v['unstable_pairs'] or ''} |")
     sr = r["stop_rules"]
@@ -427,4 +455,9 @@ def render_md(r: dict[str, Any]) -> str:
         f"- Estimated G3 + G4 > {sr['max_hours']} h: **{', '.join(sr['variants_over_time_limit']) or 'none'}**",
         "",
     ]
+    return L
+
+
+def render_md(r: dict[str, Any]) -> str:
+    L = _md_intro(r) + _md_quality(r) + _md_groups(r) + _md_estimate(r) + _md_stability_and_stop_rules(r)
     return "\n".join(L)
