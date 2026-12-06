@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-from depgraph.core.dataset_spec import DatasetSpec, HugoOptions
-from depgraph.core.dialects import SiteData, build_dialect
-from depgraph.core.dialects import hugo as hd
-from depgraph.core.markdown.links import build_edges, corpus_edge_id
-from depgraph.core.markdown.parse import parse_document
-from depgraph.core.markdown.text import classify_href, reference_defs, split_front_matter
+from depgraph.ingest import hugo as hd
+from depgraph.ingest.dataset import DatasetSpec, HugoOptions
+from depgraph.ingest.dialects import SiteData, build_dialect
+from depgraph.ingest.markdown import (
+    build_edges,
+    classify_href,
+    corpus_edge_id,
+    parse_document,
+    reference_defs,
+    split_front_matter,
+)
 
 I18N_TOML = '[note]\nother = "Note:"\n\n[whatsnext_heading]\nother = "What\'s next"\n'
 OPTS = HugoOptions(

@@ -13,13 +13,12 @@ from typing import Any
 
 import pytest
 
+from depgraph import g5_neo4j, neo4j_store
 from depgraph.config import Config
-from depgraph.core.schemas import edge_id
 from depgraph.errors import CheckFailed, SetupError
-from depgraph.infra import neo4j_store
-from depgraph.infra.jsonl import write_jsonl
-from depgraph.pipeline import g5_neo4j
-from depgraph.pipeline.g5_neo4j import CHECKS, EXAMPLE_DEPENDENTS, EXAMPLE_TARGET, run_g5
+from depgraph.files import write_jsonl
+from depgraph.g5_neo4j import CHECKS, EXAMPLE_DEPENDENTS, EXAMPLE_TARGET, run_g5
+from depgraph.schemas import edge_id
 
 EDGE_RE = re.compile(r"CREATE \(a\)-\[e:(\w+)\]->\(b\)")
 

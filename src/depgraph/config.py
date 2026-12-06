@@ -68,7 +68,7 @@ class EmbeddingConfig(_Section):
 
 
 class DatasetConfig(_Section):
-    """The dataset this run builds on: a folder of raw markdown (see core/dataset_spec.py), read-only."""
+    """The dataset this run builds on: a folder of raw markdown (see ingest/dataset.py), read-only."""
 
     root: Path
     holdout: Path | None = None  # JSONL of links hidden from the graph (kms-dataset link_masks.jsonl format)

@@ -10,11 +10,11 @@ import httpx
 import pytest
 
 from conftest import ScriptedHTTP, chat_answer
+from depgraph import llm
 from depgraph.config import Config
-from depgraph.core.hashing import sha256_text
 from depgraph.errors import SetupError
-from depgraph.infra import llm
-from depgraph.infra.llm import LLMClient, LLMError, Prompt
+from depgraph.files import sha256_text
+from depgraph.llm import LLMClient, LLMError, Prompt
 
 PROBE = Prompt(name="probe_v1", version="probe_v1@000000000000", system="You answer in JSON.", user=Template("Q: $q\n"))
 

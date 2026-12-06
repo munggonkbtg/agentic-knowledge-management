@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from depgraph.core.terms import (
+from depgraph.g4_depends_cross import (
     build_index,
     clean_terms,
     match_candidates,

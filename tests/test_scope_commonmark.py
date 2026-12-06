@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from depgraph.core.dataset_spec import DatasetSpec, ScopeRules
-from depgraph.core.dialects import SiteData, build_dialect
-from depgraph.core.dialects.commonmark import path_index, resolve_path
-from depgraph.core.scope import glob_regex, scope_reason
+from depgraph.ingest.commonmark import path_index, resolve_path
+from depgraph.ingest.dataset import DatasetSpec, ScopeRules, glob_regex, scope_reason
+from depgraph.ingest.dialects import SiteData, build_dialect
 
 
 def test_glob():

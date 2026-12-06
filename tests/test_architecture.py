@@ -1,9 +1,11 @@
-"""Import direction rules from the README ("Code layout"), checked on the source with `ast` (nothing is imported).
+"""Import rules from the README ("Code layout"), checked on the source with `ast` (nothing is imported).
 
-    cli -> pipeline -> infra -> core      config and errors are shared; errors imports nothing
-
-A stage (pipeline/g<N>_*.py) never imports another stage; what stages share lives in the pipeline libraries
-(common, depends, ingest), core/ or infra/. Imports inside functions count too.
+- A stage (g0_corpus ... g5_neo4j) never imports another stage; what stages share lives in the shared modules.
+- Shared modules (files, schemas, common, llm, depends, embedding, envcheck, related, neo4j_store) and ingest/
+  never import a stage or the CLI.
+- ingest/ uses only config, errors, files and itself: it knows nothing about the graph stages, LLM or e5.
+- errors imports nothing; config only errors.
+Imports inside functions count too.
 """
 
 from __future__ import annotations
@@ -15,8 +17,7 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-PIPELINE_LIBS = {"common", "depends", "ingest"}
-SHARED = ("depgraph.config", "depgraph.errors")
+STAGE = re.compile(r"depgraph\.g\d_\w+")
 
 
 def _modules() -> dict[str, set[str]]:
@@ -28,7 +29,8 @@ def _modules() -> dict[str, set[str]]:
         deps: set[str] = set()
         for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
             if isinstance(n, ast.ImportFrom) and n.module and n.module.startswith("depgraph"):
-                deps.add(n.module)
+                # `from depgraph.ingest import hugo` imports the module depgraph.ingest.hugo
+                deps.update(f"{n.module}.{a.name}" if n.module == "depgraph.ingest" else n.module for a in n.names)
             elif isinstance(n, ast.Import):
                 deps.update(a.name for a in n.names if a.name.startswith("depgraph"))
         out[mod] = deps
@@ -42,40 +44,41 @@ def _under(mod: str, *prefixes: str) -> bool:
     return any(mod == p or mod.startswith(p + ".") for p in prefixes)
 
 
-def _allowed(mod: str) -> tuple[str, ...]:
-    """Prefixes `mod` may import from (its own package is always allowed below)."""
+def _refused(mod: str, dep: str) -> str | None:
+    """Why `mod` may not import `dep`, or None if it may."""
+    if dep == mod:
+        return None
     if mod == "depgraph.errors":
-        return ()
-    if mod == "depgraph.config":
-        return ("depgraph.errors",)
-    if _under(mod, "depgraph.core"):
-        return ("depgraph.core",)
-    if _under(mod, "depgraph.infra"):
-        return (*SHARED, "depgraph.core", "depgraph.infra")
-    if _under(mod, "depgraph.pipeline"):
-        libs = tuple(f"depgraph.pipeline.{lib}" for lib in sorted(PIPELINE_LIBS))
-        if mod.rsplit(".", 1)[-1] in PIPELINE_LIBS:  # a library does not depend on stages or other libraries
-            return (*SHARED, "depgraph.core", "depgraph.infra", mod)
-        return (*SHARED, "depgraph.core", "depgraph.infra", *libs, mod)
-    return ("depgraph",)  # cli and the package itself
+        return "errors imports nothing"
+    if mod == "depgraph.config" and dep != "depgraph.errors":
+        return "config imports only errors"
+    ingest_ok = ("depgraph.ingest", "depgraph.config", "depgraph.errors", "depgraph.files")
+    if _under(mod, "depgraph.ingest") and not _under(dep, *ingest_ok):
+        return "ingest/ uses only config, errors, files and itself"
+    if mod != "depgraph.cli" and dep == "depgraph.cli":
+        return "nothing imports the CLI"
+    if STAGE.fullmatch(dep) and mod != "depgraph.cli":
+        return "only the CLI imports a stage"
+    return None
 
 
 @pytest.mark.parametrize("mod", sorted(MODULES))
-def test_imports_point_inwards(mod: str):
-    bad = sorted(d for d in MODULES[mod] if d != mod and not _under(d, *_allowed(mod)))
-    assert not bad, f"{mod} must not import {bad}"
+def test_imports_follow_the_rules(mod: str):
+    bad = {d: why for d in sorted(MODULES[mod]) if (why := _refused(mod, d))}
+    assert not bad, f"{mod}: {bad}"
 
 
-def test_rules_see_every_layer():
+def test_rules_see_every_module():
     """Guard against the walk silently finding nothing (e.g. after a move)."""
-    stages = [m for m in MODULES if re.fullmatch(r"depgraph\.pipeline\.g\d_\w+", m)]
-    assert len(stages) == 6 and "depgraph.cli" in MODULES and "depgraph.errors" in MODULES
-    assert any(_under(m, "depgraph.core") for m in MODULES) and any(_under(m, "depgraph.infra") for m in MODULES)
+    assert len([m for m in MODULES if STAGE.fullmatch(m)]) == 6
+    assert {"depgraph.cli", "depgraph.errors", "depgraph.llm", "depgraph.ingest", "depgraph.ingest.markdown"} <= set(
+        MODULES
+    )
 
 
 def test_a_violation_is_caught():
-    """The rule itself: a stage importing another stage, or core importing infra, is refused."""
-    assert not _under("depgraph.pipeline.g3_depends_within", *_allowed("depgraph.pipeline.g4_depends_cross"))
-    assert not _under("depgraph.infra.llm", *_allowed("depgraph.core.terms"))
-    assert not _under("depgraph.pipeline.common", *_allowed("depgraph.infra.llm"))
-    assert not _under("depgraph.config", *_allowed("depgraph.errors"))
+    assert _refused("depgraph.g4_depends_cross", "depgraph.g3_depends_within")  # stage -> stage
+    assert _refused("depgraph.common", "depgraph.g1_structural")  # shared -> stage
+    assert _refused("depgraph.ingest.markdown", "depgraph.llm")  # ingest -> graph side
+    assert _refused("depgraph.config", "depgraph.files")
+    assert _refused("depgraph.g0_corpus", "depgraph.ingest") is None

@@ -9,12 +9,12 @@ from typing import Any
 import numpy as np
 import pytest
 
+from depgraph import g2_related
 from depgraph.config import Config
+from depgraph.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE
 from depgraph.errors import DepgraphError
-from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE
-from depgraph.infra.jsonl import read_jsonl, write_jsonl
-from depgraph.pipeline import g2_related
-from depgraph.pipeline.g2_related import run_g2
+from depgraph.files import read_jsonl, write_jsonl
+from depgraph.g2_related import run_g2
 
 # five sections in two documents; vectors chosen so cosines spread over the 0.9 threshold and the top-5 ranks
 VECS = {

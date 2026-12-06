@@ -307,6 +307,15 @@ Each item says who decided it. Anything not listed follows the plan as written.
     instead of 1, like the other setup problems. G1's graph checks failing is a failed check and exits with 3, like
     G5's checks. Nothing exits with 1 any more except an uncaught bug (traceback).
 
+61. **One file per stage; parity-check and the model check code removed** (user decision, 2026-12-06). The code had
+    44 files in core/ infra/ pipeline/ model_check/ for six stages, so reading one stage meant opening up to nine
+    files. Now `src/depgraph/` has one module per stage (g0_corpus ... g5_neo4j) holding its own helpers (link
+    masking in G1, term matching in G4), a few shared modules (files, common, schemas, llm, depends, embedding,
+    related, neo4j_store, envcheck) and `ingest/` for G0's markdown parsing: 26 files. Code was moved, not changed:
+    g0-g4 outputs are byte-identical and the LLM cache keys are unchanged. `parity-check` (the v0.2 migration gate)
+    is gone; the golden test compares the corpus files directly. The model check code (sheet, variant runner,
+    report; decisions 38-50) is gone; its gold labels and report stay in `model_check/` as records.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

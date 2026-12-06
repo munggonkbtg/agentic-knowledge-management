@@ -69,9 +69,7 @@ outputs match their inputs, and every LLM answer is cached in `cache/llm.sqlite`
 | 3 | stop rule: too many parse failures / missing evidence in the first calls (G3/G4), or failed checks (G1, G5) |
 | 4 | post-G4 checkpoint not met (< 0.1 cross-document DEPENDS per section) |
 
-Other commands: `ingest --dataset <folder> [--out <dir>]` (raw markdown → corpus only),
-`parity-check --corpus <dir> --against <dir>`, and `model-check-sheet` / `-extend` / `-run --variant <v>` / `-report`
-(model selection on human-labelled pairs). See `uv run depgraph --help`.
+Other command: `ingest --dataset <folder> [--out <dir>]` (raw markdown → corpus only). See `uv run depgraph --help`.
 
 ## Pipeline stages (G0–G5)
 
@@ -105,7 +103,20 @@ uv run ruff check . && uv run ruff format .
 uv run mypy
 ```
 
-Code layout: `core/` pure logic, `infra/` I/O (files, LLM client + cache, e5, Neo4j), `pipeline/` one module per
-stage, `model_check/`, `cli.py`. Imports point inwards (`cli → pipeline → infra → core`); a stage never imports
-another stage (checked by `tests/test_architecture.py`). Prompts live in `prompts/<name>_v<N>.md`: never edit one,
+Code layout (one file per stage; a stage's own helpers live in its file):
+
+```
+src/depgraph/
+  cli.py                  commands; the only place errors become exit codes
+  config.py  errors.py    run config (YAML + .env), error classes with their exit codes
+  g0_corpus.py ... g5_neo4j.py   one module per stage
+  ingest/                 raw markdown -> corpus (G0): dataset folder, markdown parser, Hugo / CommonMark dialects
+  files.py                JSON(L) files, hashes, run record
+  common.py  schemas.py   stage helpers (nodes, stop rule, stats), Node / Edge records
+  llm.py  depends.py      LLM client + cache; DEPENDS judgement + quote check (G3, G4)
+  embedding.py  related.py  neo4j_store.py  envcheck.py   e5, RELATED rules (G2, G5), Neo4j, environment checks
+```
+
+Only the CLI imports a stage, so a stage never imports another one; `ingest/` imports only config, errors and
+`files.py` (checked by `tests/test_architecture.py`). Prompts live in `prompts/<name>_v<N>.md`: never edit one,
 copy it to the next version.

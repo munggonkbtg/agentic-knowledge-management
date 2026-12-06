@@ -5,16 +5,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from depgraph.core.related import criteria
-from depgraph.core.schemas import Edge, edge_id
-from depgraph.infra.embedding import cosine_matrix
-from depgraph.pipeline.g2_related import (
+from depgraph.embedding import cosine_matrix
+from depgraph.g2_related import (
     criterion_stats,
     neighbour_ranks,
     review_bands,
     sample_bands,
     select_pairs,
 )
+from depgraph.related import criteria
+from depgraph.schemas import Edge, edge_id
 
 IDS = ["s3", "s1", "s2", "s4"]  # deliberately not sorted
 # s3 == s4 (cosine 1), s1 close to both, s2 orthogonal to s3/s4

@@ -1,4 +1,4 @@
-"""infra.neo4j_store with fake sessions: no database is touched."""
+"""neo4j_store with fake sessions: no database is touched."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from depgraph.infra import neo4j_store
-from depgraph.infra.neo4j_store import (
+from depgraph import neo4j_store
+from depgraph.neo4j_store import (
     DELETE_NODES,
     LOAD_NODES,
     NEO4J_KEYS,

@@ -39,7 +39,7 @@ def _setup_logging(verbose: bool = False) -> None:
 
 
 def _ingest(args: argparse.Namespace) -> int:
-    from depgraph.pipeline.ingest import run_ingest
+    from depgraph.ingest import run_ingest
 
     out = Path(args.out) if args.out else load_config(args.config).out_dir / "corpus"
     _print_summary(run_ingest(Path(args.dataset), out))
@@ -47,7 +47,7 @@ def _ingest(args: argparse.Namespace) -> int:
 
 
 def _check_llm(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.infra.envcheck import check_llm
+    from depgraph.envcheck import check_llm
 
     res = check_llm(cfg)
     print(json.dumps(res, indent=2, ensure_ascii=False))
@@ -58,42 +58,42 @@ def _check_llm(args: argparse.Namespace, cfg: Config) -> int:
 
 
 def _g0(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.pipeline.g0_corpus import run_g0
+    from depgraph.g0_corpus import run_g0
 
     _print_summary(run_g0(cfg, check_env=not args.no_env))
     return 0
 
 
 def _g1(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.pipeline.g1_structural import run_g1
+    from depgraph.g1_structural import run_g1
 
     _print_summary(run_g1(cfg, force=args.force))
     return 0
 
 
 def _g2(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.pipeline.g2_related import run_g2
+    from depgraph.g2_related import run_g2
 
     _print_summary(run_g2(cfg, force=args.force))
     return 0
 
 
 def _g3(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.pipeline.g3_depends_within import run_g3
+    from depgraph.g3_depends_within import run_g3
 
     _print_summary(run_g3(cfg))
     return 0
 
 
 def _g4(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.pipeline.g4_depends_cross import run_g4
+    from depgraph.g4_depends_cross import run_g4
 
     _print_summary(run_g4(cfg, candidates_only=args.candidates_only))
     return 0
 
 
 def _g5(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.pipeline.g5_neo4j import run_g5
+    from depgraph.g5_neo4j import run_g5
 
     stats = run_g5(cfg)
     _print_summary({k: v for k, v in stats.items() if k != "neo4j"})
@@ -156,7 +156,7 @@ def _run(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     """Run one command. Every DepgraphError / LLMError ends here as a message on stderr and an exit code."""
     from depgraph.errors import DepgraphError
-    from depgraph.infra.llm import LLMError
+    from depgraph.llm import LLMError
 
     # Windows consoles default to cp1252; reports contain Thai and symbols such as ×
     for stream in (sys.stdout, sys.stderr):

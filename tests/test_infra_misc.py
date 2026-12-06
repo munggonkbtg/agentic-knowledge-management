@@ -9,10 +9,10 @@ import numpy as np
 import pytest
 
 from depgraph import cli
+from depgraph.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, load_section_embeddings, normalise_rows
 from depgraph.errors import DepgraphError
-from depgraph.infra.corpus import select_docs
-from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, load_section_embeddings, normalise_rows
-from depgraph.infra.runinfo import record_stage
+from depgraph.files import record_stage
+from depgraph.ingest.corpus import select_docs
 
 # ---------------------------------------------------------------- embedding
 
