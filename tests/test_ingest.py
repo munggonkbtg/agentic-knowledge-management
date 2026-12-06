@@ -1,4 +1,4 @@
-"""Ingest end to end on small dataset folders: outputs, scope, read-only source, spec errors, parity check."""
+"""Ingest end to end on small dataset folders: outputs, scope, read-only source, spec errors."""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from depgraph.cli import main
 from depgraph.infra.jsonl import read_jsonl
 from depgraph.infra.source import open_source
 from depgraph.pipeline.ingest import build_corpus, run_ingest
-from depgraph.pipeline.parity import parity_check
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 
@@ -146,16 +145,8 @@ def test_bom_does_not_hide_front_matter(tmp_path):
     assert [u["unit_id"] for u in units if u["unit_type"] == "section"] == ["a.md#heading"]
 
 
-def test_parity_check_and_cli(tmp_path, no_tiktoken, capsys):
+def test_ingest_cli_writes_the_same_corpus(tmp_path, no_tiktoken):
     run_ingest(FIXTURES / "mini-hugo", tmp_path / "a")
     assert main(["ingest", "--dataset", str(FIXTURES / "mini-hugo"), "--out", str(tmp_path / "b")]) == 0
-    assert parity_check(tmp_path / "a", tmp_path / "b")["identical"]
-    lines = (tmp_path / "b" / "units.jsonl").read_text(encoding="utf-8").splitlines()
-    rec = json.loads(lines[1])
-    rec["text"] = "changed"
-    lines[1] = json.dumps(rec, ensure_ascii=False)
-    (tmp_path / "b" / "units.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    res = parity_check(tmp_path / "a", tmp_path / "b")
-    assert not res["identical"] and res["files"]["units.jsonl"]["different_fields"] == {"text": 1}
-    capsys.readouterr()
-    assert main(["parity-check", "--corpus", str(tmp_path / "a"), "--against", str(tmp_path / "b")]) == 3
+    for name in ("documents.jsonl", "units.jsonl", "edges.jsonl"):
+        assert (tmp_path / "a" / name).read_bytes() == (tmp_path / "b" / name).read_bytes()

@@ -3,7 +3,7 @@
     cli -> pipeline / model_check -> infra -> core      config and errors are shared; errors imports nothing
 
 A stage (pipeline/g<N>_*.py) never imports another stage; what stages share lives in the pipeline libraries
-(common, depends, ingest, parity), core/ or infra/. Imports inside functions count too.
+(common, depends, ingest), core/ or infra/. Imports inside functions count too.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-PIPELINE_LIBS = {"common", "depends", "ingest", "parity"}
+PIPELINE_LIBS = {"common", "depends", "ingest"}
 SHARED = ("depgraph.config", "depgraph.errors")
 
 

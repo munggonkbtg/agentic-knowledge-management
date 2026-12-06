@@ -157,19 +157,6 @@ def test_successful_stage_prints_json_summary_without_environment(cfg: Config, c
     assert code == 0 and json.loads(out) == {"stage": "G3", "edges": 2}
 
 
-def test_parity_check_exit_codes(tmp_path: Path, capsys):
-    a, b = tmp_path / "a", tmp_path / "b"
-    for d in (a, b):
-        d.mkdir()
-        for name in ("documents.jsonl", "units.jsonl", "edges.jsonl"):
-            (d / name).write_text("", encoding="utf-8")
-    code, out, _ = run(["parity-check", "--corpus", str(a), "--against", str(b)], capsys)
-    assert code == 0 and json.loads(out)["identical"] is True
-    (b / "documents.jsonl").write_text('{"doc_id": "x"}\n', encoding="utf-8")
-    code, _, _ = run(["parity-check", "--corpus", str(a), "--against", str(b)], capsys)
-    assert code == 3
-
-
 def test_model_check_sheet_and_extend_dispatch(cfg: Config, capsys, monkeypatch: pytest.MonkeyPatch):
     from depgraph.model_check import sheet
 

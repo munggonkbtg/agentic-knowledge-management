@@ -38,14 +38,6 @@ def _setup_logging(verbose: bool = False) -> None:
 # does not load torch, neo4j or httpx. Errors are not caught here: main() turns them into a message and exit code.
 
 
-def _parity_check(args: argparse.Namespace) -> int:
-    from depgraph.pipeline.parity import parity_check
-
-    res = parity_check(Path(args.corpus), Path(args.against))
-    print(json.dumps(res, indent=2, ensure_ascii=False))
-    return 0 if res["identical"] else 3
-
-
 def _ingest(args: argparse.Namespace) -> int:
     from depgraph.pipeline.ingest import run_ingest
 
@@ -193,10 +185,6 @@ def _add_corpus_parsers(sub: argparse._SubParsersAction) -> None:
     ing.add_argument("--dataset", required=True, help="dataset folder: docs/ (+ dataset.yaml, site files)")
     ing.add_argument("--out", default=None, help="output folder (default: output/<run_id>/corpus from --config)")
     ing.set_defaults(handler=_ingest, needs_config=False)
-    par = sub.add_parser("parity-check", help="compare an ingest output with a reference corpus (e.g. v0.2)")
-    par.add_argument("--corpus", required=True, help="ingest output folder")
-    par.add_argument("--against", required=True, help="reference folder with documents/units/edges.jsonl")
-    par.set_defaults(handler=_parity_check, needs_config=False)
 
 
 def build_parser() -> argparse.ArgumentParser:

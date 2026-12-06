@@ -16,7 +16,7 @@ scratch folder with `--out` where the command has it.
 - Full K8s T0: `uv run depgraph ingest --dataset ../kms-dataset/kubernetes --out <tmp>`. Expected: 419
   documents, 19,433 units, 21,321 edges, 698 unresolved links (links to pages outside the 419). To compare with
   v0.2: `git -C ../kms-dataset show legacy/kmsdata:data/processed/k8s/documents.jsonl` plus `units`/`edges` from a
-  v0.2 build, then `uv run depgraph parity-check --corpus <tmp> --against <that folder>` (exit 0 = identical).
+  v0.2 build, then compare the three files byte for byte (`cmp`); `tests/test_golden_k8s.py` does this for 13 pages.
 - Read-only check: hash the dataset folder before and after ingest.
 
 ## G0/G1 from the dataset folder
