@@ -1,7 +1,7 @@
 """Load a YAML config. Every tunable value lives in config/*.yaml, never in code.
 
-The LLM endpoint is the one exception that may differ per machine without a config edit: LLM_API, LLM_BASE_URL and
-LLM_MODEL (from the repo's `.env`, else the shell) override the yaml `llm` section (decision 57). LLM_API_KEY is read
+The LLM endpoint is the one exception that may differ per machine without a config edit: LLM_BASE_URL and LLM_MODEL
+(from the repo's `.env`, else the shell) override the yaml `llm` section (decisions 57, 59). LLM_API_KEY is read
 the same way but never enters the Config, so it is never dumped into runs/ (decision 58).
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import yaml
 from dotenv import dotenv_values
@@ -18,7 +18,6 @@ from pydantic import BaseModel, ConfigDict, field_validator
 ENV_VAR = "DEPGRAPH_CONFIG"
 # environment variable -> llm config key; `.env` wins over the shell, as for the Neo4j credentials
 LLM_ENV_KEYS = {
-    "LLM_API": "api",
     "LLM_BASE_URL": "base_url",
     "LLM_MODEL": "model",
     "LLM_API_KEY_HEADER": "api_key_header",
@@ -32,8 +31,7 @@ class _Section(BaseModel):
 
 
 class LLMConfig(_Section):
-    api: Literal["ollama", "openai"] = "ollama"  # openai = any OpenAI-compatible server; base_url then ends in /v1
-    base_url: str
+    base_url: str  # an OpenAI-compatible server (vLLM, llama.cpp server, LM Studio), ending in /v1 (decision 59)
     model: str
     # header carrying LLM_API_KEY when it is set: "Authorization" sends "Bearer <key>", any other header the bare key
     api_key_header: str = "Authorization"
@@ -43,7 +41,6 @@ class LLMConfig(_Section):
     temperature: float
     top_p: float
     top_k: int
-    num_ctx: int  # sent to Ollama only; an OpenAI-compatible server uses its own context length
     max_tokens: int
     timeout_s: float = 600  # whole request, including generation
     connect_timeout_s: float = 10  # TCP connect only: an unreachable host (VPN down) fails fast

@@ -1,4 +1,4 @@
-"""Shared fixtures: a self-contained config in tmp_path and a scripted stand-in for httpx (no Ollama needed)."""
+"""Shared fixtures: a self-contained config in tmp_path and a scripted stand-in for httpx (no LLM server needed)."""
 
 from __future__ import annotations
 
@@ -19,12 +19,11 @@ BASE_CONFIG: dict[str, Any] = {
     "run_id": "test-run",
     "seed": 13,
     "llm": {
-        "base_url": "http://ollama.invalid:11434",
+        "base_url": "http://llm.invalid:8000/v1",
         "model": "test-model:q4",
         "temperature": 0.7,
         "top_p": 0.8,
         "top_k": 20,
-        "num_ctx": 4096,
         "max_tokens": 256,
     },
     "embedding": {"model": "intfloat/multilingual-e5-large", "device": "cpu"},
@@ -108,17 +107,9 @@ def _json_bytes(obj: Any) -> bytes:
     return json.dumps(obj).encode("utf-8")
 
 
-def chat_answer(content: str, thinking: str | None = None) -> dict[str, Any]:
-    """An Ollama /api/chat response body."""
-    return {
-        "message": {"role": "assistant", "content": content, "thinking": thinking},
-        "prompt_eval_count": 120,
-        "eval_count": 30,
-        "done_reason": "stop",
-    }
-
-
-def openai_answer(content: str, reasoning: str | None = None) -> dict[str, Any]:
+def chat_answer(
+    content: str, reasoning: str | None = None, prompt_tokens: int = 120, completion_tokens: int = 30
+) -> dict[str, Any]:
     """An OpenAI-compatible /v1/chat/completions response body (vLLM / llama.cpp style reasoning field)."""
     return {
         "id": "chatcmpl-1",
@@ -130,5 +121,9 @@ def openai_answer(content: str, reasoning: str | None = None) -> dict[str, Any]:
                 "finish_reason": "stop",
             }
         ],
-        "usage": {"prompt_tokens": 90, "completion_tokens": 12, "total_tokens": 102},
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        },
     }

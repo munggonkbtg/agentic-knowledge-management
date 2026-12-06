@@ -27,13 +27,13 @@ from depgraph.infra.llm import (
 from depgraph.infra.neo4j_store import load_credentials, server_version
 
 MODELS_TIMEOUT_S = 10  # listing models is quick; a slow answer means the server is not healthy
-SMOKE_NUM_PREDICT = 16  # enough tokens for the one-word smoke answer
+SMOKE_MAX_TOKENS = 16  # enough tokens for the one-word smoke answer
 
 
 def check_llm(cfg: Config) -> dict[str, Any]:
     """Is the LLM server reachable, does it serve llm.model, and does one tiny chat call work?"""
     llm = cfg.llm
-    out: dict[str, Any] = {"api": llm.api, "base_url": llm.base_url, "model": llm.model, "auth": auth_summary(cfg)}
+    out: dict[str, Any] = {"base_url": llm.base_url, "model": llm.model, "auth": auth_summary(cfg)}
     headers = auth_headers(cfg)
     if cfg.env_overrides:
         out["from_env"] = cfg.env_overrides
@@ -50,14 +50,14 @@ def check_llm(cfg: Config) -> dict[str, Any]:
         out["error"] = f"HTTP {r.status_code} from {models_url(llm)}: {r.text[:ERROR_TEXT_CHARS]}"
         if r.status_code in (401, 403):
             out["error"] += f" (set LLM_API_KEY in .env; it is sent in header {llm.api_key_header})"
-        if llm.api == "openai" and r.status_code == 404:
-            out["error"] += " (for an OpenAI-compatible server LLM_BASE_URL usually ends in /v1)"
+        if r.status_code == 404:
+            out["error"] += " (LLM_BASE_URL of an OpenAI-compatible server usually ends in /v1)"
         return out
     try:
-        models = served_models(llm, r.json())
+        models = served_models(r.json())
     except ValueError:
         out["ok"] = False
-        out["error"] = f"{models_url(llm)} did not return JSON; is llm.api ({llm.api!r}) right for this server?"
+        out["error"] = f"{models_url(llm)} did not return JSON; is LLM_BASE_URL an OpenAI-compatible /v1 endpoint?"
         return out
     out["model_available"] = llm.model in models
     out["models_listed"] = models
@@ -67,13 +67,13 @@ def check_llm(cfg: Config) -> dict[str, Any]:
         return out
 
     messages = [{"role": "user", "content": "Reply with the single word OK."}]
-    body = chat_body(llm, messages, False, {"num_predict": SMOKE_NUM_PREDICT, "num_ctx": llm.num_ctx})
+    body = chat_body(llm, messages, False, {"max_tokens": SMOKE_MAX_TOKENS})
     t0 = time.perf_counter()
     try:
         # same retries as the pipeline: the first call may fail while the server is still loading the model
         with httpx.Client(timeout=http_timeout(llm), headers=headers) as http:
             data, seconds = post_chat(http, llm, body, cfg.config_file)
-        ans = parse_answer(llm, data)
+        ans = parse_answer(data)
     except LLMError as e:
         out["ok"] = False
         out["error"] = str(e)
@@ -86,7 +86,7 @@ def check_llm(cfg: Config) -> dict[str, Any]:
         "done_reason": ans.done_reason,
         "prompt_tokens": ans.prompt_tokens,
         "completion_tokens": ans.completion_tokens,
-        "note": "thinking off" + ("" if llm.api == "ollama" else "; num_ctx is the server's own setting"),
+        "note": "thinking off; the context length is the server's own setting",
     }
     out["ok"] = True
     return out

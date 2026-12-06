@@ -30,7 +30,7 @@ from typing import Any
 
 from depgraph.config import Config
 from depgraph.infra.jsonl import read_jsonl, write_json
-from depgraph.infra.llm import LLMClient, load_prompt, model_digest
+from depgraph.infra.llm import LLMClient, load_prompt
 from depgraph.infra.runinfo import now_utc
 from depgraph.pipeline.depends import DEF_USE_PROMPT, PROMPT_NAME, judge, page_title, window_pairs
 
@@ -109,7 +109,6 @@ def run_variant(cfg: Config, name: str, repeat: int = 0) -> dict[str, Any]:
                     "cache_hit": res.cache_hit,
                 }
             )
-        client.unload()
     finally:
         client.close()
 
@@ -121,7 +120,6 @@ def run_variant(cfg: Config, name: str, repeat: int = 0) -> dict[str, Any]:
             "variant": name,
             "repeat": repeat,
             "settings": vcfg.llm.model_dump(),
-            "model_digest": model_digest(vcfg.llm),
             "prompts": {"counterfactual": cf_prompt.version, "def_use": du_prompt.version},
             "created_at": now_utc(),
             "wall_seconds": round(time.perf_counter() - t0, 1),
@@ -287,11 +285,9 @@ def build_report(cfg: Config, candidates_file: Path | None) -> dict[str, Any]:
                     "temperature",
                     "top_p",
                     "top_k",
-                    "num_ctx",
                     "max_tokens",
                 )
             },
-            "model_digest": r0.get("model_digest"),
             "score": score(gold, pred) if gold else None,
             "score_by_group": score_by_group(gold, pred, group_of) if gold else None,
             "outcomes": dict(oc),

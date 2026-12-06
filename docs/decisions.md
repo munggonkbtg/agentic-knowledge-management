@@ -281,6 +281,21 @@ Each item says who decided it. Anything not listed follows the plan as written.
     Ollama is unchanged. The key is not in the cache key: it does not change answers. A 401/403 from the models
     list names `LLM_API_KEY` in the error.
 
+59. **OpenAI-compatible servers only; Ollama's native API removed** (user decision, 2026-12-06). From now on every
+    LLM call goes to a local or VPN OpenAI-compatible server (vLLM, llama.cpp server, LM Studio) at `LLM_BASE_URL`,
+    so the second wire format is gone. This supersedes 19 (native `/api/chat`), 20 (Ollama's `think` switch) and
+    31 (`keep_alive: 0` unload before e5), and amends 57. It removes `llm.api`, `LLM_API` and `llm.num_ctx` (and
+    `num_ctx` in the model-check variants). A yaml that still has them fails validation. A leftover `LLM_API` in
+    `.env` is ignored. The configs default to `base_url: http://localhost:8000/v1`. It also removes `/api/tags`,
+    `/api/generate`, `LLMClient.unload()` and `model_digest()`. Thinking is still switched with
+    `chat_template_kwargs.enable_thinking` (+ `reasoning_effort`).
+    Cache: the key keeps `api: "openai"` but no longer has `num_ctx`, so every earlier entry misses once. This
+    applies to Ollama entries and to OpenAI entries made under 57 (the dev machine had no `cache/`). Memory: nothing
+    asks the server to unload before G4 embeds terms with e5. If the LLM server shares the GPU with e5, stop it
+    for that step or set `embedding.device: cpu`. The context length is a server setting: set it to at least 8192
+    (the longest G3 pair is about 4.4k tokens). The model names in `config/*.yaml` and the variants are still Ollama-style
+    tags. Before running, replace them with the names the server lists under `GET <base_url>/models`.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

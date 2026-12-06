@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import chat_answer
 from depgraph.config import load_config
 from depgraph.core.evidence import quote_found
 from depgraph.infra.llm import LLMClient, load_prompt, parse_json_object, strip_thinking
@@ -95,12 +96,7 @@ class FakeHTTP:
             text = ""
 
             def json(self_inner):
-                return {
-                    "message": {"content": content, "thinking": "t"},
-                    "prompt_eval_count": 100,
-                    "eval_count": 20,
-                    "done_reason": "stop",
-                }
+                return chat_answer(content, reasoning="t", prompt_tokens=100, completion_tokens=20)
 
         return R()
 

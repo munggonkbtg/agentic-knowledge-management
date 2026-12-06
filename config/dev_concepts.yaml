@@ -7,9 +7,8 @@ run_id: dev-concepts-01
 seed: 13
 
 llm:
-  api: ollama                            # native /api/chat: /v1 ignores num_ctx and has no top_k (decisions #19)
-  base_url: http://localhost:11434
-  model: qwen3.5:4b-q4_K_M               # full tag incl. quantization (from `ollama list`)
+  base_url: http://localhost:8000/v1      # OpenAI-compatible server (decision 59); LLM_BASE_URL in .env overrides
+  model: qwen3.5:4b-q4_K_M               # the exact name the server lists (GET <base_url>/models)
   api_key_header: x-bf-vk                # carries LLM_API_KEY from .env (only sent when it is set)
   revision: null                         # Hugging Face commit hash, if known
   thinking: false
@@ -17,8 +16,7 @@ llm:
   temperature: 0.7                       # model-card values for thinking off
   top_p: 0.8
   top_k: 20
-  num_ctx: 8192                          # longest G3 pair on concepts/ ~4.4k tokens + prompt + answer
-  max_tokens: 1024
+  max_tokens: 1024                       # server context length: set >= 8192 there (longest G3 pair ~4.4k tokens)
   timeout_s: 600
 
 embedding:
@@ -66,7 +64,7 @@ model_check:
   variants:
     dev_off: {model: "qwen3.5:4b-q4_K_M", thinking: false, temperature: 0.7, top_p: 0.8, top_k: 20}
     dev_on: {model: "qwen3.5:4b-q4_K_M", thinking: true, reasoning_effort: low, temperature: 1.0, top_p: 0.95,
-             top_k: 20, max_tokens: 8192, num_ctx: 16384}
+             top_k: 20, max_tokens: 8192}
 
 neo4j:
   batch_size: 500                        # UNWIND batch, 500-1000

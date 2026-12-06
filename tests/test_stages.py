@@ -1,6 +1,6 @@
-"""G3 and G4 end to end on a four-section corpus, with a fake Ollama and fake term embeddings.
+"""G3 and G4 end to end on a four-section corpus, with a fake LLM server and fake term embeddings.
 
-No model, GPU or network is used: `httpx.Client` inside the LLM client is replaced by `FakeOllama`, which answers
+No model, GPU or network is used: `httpx.Client` inside the LLM client is replaced by `FakeServer`, which answers
 from the section texts it finds in the prompt, and G4's `embed_texts` is replaced by fixed vectors.
 """
 
@@ -14,6 +14,7 @@ import httpx
 import numpy as np
 import pytest
 
+from conftest import chat_answer
 from depgraph.config import Config
 from depgraph.infra import llm
 from depgraph.infra.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE
@@ -59,19 +60,16 @@ def _nodes() -> list[dict[str, Any]]:
 Judge = Callable[[str, str], str]  # (section A id, section B id) -> "yes" | "no" | "unsure" | "garbage"
 
 
-class FakeOllama:
-    """Answers /api/chat from the section texts found in the user message; records every request."""
+class FakeServer:
+    """Answers /chat/completions from the section texts found in the user message; records every request."""
 
     def __init__(self, judge: Judge):
         self.judge = judge
         self.chats: list[dict[str, Any]] = []
-        self.unloads = 0
 
     def post(self, url: str, json: dict[str, Any]) -> httpx.Response:  # noqa: A002 - mirrors httpx
         request = httpx.Request("POST", url)
-        if url.endswith("/api/generate"):
-            self.unloads += 1
-            return httpx.Response(200, json={}, request=request)
+        assert url.endswith("/v1/chat/completions"), url
         self.chats.append(json)
         user = json["messages"][1]["content"]
         found = sorted((user.index(t), nid) for nid, t in TEXTS.items() if t in user)
@@ -87,8 +85,7 @@ class FakeOllama:
                     {"depends": answer, "evidence_a": TEXTS[a][:30], "evidence_b": TEXTS[b][:30], "reason": "test"}
                 )
             )
-        body = {"message": {"content": content}, "prompt_eval_count": 50, "eval_count": 10, "done_reason": "stop"}
-        return httpx.Response(200, json=body, request=request)
+        return httpx.Response(200, json=chat_answer(content, prompt_tokens=50, completion_tokens=10), request=request)
 
     def close(self) -> None:
         pass
@@ -105,9 +102,9 @@ def run_cfg(cfg: Config) -> Config:
 
 
 @pytest.fixture
-def ollama(monkeypatch: pytest.MonkeyPatch) -> Callable[[Judge], FakeOllama]:
-    def install(judge: Judge) -> FakeOllama:
-        fake = FakeOllama(judge)
+def llm_server(monkeypatch: pytest.MonkeyPatch) -> Callable[[Judge], FakeServer]:
+    def install(judge: Judge) -> FakeServer:
+        fake = FakeServer(judge)
         monkeypatch.setattr(llm.httpx, "Client", lambda timeout, headers: fake)
         return fake
 
@@ -117,8 +114,8 @@ def ollama(monkeypatch: pytest.MonkeyPatch) -> Callable[[Judge], FakeOllama]:
 # ---------------------------------------------------------------- G3
 
 
-def test_g3_keeps_yes_with_found_quotes_and_resumes_from_cache(run_cfg: Config, ollama):
-    fake = ollama(lambda a, b: "yes" if (a, b) == ("d1#b", "d1#a") else "no")
+def test_g3_keeps_yes_with_found_quotes_and_resumes_from_cache(run_cfg: Config, llm_server):
+    fake = llm_server(lambda a, b: "yes" if (a, b) == ("d1#b", "d1#a") else "no")
     stats = run_g3(run_cfg)
     assert stats["directed_pairs_planned"] == 4 and stats["directed_pairs_checked"] == 4 and len(fake.chats) == 4
     (edge,) = read_jsonl(run_cfg.out_dir / "edges_depends_within.jsonl")
@@ -127,12 +124,12 @@ def test_g3_keeps_yes_with_found_quotes_and_resumes_from_cache(run_cfg: Config, 
     assert len(read_jsonl(run_cfg.out_dir / "depends_within_judgements.jsonl")) == 4
     assert (run_cfg.run_dir / "stats_g3.json").exists()
 
-    again = ollama(lambda a, b: pytest.fail("a cached call was sent again"))  # type: ignore[arg-type, return-value]
+    again = llm_server(lambda a, b: pytest.fail("a cached call was sent again"))  # type: ignore[arg-type, return-value]
     assert run_g3(run_cfg)["cache_hits"] == 4 and again.chats == []
 
 
-def test_g3_stop_rule_exits_3(run_cfg: Config, ollama):
-    ollama(lambda a, b: "garbage")  # every answer is a parse error
+def test_g3_stop_rule_exits_3(run_cfg: Config, llm_server):
+    llm_server(lambda a, b: "garbage")  # every answer is a parse error
     with pytest.raises(StopRule) as e:
         run_g3(run_cfg)
     assert e.value.code == 3
@@ -158,17 +155,17 @@ def g4_inputs(run_cfg: Config, monkeypatch: pytest.MonkeyPatch) -> Config:
     return run_cfg
 
 
-def test_g4_candidates_only(g4_inputs: Config, ollama):
-    fake = ollama(lambda a, b: pytest.fail("no counterfactual call expected"))  # type: ignore[arg-type, return-value]
+def test_g4_candidates_only(g4_inputs: Config, llm_server):
+    fake = llm_server(lambda a, b: pytest.fail("no counterfactual call expected"))  # type: ignore[arg-type, return-value]
     stats = run_g4(g4_inputs, candidates_only=True)
-    assert len(fake.chats) == 4 and fake.unloads == 1  # def-use only; LLM unloaded before e5
+    assert len(fake.chats) == 4  # def-use only
     pairs = {(c["source"], c["target"]) for c in read_jsonl(g4_inputs.out_dir / "candidates.jsonl")}
     assert pairs == {("d2#a", "d1#a")}  # user -> definer in another document only (d1#b is in the same doc)
     assert stats["candidates"]["pairs"] == 1 and stats["candidates_only"] is True
 
 
-def test_g4_cross_edge_and_checkpoint_pass(g4_inputs: Config, ollama):
-    ollama(lambda a, b: "yes")
+def test_g4_cross_edge_and_checkpoint_pass(g4_inputs: Config, llm_server):
+    llm_server(lambda a, b: "yes")
     stats = run_g4(g4_inputs)
     (edge,) = read_jsonl(g4_inputs.out_dir / "edges_depends_cross.jsonl")
     assert (edge["source"], edge["target"], edge["cross_document"]) == ("d2#a", "d1#a", True)
@@ -176,8 +173,8 @@ def test_g4_cross_edge_and_checkpoint_pass(g4_inputs: Config, ollama):
     assert stats["edges_per_section"] == 0.25 and stats["post_g4_checkpoint"]["passed"]
 
 
-def test_g4_checkpoint_fails_with_exit_4(g4_inputs: Config, ollama):
-    ollama(lambda a, b: "no")
+def test_g4_checkpoint_fails_with_exit_4(g4_inputs: Config, llm_server):
+    llm_server(lambda a, b: "no")
     with pytest.raises(StopRule) as e:
         run_g4(g4_inputs)
     assert e.value.code == 4

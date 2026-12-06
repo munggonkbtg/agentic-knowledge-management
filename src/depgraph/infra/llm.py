@@ -1,15 +1,12 @@
-"""LLM calls, cached in SQLite. Two wire formats behind one `call()`, picked by `llm.api`:
-
-- "ollama": Ollama's native /api/chat. Why not Ollama's /v1 (decision 19): it ignores per-request num_ctx and has
-  no top_k, so config values would silently not apply.
-- "openai": any OpenAI-compatible server (vLLM, llama.cpp server, LM Studio) at `<base_url>/chat/completions`, with
-  base_url ending in /v1 (decision 57). num_ctx cannot be sent there: the server's own context length applies.
+"""LLM calls, cached in SQLite, to an OpenAI-compatible server (vLLM, llama.cpp server, LM Studio) at
+`<base_url>/chat/completions`, with base_url ending in /v1 (decision 59; Ollama's native API was removed). The context
+length is the server's own setting: it cannot be sent per request.
 
 Every caller (pipeline, model check, environment check) builds URLs, bodies and answers through this module, so the
 endpoint is configured in one place (`cfg.llm`, which LLM_BASE_URL etc. in .env may override).
 
-Cache key = sha256(prompt version, model tag, revision, sampling, thinking, filled prompt; plus the api when it is not
-ollama). The base_url is not in it, so moving a server keeps the cache. A cached call is never sent again, so a
+Cache key = sha256(prompt version, model, revision, sampling, thinking, filled prompt, api="openai"). The base_url is
+not in it, so moving a server keeps the cache. A cached call is never sent again, so a
 stopped run resumes without repeating LLM work. HTTP errors are not cached; an answer that is not valid JSON IS cached
 (parsed_json NULL), so a re-run reproduces the same parse_error instead of asking again.
 
@@ -20,7 +17,6 @@ once. Connecting has its own short timeout (`llm.connect_timeout_s`) so a VPN th
 
 from __future__ import annotations
 
-import contextlib
 import json
 import re
 import sqlite3
@@ -48,11 +44,11 @@ class LLMError(RuntimeError):
 
 
 def chat_url(llm: LLMConfig) -> str:
-    return llm.base_url + ("/chat/completions" if llm.api == "openai" else "/api/chat")
+    return llm.base_url + "/chat/completions"
 
 
 def models_url(llm: LLMConfig) -> str:
-    return llm.base_url + ("/models" if llm.api == "openai" else "/api/tags")
+    return llm.base_url + "/models"
 
 
 def http_timeout(llm: LLMConfig) -> httpx.Timeout:
@@ -73,23 +69,20 @@ def auth_summary(cfg: Config) -> str:
     return f"LLM_API_KEY in header {cfg.llm.api_key_header}" if llm_api_key(cfg.config_file) else "none"
 
 
-def served_models(llm: LLMConfig, data: Any) -> list[str]:
+def served_models(data: Any) -> list[str]:
     """Model names in a models_url() response."""
-    if llm.api == "openai":
-        return sorted(str(m.get("id")) for m in data.get("data", []) if isinstance(m, dict))
-    return sorted(str(m.get("name")) for m in data.get("models", []) if isinstance(m, dict))
+    return sorted(str(m.get("id")) for m in data.get("data", []) if isinstance(m, dict))
+
+
+SAMPLING_KEYS = ("temperature", "top_p", "top_k", "seed", "max_tokens")
 
 
 def chat_body(llm: LLMConfig, messages: list[dict[str, str]], think: bool | str, options: dict[str, Any]) -> dict:
-    """The HTTP body for one non-streaming chat call. `options` uses Ollama's names (num_predict, num_ctx, ...)."""
-    if llm.api == "ollama":
-        return {"model": llm.model, "messages": messages, "think": think, "options": options, "stream": False}
+    """The HTTP body for one non-streaming chat call. `options` holds the SAMPLING_KEYS that apply.
+
+    top_k and seed are not in the OpenAI spec; vLLM and llama.cpp server honour them, others may ignore them."""
     body: dict[str, Any] = {"model": llm.model, "messages": messages, "stream": False}
-    for ours, theirs in (("temperature", "temperature"), ("top_p", "top_p"), ("top_k", "top_k"), ("seed", "seed")):
-        if ours in options:
-            body[theirs] = options[ours]
-    if "num_predict" in options:
-        body["max_tokens"] = options["num_predict"]
+    body.update({k: options[k] for k in SAMPLING_KEYS if k in options})
     # Qwen's thinking switch through the chat template (vLLM, llama.cpp server); other servers ignore it
     body["chat_template_kwargs"] = {"enable_thinking": bool(think)}
     if isinstance(think, str):
@@ -106,19 +99,8 @@ class Answer:
     done_reason: str | None
 
 
-def parse_answer(llm: LLMConfig, data: dict[str, Any]) -> Answer:
+def parse_answer(data: dict[str, Any]) -> Answer:
     """Pull the answer out of a chat response; LLMError if the response has no usable message."""
-    if llm.api == "ollama":
-        msg = data.get("message")
-        if not isinstance(msg, dict):
-            raise LLMError(f"Ollama response has no 'message' object (keys: {sorted(data)})")
-        return Answer(
-            msg.get("content") or "",
-            msg.get("thinking") or None,
-            data.get("prompt_eval_count"),
-            data.get("eval_count"),
-            data.get("done_reason"),
-        )
     choices = data.get("choices")
     choice = choices[0] if isinstance(choices, list) and choices else None
     msg = choice.get("message") if isinstance(choice, dict) else None
@@ -187,20 +169,6 @@ def post_chat(
     if isinstance(last, httpx.TransportError):
         raise LLMError(unreachable_message(llm, config_file, llm.max_attempts, last)) from last
     raise LLMError(f"LLM call failed after {llm.max_attempts} attempts: {last}") from last
-
-
-def model_digest(llm: LLMConfig) -> str | None:
-    """Ollama's digest of the configured model (None for other servers or when it cannot be read)."""
-    if llm.api != "ollama":
-        return None
-    try:
-        r = httpx.get(models_url(llm), timeout=httpx.Timeout(10, connect=llm.connect_timeout_s))
-        for m in r.json().get("models", []):
-            if m.get("name") == llm.model:
-                return m.get("digest")
-    except Exception:  # noqa: BLE001 - best effort, recorded as null
-        return None
-    return None
 
 
 # ---------------------------------------------------------------- prompts
@@ -323,17 +291,6 @@ class LLMClient:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def unload(self) -> None:
-        """Ask Ollama to free the model now (keep_alive 0) so e5 can use the GPU without both loaded.
-
-        No-op for an OpenAI-compatible server: it has no unload call, and it usually runs on another machine."""
-        if self.cfg.llm.api != "ollama":
-            return
-        url = self.cfg.llm.base_url + "/api/generate"
-        # best effort: Ollama frees the model after its own keep-alive timeout anyway
-        with contextlib.suppress(httpx.HTTPError):
-            self.http.post(url, json={"model": self.cfg.llm.model, "keep_alive": 0})
-
     # the part of the request that defines the answer; everything here is in the cache key
     def _request(self, prompt: Prompt, user_text: str, repeat: int = 0) -> dict[str, Any]:
         llm = self.cfg.llm
@@ -349,16 +306,14 @@ class LLMClient:
                 "temperature": llm.temperature,
                 "top_p": llm.top_p,
                 "top_k": llm.top_k,
-                "num_ctx": llm.num_ctx,
-                "num_predict": llm.max_tokens,
+                "max_tokens": llm.max_tokens,
                 "seed": self.cfg.seed + repeat,
             },
             "messages": [{"role": "system", "content": prompt.system}, {"role": "user", "content": user_text}],
         }
         if repeat:
             req["repeat"] = repeat  # only repeats add the key, so repeat 0 shares the cache with the pipeline
-        if llm.api != "ollama":
-            req["api"] = llm.api  # only non-Ollama servers add the key, so existing Ollama caches stay valid
+        req["api"] = "openai"  # kept from decision 57's key layout (decision 59)
         return req
 
     def call(self, prompt: Prompt, repeat: int = 0, **fields: str) -> CallResult:
@@ -386,7 +341,7 @@ class LLMClient:
         llm = self.cfg.llm
         body = chat_body(llm, req["messages"], req["think"], req["options"])
         data, seconds = post_chat(self.http, llm, body, self.cfg.config_file)
-        ans = parse_answer(llm, data)
+        ans = parse_answer(data)
         raw = ans.content
         parsed = parse_json_object(raw)
         res = CallResult(

@@ -7,7 +7,8 @@
 4. Keep depends.candidates_per_section best definers per section.
 5. Counterfactual test only in the direction user -> definer, with the same code evidence check as G3.
 
-Memory: the LLM is unloaded before e5 is loaded for the term embeddings, and e5 is freed before the LLM runs again.
+Memory: e5 is freed before the LLM runs again. The LLM server is not asked to unload (decision 59): if it shares the
+GPU with e5, stop it during the term embeddings or set embedding.device to cpu.
 
 Outputs (output/<run_id>/): def_use.jsonl, candidates.jsonl, edges_depends_cross.jsonl, depends_cross_unsure.jsonl,
 depends_cross_judgements.jsonl, stats/g4_depends_cross.json, runs/<run_id>/stats_g4.json.
@@ -205,7 +206,6 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     # 1. def-use (LLM)
     with LLMClient(cfg) as client:
         du_rows, stopped, stats["def_use"] = extract_def_use(cfg, client, nodes, sections)
-        client.unload()  # free the GPU before e5 is loaded for the terms (decision #31)
     write_jsonl(out / "def_use.jsonl", du_rows, None, "node_id")
     if stopped:
         stats["stopped"] = stopped

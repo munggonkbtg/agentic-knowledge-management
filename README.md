@@ -51,44 +51,46 @@ Neo4j Aura: copy `.env.example` to `.env` and fill in `NEO4J_URI`, `NEO4J_USERNA
 
 ## Two machines, one code base
 
-| | config | LLM (Ollama) | embedding device | scope |
+| | config | LLM (OpenAI-compatible server) | embedding device | scope |
 | --- | --- | --- | --- | --- |
 | dev (Windows, RTX 2060 6 GB) | `config/dev.yaml` | `qwen3.5:4b-q4_K_M` | `cuda` | `kms-dataset/kubernetes_test` (the 6 `concepts/workloads/pods/` pages) |
-| run (M3 Pro 36 GB) | `config/run.yaml` | Qwen3.8-27B 4-bit (confirm tag with `ollama list`) | `mps` | all of `concepts/` |
+| run (M3 Pro 36 GB) | `config/run.yaml` | Qwen3.8-27B 4-bit (confirm the name with `GET <base_url>/models`) | `mps` | all of `concepts/` |
 
 Pick the config with `--config` or the `DEPGRAPH_CONFIG` environment variable. Run one stage at a time;
 do not keep e5, the LLM and anything else heavy loaded together. On the M3 Pro, disable sleep and keep it on power.
 
-## Run on macOS with an LLM on another machine (over VPN)
+The LLM always runs behind an OpenAI-compatible server (vLLM, llama.cpp server, LM Studio; decision 59), local or
+over VPN. Nothing asks that server to unload its model: if it shares the GPU with e5 (G2, and G4's term step), stop
+it for those steps or set `embedding.device: cpu`.
 
-The LLM endpoint does not have to be on the Mac, and changing it needs no code or yaml edit: `LLM_API`,
-`LLM_BASE_URL` and `LLM_MODEL` in `.env` replace `llm.api`, `llm.base_url` and `llm.model` from the run config
+## Point the run at an LLM server (local or over VPN)
+
+The LLM endpoint can be on the same machine or on another one, and changing it needs no code or yaml edit:
+`LLM_BASE_URL` and `LLM_MODEL` in `.env` replace `llm.base_url` (default `http://localhost:8000/v1`) and `llm.model`
+from the run config
 (every other `llm` value, sampling included, still comes from the yaml). G3, G4, the model check and the G0/`check-llm`
 environment check all read that one `llm` setting. The names that were used are recorded in
 `runs/<run_id>/config.json` as `env_overrides`.
 
 1. Setup as above (`uv sync --extra embed`; e5 runs on the Mac's `mps`).
-2. `cp .env.example .env`, then set the LLM lines, e.g. for an OpenAI-compatible server (vLLM, llama.cpp server,
-   LM Studio):
+2. `cp .env.example .env`, then set the LLM lines (there is no `LLM_API` any more; a leftover one is ignored):
    ```
-   LLM_API=openai
-   LLM_BASE_URL=http://<vpn-host>:8000/v1
+   LLM_BASE_URL=http://<host>:8000/v1
    LLM_MODEL=<name the server lists under /v1/models>
    ```
-   or for Ollama on another machine: `LLM_API=ollama`, `LLM_BASE_URL=http://<vpn-host>:11434`.
    If the server needs a key, add `LLM_API_KEY=<key>`: it is sent in the header `llm.api_key_header`
    (`x-bf-vk` in `config/*.yaml`; `LLM_API_KEY_HEADER` in `.env` overrides it, and `Authorization` sends
    `Bearer <key>`). The key is never written to `runs/` or printed; `check-llm` shows only the header name.
-3. Connect the VPN yourself, then check the endpoint (exit 0 = reachable, model served, one tiny call answered):
+3. Connect the VPN yourself if the server is remote, then check the endpoint (exit 0 = reachable, model served, one tiny call answered):
    ```
    uv run depgraph --config config/run.yaml check-llm
    ```
 4. Run the stages one at a time as usual: `uv run depgraph --config config/run.yaml g0`, then `g1` … `g5`.
 
 On the LLM server:
-- it must listen on the VPN interface, not only on `127.0.0.1` (Ollama: `OLLAMA_HOST=0.0.0.0`; vLLM `--host 0.0.0.0`);
-- with `LLM_API=openai` the context length is the server's own setting (vLLM `--max-model-len`, llama.cpp `-c`,
-  LM Studio load settings): `llm.num_ctx` cannot be sent there, so set at least 8192 on the server;
+- over VPN it must listen on the VPN interface, not only on `127.0.0.1` (vLLM `--host 0.0.0.0`);
+- the context length is the server's own setting (vLLM `--max-model-len`, llama.cpp `-c`, LM Studio load
+  settings): it cannot be sent per request, so set at least 8192 on the server;
 - `top_k`, `seed` and Qwen's thinking switch (`chat_template_kwargs.enable_thinking`) are sent as extra fields; vLLM
   and llama.cpp server honour them; check others with a smoke run before measuring.
 
@@ -96,7 +98,7 @@ If the VPN is down or the host is wrong, connecting fails after `llm.connect_tim
 retried `llm.max_attempts` times (3, pause `retry_backoff_s` × attempt), and the stage stops with exit code 2 and a
 message naming the URL and `LLM_BASE_URL`. A slow answer is a different error: it waits up to `llm.timeout_s`
 (600 s). Answers already in `cache/llm.sqlite` are reused after a stop, and the cache does not depend on the URL,
-so moving the server keeps it (switching between `ollama` and `openai` does not: their answers are kept apart).
+so moving the server keeps it. Answers cached before decision 59 (Ollama, or a key with `num_ctx`) are not reused.
 
 ## Outputs
 
@@ -122,18 +124,18 @@ src/depgraph/
                   link masking; markdown/ (sections, blocks, links, edges), dialects/ (commonmark, hugo),
                   dataset_spec.py (dataset.yaml) and scope.py (which files are documents)
   infra/          the outside world: JSON(L) files, run records, dataset folders (source.py), the run's corpus (corpus.py), tokenizer,
-                  Ollama + SQLite cache (llm),
+                  OpenAI-compatible LLM client + SQLite cache (llm),
                   e5 embeddings (torch imported lazily), Neo4j (credentials, Cypher, batched loads)
   pipeline/       one module per stage (ingest, g0_corpus ... g5_neo4j) plus shared helpers (common.py,
                   depends.py) and parity.py (compare an ingest output with a reference corpus)
   model_check/    the human-labelled sheet (sheet.py) and the variant runner / report (run.py)
-tests/            pytest; no Ollama, GPU, model download or Neo4j needed (fakes in conftest.py / test_stages.py)
+tests/            pytest; no LLM server, GPU, model download or Neo4j needed (fakes in conftest.py / test_stages.py)
 config/ prompts/ docs/ model_check/   configs, versioned prompts, plan + decisions, the committed gold labels
 ```
 
 Imports point inwards: `cli -> pipeline / model_check -> infra -> core` (`config` is shared). A stage never imports
 another stage; what two stages share lives in `pipeline/common.py`, `pipeline/depends.py`, `core/` or `infra/`.
-Why: each stage can be read, tested and re-run on its own, and the Ollama, torch and Neo4j specifics stay in one
+Why: each stage can be read, tested and re-run on its own, and the LLM wire format, torch and Neo4j specifics stay in one
 place each. There are no interfaces or factories on purpose: there is one LLM backend and one graph store, and
 the tests replace them with small fakes.
 
@@ -141,7 +143,7 @@ the tests replace them with small fakes.
 
 ```
 uv sync --extra embed            # without --extra embed, uv removes torch from .venv
-uv run pytest                    # 164 tests, ~5 s; add --cov=depgraph for coverage
+uv run pytest                    # 197 tests, ~6 s; add --cov=depgraph for coverage
 uv run ruff check .              # lint (pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify)
 uv run ruff format .             # formatting, line length 120
 uv run mypy                      # type check of src/depgraph (all functions annotated)
@@ -163,7 +165,8 @@ Windows/Linux, the default wheel with MPS on macOS).
    Batch 2 (decision 48): `uv run depgraph --config config/dev_concepts.yaml model-check-extend` adds the
    `model_check.extra` pairs (20 G3 + 20 G4, mc-31 onward) to `pairs.jsonl` and writes them alone to
    `model_check/batch2_sheet.csv`. Label it the same way; the report merges both sheets.
-2. On the M3 Pro, after G1 with `config/run.yaml` (confirm the four tags in `model_check.variants` first):
+2. On the M3 Pro, after G1 with `config/run.yaml` (first set the four names in `model_check.variants` to what the
+   server lists under `GET <base_url>/models`):
    ```
    uv run depgraph --config config/run.yaml model-check-run --variant A
    uv run depgraph --config config/run.yaml model-check-run --variant B
@@ -173,21 +176,20 @@ Windows/Linux, the default wheel with MPS on macOS).
    uv run depgraph --config config/run.yaml model-check-run --variant <best> --repeat 2
    uv run depgraph --config config/run.yaml model-check-report --candidates-file <candidates.jsonl>
    ```
-   One variant per command, so only one model is loaded. `model_check/report.md` is committed.
+   One variant per command; the server must serve that variant's model. `model_check/report.md` is committed.
    Until G4 runs there, pass the dev candidates (`output/dev-concepts-01/candidates.jsonl`, copied over) for the
    G4 time estimate, and say so in the report.
 
 ## LLM calls and thinking mode
 
-With `llm.api: ollama` (default) LLM calls go to Ollama's native `/api/chat` (not `/v1`, which ignores `num_ctx`
-and has no `top_k`). With `llm.api: openai` they go to `<base_url>/chat/completions` on an OpenAI-compatible server
-(see "Run on macOS with an LLM on another machine"); all wire-format code is in `src/depgraph/infra/llm.py`.
+LLM calls go to `<base_url>/chat/completions` on an OpenAI-compatible server (see "Point the run at an LLM
+server"); all wire-format code is in `src/depgraph/infra/llm.py`. Ollama's native API was removed (decision 59).
 Every call is cached in `cache/llm.sqlite`; re-running a stage never repeats a cached call. Back up `cache/`
 outside Git after each stage on the run machine.
 
 | model | thinking off | thinking on |
 | --- | --- | --- |
-| `qwen3.5:4b-q4_K_M` (Ollama 0.40.19) | `"think": false` on `/api/chat` (tested) | `"think": true` or an effort level |
-| Qwen3.8-27B, Qwen3.6-35B-A3B | to test on the M3 Pro | to test on the M3 Pro |
+| any Qwen (vLLM, llama.cpp server) | `chat_template_kwargs.enable_thinking: false` | `enable_thinking: true` + `reasoning_effort` when set |
+| Qwen3.5-4B, Qwen3.8-27B, Qwen3.6-35B-A3B | to test on the server with `check-llm` and a smoke run | to test |
 
 Prompts live in `prompts/<name>_v<N>.md`. Never edit one: copy it to the next version.

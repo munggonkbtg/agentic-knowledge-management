@@ -61,7 +61,7 @@ def test_no_config_stops(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_without_env_the_yaml_endpoint_is_used(cfg):
-    assert cfg.llm.base_url == "http://ollama.invalid:11434" and cfg.llm.api == "ollama"
+    assert cfg.llm.base_url == "http://llm.invalid:8000/v1"
     assert cfg.env_overrides == []
 
 
@@ -69,17 +69,17 @@ def test_dotenv_overrides_the_yaml_llm_section(make_config, tmp_path: Path):
     (tmp_path / ".env").write_text(
         "NEO4J_URI=\nLLM_API=openai\nLLM_BASE_URL=http://10.8.0.5:8000/v1/\nLLM_MODEL=qwen-27b\n", encoding="utf-8"
     )
-    cfg = make_config()
-    assert (cfg.llm.api, cfg.llm.base_url, cfg.llm.model) == ("openai", "http://10.8.0.5:8000/v1", "qwen-27b")
-    assert cfg.env_overrides == ["LLM_API", "LLM_BASE_URL", "LLM_MODEL"]
+    cfg = make_config()  # a leftover LLM_API (removed in decision 59) is ignored
+    assert (cfg.llm.base_url, cfg.llm.model) == ("http://10.8.0.5:8000/v1", "qwen-27b")
+    assert cfg.env_overrides == ["LLM_BASE_URL", "LLM_MODEL"]
     assert cfg.llm.top_k == 20  # everything else still comes from the yaml
     assert "10.8.0.5" not in str(cfg.env_overrides)  # only names are recorded
 
 
 def test_shell_environment_is_used_when_dotenv_lacks_the_key(make_config, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("LLM_BASE_URL", "http://llm.vpn.invalid:11434")
+    monkeypatch.setenv("LLM_BASE_URL", "http://llm.vpn.invalid:8000/v1")
     cfg = make_config()
-    assert cfg.llm.base_url == "http://llm.vpn.invalid:11434" and cfg.env_overrides == ["LLM_BASE_URL"]
+    assert cfg.llm.base_url == "http://llm.vpn.invalid:8000/v1" and cfg.env_overrides == ["LLM_BASE_URL"]
 
 
 def test_dotenv_wins_over_the_shell(make_config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -92,7 +92,7 @@ def test_empty_env_values_are_ignored(make_config, tmp_path: Path, monkeypatch: 
     monkeypatch.setenv("LLM_MODEL", "  ")
     (tmp_path / ".env").write_text("LLM_BASE_URL=\n", encoding="utf-8")
     cfg = make_config()
-    assert cfg.llm.base_url == "http://ollama.invalid:11434" and cfg.env_overrides == []
+    assert cfg.llm.base_url == "http://llm.invalid:8000/v1" and cfg.env_overrides == []
 
 
 @pytest.mark.parametrize("url", ["10.8.0.5:8000/v1", "ftp://host", "localhost"])
