@@ -75,30 +75,30 @@ def test_g5_without_credentials_exits_2(cfg: Config, capsys, monkeypatch: pytest
     assert code == 2 and "not set in .env" in err
 
 
-# ---------------------------------------------------------------- DepgraphError("STOP ...") -> exit 1
-# (these were plain SystemExit before the error model; decision D3 in the refactor plan may move them to exit 2)
+# ---------------------------------------------------------------- DepgraphError("STOP ...") -> exit 2
+# (exit 1 until decision 60: an input that is missing or wrong is a setup problem like the others)
 
 
 @pytest.mark.parametrize("stage", ["g2", "g3", "g4"])
 def test_stage_without_nodes_stops_with_message(cfg: Config, capsys, stage: str):
     code, _, err = run(cfg_args(cfg, stage), capsys)
-    assert code == 1 and "STOP: nodes.jsonl not found; run g1 first" in err
+    assert code == 2 and "STOP: nodes.jsonl not found; run g1 first" in err
 
 
 def test_model_check_unknown_variant_stops(cfg: Config, capsys):
     code, _, err = run(cfg_args(cfg, "model-check-run", "--variant", "nope"), capsys)
-    assert code == 1 and "STOP: variant 'nope' not in model_check.variants" in err
+    assert code == 2 and "STOP: variant 'nope' not in model_check.variants" in err
 
 
 def test_model_check_report_without_results_stops(cfg: Config, capsys):
     code, _, err = run(cfg_args(cfg, "model-check-report"), capsys)
-    assert code == 1 and "STOP: no results in" in err
+    assert code == 2 and "STOP: no results in" in err
 
 
 def test_no_config_stops(capsys, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("DEPGRAPH_CONFIG", raising=False)
     code, _, err = run(["g1"], capsys)
-    assert code == 1 and "no config given" in err
+    assert code == 2 and "no config given" in err
 
 
 # ---------------------------------------------------------------- stop rules and checks -> exit 3 / 4
@@ -137,6 +137,16 @@ def test_g5_failed_checks_exit_3(cfg: Config, capsys, monkeypatch: pytest.Monkey
 
 
 # ---------------------------------------------------------------- success paths
+
+
+def test_long_summary_is_printed_whole(cfg: Config, capsys, monkeypatch):
+    """D2 / decision 60: no cut at 6000 characters, so stdout is always valid JSON."""
+    from depgraph.pipeline import g3_depends_within
+
+    big = {"stage": "G3", "rows": ["x" * 100] * 200}
+    monkeypatch.setattr(g3_depends_within, "run_g3", lambda _: big)
+    code, out, _ = run(cfg_args(cfg, "g3"), capsys)
+    assert code == 0 and len(out) > 6000 and json.loads(out) == big
 
 
 def test_successful_stage_prints_json_summary_without_environment(cfg: Config, capsys, monkeypatch):

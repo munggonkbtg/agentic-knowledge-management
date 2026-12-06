@@ -110,9 +110,11 @@ so moving the server keeps it. Answers cached before decision 59 (Ollama, or a k
 Every stage is deterministic and resumable: G1 and G2 skip work if their outputs already match their inputs
 (`--force` rebuilds), and G3/G4 never repeat a cached LLM call.
 
-Exit codes: 0 ok; 1 other STOP (e.g. an earlier stage has not run); 2 setup problem (invalid config, dataset folder
-or holdout, stale corpus, missing `.env` keys, Neo4j unreachable, LLM server unreachable or model not served); 3 stop
-rule in the first calls (G3/G4) or failed Neo4j checks (G5); 4 post-G4 checkpoint not met. The message goes to
+Exit codes: 0 ok; 2 setup problem or missing input (invalid config, no config given, dataset folder or holdout, stale
+corpus, an earlier stage has not run, missing `.env` keys, Neo4j unreachable, LLM server unreachable or model not
+served); 3 stop rule in the first calls (G3/G4; checked after `depends.stop_check_calls` calls, or after the last call
+when a step has fewer) or failed checks (G1 graph checks, G5 Neo4j checks); 4 post-G4 checkpoint not met. stdout is
+the stage's JSON summary, printed whole. The message goes to
 stderr; `--debug` shows the full traceback instead, `--verbose` adds a debug log (one line per LLM call, each file
 written), e.g. `uv run depgraph --config config/dev.yaml --verbose g3`.
 

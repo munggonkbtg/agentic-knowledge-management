@@ -15,6 +15,7 @@ from depgraph.pipeline.common import (
     load_nodes,
     progress,
     sections_of,
+    stop_check_at,
     stop_rule_hit,
     write_stage_stats,
 )
@@ -23,7 +24,7 @@ from depgraph.pipeline.common import (
 def test_load_nodes_stops_before_g1(cfg):
     with pytest.raises(DepgraphError, match="run g1 first") as e:
         load_nodes(cfg)
-    assert e.value.exit_code == 1
+    assert e.value.exit_code == 2
     with pytest.raises(SetupError):  # G5 reports it as a setup problem (exit code 2)
         load_nodes(cfg, error=SetupError)
 
@@ -45,10 +46,16 @@ def _rates(parse: float, evidence: float) -> dict:
 
 
 def test_stop_rule(cfg):  # conftest: stop_max_rate 0.25 after 4 calls
-    assert stop_rule_hit(_rates(0.25, 0.25), cfg) is None  # at the limit: go on
-    hit = stop_rule_hit(_rates(0.5, 0.0), cfg)
+    assert stop_rule_hit(_rates(0.25, 0.25), cfg, 4) is None  # at the limit: go on
+    hit = stop_rule_hit(_rates(0.5, 0.0), cfg, 4)
     assert hit == {"after_calls": 4, "limit": 0.25, **_rates(0.5, 0.0)}
-    assert stop_rule_hit(_rates(0.0, 0.5), cfg) is not None
+    assert stop_rule_hit(_rates(0.0, 0.5), cfg, 4) is not None
+
+
+def test_stop_check_at_covers_steps_with_fewer_calls(cfg):  # conftest: stop_check_calls 4
+    assert stop_check_at(10, cfg) == 4
+    assert stop_check_at(2, cfg) == 2  # decision 60: checked after the last call instead of never
+    assert stop_check_at(0, cfg) == 0
 
 
 def test_stop_rule_is_a_system_exit_with_the_code():

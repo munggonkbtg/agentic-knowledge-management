@@ -13,7 +13,7 @@ from depgraph.config import ENV_VAR, Config, load_config
 
 def _print_summary(stats: dict) -> None:
     keep = {k: v for k, v in stats.items() if k not in ("environment", "scope")}
-    print(json.dumps(keep, indent=2, ensure_ascii=False)[:6000])
+    print(json.dumps(keep, indent=2, ensure_ascii=False))  # whole, so stdout stays valid JSON (decision 60)
 
 
 _LOG_HANDLER = "depgraph-cli"
@@ -42,7 +42,7 @@ def _parity_check(args: argparse.Namespace) -> int:
     from depgraph.pipeline.parity import parity_check
 
     res = parity_check(Path(args.corpus), Path(args.against))
-    print(json.dumps(res, indent=2, ensure_ascii=False)[:20000])
+    print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["identical"] else 3
 
 

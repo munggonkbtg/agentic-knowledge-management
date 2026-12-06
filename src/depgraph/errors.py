@@ -9,9 +9,11 @@ from __future__ import annotations
 
 
 class DepgraphError(Exception):
-    """A command cannot go on. Exit code 1 unless a subclass says otherwise."""
+    """A command cannot go on because an input is missing or wrong (e.g. an earlier stage has not run).
 
-    exit_code: int = 1
+    Exit code 2, like a setup problem (decision 60; it was 1 before), unless a subclass says otherwise."""
+
+    exit_code: int = 2
 
 
 class SetupError(DepgraphError):
@@ -29,6 +31,6 @@ class StopRuleError(DepgraphError):
 
 
 class CheckFailed(DepgraphError):
-    """A check after the work failed (G5's read-back checks against Neo4j)."""
+    """A check after the work failed: G1's graph checks, G5's read-back checks against Neo4j."""
 
     exit_code = 3

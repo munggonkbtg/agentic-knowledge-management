@@ -83,7 +83,7 @@ def test_unknown_stage_is_a_usage_error():
 
 
 def test_g3_without_g1_output_stops(cfg, capsys):
-    assert cli.main(["--config", str(cfg.config_file), "g3"]) == 1
+    assert cli.main(["--config", str(cfg.config_file), "g3"]) == 2
     assert "run g1 first" in capsys.readouterr().err
 
 

@@ -42,14 +42,20 @@ def sections_of(nodes: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted((n for n in nodes.values() if n["node_type"] == "Section"), key=lambda n: n["node_id"])
 
 
-def stop_rule_hit(rates: dict[str, Any], cfg: Config) -> dict[str, Any] | None:
-    """The plan's stop rule for DEPENDS judgements (decisions #24, #32): after the first
-    `depends.stop_check_calls` calls, stop when parse failures or missing evidence exceed `depends.stop_max_rate`.
+def stop_check_at(total: int, cfg: Config) -> int:
+    """Call number after which the stop rule is checked: `depends.stop_check_calls`, or every call when a step has
+    fewer (decision 60; before, a step with fewer calls was never checked)."""
+    return min(total, cfg.depends.stop_check_calls)
+
+
+def stop_rule_hit(rates: dict[str, Any], cfg: Config, after_calls: int) -> dict[str, Any] | None:
+    """The plan's stop rule for DEPENDS judgements (decisions #24, #32, #60): after the first
+    `stop_check_at()` calls, stop when parse failures or missing evidence exceed `depends.stop_max_rate`.
 
     `rates` is `failure_rates()` of those calls. Returns the stop record, or None to go on."""
     lim = cfg.depends.stop_max_rate
     if rates["parse_error_rate"] > lim or rates["evidence_missing_rate"] > lim:
-        return {"after_calls": cfg.depends.stop_check_calls, "limit": lim, **rates}
+        return {"after_calls": after_calls, "limit": lim, **rates}
     return None
 
 

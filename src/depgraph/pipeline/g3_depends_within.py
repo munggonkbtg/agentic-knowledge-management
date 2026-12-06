@@ -6,7 +6,8 @@ An edge is kept only when the answer is yes AND both quotes are found in the sec
 
 Outputs (output/<run_id>/): edges_depends_within.jsonl, depends_within_unsure.jsonl,
 depends_within_judgements.jsonl (every call), stats/g3_depends_within.json, runs/<run_id>/stats_g3.json.
-Stops with exit code 3 when the plan's stop rule fires after the first `depends.stop_check_calls` calls.
+Stops with exit code 3 when the plan's stop rule fires after the first `depends.stop_check_calls` calls (or after
+all calls when there are fewer, decision 60).
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from depgraph.pipeline.common import (
     progress,
     sections_of,
     stats_header,
+    stop_check_at,
     stop_rule_hit,
     write_stage_stats,
 )
@@ -63,6 +65,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     js: list[Judgement] = []
     dist: dict[tuple[str, str], int] = {}
     stopped: dict[str, Any] | None = None
+    check_at = stop_check_at(len(pairs), cfg)
     t0 = time.perf_counter()
     with LLMClient(cfg) as client:
         for k, (a, b, d) in enumerate(pairs, 1):
@@ -70,8 +73,8 @@ def run_g3(cfg: Config) -> dict[str, Any]:
             js.append(j)
             dist[(a, b)] = d
             progress("g3", k, len(pairs), t0, f"{sum(x.outcome == 'edge' for x in js)} edges, ")
-            if k == cfg.depends.stop_check_calls:
-                stopped = stop_rule_hit(failure_rates(js), cfg)
+            if k == check_at:
+                stopped = stop_rule_hit(failure_rates(js), cfg, check_at)
                 if stopped:
                     break
 
@@ -106,7 +109,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
         "wall_seconds": round(time.perf_counter() - t0, 1),
         **call_stats(js),
         "stop_rule": {
-            "checked_after": cfg.depends.stop_check_calls,
+            "checked_after": check_at,
             "limit": cfg.depends.stop_max_rate,
             "first_calls": failure_rates(js[: cfg.depends.stop_check_calls]),
             "stopped": stopped,

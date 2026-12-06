@@ -140,6 +140,18 @@ def test_g3_stop_rule_exits_3(run_cfg: Config, llm_server):
     assert stats["stop_rule"]["stopped"]["parse_error_rate"] == 1.0
 
 
+def test_g3_stop_rule_is_checked_when_there_are_fewer_pairs(make_config, llm_server):
+    """Decision 60: 4 pairs but stop_check_calls 10 -> the rule is checked after the 4th call (was never checked)."""
+    cfg = make_config(depends={"window": 2, "candidates_per_section": 3, "stop_check_calls": 10, "stop_max_rate": 0.25})
+    write_jsonl(cfg.out_dir / "nodes.jsonl", _nodes(), None, "node_id")
+    llm_server(lambda a, b: "garbage")
+    with pytest.raises(StopRuleError) as e:
+        run_g3(cfg)
+    assert e.value.exit_code == 3
+    stats = json.loads((cfg.out_dir / "stats" / "g3_depends_within.json").read_text(encoding="utf-8"))
+    assert stats["stop_rule"]["checked_after"] == 4 and stats["stop_rule"]["stopped"]["after_calls"] == 4
+
+
 # ---------------------------------------------------------------- G4
 
 
@@ -174,6 +186,16 @@ def test_g4_cross_edge_and_checkpoint_pass(g4_inputs: Config, llm_server):
     assert (edge["source"], edge["target"], edge["cross_document"]) == ("d2#a", "d1#a", True)
     assert edge["attrs"]["matched_term"] == "Pod" and edge["attrs"]["match"] == "exact"
     assert stats["edges_per_section"] == 0.25 and stats["post_g4_checkpoint"]["passed"]
+
+
+def test_g4_stop_rule_with_one_candidate(g4_inputs: Config, llm_server):
+    """Decision 60: one candidate (< stop_check_calls 4) is still checked; a parse error there stops with exit 3."""
+    llm_server(lambda a, b: "garbage")
+    with pytest.raises(StopRuleError) as e:
+        run_g4(g4_inputs)
+    assert e.value.exit_code == 3
+    stopped = json.loads((g4_inputs.run_dir / "stats_g4.json").read_text(encoding="utf-8"))["stopped"]
+    assert stopped["step"] == "counterfactual" and stopped["after_calls"] == 1
 
 
 def test_g4_checkpoint_fails_with_exit_4(g4_inputs: Config, llm_server):

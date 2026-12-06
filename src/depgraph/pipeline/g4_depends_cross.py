@@ -46,6 +46,7 @@ from depgraph.pipeline.common import (
     progress,
     sections_of,
     stats_header,
+    stop_check_at,
     stop_rule_hit,
     write_stage_stats,
 )
@@ -76,6 +77,7 @@ def extract_def_use(
     tokens_in = tokens_out = 0
     secs: list[float] = []
     stopped: dict[str, Any] | None = None
+    n_check = stop_check_at(len(sections), cfg)
     for k, s in enumerate(sections, 1):
         res = client.call(
             prompt, title=page_title(nodes, s["doc_id"]), heading=" > ".join(s["heading_path"]), text=s["text"]
@@ -103,7 +105,6 @@ def extract_def_use(
             }
         )
         progress("g4:def_use", k, len(sections), t0)
-        n_check = cfg.depends.stop_check_calls
         if k == n_check and parse_fail / n_check > cfg.depends.stop_max_rate:
             stopped = {
                 "step": "def_use",
@@ -251,13 +252,14 @@ def _counterfactual_phase(
     prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
     js: list[Judgement] = []
     stopped: dict[str, Any] | None = None
+    check_at = stop_check_at(len(candidates), cfg)
     t0 = time.perf_counter()
     with LLMClient(cfg) as client:
         for k, c in enumerate(candidates, 1):
             js.append(judge(client, prompt, nodes, c.source, c.target, matched_term=c.matched_term))
             progress("g4:counterfactual", k, len(candidates), t0)
-            if k == cfg.depends.stop_check_calls:
-                hit = stop_rule_hit(failure_rates(js), cfg)
+            if k == check_at:
+                hit = stop_rule_hit(failure_rates(js), cfg, check_at)
                 if hit:
                     stopped = {"step": "counterfactual", **hit}
                     break

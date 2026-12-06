@@ -296,6 +296,17 @@ Each item says who decided it. Anything not listed follows the plan as written.
     (the longest G3 pair is about 4.4k tokens). The model names in `config/*.yaml` and the variants are still Ollama-style
     tags. Before running, replace them with the names the server lists under `GET <base_url>/models`.
 
+60. **Stop rule on short steps, whole JSON summary, exit code 2 for missing inputs** (user decision, 2026-12-06,
+    items D1-D3 of the architecture refactor). (1) The first-calls stop rule (#24, #32) was checked only at call
+    `depends.stop_check_calls` (100), so a step with fewer calls (G4 def-use on a small subset, few G4 candidates,
+    a small G3) was never checked. It is now checked after `min(calls in the step, stop_check_calls)` calls;
+    `after_calls` / `checked_after` in the stats record that number. Runs with at least 100 calls in every step are
+    unchanged. (2) The CLI printed the stage summary cut at 6,000 characters (parity-check at 20,000), which left
+    invalid JSON on stdout; both are printed whole. (3) A plain `DepgraphError` (no config given, an earlier stage
+    has not run, unknown model-check variant, labelling-sheet guards, an invalid RELATED load criterion) exits with 2
+    instead of 1, like the other setup problems. G1's graph checks failing is a failed check and exits with 3, like
+    G5's checks. Nothing exits with 1 any more except an uncaught bug (traceback).
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
