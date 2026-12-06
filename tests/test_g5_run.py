@@ -250,3 +250,13 @@ def test_run_g5_batch_size_outside_range_stops(make_config, graph: Graph):
     with pytest.raises(SetupError, match="batch_size 50 outside 500-1000"):
         run_g5(cfg)
     assert g5_neo4j.BATCH_SIZE_RANGE == (500, 1000)
+
+
+def test_a_query_without_a_row_is_a_setup_error():
+    class NoRow:
+        def run(self, query: str, **params: Any) -> Result:
+            return Result([])
+
+    with pytest.raises(SetupError, match="Neo4j returned no row") as e:
+        g5_neo4j._single(NoRow(), "MATCH (n) RETURN count(n) AS n")
+    assert e.value.exit_code == 2

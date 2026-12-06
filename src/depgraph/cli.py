@@ -155,8 +155,7 @@ def _run(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """Run one command. Every DepgraphError / LLMError ends here as a message on stderr and an exit code."""
-    from depgraph.errors import DepgraphError
-    from depgraph.llm import LLMError
+    from depgraph.errors import DepgraphError, LLMError
 
     # Windows consoles default to cp1252; reports contain Thai and symbols such as ×
     for stream in (sys.stdout, sys.stderr):

@@ -30,14 +30,11 @@ from typing import Any
 import httpx
 
 from depgraph.config import Config, LLMConfig, llm_api_key
+from depgraph.errors import LLMError  # noqa: F401 - raised here, re-exported for callers
 from depgraph.files import now_utc, sha256_text
 
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 ERROR_TEXT_CHARS = 300  # how much of an error response body goes into the exception message
-
-
-class LLMError(RuntimeError):
-    """An LLM call that failed for good (after retries, on HTTP 4xx, or with an unusable response)."""
 
 
 # ---------------------------------------------------------------- endpoints and wire formats

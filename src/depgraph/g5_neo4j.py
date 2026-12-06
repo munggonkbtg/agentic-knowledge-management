@@ -127,7 +127,7 @@ EXAMPLE_DEPENDENTS = (
 def _single(session: Any, query: str, **params: Any) -> Any:
     record = session.run(query, **params).single()
     if record is None:
-        raise CheckFailed(f"STOP: Neo4j returned no row for {query[:40]!r}...")
+        raise SetupError(f"STOP: Neo4j returned no row for {query[:40]!r}...")
     return record
 
 

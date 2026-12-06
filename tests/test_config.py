@@ -87,3 +87,25 @@ def test_bad_base_url_names_the_variable(make_config, tmp_path: Path, url: str):
     (tmp_path / ".env").write_text(f"LLM_BASE_URL={url}\n", encoding="utf-8")
     with pytest.raises(SetupError, match="LLM_BASE_URL must start with http:// or https://"):
         make_config()
+
+
+@pytest.mark.parametrize(
+    ("text", "phrase"),
+    [
+        (None, "not found"),
+        ("run_id: [unclosed\n", "cannot be read"),
+        ("", "expected a YAML mapping, got NoneType"),
+        ("- a\n- b\n", "expected a YAML mapping, got list"),
+        ("run_id: x\n", "paths"),
+        ("run_id: x\npaths: [a]\n", "paths"),
+        ("run_id: x\npaths: {}\nllm: 3\n", "llm: must be a mapping"),
+    ],
+)
+def test_unusable_config_files_are_setup_errors(tmp_path: Path, text: str | None, phrase: str):
+    path = tmp_path / "config" / "bad.yaml"
+    path.parent.mkdir()
+    if text is not None:
+        path.write_text(text, encoding="utf-8")
+    with pytest.raises(SetupError, match=phrase) as e:
+        load_config(path)
+    assert e.value.exit_code == 2

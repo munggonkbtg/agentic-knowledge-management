@@ -146,26 +146,43 @@ def repo_root(config_file: Path) -> Path:
     return config_file.resolve().parent.parent
 
 
+def _read_yaml(cfg_path: Path) -> dict[str, Any]:
+    """The config file as a mapping; SetupError when it is missing, not YAML or not a mapping."""
+    try:
+        raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise SetupError(f"STOP: config {cfg_path} not found") from None
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
+        raise SetupError(f"STOP: config {cfg_path.name} cannot be read ({type(e).__name__}: {e})") from None
+    if not isinstance(raw, dict):
+        raise SetupError(f"STOP: config {cfg_path.name} is invalid (expected a YAML mapping, got {type(raw).__name__})")
+    return raw
+
+
 def load_config(path: str | Path | None = None) -> Config:
     if path is None:
         path = os.environ.get(ENV_VAR)
     if not path:
         raise DepgraphError(f"no config given: pass --config or set {ENV_VAR}")
     cfg_path = Path(path).resolve()
-    raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    raw = _read_yaml(cfg_path)
     root = repo_root(cfg_path)
 
     def resolve(value: str) -> Path:
         p = Path(value)
         return p if p.is_absolute() else (root / p).resolve()
 
-    for key, value in raw["paths"].items():
-        raw["paths"][key] = resolve(value)
-    for key in ("root", "holdout"):
-        if (raw.get("dataset") or {}).get(key):
-            raw["dataset"][key] = resolve(raw["dataset"][key])
+    if isinstance(raw.get("paths"), dict):  # a missing or wrong `paths` is reported by the validation below
+        for key, value in raw["paths"].items():
+            raw["paths"][key] = resolve(value)
+    if isinstance(raw.get("dataset"), dict):
+        for key in ("root", "holdout"):
+            if raw["dataset"].get(key):
+                raw["dataset"][key] = resolve(raw["dataset"][key])
+    if not isinstance(raw.setdefault("llm", {}), dict):
+        raise SetupError(f"STOP: config {cfg_path.name} is invalid (llm: must be a mapping)")
     raw["config_file"] = cfg_path
-    raw["env_overrides"] = apply_llm_env(raw.setdefault("llm", {}), root / ".env")
+    raw["env_overrides"] = apply_llm_env(raw["llm"], root / ".env")
     try:
         return Config.model_validate(raw)
     except ValidationError as e:

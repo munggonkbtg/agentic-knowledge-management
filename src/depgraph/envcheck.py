@@ -54,10 +54,15 @@ def check_llm(cfg: Config) -> dict[str, Any]:
             out["error"] += " (LLM_BASE_URL of an OpenAI-compatible server usually ends in /v1)"
         return out
     try:
-        models = served_models(r.json())
+        data = r.json()
+        if not isinstance(data, dict):
+            raise ValueError("not a JSON object")
+        models = served_models(data)
     except ValueError:
         out["ok"] = False
-        out["error"] = f"{models_url(llm)} did not return JSON; is LLM_BASE_URL an OpenAI-compatible /v1 endpoint?"
+        out["error"] = (
+            f"{models_url(llm)} did not return a JSON object; is LLM_BASE_URL an OpenAI-compatible /v1 endpoint?"
+        )
         return out
     out["model_available"] = llm.model in models
     out["models_listed"] = models

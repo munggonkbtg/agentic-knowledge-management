@@ -72,6 +72,13 @@ def test_model_not_served(cfg: Config, monkeypatch: pytest.MonkeyPatch):
     assert res["ok"] is False and "LLM_MODEL" in res["error"] and res["models_listed"] == ["other:7b"]
 
 
+@pytest.mark.parametrize("body", [["test-model:q4"], "test-model:q4", None])
+def test_models_json_that_is_not_an_object_fails_the_check(cfg: Config, monkeypatch: pytest.MonkeyPatch, body: Any):
+    install(monkeypatch, body)
+    res = check_llm(cfg)
+    assert res["ok"] is False and "did not return a JSON object" in res["error"]
+
+
 def test_404_hints_at_v1(make_config, monkeypatch: pytest.MonkeyPatch):
     install(monkeypatch, 404)
     res = check_llm(make_config(llm={"base_url": "http://llm.invalid:8000"}))

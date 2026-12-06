@@ -314,7 +314,9 @@ Each item says who decided it. Anything not listed follows the plan as written.
     related, neo4j_store, envcheck) and `ingest/` for G0's markdown parsing: 26 files. Code was moved, not changed:
     g0-g4 outputs are byte-identical and the LLM cache keys are unchanged. `parity-check` (the v0.2 migration gate)
     is gone; the golden test compares the corpus files directly. The model check code (sheet, variant runner,
-    report; decisions 38-50) is gone; its gold labels and report stay in `model_check/` as records.
+    report; decisions 38-50) is gone; its gold labels and report stay in `model_check/` as records. A run config
+    that still has a `model_check:` section or `paths.model_check` no longer loads (exit 2, "Extra inputs are not
+    permitted"): delete those two keys from machine-local copies.
 
 ## Observations to carry forward
 

@@ -30,6 +30,12 @@ class StopRuleError(DepgraphError):
         self.exit_code = exit_code
 
 
+class LLMError(RuntimeError):
+    """An LLM call that failed for good (after retries, on HTTP 4xx, or with an unusable response).
+
+    Not a DepgraphError: the CLI prints it as "LLM error: ..." and exits with 2."""
+
+
 class CheckFailed(DepgraphError):
     """A check after the work failed: G1's graph checks, G5's read-back checks against Neo4j."""
 
