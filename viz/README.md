@@ -9,7 +9,10 @@ An interactive web viewer for the graphs that G5 loads into Neo4j: one run at a 
 - search by heading, node id or text; picking a result adds the node with its neighbours and focuses it
 - double-click a node (or **Expand**) to add its neighbours; **Dependents** highlights what depends on a section
   (1 and 2 DEPENDS hops); **Hide** removes a node from the screen
-- fit, re-layout, reset to overview, PNG export; light / dark follows the system; usable down to phone width
+- layout picker: Force (default), Hierarchical (dagre along CONTAINS), Concentric, Circle, Grid; the choice is kept
+  in the browser
+- fit, re-layout, reset to overview, PNG export; the menu button shows / hides the sidebar; light / dark follows the
+  system; usable down to phone width
 
 Decision: `docs/decisions.md` #64.
 
@@ -37,7 +40,8 @@ Neo4j (Aura) ── the graph G5 loaded (:DGNode:Document / :DGNode:Section, run
 | frontend | role |
 | --- | --- |
 | `src/api/` | typed fetch client and types |
-| `src/graph/GraphCanvas.tsx` | Cytoscape canvas: incremental add, fcose layout, filters, highlight |
+| `src/graph/GraphCanvas.tsx` | Cytoscape canvas: incremental add, filters, highlight |
+| `src/graph/layouts.ts` | the five layouts and their spacing (edge length per relationship type) |
 | `src/graph/merge.ts` | graph state: merge payloads without duplicates (unit-tested) |
 | `src/graph/style.ts` | colours (Okabe-Ito, colour-blind safe) and canvas style |
 | `src/components/` | search, filters / legend, details panel, toolbar |
@@ -49,7 +53,7 @@ Neo4j (Aura) ── the graph G5 loaded (:DGNode:Document / :DGNode:Section, run
 | FastAPI + pydantic | same language as the pipeline; reuses its Neo4j credential reader and schema constants; typed OpenAPI at `/api/docs` |
 | official `neo4j` driver | already a dependency; pooling, parameters, routing |
 | React + TypeScript + Vite | typed UI, fast dev server, one static bundle that FastAPI serves |
-| Cytoscape.js + fcose | canvas renderer for thousands of elements; zoom / pan / drag built in; style by data selectors; incremental layout |
+| Cytoscape.js + fcose / dagre | canvas renderer for thousands of elements; zoom / pan / drag built in; style by data selectors; incremental layout |
 | TanStack Query | caching, cancellation and retry for API calls |
 | plain CSS variables | no UI kit to keep up to date; light / dark and responsive layout in one file |
 

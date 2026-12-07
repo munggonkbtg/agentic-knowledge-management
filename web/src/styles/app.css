@@ -10,21 +10,22 @@
   --danger: #c4314b;
   --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 6%);
   --radius: 10px;
-  --font: Inter, "Segoe UI", system-ui, -apple-system, "Noto Sans Thai", sans-serif;
+  --font: Geist, Manrope, "Segoe UI", system-ui, -apple-system, "Noto Sans Thai", sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1115;
-    --bg-soft: #151820;
-    --panel: #181b23;
+    --bg: #181818;
+    --bg-soft: #1f1f1f;
+    --panel: #1f1f1f;
     --fg: #e6e8eb;
     --fg-muted: #9aa3ad;
-    --line: #2a2f3a;
+    --line: #313131;
     --accent: #8b8bf0;
-    --accent-fg: #0f1115;
+    --accent-fg: #181818;
     --danger: #ff7b8f;
     --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 6px 20px rgb(0 0 0 / 35%);
     color-scheme: dark;
@@ -76,20 +77,39 @@ select {
 
 /* ---------------------------------------------------------------- layout */
 
+/* sidebar closed: canvas (+ details) only; .sidebar-open adds the 300px column on wide screens */
 .app {
   display: grid;
   height: 100dvh;
   grid-template-rows: 56px minmax(0, 1fr);
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    "top top"
-    "side stage";
+    "top"
+    "stage";
 }
 .app.has-details {
-  grid-template-columns: 300px minmax(0, 1fr) 380px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   grid-template-areas:
-    "top top top"
-    "side stage details";
+    "top top"
+    "stage details";
+}
+@media (min-width: 901px) {
+  .app.sidebar-open {
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "side stage";
+  }
+  .app.sidebar-open.has-details {
+    grid-template-columns: 300px minmax(0, 1fr) 380px;
+    grid-template-areas:
+      "top top top"
+      "side stage details";
+  }
+  .app:not(.sidebar-open) .sidebar,
+  .scrim {
+    display: none;
+  }
 }
 
 .topbar {
@@ -121,8 +141,48 @@ select {
   margin: 0 0 0 auto;
   white-space: nowrap;
 }
-.menu {
-  display: none;
+/* three bars that turn into an X while the sidebar is open */
+.menu-icon {
+  position: relative;
+  width: 16px;
+  height: 12px;
+}
+.menu-icon span {
+  position: absolute;
+  left: 0;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition:
+    transform 500ms var(--ease),
+    opacity 500ms var(--ease);
+}
+.menu-icon span:nth-child(1) {
+  top: 0;
+}
+.menu-icon span:nth-child(2) {
+  top: 5px;
+}
+.menu-icon span:nth-child(3) {
+  top: 10px;
+}
+.menu[aria-expanded="true"] .menu-icon span:nth-child(1) {
+  transform: translateY(5px) rotate(45deg);
+}
+.menu[aria-expanded="true"] .menu-icon span:nth-child(2) {
+  opacity: 0;
+}
+.menu[aria-expanded="true"] .menu-icon span:nth-child(3) {
+  transform: translateY(-5px) rotate(-45deg);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .sidebar {
@@ -152,9 +212,7 @@ select {
   position: relative;
   min-width: 0;
   min-height: 0;
-  background:
-    radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0) 0 0 / 22px 22px,
-    var(--bg);
+  background: var(--bg);
 }
 .canvas {
   position: absolute;
@@ -323,6 +381,16 @@ button.link:hover {
 .toolbar button.icon {
   border-color: transparent;
 }
+.layout-picker {
+  display: flex;
+  align-items: center;
+}
+.layout-picker select {
+  height: 34px;
+  border-color: transparent;
+  background: var(--bg-soft);
+  cursor: pointer;
+}
 .toolbar-sep {
   width: 1px;
   background: var(--line);
@@ -383,13 +451,12 @@ button.link:hover {
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--accent);
   box-shadow: var(--shadow);
   font-size: 13px;
 }
 .notice-error {
-  border-left-color: var(--danger);
+  border-color: var(--danger);
 }
 
 /* ---------------------------------------------------------------- details */
@@ -512,9 +579,9 @@ button.link:hover {
 .evidence blockquote {
   margin: 8px 0;
   padding: 8px 12px;
-  border-left: 3px solid #d55e00;
+  border: 1px solid #d55e00;
   background: var(--bg-soft);
-  border-radius: 0 8px 8px 0;
+  border-radius: 8px;
 }
 .evidence blockquote span {
   display: block;
@@ -529,9 +596,6 @@ button.link:hover {
     grid-template-areas:
       "top"
       "stage";
-  }
-  .menu {
-    display: inline-grid;
   }
   .stats {
     display: none;
@@ -550,7 +614,7 @@ button.link:hover {
     left: 0;
     width: min(320px, 86vw);
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    transition: transform 500ms var(--ease);
     box-shadow: var(--shadow);
   }
   .sidebar-open .sidebar {
@@ -576,6 +640,14 @@ button.link:hover {
   }
   .banner {
     bottom: 12px;
+  }
+  /* the layout picker makes the toolbar wider than a phone: let it wrap inside the canvas */
+  .toolbar {
+    right: 12px;
+    flex-wrap: wrap;
+  }
+  .toolbar-sep {
+    display: none;
   }
 }
 

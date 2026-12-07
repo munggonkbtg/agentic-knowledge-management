@@ -7,9 +7,14 @@ import { FilterPanel } from "./components/FilterPanel";
 import { SearchBox } from "./components/SearchBox";
 import { Toolbar } from "./components/Toolbar";
 import { GraphCanvas, type GraphCanvasHandle, type Highlight } from "./graph/GraphCanvas";
+import { isLayoutName, type LayoutName } from "./graph/layouts";
 import { countBy, emptyGraph, mergeGraph, removeNodes, type GraphState } from "./graph/merge";
 
 const RUN_KEY = "depgraph-viz:run";
+const LAYOUT_KEY = "depgraph-viz:layout";
+// below this width the sidebar is an overlay that starts closed (matches the CSS breakpoint)
+const NARROW = "(max-width: 900px)";
+const isNarrow = () => window.matchMedia(NARROW).matches;
 const storage = {
   get: (k: string) => {
     try {
@@ -49,8 +54,22 @@ export default function App() {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrow());
+  const [layout, setLayout] = useState<LayoutName>(() => {
+    const saved = storage.get(LAYOUT_KEY);
+    return isLayoutName(saved) ? saved : "force";
+  });
   const [notices, setNotices] = useState<Notice[]>([]);
+
+  useEffect(() => storage.set(LAYOUT_KEY, layout), [layout]);
+
+  // crossing the breakpoint resets the sidebar to that width's default (open on wide, closed on narrow)
+  useEffect(() => {
+    const media = window.matchMedia(NARROW);
+    const onChange = () => setSidebarOpen(!media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
 
   const notify = useCallback((kind: Notice["kind"], text: string) => {
     const id = Date.now() + Math.random();
@@ -148,7 +167,7 @@ export default function App() {
     (hit: SearchHit) => {
       setGraph((g) => mergeGraph(g, { nodes: [hit.node], edges: [] }).graph);
       setSelection({ kind: "node", id: hit.node.id });
-      setSidebarOpen(false);
+      if (isNarrow()) setSidebarOpen(false); // the overlay would cover the result
       void expand(hit.node.id, "both", true);
     },
     [expand],
@@ -171,9 +190,20 @@ export default function App() {
   return (
     <div className={`app ${selection ? "has-details" : ""} ${sidebarOpen ? "sidebar-open" : ""}`}>
       <header className="topbar">
-        <button type="button" className="icon menu" aria-label="Toggle sidebar" aria-expanded={sidebarOpen}
-          onClick={() => setSidebarOpen((o) => !o)}>
-          ☰
+        <button
+          type="button"
+          className="icon menu"
+          aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+          title={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+          aria-expanded={sidebarOpen}
+          aria-controls="sidebar"
+          onClick={() => setSidebarOpen((o) => !o)}
+        >
+          <span className="menu-icon" aria-hidden>
+            <span />
+            <span />
+            <span />
+          </span>
         </button>
         <h1 className="brand">Graph Explorer</h1>
         <label className="run-picker">
@@ -192,7 +222,7 @@ export default function App() {
         </p>
       </header>
 
-      <nav className="sidebar" aria-label="Search and filters">
+      <nav id="sidebar" className="sidebar" aria-label="Search and filters" aria-hidden={!sidebarOpen}>
         {runId && <SearchBox runId={runId} onPick={pickSearch} />}
         {schema.data && (
           <FilterPanel
@@ -217,6 +247,7 @@ export default function App() {
         <GraphCanvas
           ref={canvas}
           graph={graph}
+          layout={layout}
           hiddenLabels={hiddenLabels}
           hiddenTypes={hiddenTypes}
           highlight={highlight}
@@ -229,6 +260,8 @@ export default function App() {
         />
         <Toolbar
           disabled={empty}
+          layout={layout}
+          onLayout={setLayout}
           onZoomIn={() => canvas.current?.zoom(1.25)}
           onZoomOut={() => canvas.current?.zoom(0.8)}
           onFit={() => canvas.current?.fit()}

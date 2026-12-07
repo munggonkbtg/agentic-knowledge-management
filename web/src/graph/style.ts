@@ -23,12 +23,18 @@ export interface Theme {
   text: string;
   textHalo: string;
   selection: string;
+  font: string;
 }
 
 export function readTheme(): Theme {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-  return { text: v("--fg", "#1f2328"), textHalo: v("--bg", "#ffffff"), selection: v("--accent", "#6c5ce7") };
+  return {
+    text: v("--fg", "#1f2328"),
+    textHalo: v("--bg", "#ffffff"),
+    selection: v("--accent", "#6c5ce7"),
+    font: v("--font", "system-ui, sans-serif"),
+  };
 }
 
 export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
@@ -45,12 +51,13 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
       selector: "node",
       style: {
         "background-color": FALLBACK,
-        width: 22,
-        height: 22,
+        shape: "ellipse",
+        width: 20,
+        height: 20,
         label: "data(short)",
         color: theme.text,
         "font-size": 10,
-        "font-family": "Inter, system-ui, sans-serif",
+        "font-family": theme.font,
         "text-valign": "bottom",
         "text-margin-y": 4,
         "text-outline-color": theme.textHalo,
@@ -62,7 +69,8 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
     },
     {
       selector: 'node[label = "Document"]',
-      style: { shape: "round-rectangle", width: 34, height: 34, "font-size": 12, "font-weight": 600 },
+      // same shape as sections, about twice the diameter, so pages read as hubs
+      style: { width: 44, height: 44, "font-size": 12, "font-weight": 600, "text-margin-y": 6 },
     },
     ...labelRules,
     {
