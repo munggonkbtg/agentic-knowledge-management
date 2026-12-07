@@ -23,6 +23,8 @@ scratch folder with `--out` where the command has it.
 
 - Copy `config/dev.yaml` to a scratch folder with absolute `dataset.root`/`holdout`, `paths.output`/`runs` in scratch
   and `paths.cache`/`prompts` pointing at the repo; then `g0 --no-env` and `g1` with that config.
+- In-repo `data/` (config/data.yaml, run_id data-01): copy a fixture's `docs/` into `data/docs/`, run `g0 --no-env`
+  and `g1`, then remove `data/docs/`, `output/data-01/` and `runs/data-01/` (data/ contents are git-ignored).
 - K8s folders: `../kms-dataset/kubernetes` (419 pages; dev_concepts.yaml, run.yaml) and `../kms-dataset/kubernetes_test`
   (the 6 pods pages; dev.yaml). Expected G1: dev-pods-01 6 documents / 69 sections / 22 REFERENCES / 9 masks,
   0 out-of-scope links (95 unresolved at ingest); dev-concepts-01 109 / 1,254 / 528.

@@ -106,10 +106,18 @@ def test_spec_errors(tmp_path):
     ("setup", "message"),
     [
         (lambda root: None, "no docs/ folder"),
-        (lambda root: (root / "docs").mkdir(), "no documents in scope (0 files"),
+        (lambda root: (root / "docs").mkdir(), "no .md files under"),
         (
             lambda root: ((root / "docs").mkdir(), (root / "docs" / "a.png").write_bytes(b"x")),
-            "excluded: {'not_markdown': 1}",
+            "(1 other files)",
+        ),
+        (
+            lambda root: (
+                (root / "docs").mkdir(),
+                (root / "docs" / "a.md").write_text("# A\n"),
+                (root / "dataset.yaml").write_text("scope:\n  include: ['x/**']\n"),
+            ),
+            "no documents in scope (1 files",
         ),
         (
             lambda root: ((root / "docs").mkdir(), (root / "dataset.yaml").write_text("dialetc: hugo\n")),
@@ -150,3 +158,47 @@ def test_ingest_cli_writes_the_same_corpus(tmp_path, no_tiktoken):
     assert main(["ingest", "--dataset", str(FIXTURES / "mini-hugo"), "--out", str(tmp_path / "b")]) == 0
     for name in ("documents.jsonl", "units.jsonl", "edges.jsonl"):
         assert (tmp_path / "a" / name).read_bytes() == (tmp_path / "b" / name).read_bytes()
+
+
+def test_missing_dataset_folder_is_named(tmp_path, capsys):
+    assert main(["ingest", "--dataset", str(tmp_path / "data"), "--out", str(tmp_path / "out")]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("STOP: dataset ") and "data" in err and "does not exist" in err
+
+
+def test_unreadable_file_stops_without_traceback(tmp_path, no_tiktoken, capsys, monkeypatch):
+    root = tmp_path / "ds"
+    (root / "docs").mkdir(parents=True)
+    (root / "docs" / "a.md").write_text("# A\n", encoding="utf-8")
+    (root / "docs" / "locked.md").write_text("# B\n", encoding="utf-8")
+    real = Path.read_bytes
+
+    def read_bytes(self: Path) -> bytes:
+        if self.name == "locked.md":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    assert main(["ingest", "--dataset", str(root), "--out", str(tmp_path / "out")]) == 2
+    err = capsys.readouterr().err
+    assert "cannot read" in err and "locked.md" in err and "Permission denied" in err and "Traceback" not in err
+    assert not (tmp_path / "out").exists()
+
+
+def test_g0_g1_build_from_a_data_folder(make_config, tmp_path, no_tiktoken, capsys):
+    """The documented path: markdown dropped into <repo>/data/docs/, then g0 and g1 with dataset.root: data."""
+    docs = tmp_path / "data" / "docs"
+    (docs / "guide").mkdir(parents=True)
+    (docs / "intro.md").write_text("# Intro\n\n## Start\n\nRead [setup](guide/setup.md#install).\n", encoding="utf-8")
+    (docs / "guide" / "setup.md").write_text("# Setup\n\n## Install\n\nRun it.\n", encoding="utf-8")
+    cfg = make_config(dataset={"root": "data"}, scope={"include": ["**"]})
+    assert cfg.dataset.root == (tmp_path / "data").resolve()
+
+    for stage in (["g0", "--no-env"], ["g1"]):
+        assert main(["--config", str(cfg.config_file), *stage]) == 0, capsys.readouterr().err
+    nodes = read_jsonl(cfg.layout.nodes)
+    assert {n["doc_id"] for n in nodes if n["node_type"] == "Document"} == {"intro.md", "guide/setup.md"}
+    edges = read_jsonl(cfg.layout.edges_structural)
+    assert ("intro.md#intro/start", "guide/setup.md#setup/install") in {
+        (e["source"], e["target"]) for e in edges if e["edge_type"] == "REFERENCES"
+    }

@@ -1,7 +1,8 @@
 # agentic-knowledge-management — document dependency graph pilot
 
 Builds a document dependency graph from a folder of raw markdown: `Document` / `Section` nodes and `CONTAINS`,
-`REFERENCES`, `RELATED`, `DEPENDS` edges, loaded into Neo4j. The pilot data is the Kubernetes `concepts/` pages in
+`REFERENCES`, `RELATED`, `DEPENDS` edges, loaded into Neo4j. Your own markdown goes in [`data/`](data/README.md)
+(`config/data.yaml`). The pilot data is the Kubernetes `concepts/` pages in
 [kms-dataset](https://github.com/Munggon221133/kms-dataset).
 
 Plan and decisions: [`docs/pilot_plan.md`](docs/pilot_plan.md), [`docs/decisions.md`](docs/decisions.md).
@@ -11,7 +12,7 @@ Plan and decisions: [`docs/pilot_plan.md`](docs/pilot_plan.md), [`docs/decisions
 ### Install
 
 ```
-git clone https://github.com/Munggon221133/kms-dataset.git      # next to this repo
+git clone https://github.com/Munggon221133/kms-dataset.git      # next to this repo; only for the K8s configs
 git clone https://github.com/munggonkbtg/agentic-knowledge-management.git
 cd agentic-knowledge-management
 uv sync --extra embed      # torch + sentence-transformers (needed from G2 on)
@@ -23,6 +24,7 @@ uv sync --extra embed      # torch + sentence-transformers (needed from G2 on)
 
    | config | dataset | use |
    | --- | --- | --- |
+   | `config/data.yaml` | `data/` in this repo (your own markdown) | your own documents |
    | `config/dev.yaml` | `kms-dataset/kubernetes_test` (6 pods pages) | quick runs |
    | `config/dev_concepts.yaml` | `kms-dataset/kubernetes`, `concepts/**` | dev, full scope |
    | `config/run.yaml` | `kms-dataset/kubernetes`, `concepts/**` | measured run (M3 Pro) |
@@ -42,6 +44,34 @@ uv sync --extra embed      # torch + sentence-transformers (needed from G2 on)
 
    `LLM_BASE_URL` / `LLM_MODEL` override `llm.base_url` / `llm.model` from the config. The server's context length
    must be at least 8192.
+
+### Your own markdown (`data/`)
+
+1. Put the `.md` files in `data/docs/` (sub-folders are fine):
+
+   ```
+   data/
+   ├── dataset.yaml     optional: dialect, scope rules (without it: plain CommonMark, every *.md is a document)
+   └── docs/
+       ├── intro.md
+       └── guide/setup.md
+   ```
+
+   A page's id is its path under `docs/` (`guide/setup.md`). Links between pages are relative file links
+   (`[Setup](guide/setup.md#install)`). Everything in `data/` except `data/README.md` is git-ignored.
+2. Build the graph with `config/data.yaml` (the stages are listed under [Run](#run)):
+
+   ```
+   uv run depgraph --config config/data.yaml g0 --no-env
+   uv run depgraph --config config/data.yaml g1
+   uv run depgraph --config config/data.yaml g2      # then g3, g4, g5 as below
+   ```
+
+   G0 reads `data/` again on every run, so after adding or changing files, start again from `g0`.
+
+G0 stops with exit code 2 and a one-line `STOP: dataset ...` message when `data/` or `data/docs/` does not exist,
+when `data/docs/` holds no `.md` file, when a file cannot be read (permissions, locked by another program), or when
+`dataset.yaml` is invalid. Nothing is written in that case.
 
 ### Run
 

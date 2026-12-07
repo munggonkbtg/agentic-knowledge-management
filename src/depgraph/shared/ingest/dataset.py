@@ -182,12 +182,16 @@ def load_spec(root: Path) -> tuple[DatasetSpec, str | None]:
 
 
 def open_source(root: Path) -> Source:
-    """List and fingerprint a dataset folder. Raises if `docs/` is missing."""
+    """List and fingerprint a dataset folder. Raises FileNotFoundError if the folder or its `docs/` is missing."""
     root = root.resolve()
+    if not root.is_dir():
+        raise FileNotFoundError("folder does not exist (create it and put the .md files in its docs/ folder)")
     spec, spec_sha = load_spec(root)
     docs = root / spec.docs_dir
     if not docs.is_dir():
-        raise FileNotFoundError(f"no {spec.docs_dir}/ folder (a dataset is <folder>/{spec.docs_dir}/**/*.md)")
+        raise FileNotFoundError(
+            f"no {spec.docs_dir}/ folder (a dataset is <folder>/{spec.docs_dir}/**/*.md; put the .md files in {docs})"
+        )
     files = sorted(p.relative_to(docs).as_posix() for p in docs.rglob("*") if p.is_file())
     sha = {f: hashlib.sha256(docs.joinpath(*f.split("/")).read_bytes()).hexdigest() for f in files}
     return Source(root=root, spec=spec, spec_sha256=spec_sha, files=files, file_sha256=sha)

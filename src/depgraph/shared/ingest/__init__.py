@@ -91,6 +91,8 @@ def _open(dataset_root: Path) -> Source:
         return open_source(dataset_root)
     except FileNotFoundError as e:
         raise IngestError(f"{where}: {e}") from None
+    except OSError as e:  # permission denied, file locked by another program, ...
+        raise IngestError(f"{where}: {_cannot_read(e)}") from None
     except ValidationError as e:
         problems = "; ".join(f"{'.'.join(map(str, x['loc'])) or '(top level)'}: {x['msg']}" for x in e.errors())
         raise IngestError(f"{where}: dataset.yaml is invalid ({problems})") from None
@@ -98,10 +100,23 @@ def _open(dataset_root: Path) -> Source:
         raise IngestError(f"{where}: dataset.yaml cannot be read ({e})") from None
 
 
+def _cannot_read(e: OSError) -> str:
+    return f"cannot read {e.filename or 'a file'} ({e.strerror or type(e).__name__})"
+
+
 def run_ingest(dataset_root: Path, out_dir: Path) -> dict[str, Any]:
     t0 = time.perf_counter()
     src = _open(dataset_root)
-    docs, units, edges, det = build_corpus(src, token_counter(src.spec.tokenizer))
+    if not any(f.endswith(".md") for f in src.files):
+        raise IngestError(
+            f"STOP: dataset {src.root}: no .md files under {src.docs} ({len(src.files)} other files); "
+            "add markdown files there"
+        )
+    count = token_counter(src.spec.tokenizer)
+    try:
+        docs, units, edges, det = build_corpus(src, count)
+    except OSError as e:  # a file listed by _open that cannot be read now
+        raise IngestError(f"STOP: dataset {src.root}: {_cannot_read(e)}") from None
     if not docs:
         reasons = Counter(r.split(":", 1)[0] for r in det["excluded"].values())
         raise IngestError(

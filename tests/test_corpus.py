@@ -106,7 +106,7 @@ def test_corpus_from_another_dataset_stops(make_config, dataset, tmp_path, capsy
 def test_g0_setup_problems_exit_2(make_config, tmp_path, dataset, capsys):
     make_config(dataset={"root": str(tmp_path / "nothing")})
     assert main(["--config", config_path(tmp_path), "g0", "--no-env"]) == 2
-    assert "no docs/ folder" in capsys.readouterr().err
+    assert "nothing: folder does not exist" in capsys.readouterr().err
     make_config(dataset={"root": str(dataset), "holdout": str(tmp_path / "missing.jsonl")})
     assert main(["--config", config_path(tmp_path), "g0", "--no-env"]) == 2
     assert "dataset.holdout" in capsys.readouterr().err

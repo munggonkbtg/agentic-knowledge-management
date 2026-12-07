@@ -336,6 +336,16 @@ Each item says who decided it. Anything not listed follows the plan as written.
     Python code importing the old paths (`depgraph.config`, `depgraph.llm`, ...) must use `depgraph.core.*` /
     `depgraph.shared.*`.
 
+63. **Your own markdown in `data/`; clearer ingest errors** (user decision, 2026-12-07). The user wants to build
+    graphs from markdown kept in this repository instead of the kms-dataset clone. `data/` at the repo root is an
+    ordinary dataset folder (`data/docs/**/*.md`, optional `data/dataset.yaml`; the user chose this over `.md`
+    files directly in `data/`, so the parser and the dataset contract are unchanged) and `config/data.yaml`
+    (`run_id: data-01`, no holdout, `scope.include: ["**"]`, other values as `dev.yaml`) reads it. Everything in
+    `data/` except `data/README.md` is git-ignored (user decision: the content may be private). The K8s configs are
+    unchanged. Ingest errors are now clearer: a missing dataset folder says "folder does not exist" (it used to
+    say "no docs/ folder"), a `docs/` without `.md` files says "no .md files under ..." (it used to say "no documents
+    in scope"), and a file that cannot be read stops with "cannot read <file>" and exit 2 (it used to give a traceback).
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
