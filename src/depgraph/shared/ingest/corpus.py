@@ -11,12 +11,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from depgraph.config import Config
-from depgraph.errors import SetupError
-from depgraph.files import iter_jsonl, sha256_file
-from depgraph.ingest.dataset import matches
-
-CORPUS_FILES = ("documents.jsonl", "units.jsonl", "edges.jsonl")
+from depgraph.core.config import Config
+from depgraph.core.errors import SetupError
+from depgraph.shared.files import iter_jsonl, sha256_file
+from depgraph.shared.ingest import CORPUS_FILES
+from depgraph.shared.ingest.dataset import matches
 
 
 class CorpusMissing(SetupError):

@@ -1,16 +1,20 @@
-"""Helpers shared by the stages: loading the G1 nodes, stop rules, progress lines, stage stats and the
-descriptive statistics written into them."""
+"""Helpers shared by the stages: loading the G1 nodes, stop rules, progress lines, stage stats, the run record
+runs/<run_id>/config.json and the descriptive statistics written into the stats."""
 
 from __future__ import annotations
 
+import json
 import logging
+import platform
+import subprocess
 import time
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
-from depgraph.config import Config
-from depgraph.errors import DepgraphError
-from depgraph.files import now_utc, read_jsonl, write_json
+from depgraph.core.config import Config
+from depgraph.core.errors import DepgraphError
+from depgraph.shared.files import now_utc, read_jsonl, write_json
 
 log = logging.getLogger("depgraph")
 
@@ -32,7 +36,7 @@ def stats_header(cfg: Config, stage: str, measured: str, fingerprint: str | None
 
 def load_nodes(cfg: Config, error: type[DepgraphError] = DepgraphError) -> dict[str, dict[str, Any]]:
     """G1 nodes of this run by node_id (in file order, which is node_id order). Stops if G1 has not run."""
-    path = cfg.out_dir / "nodes.jsonl"
+    path = cfg.layout.nodes
     if not path.exists():
         raise error("STOP: nodes.jsonl not found; run g1 first")
     return {n["node_id"]: n for n in read_jsonl(path)}
@@ -43,23 +47,6 @@ def sections_of(nodes: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted((n for n in nodes.values() if n["node_type"] == "Section"), key=lambda n: n["node_id"])
 
 
-def stop_check_at(total: int, cfg: Config) -> int:
-    """Call number after which the stop rule is checked: `depends.stop_check_calls`, or every call when a step has
-    fewer (decision 60; before, a step with fewer calls was never checked)."""
-    return min(total, cfg.depends.stop_check_calls)
-
-
-def stop_rule_hit(rates: dict[str, Any], cfg: Config, after_calls: int) -> dict[str, Any] | None:
-    """The plan's stop rule for DEPENDS judgements (decisions #24, #32, #60): after the first
-    `stop_check_at()` calls, stop when parse failures or missing evidence exceed `depends.stop_max_rate`.
-
-    `rates` is `failure_rates()` of those calls. Returns the stop record, or None to go on."""
-    lim = cfg.depends.stop_max_rate
-    if rates["parse_error_rate"] > lim or rates["evidence_missing_rate"] > lim:
-        return {"after_calls": after_calls, "limit": lim, **rates}
-    return None
-
-
 def progress(tag: str, k: int, n: int, t0: float, detail: str = "") -> None:
     """Log `[tag] k/n calls, <detail>Ns` every PROGRESS_EVERY calls and at the last one."""
     if k % PROGRESS_EVERY == 0 or k == n:
@@ -68,8 +55,48 @@ def progress(tag: str, k: int, n: int, t0: float, detail: str = "") -> None:
 
 def write_stage_stats(cfg: Config, name: str, run_name: str, stats: dict[str, Any]) -> None:
     """Write stats to output/<run_id>/stats/<name>.json and the run record runs/<run_id>/<run_name>.json."""
-    write_json(cfg.out_dir / "stats" / f"{name}.json", stats)
+    write_json(cfg.layout.stats(name), stats)
     write_json(cfg.run_dir / f"{run_name}.json", stats)
+
+
+# ---------------------------------------------------------------- run record
+# runs/<run_id>/config.json: effective config, code commit and dataset folder (+ its git commit, if any).
+
+
+def _git(repo: Path, *args: str) -> str | None:
+    try:
+        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True)
+        return r.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def git_info(repo: Path) -> dict[str, Any]:
+    status = _git(repo, "status", "--porcelain", "--untracked-files=no")
+    return {
+        "commit": _git(repo, "rev-parse", "HEAD"),
+        "tag": _git(repo, "describe", "--tags", "--exact-match"),
+        "dirty": bool(status) if status is not None else None,
+    }
+
+
+def record_stage(cfg: Config, stage: str, extra: dict[str, Any] | None = None) -> Path:
+    """Merge this stage's record into runs/<run_id>/config.json and return its path."""
+    path = cfg.run_dir / "config.json"
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    code_root = cfg.config_file.parent.parent
+    data["run_id"] = cfg.run_id
+    data["config"] = cfg.dump()
+    data["code"] = git_info(code_root)
+    data["dataset"] = {"root": str(cfg.dataset.root), **git_info(cfg.dataset.root)}
+    data["host"] = {"system": platform.system(), "machine": platform.machine(), "python": platform.python_version()}
+    data.setdefault("stages", {})[stage] = {
+        "finished_at": now_utc(),
+        "code_commit": data["code"]["commit"],
+        **(extra or {}),
+    }
+    write_json(path, data)
+    return path
 
 
 # ---------------------------------------------------------------- statistics

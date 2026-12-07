@@ -11,9 +11,9 @@ import pytest
 from pydantic import ValidationError
 
 from depgraph.cli import main
-from depgraph.files import read_jsonl
-from depgraph.ingest import build_corpus, run_ingest
-from depgraph.ingest.dataset import open_source
+from depgraph.shared.files import read_jsonl
+from depgraph.shared.ingest import build_corpus, run_ingest
+from depgraph.shared.ingest.dataset import open_source
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 
@@ -32,7 +32,7 @@ def tree_hash(root: Path) -> str:
 
 @pytest.fixture
 def no_tiktoken(monkeypatch):
-    monkeypatch.setattr("depgraph.ingest.token_counter", lambda encoding: words)
+    monkeypatch.setattr("depgraph.shared.ingest.token_counter", lambda encoding: words)
 
 
 def refs(edges):

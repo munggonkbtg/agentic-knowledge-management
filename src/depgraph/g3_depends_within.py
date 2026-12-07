@@ -15,22 +15,30 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from depgraph.common import (
+from depgraph.core.config import Config
+from depgraph.core.errors import StopRuleError
+from depgraph.shared.common import (
     MEASURED_RUN,
     load_nodes,
     progress,
+    record_stage,
     sections_of,
     stats_header,
-    stop_check_at,
-    stop_rule_hit,
     write_stage_stats,
 )
-from depgraph.config import Config
-from depgraph.depends import PROMPT_NAME, Judgement, call_stats, failure_rates, judge, window_pairs
-from depgraph.errors import StopRuleError
-from depgraph.files import record_stage, write_jsonl
-from depgraph.llm import LLMClient, load_prompt
-from depgraph.schemas import Edge, edge_id
+from depgraph.shared.depends import (
+    PROMPT_NAME,
+    Judgement,
+    call_stats,
+    failure_rates,
+    judge,
+    stop_check_at,
+    stop_rule_hit,
+    window_pairs,
+)
+from depgraph.shared.files import write_jsonl
+from depgraph.shared.llm import LLMClient, load_prompt
+from depgraph.shared.schemas import Edge, edge_id
 
 
 def to_edge(j: Judgement, run_id: str, distance: int) -> Edge:
@@ -55,7 +63,7 @@ def to_edge(j: Judgement, run_id: str, distance: int) -> Edge:
 
 
 def run_g3(cfg: Config) -> dict[str, Any]:
-    out = cfg.out_dir
+    lay = cfg.layout
     nodes = load_nodes(cfg)
     sections = sections_of(nodes)
     pairs = window_pairs(sections, cfg.depends.window)
@@ -82,11 +90,11 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     judgements = [
         j.record() | {"window_distance": dist[(j.source, j.target)], "pair_id": f"{j.source}=>{j.target}"} for j in js
     ]
-    write_jsonl(out / "edges_depends_within.jsonl", edges, Edge, "edge_id")
+    write_jsonl(lay.edges_depends_within, edges, Edge, "edge_id")
     for r in unsure:
         r["pair_id"] = f"{r['source']}=>{r['target']}"
-    write_jsonl(out / "depends_within_unsure.jsonl", unsure, None, "pair_id")
-    write_jsonl(out / "depends_within_judgements.jsonl", judgements, None, "pair_id")
+    write_jsonl(lay.depends_within_unsure, unsure, None, "pair_id")
+    write_jsonl(lay.depends_within_judgements, judgements, None, "pair_id")
 
     n_sec = len(sections)
     stats = {
@@ -119,7 +127,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     if stopped:
         raise StopRuleError(
             "STOP: parse failures or missing evidence over the limit in the first calls; "
-            f"see {cfg.out_dir / 'stats' / 'g3_depends_within.json'}",
+            f"see {lay.stats('g3_depends_within')}",
             3,
         )
     return stats

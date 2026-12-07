@@ -10,24 +10,25 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from depgraph.common import (
+from depgraph.core.config import Config
+from depgraph.shared.common import (
     MEASURED_DATA,
     count_window_pairs,
     cross_document_ordered_pairs,
     histogram,
     quantiles,
+    record_stage,
     stats_header,
 )
-from depgraph.config import Config
-from depgraph.envcheck import check_llm, check_neo4j, check_tokenizer
-from depgraph.files import record_stage, write_json
-from depgraph.ingest.corpus import load_corpus
+from depgraph.shared.envcheck import check_llm, check_neo4j, check_tokenizer
+from depgraph.shared.files import write_json
+from depgraph.shared.ingest.corpus import load_corpus
 
 SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections (#39)
 
 
 def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
-    from depgraph.ingest import run_ingest
+    from depgraph.shared.ingest import run_ingest
 
     ingest = run_ingest(cfg.dataset.root, cfg.corpus_dir)
     corpus = load_corpus(cfg)
@@ -74,7 +75,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
     if check_env:
         tok = check_tokenizer(cfg)
         if tok["ok"]:
-            from depgraph.embedding import embedding_token_count
+            from depgraph.shared.embedding import embedding_token_count
 
             e5 = [embedding_token_count(cfg.embedding, u["text"]) for u in sections]
             stats["sections"]["tokens_embedding"] = {
@@ -86,7 +87,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
             }
         stats["environment"] = {"llm": check_llm(cfg), "embedding_tokenizer": tok, "neo4j": check_neo4j(cfg)}
 
-    write_json(cfg.out_dir / "stats" / "g0_corpus.json", stats)
+    write_json(cfg.layout.stats("g0_corpus"), stats)
     neo = stats.get("environment", {}).get("neo4j", {})
     record_stage(
         cfg,

@@ -6,10 +6,11 @@ import json
 
 import pytest
 
-from depgraph.errors import SetupError
+from depgraph.core.errors import SetupError
+from depgraph.core.layout import RunLayout
 from depgraph.g5_neo4j import select_edges
-from depgraph.neo4j_store import EDGE_TYPES, batches, edge_row, load_edges_query, node_row
-from depgraph.schemas import edge_id
+from depgraph.shared.neo4j_store import EDGE_TYPES, batches, edge_row, load_edges_query, node_row
+from depgraph.shared.schemas import edge_id
 
 
 def e(etype, s, t, **attrs):
@@ -63,16 +64,19 @@ def run_dir(tmp_path):
 
 
 def test_select_edges_filters_related_by_load_criterion(run_dir):
-    got = select_edges(run_dir, "top_k:5", [0.90], [5, 10])
+    got = select_edges(RunLayout(run_dir), "top_k:5", [0.90], [5, 10])
     assert [(x["source"], x["target"]) for x in got["RELATED"]] == [("d#a", "d#b")]
     assert len(got["CONTAINS"]) == len(got["REFERENCES"]) == len(got["DEPENDS"]) == 1
-    assert {x["target"] for x in select_edges(run_dir, "cosine:0.90", [0.90], [5])["RELATED"]} == {"d#b", "d#c"}
-    assert select_edges(run_dir, None, [0.90], [5])["RELATED"] == []
+    assert {x["target"] for x in select_edges(RunLayout(run_dir), "cosine:0.90", [0.90], [5])["RELATED"]} == {
+        "d#b",
+        "d#c",
+    }
+    assert select_edges(RunLayout(run_dir), None, [0.90], [5])["RELATED"] == []
 
 
 def test_unknown_load_criterion_stops(run_dir):
     with pytest.raises(SetupError):
-        select_edges(run_dir, "cosine:0.5", [0.90], [5])
+        select_edges(RunLayout(run_dir), "cosine:0.5", [0.90], [5])
 
 
 def test_rows_are_flat_neo4j_properties():

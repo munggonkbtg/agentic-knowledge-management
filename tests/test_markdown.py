@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from depgraph.ingest import hugo as hd
-from depgraph.ingest.dataset import DatasetSpec, HugoOptions
-from depgraph.ingest.dialects import SiteData, build_dialect
-from depgraph.ingest.markdown import (
+from depgraph.shared.ingest import hugo as hd
+from depgraph.shared.ingest.dataset import DatasetSpec, HugoOptions
+from depgraph.shared.ingest.dialects import SiteData, build_dialect
+from depgraph.shared.ingest.markdown import (
     build_edges,
     classify_href,
     corpus_edge_id,

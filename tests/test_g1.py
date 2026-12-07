@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from depgraph.files import sha256_text
 from depgraph.g1_structural import build_structural, page_section, to_section, validate_graph
-from depgraph.schemas import Edge, edge_id
+from depgraph.shared.files import sha256_text
+from depgraph.shared.schemas import Edge, edge_id
 
 A, B, C = "docs/a.md", "docs/b.md", "other/c.md"
 KEEP = "an [unmasked link](/docs/c/) stays"

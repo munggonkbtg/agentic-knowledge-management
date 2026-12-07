@@ -8,9 +8,10 @@ import httpx
 import pytest
 
 from conftest import ScriptedHTTP, chat_answer
-from depgraph import cli, envcheck, llm
-from depgraph.config import Config
-from depgraph.envcheck import check_llm
+from depgraph import cli
+from depgraph.core.config import Config
+from depgraph.shared import envcheck, llm
+from depgraph.shared.envcheck import check_llm
 
 
 @pytest.fixture(autouse=True)

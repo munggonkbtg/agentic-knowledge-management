@@ -22,12 +22,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from depgraph.common import MEASURED_DATA, stats_header
-from depgraph.config import Config
-from depgraph.errors import CheckFailed
-from depgraph.files import record_stage, sha256_text, write_json, write_jsonl
-from depgraph.ingest.corpus import corpus_inputs, load_corpus
-from depgraph.schemas import Edge, Node, OutOfScopeLink, edge_id
+from depgraph.core.config import Config
+from depgraph.core.errors import CheckFailed
+from depgraph.shared.common import MEASURED_DATA, record_stage, stats_header
+from depgraph.shared.files import sha256_text, write_json, write_jsonl
+from depgraph.shared.ingest.corpus import corpus_inputs, load_corpus
+from depgraph.shared.schemas import Edge, Node, OutOfScopeLink, edge_id
 
 G1_VERSION = "g1-v2"  # bump when the logic changes; part of the resume fingerprint (v2: masked links out of text)
 STRUCTURAL = ("document", "section")
@@ -306,23 +306,24 @@ def _fingerprint(cfg: Config, inputs: dict[str, Any]) -> str:
     return sha256_text(repr(sorted(parts.items())))
 
 
-OUT_FILES = ("nodes.jsonl", "edges_structural.jsonl", "edges_out_of_scope.jsonl")
-
-
 def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
     import json
 
-    out = cfg.out_dir
-    stats_path = out / "stats" / "g1_structural.json"
+    lay = cfg.layout
+    stats_path = lay.stats("g1_structural")
     fp = _fingerprint(cfg, corpus_inputs(cfg))
-    if not force and stats_path.exists() and all((out / f).exists() for f in OUT_FILES):
+    if (
+        not force
+        and stats_path.exists()
+        and all(p.exists() for p in (lay.nodes, lay.edges_structural, lay.edges_out_of_scope))
+    ):
         old = json.loads(stats_path.read_text(encoding="utf-8"))
         if old.get("fingerprint") == fp:
             old["skipped"] = "outputs already match inputs; use --force to rebuild"
             return old
 
     corpus = load_corpus(cfg)
-    from depgraph.embedding import embedding_token_count
+    from depgraph.shared.embedding import embedding_token_count
 
     def needs_truncation(text: str) -> bool:
         return embedding_token_count(cfg.embedding, text) > cfg.embedding.max_tokens
@@ -332,16 +333,20 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
     if any(checks.values()):
         raise CheckFailed(f"STOP: G1 graph checks failed: { {k: len(v) for k, v in checks.items()} }")
 
-    n_nodes = write_jsonl(out / "nodes.jsonl", res.nodes, Node, "node_id")
-    n_edges = write_jsonl(out / "edges_structural.jsonl", res.edges, Edge, "edge_id")
-    n_oos = write_jsonl(out / "edges_out_of_scope.jsonl", res.out_of_scope, OutOfScopeLink, "dataset_edge_id")
+    n_nodes = write_jsonl(lay.nodes, res.nodes, Node, "node_id")
+    n_edges = write_jsonl(lay.edges_structural, res.edges, Edge, "edge_id")
+    n_oos = write_jsonl(lay.edges_out_of_scope, res.out_of_scope, OutOfScopeLink, "dataset_edge_id")
 
     nt = Counter(n.node_type for n in res.nodes)
     et = Counter(e.edge_type for e in res.edges)
     stats = {
         **stats_header(cfg, "G1", MEASURED_DATA, fingerprint=fp),
         "scope": {**cfg.scope.model_dump(), "n_documents": len(corpus.scope_docs)},
-        "files": {"nodes.jsonl": n_nodes, "edges_structural.jsonl": n_edges, "edges_out_of_scope.jsonl": n_oos},
+        "files": {
+            lay.rel(lay.nodes): n_nodes,
+            lay.rel(lay.edges_structural): n_edges,
+            lay.rel(lay.edges_out_of_scope): n_oos,
+        },
         "nodes": {
             "Document": nt["Document"],
             "Section": nt["Section"],

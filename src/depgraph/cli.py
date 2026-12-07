@@ -8,7 +8,7 @@ import logging
 import sys
 from pathlib import Path
 
-from depgraph.config import ENV_VAR, Config, load_config
+from depgraph.core.config import ENV_VAR, Config, load_config
 
 
 def _print_summary(stats: dict) -> None:
@@ -39,15 +39,15 @@ def _setup_logging(verbose: bool = False) -> None:
 
 
 def _ingest(args: argparse.Namespace) -> int:
-    from depgraph.ingest import run_ingest
+    from depgraph.shared.ingest import run_ingest
 
-    out = Path(args.out) if args.out else load_config(args.config).out_dir / "corpus"
+    out = Path(args.out) if args.out else load_config(args.config).layout.corpus
     _print_summary(run_ingest(Path(args.dataset), out))
     return 0
 
 
 def _check_llm(args: argparse.Namespace, cfg: Config) -> int:
-    from depgraph.envcheck import check_llm
+    from depgraph.shared.envcheck import check_llm
 
     res = check_llm(cfg)
     print(json.dumps(res, indent=2, ensure_ascii=False))
@@ -155,7 +155,7 @@ def _run(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """Run one command. Every DepgraphError / LLMError ends here as a message on stderr and an exit code."""
-    from depgraph.errors import DepgraphError, LLMError
+    from depgraph.core.errors import DepgraphError, LLMError
 
     # Windows consoles default to cp1252; reports contain Thai and symbols such as ×
     for stream in (sys.stdout, sys.stderr):

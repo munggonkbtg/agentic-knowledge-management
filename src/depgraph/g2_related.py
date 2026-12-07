@@ -24,13 +24,13 @@ from typing import Any
 
 import numpy as np
 
-from depgraph.common import MEASURED_DATA, load_nodes, quantiles, sections_of, stats_header
-from depgraph.config import Config
-from depgraph.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, cosine_matrix, embed_texts
-from depgraph.errors import DepgraphError
-from depgraph.files import record_stage, sha256_text, write_json, write_jsonl
-from depgraph.related import Pair, Rule, check_load_criterion, criteria, min_rank
-from depgraph.schemas import Edge, edge_id
+from depgraph.core.config import Config
+from depgraph.core.errors import DepgraphError
+from depgraph.shared.common import MEASURED_DATA, load_nodes, quantiles, record_stage, sections_of, stats_header
+from depgraph.shared.embedding import cosine_matrix, embed_texts
+from depgraph.shared.files import sha256_text, write_json, write_jsonl
+from depgraph.shared.related import Pair, Rule, check_load_criterion, criteria, min_rank
+from depgraph.shared.schemas import Edge, edge_id
 
 G2_VERSION = "g2-v2"
 COSINE_DECIMALS = 6
@@ -199,8 +199,7 @@ def _write_sample(path: Path, rows: list[dict], nodes: dict[str, dict]) -> None:
 
 def _embeddings(cfg: Config, sections: list[dict], fp: str, force: bool) -> tuple[np.ndarray, dict[str, Any]]:
     """Section vectors: reused from embeddings.npy when embeddings_ids.json has the same fingerprint, else e5."""
-    out = cfg.out_dir
-    emb_path, ids_path = out / EMBEDDINGS_FILE, out / EMBEDDING_IDS_FILE
+    emb_path, ids_path = cfg.layout.embeddings, cfg.layout.embedding_ids
     if (
         not force
         and emb_path.exists()
@@ -257,7 +256,7 @@ def _cosine_summary(upper: np.ndarray, histogram_step: float) -> dict[str, Any]:
 
 
 def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
-    out = cfg.out_dir
+    lay = cfg.layout
     nodes = load_nodes(cfg)
     sections = sections_of(nodes)
     ids = [s["node_id"] for s in sections]
@@ -270,14 +269,14 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     pairs = select_pairs(ids, sims, min(rel.thresholds), max(rel.top_k))
     doc_of = {s["node_id"]: s["doc_id"] for s in sections}
     edges = [_related_edge(p, doc_of, cfg.run_id) for p in pairs]
-    n_edges = write_jsonl(out / "edges_related.jsonl", edges, Edge, "edge_id")
+    n_edges = write_jsonl(lay.edges_related, edges, Edge, "edge_id")
 
     rules = criteria(rel.thresholds, rel.top_k)
     problem = check_load_criterion(rel.load_criterion, rules)
     if problem:
         raise DepgraphError(problem)
     sample = sample_bands(pairs, rel.thresholds, rel.top_k, rel.sample_per_band, cfg.seed)
-    _write_sample(out / "review" / "related_sample.csv", sample, nodes)
+    _write_sample(lay.related_sample, sample, nodes)
 
     stats = {
         **stats_header(cfg, "G2", MEASURED_DATA, fingerprint=fp),
@@ -294,10 +293,10 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
         "cosine_all_pairs": _cosine_summary(upper, rel.histogram_step),
         "kept_rule": f"cosine >= {min(rel.thresholds):.2f} or top_k <= {max(rel.top_k)}",
         "criteria": criterion_stats(pairs, doc_of, rules),
-        "files": {"edges_related.jsonl": n_edges, "review/related_sample.csv": len(sample)},
+        "files": {lay.rel(lay.edges_related): n_edges, lay.rel(lay.related_sample): len(sample)},
         "sample_per_band": dict(Counter(r["band"] for r in sample)),
         "load_criterion": rel.load_criterion,
     }
-    write_json(out / "stats" / "g2_related.json", stats)
+    write_json(lay.stats("g2_related"), stats)
     record_stage(cfg, "g2", {"fingerprint": fp, "files": stats["files"]})
     return stats

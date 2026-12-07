@@ -18,9 +18,9 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
-from depgraph.ingest.dataset import HugoOptions
-from depgraph.ingest.dialects import Dialect, Link, SiteData
-from depgraph.ingest.markdown import classify_href, default_anchor_of, markdown_and_html_links
+from depgraph.shared.ingest.dataset import HugoOptions
+from depgraph.shared.ingest.dialects import Dialect, Link, SiteData
+from depgraph.shared.ingest.markdown import classify_href, default_anchor_of, markdown_and_html_links
 
 SHORTCODE_RE = re.compile(r"\{\{([<%])\s*(/?)\s*([A-Za-z0-9_\-./]+)(.*?)\s*[>%]\}\}", re.S)
 _PARAM_RE = re.compile(r'([A-Za-z_][\w\-]*)\s*=\s*"([^"]*)"')

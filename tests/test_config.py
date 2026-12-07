@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from depgraph.config import ENV_VAR, load_config
-from depgraph.errors import DepgraphError, SetupError
+from depgraph.core.config import ENV_VAR, load_config
+from depgraph.core.errors import DepgraphError, SetupError
 
 REPO = Path(__file__).resolve().parent.parent
 

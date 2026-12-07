@@ -29,9 +29,9 @@ from typing import Any
 
 import httpx
 
-from depgraph.config import Config, LLMConfig, llm_api_key
-from depgraph.errors import LLMError  # noqa: F401 - raised here, re-exported for callers
-from depgraph.files import now_utc, sha256_text
+from depgraph.core.config import Config, LLMConfig, llm_api_key
+from depgraph.core.errors import LLMError  # noqa: F401 - raised here, re-exported for callers
+from depgraph.shared.files import now_utc, sha256_text
 
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 ERROR_TEXT_CHARS = 300  # how much of an error response body goes into the exception message

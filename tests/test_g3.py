@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from conftest import chat_answer
-from depgraph.config import load_config
-from depgraph.depends import failure_rates, judge, quote_found, window_pairs
-from depgraph.llm import LLMClient, load_prompt, parse_json_object, strip_thinking
+from depgraph.core.config import load_config
+from depgraph.shared.depends import failure_rates, judge, quote_found, window_pairs
+from depgraph.shared.llm import LLMClient, load_prompt, parse_json_object, strip_thinking
 
 REPO = Path(__file__).resolve().parent.parent
 TEXT = (
@@ -175,7 +175,7 @@ def test_prompt_has_no_unfilled_placeholders():
 
 
 def test_page_title_is_heading_not_whole_page():
-    from depgraph.depends import page_title
+    from depgraph.shared.depends import page_title
 
     nodes = {"d": {"heading_path": ["Pod Lifecycle"], "text": "Pod Lifecycle\n\n" + "very long page " * 500}}
     assert page_title(nodes, "d") == "Pod Lifecycle"

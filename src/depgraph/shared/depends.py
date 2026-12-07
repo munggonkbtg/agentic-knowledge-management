@@ -1,5 +1,5 @@
 """DEPENDS logic shared by G3 (within document) and G4 (across documents): the G3 window pairs,
-the counterfactual judgement, its failure / call statistics and the code check of the LLM's quotes.
+the counterfactual judgement, its failure / call statistics, the stop rule and the code check of the LLM's quotes.
 """
 
 from __future__ import annotations
@@ -7,11 +7,13 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from depgraph.common import timing_stats
-from depgraph.llm import CallResult, LLMClient, Prompt
+from depgraph.core.config import Config
+from depgraph.shared.common import timing_stats
+from depgraph.shared.llm import CallResult, LLMClient, Prompt
 
 ANSWERS = ("yes", "no", "unsure")
 PROMPT_NAME = "depends_counterfactual_v1"  # versioned prompt file; never edit it, add a _v2 (README)
@@ -135,17 +137,48 @@ def failure_rates(js: list[Judgement]) -> dict[str, Any]:
     }
 
 
-def call_stats(js: list[Judgement]) -> dict[str, Any]:
-    new = [j for j in js if not j.cache_hit]
+# ---------------------------------------------------------------- stop rule
+# One rule for every LLM step of G3 and G4 (DEPENDS judgements and G4's def-use extraction).
+
+STOP_RATES = ("parse_error_rate", "evidence_missing_rate")  # rates the rule looks at, when a step has them
+
+
+def stop_check_at(total: int, cfg: Config) -> int:
+    """Call number after which the stop rule is checked: `depends.stop_check_calls`, or every call when a step has
+    fewer (decision 60; before, a step with fewer calls was never checked)."""
+    return min(total, cfg.depends.stop_check_calls)
+
+
+def stop_rule_hit(rates: dict[str, Any], cfg: Config, after_calls: int) -> dict[str, Any] | None:
+    """The plan's stop rule (decisions #24, #32, #60): after the first `stop_check_at()` calls, stop when parse
+    failures or missing evidence exceed `depends.stop_max_rate`.
+
+    `rates` holds the STOP_RATES the step has (`failure_rates()` for judgements; def-use has only parse errors),
+    rounded to 4 decimals. Returns the stop record, or None to go on."""
+    lim = cfg.depends.stop_max_rate
+    if any(rates.get(k, 0.0) > lim for k in STOP_RATES):
+        return {"after_calls": after_calls, "limit": lim, **rates}
+    return None
+
+
+def usage_stats(results: Sequence[CallResult | Judgement]) -> dict[str, Any]:
+    """Calls, cache hits, tokens and timing of a step's LLM calls (written into the G3 / G4 stats)."""
+    new = sum(not r.cache_hit for r in results)
     return {
-        "calls": len(js),
-        "cache_hits": len(js) - len(new),
-        "new_calls": len(new),
+        "calls": len(results),
+        "cache_hits": len(results) - new,
+        "new_calls": new,
+        "prompt_tokens": sum(r.prompt_tokens or 0 for r in results),
+        "completion_tokens": sum(r.completion_tokens or 0 for r in results),
+        **timing_stats([r.seconds for r in results if r.seconds is not None]),
+    }
+
+
+def call_stats(js: list[Judgement]) -> dict[str, Any]:
+    return {
+        **usage_stats(js),
         "outcomes": dict(Counter(j.outcome for j in js)),
         "answers": dict(Counter(j.answer or "none" for j in js)),
-        "prompt_tokens": sum(j.prompt_tokens or 0 for j in js),
-        "completion_tokens": sum(j.completion_tokens or 0 for j in js),
-        **timing_stats([j.seconds for j in js if j.seconds is not None]),
         "answer_truncated": sum(j.done_reason == "length" for j in js),
         **{k: v for k, v in failure_rates(js).items() if k != "calls"},
     }

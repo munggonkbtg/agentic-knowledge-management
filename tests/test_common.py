@@ -8,17 +8,16 @@ import time
 
 import pytest
 
-from depgraph.common import (
+from depgraph.core.errors import DepgraphError, SetupError, StopRuleError
+from depgraph.shared.common import (
     PROGRESS_EVERY,
     load_nodes,
     progress,
     sections_of,
-    stop_check_at,
-    stop_rule_hit,
     write_stage_stats,
 )
-from depgraph.errors import DepgraphError, SetupError, StopRuleError
-from depgraph.files import write_jsonl
+from depgraph.shared.depends import stop_check_at, stop_rule_hit
+from depgraph.shared.files import write_jsonl
 
 
 def test_load_nodes_stops_before_g1(cfg):

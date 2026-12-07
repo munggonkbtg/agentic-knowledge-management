@@ -17,11 +17,12 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from depgraph.common import load_nodes, stats_header, write_stage_stats
-from depgraph.config import Config
-from depgraph.errors import CheckFailed, SetupError
-from depgraph.files import read_jsonl, record_stage
-from depgraph.neo4j_store import (
+from depgraph.core.config import Config
+from depgraph.core.errors import CheckFailed, SetupError
+from depgraph.core.layout import RunLayout
+from depgraph.shared.common import load_nodes, record_stage, stats_header, write_stage_stats
+from depgraph.shared.files import read_jsonl
+from depgraph.shared.neo4j_store import (
     EDGE_TYPES,
     INDEX,
     delete_run,
@@ -31,29 +32,33 @@ from depgraph.neo4j_store import (
     node_row,
     server_version,
 )
-from depgraph.neo4j_store import load_nodes as load_node_rows
-from depgraph.related import check_load_criterion, criteria
+from depgraph.shared.neo4j_store import load_nodes as load_node_rows
+from depgraph.shared.related import check_load_criterion, criteria
 
-EDGE_FILES = {
-    "CONTAINS": ["edges_structural.jsonl"],
-    "REFERENCES": ["edges_structural.jsonl"],
-    "RELATED": ["edges_related.jsonl"],
-    "DEPENDS": ["edges_depends_within.jsonl", "edges_depends_cross.jsonl"],
-}
-if tuple(EDGE_FILES) != EDGE_TYPES:  # every schema edge type needs its source files, in schema order
-    raise RuntimeError(f"EDGE_FILES {tuple(EDGE_FILES)} does not match the schema edge types {EDGE_TYPES}")
+
+def edge_files(lay: RunLayout) -> dict[str, list[Path]]:
+    """The run's files that hold each edge type, in schema order (G3 / G4 files may be missing)."""
+    return {
+        "CONTAINS": [lay.edges_structural],
+        "REFERENCES": [lay.edges_structural],
+        "RELATED": [lay.edges_related],
+        "DEPENDS": [lay.edges_depends_within, lay.edges_depends_cross],
+    }
+
+
+if tuple(edge_files(RunLayout(Path()))) != EDGE_TYPES:  # every schema edge type needs its source files
+    raise RuntimeError(f"edge_files() does not match the schema edge types {EDGE_TYPES}")
 BATCH_SIZE_RANGE = (500, 1000)  # decision #2
 
 
 def select_edges(
-    out_dir: Path, load_criterion: str | None, thresholds: list[float], top_k: list[int]
+    lay: RunLayout, load_criterion: str | None, thresholds: list[float], top_k: list[int]
 ) -> dict[str, list[dict]]:
     """Edges to load, per type, from the run's JSONL files (RELATED filtered by load_criterion)."""
     by_type: dict[str, list[dict]] = {t: [] for t in EDGE_TYPES}
     seen: set[str] = set()
-    for etype, files in EDGE_FILES.items():
-        for name in files:
-            path = out_dir / name
+    for etype, files in edge_files(lay).items():
+        for path in files:
             if not path.exists():
                 continue
             for e in read_jsonl(path):
@@ -223,7 +228,7 @@ def run_g5(cfg: Config) -> dict[str, Any]:
 
     nodes = list(load_nodes(cfg, error=SetupError).values())
     rel = cfg.related
-    edges = select_edges(cfg.out_dir, rel.load_criterion, rel.thresholds, rel.top_k)
+    edges = select_edges(cfg.layout, rel.load_criterion, rel.thresholds, rel.top_k)
     size, uri, auth = _batch_size_and_credentials(cfg)
     t0 = time.perf_counter()
 
@@ -250,5 +255,5 @@ def run_g5(cfg: Config) -> dict[str, Any]:
     write_stage_stats(cfg, "g5_neo4j", "stats_g5", stats)
     record_stage(cfg, "g5", {"neo4j_server": version, "checks_passed": checks["passed"]})
     if not checks["passed"]:
-        raise CheckFailed(f"STOP: Neo4j checks failed; see {cfg.out_dir / 'stats' / 'g5_neo4j.json'}")
+        raise CheckFailed(f"STOP: Neo4j checks failed; see {cfg.layout.stats('g5_neo4j')}")
     return stats

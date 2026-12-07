@@ -15,7 +15,8 @@ import yaml
 from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
-from depgraph.errors import DepgraphError, SetupError
+from depgraph.core.errors import DepgraphError, SetupError
+from depgraph.core.layout import RunLayout
 
 ENV_VAR = "DEPGRAPH_CONFIG"
 # environment variable -> llm config key; `.env` wins over the shell, as for the Neo4j credentials
@@ -129,9 +130,14 @@ class Config(_Section):
         return self.paths.output / self.run_id
 
     @property
+    def layout(self) -> RunLayout:
+        """Every file of this run under out_dir, by name (core/layout.py)."""
+        return RunLayout(self.out_dir)
+
+    @property
     def corpus_dir(self) -> Path:
         """Ingest output: documents/units/edges.jsonl + manifest.json (written by g0 or `ingest`)."""
-        return self.out_dir / "corpus"
+        return self.layout.corpus
 
     @property
     def run_dir(self) -> Path:

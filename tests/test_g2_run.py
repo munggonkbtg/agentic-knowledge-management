@@ -10,11 +10,11 @@ import numpy as np
 import pytest
 
 from depgraph import g2_related
-from depgraph.config import Config
-from depgraph.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE
-from depgraph.errors import DepgraphError
-from depgraph.files import read_jsonl, write_jsonl
+from depgraph.core.config import Config
+from depgraph.core.errors import DepgraphError
+from depgraph.core.layout import RunLayout
 from depgraph.g2_related import run_g2
+from depgraph.shared.files import read_jsonl, write_jsonl
 
 # five sections in two documents; vectors chosen so cosines spread over the 0.9 threshold and the top-5 ranks
 VECS = {
@@ -66,9 +66,9 @@ def embed_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 def test_run_g2_writes_embeddings_edges_sample_and_stats(g2_cfg: Config, embed_calls):
     stats = run_g2(g2_cfg)
     out = g2_cfg.out_dir
-    ids = json.loads((out / EMBEDDING_IDS_FILE).read_text(encoding="utf-8"))
+    ids = json.loads(RunLayout(out).embedding_ids.read_text(encoding="utf-8"))
     assert ids["node_ids"] == sorted(VECS) and ids["normalized"] is True
-    assert np.load(out / EMBEDDINGS_FILE).shape == (5, 3)
+    assert np.load(RunLayout(out).embeddings).shape == (5, 3)
     edges = read_jsonl(out / "edges_related.jsonl")
     assert edges and all(e["source"] < e["target"] and e["directed"] is False for e in edges)
     assert stats["files"]["edges_related.jsonl"] == len(edges)

@@ -103,20 +103,32 @@ uv run ruff check . && uv run ruff format .
 uv run mypy
 ```
 
-Code layout (one file per stage; a stage's own helpers live in its file):
+Code layout: `src/depgraph/` shows the CLI and the six stages; what they build on is in two packages. A stage's own
+helpers live in its file.
 
 ```
 src/depgraph/
-  cli.py                  commands; the only place errors become exit codes
-  config.py  errors.py    run config (YAML + .env), error classes with their exit codes
+  cli.py                         commands; the only place errors become exit codes
   g0_corpus.py ... g5_neo4j.py   one module per stage
-  ingest/                 raw markdown -> corpus (G0): dataset folder, markdown parser, Hugo / CommonMark dialects
-  files.py                JSON(L) files, hashes, run record
-  common.py  schemas.py   stage helpers (nodes, stop rule, stats), Node / Edge records
-  llm.py  depends.py      LLM client + cache; DEPENDS judgement + quote check (G3, G4)
-  embedding.py  related.py  neo4j_store.py  envcheck.py   e5, RELATED rules (G2, G5), Neo4j, environment checks
+  core/                          the foundation (imports only core/)
+    config.py  errors.py         run config (YAML + .env), error classes with their exit codes
+    layout.py                    every file of a run under output/<run_id>/: the contract between stages
+  shared/                        what the stages share (never imports a stage or the CLI)
+    files.py  schemas.py         JSON(L) files and hashes; Node / Edge records
+    common.py                    stage helpers: nodes, progress, stats files, run record, descriptive statistics
+    llm.py  depends.py           LLM client + cache; DEPENDS judgement, quote check, stop rule (G3, G4)
+    embedding.py  related.py     e5; RELATED rules (G2, G5)
+    neo4j_store.py  envcheck.py  Neo4j; environment checks
+    ingest/                      raw markdown -> corpus (G0): dataset folder, markdown parser, Hugo / CommonMark dialects
 ```
 
-Only the CLI imports a stage, so a stage never imports another one; `ingest/` imports only config, errors and
-`files.py` (checked by `tests/test_architecture.py`). Prompts live in `prompts/<name>_v<N>.md`: never edit one,
-copy it to the next version.
+Rules, checked by `tests/test_architecture.py`:
+- Only the CLI imports a stage, so a stage never imports another one.
+- A stage names a run file through `cfg.layout` (`core/layout.py`), never as a string.
+- `core/` imports only `core/`; `shared/files.py`, `schemas.py` and the markdown parser do not import the run config;
+  `shared/ingest/` imports only `core/`, `shared/files.py` and itself.
+
+When a stage file outgrows one screen of thought (about 600 lines, with a part that can be tested on its own), it may
+become a package `g<N>_<name>/` whose `__init__.py` exports only `run_g<N>`, so one stage still lives in one place.
+
+Prompts live in `prompts/<name>_v<N>.md`: never edit one, copy it to the next version.

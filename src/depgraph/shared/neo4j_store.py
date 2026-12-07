@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, TypeVar, get_args
 
 from dotenv import dotenv_values
 
-from depgraph.schemas import EdgeType
+from depgraph.shared.schemas import EdgeType
 
 if TYPE_CHECKING:
     from neo4j import Driver, ManagedTransaction, Session

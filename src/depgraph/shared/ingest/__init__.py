@@ -19,11 +19,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from depgraph.errors import SetupError
-from depgraph.files import now_utc, sha256_file, sha256_text, write_json, write_jsonl_ordered
-from depgraph.ingest.dataset import Source, open_source, scope_reason
-from depgraph.ingest.dialects import SiteData, build_dialect, site_files_needed
-from depgraph.ingest.markdown import build_edges, parse_document, split_front_matter
+from depgraph.core.errors import SetupError
+from depgraph.shared.files import now_utc, sha256_file, sha256_text, write_json, write_jsonl_ordered
+from depgraph.shared.ingest.dataset import Source, open_source, scope_reason
+from depgraph.shared.ingest.dialects import SiteData, build_dialect, site_files_needed
+from depgraph.shared.ingest.markdown import build_edges, parse_document, split_front_matter
 
 INGEST_VERSION = "ingest-v1"  # bump when parsing or link rules change; part of manifest.json
 CORPUS_FILES = ("documents.jsonl", "units.jsonl", "edges.jsonl")

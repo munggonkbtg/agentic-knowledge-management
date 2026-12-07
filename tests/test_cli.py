@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 
 from depgraph import cli
-from depgraph.config import Config
-from depgraph.files import write_jsonl
+from depgraph.core.config import Config
+from depgraph.shared.files import write_jsonl
 
 
 def run(argv: list[str], capsys: pytest.CaptureFixture) -> tuple[int, str, str]:
@@ -104,7 +104,7 @@ def test_stop_rules_map_to_exit_codes(
 ):
     import importlib
 
-    from depgraph.errors import StopRuleError
+    from depgraph.core.errors import StopRuleError
 
     def stop(*a: Any, **k: Any) -> dict:
         raise StopRuleError(f"STOP: {phrase}; see x", exit_code)
@@ -116,7 +116,7 @@ def test_stop_rules_map_to_exit_codes(
 
 def test_g5_failed_checks_exit_3(cfg: Config, capsys, monkeypatch: pytest.MonkeyPatch):
     from depgraph import g5_neo4j
-    from depgraph.errors import CheckFailed
+    from depgraph.core.errors import CheckFailed
 
     def fail(_: Config) -> dict:
         raise CheckFailed("STOP: Neo4j checks failed; see x")
@@ -159,7 +159,7 @@ def test_misspelled_config_key_is_a_setup_error(make_config, capsys):
 
 def test_debug_shows_the_traceback(cfg: Config, capsys):
     """--debug lets the error escape, so the interpreter prints the full traceback."""
-    from depgraph.errors import DepgraphError
+    from depgraph.core.errors import DepgraphError
 
     with pytest.raises(DepgraphError, match="run g1 first"):
         cli.main(["--debug", *cfg_args(cfg, "g3")])

@@ -27,20 +27,19 @@ from typing import Any
 
 import numpy as np
 
-from depgraph.common import (
+from depgraph.core.config import Config
+from depgraph.core.errors import StopRuleError
+from depgraph.shared.common import (
     MEASURED_RUN,
     cross_document_ordered_pairs,
     load_nodes,
     progress,
+    record_stage,
     sections_of,
     stats_header,
-    stop_check_at,
-    stop_rule_hit,
-    timing_stats,
     write_stage_stats,
 )
-from depgraph.config import Config
-from depgraph.depends import (
+from depgraph.shared.depends import (
     DEF_USE_PROMPT,
     PROMPT_NAME,
     Judgement,
@@ -48,12 +47,14 @@ from depgraph.depends import (
     failure_rates,
     judge,
     page_title,
+    stop_check_at,
+    stop_rule_hit,
+    usage_stats,
 )
-from depgraph.embedding import embed_texts, load_section_embeddings
-from depgraph.errors import StopRuleError
-from depgraph.files import record_stage, write_jsonl
-from depgraph.llm import LLMClient, load_prompt
-from depgraph.schemas import Edge, edge_id
+from depgraph.shared.embedding import embed_texts, load_section_embeddings
+from depgraph.shared.files import write_jsonl
+from depgraph.shared.llm import CallResult, LLMClient, load_prompt
+from depgraph.shared.schemas import Edge, edge_id
 
 CHECKPOINT_MIN_EDGES_PER_SECTION = 0.1  # post-G4 checkpoint from the plan (exit code 4 below it)
 
@@ -68,9 +69,8 @@ def extract_def_use(
     limit = cfg.depends.max_terms
     rows: list[dict] = []
     t0 = time.perf_counter()
-    hits = parse_fail = 0
-    tokens_in = tokens_out = 0
-    secs: list[float] = []
+    results: list[CallResult] = []
+    parse_fail = 0
     stopped: dict[str, Any] | None = None
     n_check = stop_check_at(len(sections), cfg)
     for k, s in enumerate(sections, 1):
@@ -81,11 +81,7 @@ def extract_def_use(
         d = p if isinstance(p, dict) else {}
         ok = isinstance(d.get("defines"), list) and isinstance(d.get("uses"), list)
         parse_fail += not ok
-        hits += res.cache_hit
-        tokens_in += res.prompt_tokens or 0
-        tokens_out += res.completion_tokens or 0
-        if res.seconds is not None:
-            secs.append(res.seconds)
+        results.append(res)
         defines = clean_terms(d.get("defines") if ok else None, limit)
         def_norm = {normalise_term(t) for t in defines}
         uses = [t for t in clean_terms(d.get("uses") if ok else None, limit) if normalise_term(t) not in def_norm]
@@ -100,24 +96,16 @@ def extract_def_use(
             }
         )
         progress("g4:def_use", k, len(sections), t0)
-        if k == n_check and parse_fail / n_check > cfg.depends.stop_max_rate:
-            stopped = {
-                "step": "def_use",
-                "after_calls": n_check,
-                "parse_error": parse_fail,
-                "parse_error_rate": round(parse_fail / n_check, 4),
-                "limit": cfg.depends.stop_max_rate,
-            }
-            break
+        if k == n_check:
+            rates = {"parse_error": parse_fail, "parse_error_rate": round(parse_fail / n_check, 4)}
+            hit = stop_rule_hit(rates, cfg, n_check)
+            if hit:
+                stopped = {"step": "def_use", **hit}
+                break
     stats = {
-        "calls": len(rows),
-        "cache_hits": hits,
-        "new_calls": len(rows) - hits,
+        **usage_stats(results),
         "parse_error": parse_fail,
         "parse_error_rate": round(parse_fail / len(rows), 4) if rows else 0.0,
-        "prompt_tokens": tokens_in,
-        "completion_tokens": tokens_out,
-        **timing_stats(secs),
         "sections_with_defines": sum(bool(r["defines"]) for r in rows),
         "sections_with_uses": sum(bool(r["uses"]) for r in rows),
         "defines_per_section_mean": round(sum(len(r["defines"]) for r in rows) / len(rows), 2) if rows else 0,
@@ -194,7 +182,7 @@ def _finish(cfg: Config, stats: dict[str, Any], t_start: float, code: int | None
             if code == 4
             else "parse failures or missing evidence over the limit in the first calls"
         )
-        raise StopRuleError(f"STOP: {reason}; see {cfg.out_dir / 'stats' / 'g4_depends_cross.json'}", code)
+        raise StopRuleError(f"STOP: {reason}; see {cfg.layout.stats('g4_depends_cross')}", code)
     return stats
 
 
@@ -204,17 +192,16 @@ def _candidate_phase(
     """Steps 2-4: term indexes, matching (e5 on terms), capped candidates. Writes candidates.jsonl.
 
     Returns the candidates and the stats keys term_matching, index, candidates (in that order)."""
-    out = cfg.out_dir
     stats: dict[str, Any] = {}
     used, defined = unique_terms(def_use, "uses"), unique_terms(def_use, "defines")
     near, stats["term_matching"] = term_similarity(cfg, used, defined)
     # section embeddings from G2 break ties between equally scored definers (plan: G4 input embeddings.npy)
-    row, emb = load_section_embeddings(out)
+    row, emb = load_section_embeddings(cfg.layout)
     candidates = match_candidates(
         def_use, doc_of, near, cfg.depends.candidates_per_section, section_cosine=lambda a, b: emb[row[a]] @ emb[row[b]]
     )
     write_jsonl(
-        out / "candidates.jsonl",
+        cfg.layout.candidates,
         [c.record() | {"pair_id": f"{c.source}=>{c.target}"} for c in candidates],
         None,
         "pair_id",
@@ -263,17 +250,15 @@ def _counterfactual_phase(
 
 def _write_judgements(cfg: Config, js: list[Judgement], candidates: list[Candidate]) -> list[Edge]:
     """Edges, all judgements and the unsure ones to their files. Returns the edges."""
-    out = cfg.out_dir
+    lay = cfg.layout
     by_pair = {(c.source, c.target): c for c in candidates}
     edges = [to_edge(j, by_pair[(j.source, j.target)], cfg.run_id) for j in js if j.outcome == "edge"]
-    write_jsonl(out / "edges_depends_cross.jsonl", edges, Edge, "edge_id")
+    write_jsonl(lay.edges_depends_cross, edges, Edge, "edge_id")
     judgements = [
         j.record() | {"pair_id": f"{j.source}=>{j.target}", "match": by_pair[(j.source, j.target)].match} for j in js
     ]
-    write_jsonl(out / "depends_cross_judgements.jsonl", judgements, None, "pair_id")
-    write_jsonl(
-        out / "depends_cross_unsure.jsonl", [r for r in judgements if r["outcome"] == "unsure"], None, "pair_id"
-    )
+    write_jsonl(lay.depends_cross_judgements, judgements, None, "pair_id")
+    write_jsonl(lay.depends_cross_unsure, [r for r in judgements if r["outcome"] == "unsure"], None, "pair_id")
     return edges
 
 
@@ -309,7 +294,7 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     # 1. def-use (LLM)
     with LLMClient(cfg) as client:
         du_rows, stopped, stats["def_use"] = extract_def_use(cfg, client, nodes, sections)
-    write_jsonl(cfg.out_dir / "def_use.jsonl", du_rows, None, "node_id")
+    write_jsonl(cfg.layout.def_use, du_rows, None, "node_id")
     if stopped:
         stats["stopped"] = stopped
         return _finish(cfg, stats, t_start, 3)

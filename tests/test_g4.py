@@ -93,3 +93,66 @@ def test_ties_broken_by_section_cosine_not_by_page_path():
     got = match_candidates(du, doc, {}, per_section=1, section_cosine=lambda a, b: cos[(a, b)])
     assert [c.target for c in got] == ["m.md#pod"]
     assert got[0].section_cosine == 0.93
+
+
+# ---------------------------------------------------------------- def-use step (fake client, no server)
+
+
+class _ScriptedClient:
+    """Returns the scripted parsed answers in order; the first call is a cache hit."""
+
+    def __init__(self, answers: list[object]):
+        self.answers = answers
+        self.calls = 0
+
+    def call(self, prompt, **fields):
+        from depgraph.shared.llm import CallResult
+
+        self.calls += 1
+        k = self.calls
+        return CallResult(f"k{k}", self.answers[k - 1], "raw", None, 10 * k, 2, 0.5 * k, "stop", cache_hit=k == 1)
+
+
+def _sections(n: int) -> tuple[dict[str, dict], list[dict]]:
+    nodes = {"d": {"node_id": "d", "node_type": "Document", "doc_id": "d", "heading_path": ["D"]}}
+    secs = [{"node_id": f"d#{i}", "doc_id": "d", "heading_path": ["D", str(i)], "text": f"t{i}"} for i in range(n)]
+    return nodes, secs
+
+
+def test_def_use_stats_and_rows(cfg):
+    from depgraph.g4_depends_cross import extract_def_use
+
+    nodes, secs = _sections(3)
+    ok = {"defines": ["Pod", "pods"], "uses": ["Node", "pod"]}
+    client = _ScriptedClient([ok, ok, {"defines": "x"}])
+    rows, stopped, stats = extract_def_use(cfg, client, nodes, secs)  # type: ignore[arg-type]
+    # conftest: stop_check_calls 4, so a 3-call step is checked after its 3rd call; 1/3 > stop_max_rate 0.25
+    assert stopped == {"step": "def_use", "after_calls": 3, "parse_error": 1, "parse_error_rate": 0.3333, "limit": 0.25}
+    assert rows[0]["defines"] == ["Pod"] and rows[0]["uses"] == ["Node"] and rows[2]["parse_ok"] is False
+    del stats["prompt"]
+    assert stats == {
+        "calls": 3,
+        "cache_hits": 1,
+        "new_calls": 2,
+        "parse_error": 1,
+        "parse_error_rate": 0.3333,
+        "prompt_tokens": 60,
+        "completion_tokens": 6,
+        "llm_seconds_total": 3.0,
+        "seconds_per_call_mean": 1.0,
+        "seconds_per_call_median": 1.0,
+        "sections_with_defines": 2,
+        "sections_with_uses": 2,
+        "defines_per_section_mean": 0.67,
+        "uses_per_section_mean": 0.67,
+    }
+
+
+def test_def_use_goes_on_at_the_limit(cfg):
+    from depgraph.g4_depends_cross import extract_def_use
+
+    nodes, secs = _sections(5)
+    ok = {"defines": [], "uses": []}
+    rows, stopped, stats = extract_def_use(cfg, _ScriptedClient([ok, ok, ok, None, None]), nodes, secs)  # type: ignore[arg-type]
+    assert stopped is None and len(rows) == 5  # 1 of the first 4 = 0.25: not over the limit
+    assert stats["parse_error"] == 2 and stats["calls"] == 5

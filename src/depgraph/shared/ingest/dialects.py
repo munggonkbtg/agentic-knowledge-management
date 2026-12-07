@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from depgraph.ingest.dataset import DatasetSpec
+from depgraph.shared.ingest.dataset import DatasetSpec
 
 Link = dict[str, str]  # form, kind, href, anchor_text, raw_link
 
@@ -38,7 +38,7 @@ class Dialect:
 
 
 def build_dialect(site: SiteData) -> Dialect:
-    from depgraph.ingest import commonmark, hugo
+    from depgraph.shared.ingest import commonmark, hugo
 
     builders: dict[str, Callable[[SiteData], Dialect]] = {"commonmark": commonmark.build, "hugo": hugo.build}
     return builders[site.spec.dialect](site)

@@ -18,8 +18,8 @@ from urllib.parse import urlsplit
 import yaml
 from markdown_it import MarkdownIt
 
-from depgraph.files import sha256_text
-from depgraph.ingest.dialects import Dialect, Link
+from depgraph.shared.files import sha256_text
+from depgraph.shared.ingest.dialects import Dialect, Link
 
 MD = MarkdownIt("commonmark").enable("table")
 

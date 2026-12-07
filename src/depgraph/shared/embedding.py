@@ -10,16 +10,13 @@ from __future__ import annotations
 import json
 import time
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from depgraph.config import Config, EmbeddingConfig
-from depgraph.errors import DepgraphError
-
-EMBEDDINGS_FILE = "embeddings.npy"
-EMBEDDING_IDS_FILE = "embeddings_ids.json"
+from depgraph.core.config import Config, EmbeddingConfig
+from depgraph.core.errors import DepgraphError
+from depgraph.core.layout import RunLayout
 
 
 def normalise_rows(emb: np.ndarray) -> np.ndarray:
@@ -35,9 +32,9 @@ def cosine_matrix(emb: np.ndarray) -> np.ndarray:
     return x @ x.T
 
 
-def load_section_embeddings(out_dir: Path) -> tuple[dict[str, int], np.ndarray]:
+def load_section_embeddings(layout: RunLayout) -> tuple[dict[str, int], np.ndarray]:
     """G2's section embeddings: (row index by node_id, unit-length float64 matrix). Stops if G2 has not run."""
-    emb_path, ids_path = out_dir / EMBEDDINGS_FILE, out_dir / EMBEDDING_IDS_FILE
+    emb_path, ids_path = layout.embeddings, layout.embedding_ids
     if not (emb_path.exists() and ids_path.exists()):
         raise DepgraphError("STOP: embeddings.npy not found; run g2 first")
     node_ids = json.loads(ids_path.read_text(encoding="utf-8"))["node_ids"]

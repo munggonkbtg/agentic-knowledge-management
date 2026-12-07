@@ -318,6 +318,24 @@ Each item says who decided it. Anything not listed follows the plan as written.
     that still has a `model_check:` section or `paths.model_check` no longer loads (exit 2, "Extra inputs are not
     permitted"): delete those two keys from machine-local copies.
 
+62. **Stages on top, `core/` and `shared/` below; run file names in one place** (user decision, 2026-12-07). Opening
+    `src/depgraph/` now shows only `cli.py` and the six stage files. `core/` holds the foundation every module
+    builds on (`config.py`, `errors.py` and the new `layout.py`); `shared/` holds what the stages share (files,
+    schemas, common, llm, depends, embedding, related, neo4j_store, envcheck, ingest/). One stage is still one file
+    (decision 61). Alongside the move: (1) `layout.py`'s `RunLayout` (`cfg.layout`) names every file of a run under
+    `output/<run_id>/`, so the 30-odd file-name strings that tied the stages together are gone; G5 reads its edge
+    files from it (`edge_files()`). (2) `files.py` no longer imports the run config: the run record (`record_stage`,
+    `git_info`) moved to `shared/common.py`, so `schemas.py` and the markdown parser no longer pull in the config.
+    (3) The stop rule (`stop_check_at`, `stop_rule_hit`) moved from `common.py` to `depends.py`, and G4's def-use
+    step uses it and `usage_stats()` instead of its own copies. The rule compares the rate rounded to 4 decimals,
+    as G3 and the G4 counterfactual step already did; with `stop_max_rate` 0.10 and at most 100 checked calls it
+    decides exactly as before. `tests/test_architecture.py` checks the layout, the import rules and that no stage
+    spells a run file name. Code was moved, not changed: a G0-G4 replay on `dev-pods-01` (real ingest and e5, a
+    deterministic fake LLM server, two stop limits so the stop paths run too) gives the same 31 files before and
+    after, apart from timings and timestamps; output file names, stats keys and LLM cache keys are unchanged.
+    Python code importing the old paths (`depgraph.config`, `depgraph.llm`, ...) must use `depgraph.core.*` /
+    `depgraph.shared.*`.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

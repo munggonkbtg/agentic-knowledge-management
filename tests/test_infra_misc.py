@@ -9,10 +9,11 @@ import numpy as np
 import pytest
 
 from depgraph import cli
-from depgraph.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE, load_section_embeddings, normalise_rows
-from depgraph.errors import DepgraphError
-from depgraph.files import record_stage
-from depgraph.ingest.corpus import select_docs
+from depgraph.core.errors import DepgraphError
+from depgraph.core.layout import RunLayout
+from depgraph.shared.common import record_stage
+from depgraph.shared.embedding import load_section_embeddings, normalise_rows
+from depgraph.shared.ingest.corpus import select_docs
 
 # ---------------------------------------------------------------- embedding
 
@@ -24,10 +25,10 @@ def test_normalise_rows_gives_unit_rows_in_float64():
 
 def test_load_section_embeddings(tmp_path):
     with pytest.raises(DepgraphError, match="run g2 first"):
-        load_section_embeddings(tmp_path)
-    np.save(tmp_path / EMBEDDINGS_FILE, np.array([[2.0, 0.0], [0.0, 5.0]], dtype=np.float32))
-    (tmp_path / EMBEDDING_IDS_FILE).write_text(json.dumps({"node_ids": ["a#1", "b#1"]}), encoding="utf-8")
-    row, emb = load_section_embeddings(tmp_path)
+        load_section_embeddings(RunLayout(tmp_path))
+    np.save(RunLayout(tmp_path).embeddings, np.array([[2.0, 0.0], [0.0, 5.0]], dtype=np.float32))
+    RunLayout(tmp_path).embedding_ids.write_text(json.dumps({"node_ids": ["a#1", "b#1"]}), encoding="utf-8")
+    row, emb = load_section_embeddings(RunLayout(tmp_path))
     assert row == {"a#1": 0, "b#1": 1}
     assert emb[row["a#1"]] @ emb[row["b#1"]] == 0.0 and np.allclose(np.linalg.norm(emb, axis=1), 1.0)
 

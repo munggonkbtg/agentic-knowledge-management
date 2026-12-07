@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from depgraph.ingest import run_ingest
+from depgraph.shared.ingest import run_ingest
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from depgraph.files import sha256_text
+from depgraph.shared.files import sha256_text
 
 NodeType = Literal["Document", "Section"]
 EdgeType = Literal["CONTAINS", "REFERENCES", "RELATED", "DEPENDS"]

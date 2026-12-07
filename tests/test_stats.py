@@ -6,15 +6,15 @@ import random
 
 import pytest
 
-from depgraph.common import (
+from depgraph.shared.common import (
     count_window_pairs,
     cross_document_ordered_pairs,
     histogram,
     quantiles,
     timing_stats,
 )
-from depgraph.depends import window_pairs
-from depgraph.related import check_load_criterion, criteria, min_rank
+from depgraph.shared.depends import window_pairs
+from depgraph.shared.related import check_load_criterion, criteria, min_rank
 
 
 def test_quantiles_known_values():

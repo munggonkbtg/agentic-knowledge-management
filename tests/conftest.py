@@ -11,7 +11,7 @@ import httpx
 import pytest
 import yaml
 
-from depgraph.config import LLM_ENV_KEYS, LLM_KEY_VAR, Config, load_config
+from depgraph.core.config import LLM_ENV_KEYS, LLM_KEY_VAR, Config, load_config
 
 REPO = Path(__file__).resolve().parent.parent
 

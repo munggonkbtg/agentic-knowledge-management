@@ -1,6 +1,6 @@
 """Environment checks for G0 and `depgraph check-llm`: LLM server, embedding tokenizer, Neo4j Aura.
 
-Never prints credentials. URLs, bodies and answers come from depgraph.llm, the same code the pipeline uses.
+Never prints credentials. URLs, bodies and answers come from depgraph.shared.llm, the same code the pipeline uses.
 """
 
 from __future__ import annotations
@@ -10,8 +10,8 @@ from typing import Any
 
 import httpx
 
-from depgraph.config import Config
-from depgraph.llm import (
+from depgraph.core.config import Config
+from depgraph.shared.llm import (
     ERROR_TEXT_CHARS,
     LLMError,
     auth_headers,
@@ -24,7 +24,7 @@ from depgraph.llm import (
     served_models,
     unreachable_message,
 )
-from depgraph.neo4j_store import load_credentials, server_version
+from depgraph.shared.neo4j_store import load_credentials, server_version
 
 MODELS_TIMEOUT_S = 10  # listing models is quick; a slow answer means the server is not healthy
 SMOKE_MAX_TOKENS = 16  # enough tokens for the one-word smoke answer
@@ -99,7 +99,7 @@ def check_llm(cfg: Config) -> dict[str, Any]:
 
 def check_tokenizer(cfg: Config) -> dict[str, Any]:
     try:
-        from depgraph.embedding import embedding_token_count
+        from depgraph.shared.embedding import embedding_token_count
 
         n = embedding_token_count(cfg.embedding, "Pods are the smallest deployable units.")
         return {

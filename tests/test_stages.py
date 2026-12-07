@@ -15,13 +15,13 @@ import numpy as np
 import pytest
 
 from conftest import chat_answer
-from depgraph import g4_depends_cross, llm
-from depgraph.config import Config
-from depgraph.embedding import EMBEDDING_IDS_FILE, EMBEDDINGS_FILE
-from depgraph.errors import StopRuleError
-from depgraph.files import read_jsonl, write_jsonl
+from depgraph import g4_depends_cross
+from depgraph.core.config import Config
+from depgraph.core.errors import StopRuleError
 from depgraph.g3_depends_within import run_g3
 from depgraph.g4_depends_cross import run_g4
+from depgraph.shared import llm
+from depgraph.shared.files import read_jsonl, write_jsonl
 
 TEXTS = {
     "d1#a": "A Pod is the smallest deployable unit of computing in Kubernetes.",
@@ -158,8 +158,8 @@ def test_g3_stop_rule_is_checked_when_there_are_fewer_pairs(make_config, llm_ser
 def g4_inputs(run_cfg: Config, monkeypatch: pytest.MonkeyPatch) -> Config:
     """G2's section embeddings and fake e5 term vectors (equal terms -> cosine 1, different terms -> 0)."""
     ids = sorted(TEXTS)
-    np.save(run_cfg.out_dir / EMBEDDINGS_FILE, np.eye(len(ids), dtype=np.float32))
-    (run_cfg.out_dir / EMBEDDING_IDS_FILE).write_text(json.dumps({"node_ids": ids}), encoding="utf-8")
+    np.save(run_cfg.layout.embeddings, np.eye(len(ids), dtype=np.float32))
+    run_cfg.layout.embedding_ids.write_text(json.dumps({"node_ids": ids}), encoding="utf-8")
 
     def fake_embed(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
         vocab = sorted(set(texts))

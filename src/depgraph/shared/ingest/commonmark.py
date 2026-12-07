@@ -12,8 +12,8 @@ from collections.abc import Iterable
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from depgraph.ingest.dialects import Dialect, Link, SiteData
-from depgraph.ingest.markdown import classify_href, default_anchor_of, markdown_and_html_links
+from depgraph.shared.ingest.dialects import Dialect, Link, SiteData
+from depgraph.shared.ingest.markdown import classify_href, default_anchor_of, markdown_and_html_links
 
 INDEX_FILES = ("README.md", "index.md", "_index.md")
 
