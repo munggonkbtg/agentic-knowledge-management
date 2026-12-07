@@ -1,4 +1,4 @@
-"""Helpers shared by the stages: loading the G1 nodes, stop rules, progress lines, stage stats, the run record
+"""Helpers shared by the stages: loading the G1 nodes, progress lines, stage stats, the run record
 runs/<run_id>/config.json and the descriptive statistics written into the stats."""
 
 from __future__ import annotations

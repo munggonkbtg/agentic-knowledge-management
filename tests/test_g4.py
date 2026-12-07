@@ -128,6 +128,7 @@ def test_def_use_stats_and_rows(cfg):
     rows, stopped, stats = extract_def_use(cfg, client, nodes, secs)  # type: ignore[arg-type]
     # conftest: stop_check_calls 4, so a 3-call step is checked after its 3rd call; 1/3 > stop_max_rate 0.25
     assert stopped == {"step": "def_use", "after_calls": 3, "parse_error": 1, "parse_error_rate": 0.3333, "limit": 0.25}
+    assert list(stopped) == ["step", "after_calls", "parse_error", "parse_error_rate", "limit"]  # stdout order
     assert rows[0]["defines"] == ["Pod"] and rows[0]["uses"] == ["Node"] and rows[2]["parse_ok"] is False
     del stats["prompt"]
     assert stats == {

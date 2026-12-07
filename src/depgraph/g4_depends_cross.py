@@ -98,9 +98,9 @@ def extract_def_use(
         progress("g4:def_use", k, len(sections), t0)
         if k == n_check:
             rates = {"parse_error": parse_fail, "parse_error_rate": round(parse_fail / n_check, 4)}
-            hit = stop_rule_hit(rates, cfg, n_check)
-            if hit:
-                stopped = {"step": "def_use", **hit}
+            if stop_rule_hit(rates, cfg, n_check):
+                # key order as before decision 62 (the stdout summary is not sorted)
+                stopped = {"step": "def_use", "after_calls": n_check, **rates, "limit": cfg.depends.stop_max_rate}
                 break
     stats = {
         **usage_stats(results),

@@ -78,3 +78,9 @@ def test_write_stage_stats_writes_both_files(cfg):
     write_stage_stats(cfg, "g3_depends_within", "stats_g3", {"edges": 1})
     for path in (cfg.out_dir / "stats" / "g3_depends_within.json", cfg.run_dir / "stats_g3.json"):
         assert json.loads(path.read_text(encoding="utf-8")) == {"edges": 1}
+
+
+def test_stop_rule_refuses_rates_without_a_known_key(cfg):
+    with pytest.raises(ValueError, match="none of"):
+        stop_rule_hit({"parse_err_rate": 0.9}, cfg, 4)
+    assert stop_rule_hit({"parse_error_rate": 0.5}, cfg, 4) is not None  # def-use: parse errors only

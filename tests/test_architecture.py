@@ -55,7 +55,7 @@ def _under(mod: str, *prefixes: str) -> bool:
 
 def _refused(mod: str, dep: str) -> str | None:
     """Why `mod` may not import `dep`, or None if it may."""
-    if dep == mod or dep in ("depgraph", "depgraph.core", "depgraph.shared"):
+    if dep == mod or dep == "depgraph":  # a name from a package counts as the package (it may re-export anything)
         return None
     if mod in ("depgraph.core.errors", "depgraph.core.layout"):
         return f"{mod} imports nothing"
@@ -109,6 +109,8 @@ def test_a_violation_is_caught():
     assert _refused("depgraph.shared.ingest.markdown", "depgraph.shared.llm")  # ingest -> graph side
     assert _refused("depgraph.core.config", "depgraph.shared.files")  # core -> shared
     assert _refused("depgraph.shared.files", "depgraph.core.config")  # low-level module -> run config
+    assert _refused("depgraph.core.config", "depgraph.shared")  # core -> shared through the package
+    assert _refused("depgraph.shared.ingest.corpus", "depgraph.shared")  # ingest -> anything shared re-exports
     assert _refused("depgraph.g0_corpus", "depgraph.shared.ingest") is None
 
 

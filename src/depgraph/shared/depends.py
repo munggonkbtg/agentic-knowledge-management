@@ -154,9 +154,13 @@ def stop_rule_hit(rates: dict[str, Any], cfg: Config, after_calls: int) -> dict[
     failures or missing evidence exceed `depends.stop_max_rate`.
 
     `rates` holds the STOP_RATES the step has (`failure_rates()` for judgements; def-use has only parse errors),
-    rounded to 4 decimals. Returns the stop record, or None to go on."""
+    rounded to 4 decimals. Returns the stop record, or None to go on. ValueError if `rates` has none of them, so a
+    misspelled key cannot switch the rule off."""
+    present = [k for k in STOP_RATES if k in rates]
+    if not present:
+        raise ValueError(f"stop rule: rates {sorted(rates)} hold none of {STOP_RATES}")
     lim = cfg.depends.stop_max_rate
-    if any(rates.get(k, 0.0) > lim for k in STOP_RATES):
+    if any(rates[k] > lim for k in present):
         return {"after_calls": after_calls, "limit": lim, **rates}
     return None
 
