@@ -1,4 +1,4 @@
-"""Layout and import rules from the README ("Code layout"), checked on the source with `ast` (nothing is imported).
+"""Layout and import rules (docs/decisions.md #61, #62), checked on the source with `ast` (nothing is imported).
 
 - `src/depgraph/` holds only the CLI and the six stages (g0_corpus ... g5_neo4j), plus the `core/` and `shared/`
   packages.

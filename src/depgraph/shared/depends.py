@@ -16,7 +16,7 @@ from depgraph.shared.common import timing_stats
 from depgraph.shared.llm import CallResult, LLMClient, Prompt
 
 ANSWERS = ("yes", "no", "unsure")
-PROMPT_NAME = "depends_counterfactual_v1"  # versioned prompt file; never edit it, add a _v2 (README)
+PROMPT_NAME = "depends_counterfactual_v1"  # versioned prompt file; never edit it, add a _v2 (decisions.md #23)
 DEF_USE_PROMPT = "def_use_extract_v1"
 
 
