@@ -359,6 +359,19 @@ Each item says who decided it. Anything not listed follows the plan as written.
     300 nodes. FastAPI/uvicorn are the optional extra `viz`. npm 10 cannot resolve vitest 4's optional peers, so
     `web/.npmrc` sets `legacy-peer-deps`. Guide: `viz/README.md`.
 
+65. **Graph viewer on Vercel: root `index.py`, slim `requirements.txt`, `vercel.json`** (user decision, 2026-12-07).
+    The user wants the viewer deployable on Vercel. Vercel's Python runtime finds a top-level `app` in a root-level
+    `index.py`, which puts `src/` on `sys.path` and calls `create_app()`; nothing in `depgraph_viz` changed except a
+    comment. `requirements.txt` pins only what the viewer imports (fastapi, neo4j, pydantic, python-dotenv, 17 MB
+    installed) so the deployment does not carry the pipeline's transformers / numpy stack; the pins follow
+    `uv.lock`. The frontend is built into `public/` (`npm run build:vercel`), which Vercel serves from its CDN, and
+    `vercel.json` repeats the app's CSP and security headers for those files (a test keeps the CSP equal and the
+    pins equal to `uv.lock`). Credentials are Vercel environment variables: `load_credentials` already falls back
+    to `os.environ` when there is no `.env`. Vercel deployments are public by default, so the viewer README requires
+    Deployment Protection and a read-only Neo4j user before deploying. Not verified on Vercel itself: which file
+    Vercel installs when both `pyproject.toml` and `requirements.txt` exist (its docs do not say); the first build
+    log must show `requirements.txt`. Guide: `viz/README.md`, "Deploy on Vercel".
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

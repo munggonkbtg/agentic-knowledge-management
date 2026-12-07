@@ -18,7 +18,8 @@ from depgraph_viz.settings import Settings
 log = logging.getLogger("depgraph_viz")
 
 # The page loads scripts and styles only from itself; Cytoscape draws on canvas and sets inline styles; PNG export
-# makes a data:/blob: URL. /api/docs (Swagger UI from a CDN) is left without this policy.
+# makes a data:/blob: URL. /api/docs (Swagger UI from a CDN) is left without this policy. vercel.json repeats it for
+# the files Vercel's CDN serves (a test keeps the two equal).
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"

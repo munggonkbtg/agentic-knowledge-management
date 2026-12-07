@@ -7,6 +7,7 @@ through FastAPI's TestClient with that repository injected (no driver is opened)
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,6 +23,7 @@ from depgraph_viz.repository import GraphRepository  # noqa: E402
 from depgraph_viz.serialize import degree, props, to_edge, to_node  # noqa: E402
 from depgraph_viz.settings import Settings  # noqa: E402
 
+REPO = Path(__file__).resolve().parent.parent
 RUN = "dev-pods-01"
 DOC = "content/en/docs/concepts/workloads/pods/_index.md"
 SEC = DOC + "#_intro"
@@ -263,3 +265,20 @@ def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEPGRAPH_VIZ_PORT", "abc")
     with pytest.raises(ValueError):
         Settings.from_env()
+
+
+def test_vercel_config_matches_app() -> None:
+    """vercel.json repeats the app's CSP for CDN-served files; requirements.txt pins what uv.lock pins."""
+    import json
+    import tomllib
+
+    from depgraph_viz.app import CSP
+
+    cfg = json.loads((REPO / "vercel.json").read_text(encoding="utf-8"))
+    headers = {h["key"]: h["value"] for rule in cfg["headers"] for h in rule["headers"]}
+    assert headers["Content-Security-Policy"] == CSP
+
+    locked = {p["name"]: p["version"] for p in tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))["package"]}
+    lines = (REPO / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    pins = dict(line.split("==") for line in lines if line and not line.startswith("#"))
+    assert pins and all(locked.get(name) == version for name, version in pins.items()), pins

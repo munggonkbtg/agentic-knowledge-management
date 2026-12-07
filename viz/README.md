@@ -141,6 +141,38 @@ cd web && npm run typecheck && npm test && npm run build
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; API responses are `Cache-Control: no-store`.
 - Neo4j errors reach the client as a generic 502 / 503; the driver's message stays in the server log.
 
+## Deploy on Vercel
+
+The repository deploys as one Vercel project (decision 65 in `docs/decisions.md`):
+
+| file | role |
+| --- | --- |
+| `index.py` | entrypoint: the FastAPI `app` (`create_app()` with `src/` on the path) |
+| `requirements.txt` | the viewer's runtime packages only, pinned to `uv.lock` |
+| `vercel.json` | builds `web/` into `public/` (served by Vercel's CDN), keeps tests and data out of the function, security headers for the static files |
+
+Before the first deploy:
+
+1. **Read-only Neo4j user.** Create a user with the `reader` role (Aura: Security → Users). Never deploy with the G5
+   user, which can write.
+2. **Access control.** A Vercel deployment is public by default and the viewer has no login of its own. Turn on
+   Deployment Protection (Project → Settings → Deployment Protection, Vercel Authentication or SSO) for production
+   as well as previews.
+3. **Environment variables** (Project → Settings → Environment Variables): `NEO4J_URI`, `NEO4J_USERNAME`,
+   `NEO4J_PASSWORD` of the read-only user; optionally `DEPGRAPH_VIZ_DATABASE` and the limits in [Configure](#configure).
+   There is no `.env` on Vercel; the viewer reads these from the environment.
+
+Then import the GitHub repository in Vercel with the root directory as the project root (Framework Preset: FastAPI
+if it is not detected), or from a terminal: `npx vercel` (preview) and `npx vercel --prod`.
+
+Check the first build log: the Python step must install from `requirements.txt` (four packages). Vercel's docs do
+not say which file wins when `pyproject.toml` also exists; if the log shows the pipeline's packages (transformers,
+numpy) and the function fails with `No module named 'fastapi'`, report it. After the deploy,
+`/api/health` should answer `{"status": "ok", "neo4j": true}`.
+
+Locally, `uv run depgraph-viz` is unchanged. To try the Vercel layout: `npm --prefix web run build:vercel`, then
+`uv run --extra viz uvicorn index:app` (the frontend in `public/` is not served this way; on Vercel the CDN serves it).
+
 ## Limits
 
 - The overview of a run with more than 300 nodes shows only Documents; search and expand bring in sections.

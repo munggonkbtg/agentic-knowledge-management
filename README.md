@@ -111,7 +111,7 @@ cd web && npm ci && npm run build && cd ..
 uv run depgraph-viz            # http://127.0.0.1:8765
 ```
 
-Setup, API and security notes: [`viz/README.md`](viz/README.md).
+Setup, API, security notes and deploying on Vercel: [`viz/README.md`](viz/README.md).
 
 ## Pipeline stages (G0–G5)
 
