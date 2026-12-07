@@ -51,3 +51,8 @@ model_check/*
 htmlcov/
 dist/
 
+
+# graph viewer frontend (web/)
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo

@@ -1,0 +1,295 @@
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "./api/client";
+import type { Direction, GraphPayload, SearchHit } from "./api/types";
+import { DetailsPanel, type Selection } from "./components/DetailsPanel";
+import { FilterPanel } from "./components/FilterPanel";
+import { SearchBox } from "./components/SearchBox";
+import { Toolbar } from "./components/Toolbar";
+import { GraphCanvas, type GraphCanvasHandle, type Highlight } from "./graph/GraphCanvas";
+import { countBy, emptyGraph, mergeGraph, removeNodes, type GraphState } from "./graph/merge";
+
+const RUN_KEY = "depgraph-viz:run";
+const storage = {
+  get: (k: string) => {
+    try {
+      return window.localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string) => {
+    try {
+      window.localStorage.setItem(k, v);
+    } catch {
+      /* storage unavailable: the choice is just not remembered */
+    }
+  },
+};
+
+interface Notice {
+  id: number;
+  kind: "info" | "error";
+  text: string;
+}
+
+function toggle(set: ReadonlySet<string>, name: string): Set<string> {
+  const next = new Set(set);
+  if (next.has(name)) next.delete(name);
+  else next.add(name);
+  return next;
+}
+
+export default function App() {
+  const canvas = useRef<GraphCanvasHandle>(null);
+  const [runId, setRunId] = useState<string | null>(() => storage.get(RUN_KEY));
+  const [graph, setGraph] = useState<GraphState>(emptyGraph);
+  const [hiddenLabels, setHiddenLabels] = useState<ReadonlySet<string>>(new Set());
+  const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<string>>(new Set());
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [highlight, setHighlight] = useState<Highlight | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notices, setNotices] = useState<Notice[]>([]);
+
+  const notify = useCallback((kind: Notice["kind"], text: string) => {
+    const id = Date.now() + Math.random();
+    setNotices((n) => [...n.slice(-2), { id, kind, text }]);
+    window.setTimeout(() => setNotices((n) => n.filter((x) => x.id !== id)), kind === "error" ? 8000 : 4500);
+  }, []);
+
+  const runs = useQuery({ queryKey: ["runs"], queryFn: ({ signal }) => api.runs(signal), staleTime: 60_000 });
+
+  // pick a run: the remembered one if it still exists, else the first
+  useEffect(() => {
+    if (!runs.data?.length) return;
+    if (!runId || !runs.data.some((r) => r.run_id === runId)) setRunId(runs.data[0].run_id);
+  }, [runs.data, runId]);
+  useEffect(() => {
+    if (runId) storage.set(RUN_KEY, runId);
+  }, [runId]);
+
+  const schema = useQuery({
+    queryKey: ["schema", runId],
+    queryFn: ({ signal }) => api.schema(runId!, signal),
+    enabled: !!runId,
+    staleTime: 60_000,
+  });
+  const overview = useQuery({
+    queryKey: ["graph", runId],
+    queryFn: ({ signal }) => api.graph(runId!, signal),
+    enabled: !!runId,
+    staleTime: Infinity,
+  });
+
+  const loadOverview = useCallback((payload: GraphPayload) => {
+    setGraph(mergeGraph(emptyGraph(), payload).graph);
+    setSelection(null);
+    setHighlight(null);
+  }, []);
+
+  useEffect(() => {
+    if (overview.data) loadOverview(overview.data);
+  }, [overview.data, loadOverview]);
+
+  const visibleTypes = useMemo(
+    () => Object.keys(schema.data?.types ?? {}).filter((t) => !hiddenTypes.has(t)),
+    [schema.data, hiddenTypes],
+  );
+
+  const expand = useCallback(
+    async (id: string, direction: Direction = "both", focus = false) => {
+      if (!runId) return;
+      if (visibleTypes.length === 0) {
+        notify("info", "Every relationship type is hidden; turn one on to expand.");
+        return;
+      }
+      setBusy(true);
+      try {
+        const payload = await api.neighbours(runId, id, visibleTypes, direction);
+        let added = 0;
+        setGraph((g) => {
+          const r = mergeGraph(g, payload);
+          added = r.addedNodes.length;
+          return r.graph;
+        });
+        if (payload.truncated) notify("info", "Showing the first 50 neighbours of this node.");
+        else if (added === 0 && !focus) notify("info", "No new neighbours to add.");
+        if (focus) window.setTimeout(() => canvas.current?.focus(id), 450);
+      } catch (e) {
+        notify("error", (e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [runId, visibleTypes, notify],
+  );
+
+  const showDependents = useCallback(
+    async (id: string) => {
+      if (!runId) return;
+      setBusy(true);
+      try {
+        const d = await api.dependents(runId, id);
+        setGraph((g) => mergeGraph(g, d.graph).graph);
+        setHiddenTypes((h) => (h.has("DEPENDS") ? toggle(h, "DEPENDS") : h));
+        setHighlight({ centre: id, direct: d.direct, twoHop: d.two_hop });
+        notify("info", `${d.direct.length} direct and ${d.two_hop.length} two-hop dependents.`);
+      } catch (e) {
+        notify("error", (e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [runId, notify],
+  );
+
+  const pickSearch = useCallback(
+    (hit: SearchHit) => {
+      setGraph((g) => mergeGraph(g, { nodes: [hit.node], edges: [] }).graph);
+      setSelection({ kind: "node", id: hit.node.id });
+      setSidebarOpen(false);
+      void expand(hit.node.id, "both", true);
+    },
+    [expand],
+  );
+
+  const exportPng = () => {
+    const url = canvas.current?.png();
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${runId ?? "graph"}.png`;
+    a.click();
+  };
+
+  const shown = useMemo(() => countBy(graph), [graph]);
+  const loadError = runs.error ?? schema.error ?? overview.error;
+  const loading = runs.isLoading || overview.isLoading;
+  const empty = graph.nodes.size === 0;
+
+  return (
+    <div className={`app ${selection ? "has-details" : ""} ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <header className="topbar">
+        <button type="button" className="icon menu" aria-label="Toggle sidebar" aria-expanded={sidebarOpen}
+          onClick={() => setSidebarOpen((o) => !o)}>
+          ☰
+        </button>
+        <h1 className="brand">Graph Explorer</h1>
+        <label className="run-picker">
+          <span className="muted small">Run</span>
+          <select value={runId ?? ""} onChange={(e) => setRunId(e.target.value)} disabled={!runs.data?.length}>
+            {!runs.data?.length && <option value="">{runs.isLoading ? "Loading…" : "No runs"}</option>}
+            {runs.data?.map((r) => (
+              <option key={r.run_id} value={r.run_id}>
+                {r.run_id} ({r.nodes.toLocaleString()} nodes)
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="stats muted small" aria-live="polite">
+          {graph.nodes.size.toLocaleString()} nodes · {graph.edges.size.toLocaleString()} relationships loaded
+        </p>
+      </header>
+
+      <nav className="sidebar" aria-label="Search and filters">
+        {runId && <SearchBox runId={runId} onPick={pickSearch} />}
+        {schema.data && (
+          <FilterPanel
+            labels={schema.data.labels}
+            types={schema.data.types}
+            shownLabels={shown.labels}
+            shownTypes={shown.types}
+            hiddenLabels={hiddenLabels}
+            hiddenTypes={hiddenTypes}
+            onToggleLabel={(n) => setHiddenLabels((h) => toggle(h, n))}
+            onToggleType={(n) => setHiddenTypes((h) => toggle(h, n))}
+          />
+        )}
+        <div className="panel-section help small muted">
+          <p>Drag to pan, scroll to zoom, drag a node to move it.</p>
+          <p>Click for details; double-click a node to expand its neighbours.</p>
+        </div>
+      </nav>
+      {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} aria-hidden />}
+
+      <main className="stage">
+        <GraphCanvas
+          ref={canvas}
+          graph={graph}
+          hiddenLabels={hiddenLabels}
+          hiddenTypes={hiddenTypes}
+          highlight={highlight}
+          onSelectNode={(id) => {
+            setSelection(id ? { kind: "node", id } : null);
+            if (!id) setHighlight(null);
+          }}
+          onSelectEdge={(id) => setSelection({ kind: "edge", id })}
+          onExpand={(id) => void expand(id)}
+        />
+        <Toolbar
+          disabled={empty}
+          onZoomIn={() => canvas.current?.zoom(1.25)}
+          onZoomOut={() => canvas.current?.zoom(0.8)}
+          onFit={() => canvas.current?.fit()}
+          onRelayout={() => canvas.current?.relayout()}
+          onReset={() => overview.data && loadOverview(overview.data)}
+          onExport={exportPng}
+        />
+        {overview.data?.truncated && (
+          <p className="banner">
+            Large run: showing {overview.data.nodes.length.toLocaleString()} of{" "}
+            {overview.data.total_nodes?.toLocaleString()} nodes. Search or expand to see more.
+          </p>
+        )}
+        {highlight && (
+          <button type="button" className="banner banner-action" onClick={() => setHighlight(null)}>
+            Showing dependents · clear highlight
+          </button>
+        )}
+        {(loading || loadError || (empty && !loading)) && (
+          <div className="overlay" role="status">
+            {loading && <p>Loading graph…</p>}
+            {!loading && loadError && (
+              <div className="error-box">
+                <p>Could not load the graph.</p>
+                <p className="small">{(loadError as Error).message}</p>
+                <button type="button" onClick={() => void runs.refetch().then(() => overview.refetch())}>
+                  Retry
+                </button>
+              </div>
+            )}
+            {!loading && !loadError && empty && <p className="muted">No nodes in this run.</p>}
+          </div>
+        )}
+        <div className="notices" aria-live="assertive">
+          {notices.map((n) => (
+            <p key={n.id} className={`notice notice-${n.kind}`}>
+              {n.text}
+            </p>
+          ))}
+        </div>
+      </main>
+
+      {selection && runId && (
+        <DetailsPanel
+          runId={runId}
+          selection={selection}
+          graph={graph}
+          busy={busy}
+          onExpand={(id, dir) => void expand(id, dir)}
+          onDependents={(id) => void showDependents(id)}
+          onRemove={(id) => {
+            setGraph((g) => removeNodes(g, [id]));
+            setSelection(null);
+          }}
+          onSelectNode={(id) => {
+            setSelection({ kind: "node", id });
+            canvas.current?.focus(id);
+          }}
+          onClose={() => setSelection(null)}
+        />
+      )}
+    </div>
+  );
+}

@@ -23,9 +23,15 @@ embed = [
     "torch>=2.6",
     "sentence-transformers>=3.0",
 ]
+# graph viewer (src/depgraph_viz, web/). Install with `uv sync --extra viz`.
+viz = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+]
 
 [project.scripts]
 depgraph = "depgraph.cli:main"
+depgraph-viz = "depgraph_viz.__main__:main"
 
 [dependency-groups]
 dev = [
@@ -41,13 +47,13 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/depgraph"]
+packages = ["src/depgraph", "src/depgraph_viz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
 [tool.coverage.run]
-source = ["depgraph"]
+source = ["depgraph", "depgraph_viz"]
 branch = true
 
 [tool.coverage.report]
@@ -66,12 +72,12 @@ line-ending = "lf"  # matches .gitattributes (eol=lf)
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["depgraph"]
+known-first-party = ["depgraph", "depgraph_viz"]
 
 [tool.mypy]
 python_version = "3.11"
 mypy_path = "src"
-packages = ["depgraph"]
+packages = ["depgraph", "depgraph_viz"]
 check_untyped_defs = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

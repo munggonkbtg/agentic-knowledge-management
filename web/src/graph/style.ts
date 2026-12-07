@@ -1,0 +1,105 @@
+import type cytoscape from "cytoscape";
+
+// Okabe-Ito colours: distinguishable with the common colour-vision deficiencies, readable on light and dark.
+export const LABEL_COLORS: Record<string, string> = {
+  Document: "#0072B2",
+  Section: "#009E73",
+};
+export const TYPE_COLORS: Record<string, string> = {
+  CONTAINS: "#8C8C8C",
+  REFERENCES: "#56B4E9",
+  RELATED: "#E69F00",
+  DEPENDS: "#D55E00",
+};
+const FALLBACK = "#CC79A7";
+
+export const labelColor = (label: string): string => LABEL_COLORS[label] ?? FALLBACK;
+export const typeColor = (type: string): string => TYPE_COLORS[type] ?? FALLBACK;
+
+/** Edge types drawn without an arrow (stored with `directed: false`). */
+export const UNDIRECTED_TYPES = new Set(["RELATED"]);
+
+export interface Theme {
+  text: string;
+  textHalo: string;
+  selection: string;
+}
+
+export function readTheme(): Theme {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  return { text: v("--fg", "#1f2328"), textHalo: v("--bg", "#ffffff"), selection: v("--accent", "#6c5ce7") };
+}
+
+export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
+  const labelRules = Object.entries(LABEL_COLORS).map(([label, color]) => ({
+    selector: `node[label = "${label}"]`,
+    style: { "background-color": color },
+  }));
+  const typeRules = Object.entries(TYPE_COLORS).map(([type, color]) => ({
+    selector: `edge[type = "${type}"]`,
+    style: { "line-color": color, "target-arrow-color": color },
+  }));
+  return [
+    {
+      selector: "node",
+      style: {
+        "background-color": FALLBACK,
+        width: 22,
+        height: 22,
+        label: "data(short)",
+        color: theme.text,
+        "font-size": 10,
+        "font-family": "Inter, system-ui, sans-serif",
+        "text-valign": "bottom",
+        "text-margin-y": 4,
+        "text-outline-color": theme.textHalo,
+        "text-outline-width": 2,
+        "min-zoomed-font-size": 7,
+        "border-width": 0,
+        "overlay-opacity": 0,
+      },
+    },
+    {
+      selector: 'node[label = "Document"]',
+      style: { shape: "round-rectangle", width: 34, height: 34, "font-size": 12, "font-weight": 600 },
+    },
+    ...labelRules,
+    {
+      selector: "edge",
+      style: {
+        width: 1.6,
+        "line-color": FALLBACK,
+        "curve-style": "bezier",
+        "target-arrow-shape": "triangle",
+        "target-arrow-color": FALLBACK,
+        "arrow-scale": 0.8,
+        opacity: 0.75,
+        "overlay-opacity": 0,
+      },
+    },
+    ...typeRules,
+    { selector: "edge[!directed]", style: { "target-arrow-shape": "none" } },
+    { selector: 'edge[type = "DEPENDS"]', style: { width: 2.6, opacity: 0.95 } },
+    { selector: 'edge[type = "RELATED"]', style: { "line-style": "dashed", "line-dash-pattern": [6, 4] } },
+    {
+      selector: "node:selected",
+      style: { "border-width": 4, "border-color": theme.selection, "border-opacity": 1 },
+    },
+    {
+      selector: "edge:selected",
+      style: { width: 4, opacity: 1, label: "data(type)", "font-size": 9, color: theme.text,
+        "text-background-color": theme.textHalo, "text-background-opacity": 1, "text-background-padding": "2px" },
+    },
+    { selector: ".hidden", style: { display: "none" } },
+    { selector: ".faded", style: { opacity: 0.12 } },
+    { selector: "node.dep-centre", style: { "border-width": 4, "border-color": TYPE_COLORS.DEPENDS } },
+    { selector: "node.dep-direct", style: { "border-width": 3, "border-color": TYPE_COLORS.DEPENDS, "border-style": "solid" } },
+    { selector: "node.dep-two", style: { "border-width": 3, "border-color": TYPE_COLORS.DEPENDS, "border-style": "dashed" } },
+  ];
+}
+
+/** Node label on the canvas: the last heading, shortened. */
+export function shortTitle(title: string, max = 28): string {
+  return title.length > max ? `${title.slice(0, max - 1)}…` : title;
+}

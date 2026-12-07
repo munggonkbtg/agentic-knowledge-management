@@ -346,6 +346,19 @@ Each item says who decided it. Anything not listed follows the plan as written.
     say "no docs/ folder"), a `docs/` without `.md` files says "no .md files under ..." (it used to say "no documents
     in scope"), and a file that cannot be read stops with "cannot read <file>" and exit 2 (it used to give a traceback).
 
+64. **Graph viewer: separate read-only package `depgraph_viz` + React frontend in `web/`** (user decision,
+    2026-12-07). The user wants to explore G5's graphs in a web app (zoom/pan/drag, colours per label and type,
+    properties on click, search, filter, expand). Stack chosen by the user: FastAPI + React/TypeScript (Vite,
+    Cytoscape.js with fcose, TanStack Query). The backend lives in `src/depgraph_viz/`, not in `depgraph`, because
+    `depgraph` holds only the CLI, the stages, `core/` and `shared/` (#61, #62); it reuses `load_credentials` and
+    `EDGE_TYPES` from `shared/neo4j_store.py`, and nothing in `depgraph` imports it. It only reads: fixed,
+    parameterised Cypher scoped by `$run_id` (a test fails on any write clause), relationship types and labels
+    checked against the schema before use, capped limits, READ routing. There is no free-form Cypher endpoint
+    (Neo4j Browser exists for that). Credentials stay on the server (`.env`). Default bind 127.0.0.1:8765 (8000 is
+    the LLM server's port in `config/*.yaml`). Large runs open as their Document nodes when a run has more than
+    300 nodes. FastAPI/uvicorn are the optional extra `viz`. npm 10 cannot resolve vitest 4's optional peers, so
+    `web/.npmrc` sets `legacy-peer-deps`. Guide: `viz/README.md`.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

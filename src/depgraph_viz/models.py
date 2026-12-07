@@ -1,0 +1,67 @@
+"""API response shapes. web/src/api/types.ts mirrors these; change both together."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+class GraphNode(BaseModel):
+    id: str
+    label: str  # Document | Section (the node_type property, which equals the Neo4j label)
+    doc_id: str | None = None
+    title: str  # last heading of heading_path, or the id
+    heading_path: list[str] = Field(default_factory=list)
+    order: int | None = None
+    n_tokens: int | None = None
+    preview: str = ""
+
+
+class GraphEdge(BaseModel):
+    id: str
+    type: str
+    source: str
+    target: str
+    props: dict[str, Any] = Field(default_factory=dict)
+
+
+class GraphPayload(BaseModel):
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    truncated: bool = False  # True when the node set was capped; the client can search / expand for the rest
+    total_nodes: int | None = None  # nodes matching the request before the cap (overview only)
+
+
+class RunInfo(BaseModel):
+    run_id: str
+    nodes: int
+
+
+class SchemaInfo(BaseModel):
+    run_id: str
+    labels: dict[str, int]
+    types: dict[str, int]
+
+
+class SearchHit(BaseModel):
+    node: GraphNode
+    matched: Literal["heading", "id", "text"]
+
+
+class NodeDetail(BaseModel):
+    node: GraphNode
+    properties: dict[str, Any]
+    degree: dict[str, int]
+
+
+class Dependents(BaseModel):
+    node_id: str
+    direct: list[str]
+    two_hop: list[str]
+    graph: GraphPayload
+
+
+class Health(BaseModel):
+    status: Literal["ok", "degraded"]
+    neo4j: bool

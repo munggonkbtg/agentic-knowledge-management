@@ -1,0 +1,265 @@
+"""Graph viewer (src/depgraph_viz): queries, serialisation, repository and HTTP API, without Neo4j.
+
+The repository is driven by a FakeReader that answers each query constant with canned rows; the API is driven
+through FastAPI's TestClient with that repository injected (no driver is opened).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from depgraph_viz import queries as q  # noqa: E402
+from depgraph_viz.app import create_app  # noqa: E402
+from depgraph_viz.db import DatabaseUnavailable, QueryFailed  # noqa: E402
+from depgraph_viz.repository import GraphRepository  # noqa: E402
+from depgraph_viz.serialize import degree, props, to_edge, to_node  # noqa: E402
+from depgraph_viz.settings import Settings  # noqa: E402
+
+RUN = "dev-pods-01"
+DOC = "content/en/docs/concepts/workloads/pods/_index.md"
+SEC = DOC + "#_intro"
+SEC2 = DOC + "#pod-update-and-replacement"
+
+
+def node(node_id: str, node_type: str = "Section", heading: list[str] | None = None) -> dict[str, Any]:
+    return {
+        "node_id": node_id,
+        "node_type": node_type,
+        "doc_id": DOC,
+        "heading_path": heading if heading is not None else ["Pods", node_id.split("#")[-1]],
+        "order": 1,
+        "n_tokens": 42,
+        "preview": "A Pod is ...",
+    }
+
+
+def edge(etype: str, source: str, target: str, **attrs: Any) -> dict[str, Any]:
+    return {
+        "id": f"{etype}-{source}-{target}",
+        "type": etype,
+        "source": source,
+        "target": target,
+        "props": {"edge_id": "x", "edge_type": etype, "run_id": RUN, "method": "m", **attrs},
+    }
+
+
+class FakeReader:
+    def __init__(self, answers: dict[str, Any]) -> None:
+        self.answers = answers
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def read(self, query: str, **params: Any) -> list[dict[str, Any]]:
+        self.calls.append((query, params))
+        a = self.answers.get(query, [])
+        if isinstance(a, Exception):
+            raise a
+        return a(params) if callable(a) else a
+
+    def params_of(self, query: str) -> dict[str, Any]:
+        return next(p for qq, p in self.calls if qq == query)
+
+
+SETTINGS = Settings(static_dir=__import__("pathlib").Path("does-not-exist"))
+
+
+def repo(answers: dict[str, Any]) -> tuple[GraphRepository, FakeReader]:
+    r = FakeReader(answers)
+    return GraphRepository(r, SETTINGS), r
+
+
+# ---------------------------------------------------------------- queries
+
+
+WRITE = re.compile(r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|LOAD\s+CSV|CALL)\b", re.IGNORECASE)
+
+
+@pytest.mark.parametrize("query", q.ALL_QUERIES)
+def test_queries_are_read_only_and_parameterised(query: str) -> None:
+    assert not WRITE.search(query), query
+    if query is not q.RUNS:
+        assert "$run_id" in query  # every query except the run list is scoped to one run
+
+
+def test_validate_types_and_labels() -> None:
+    assert q.validate_types(None) == ["CONTAINS", "REFERENCES", "RELATED", "DEPENDS"]
+    assert q.validate_types(["DEPENDS", "CONTAINS", "DEPENDS"]) == ["CONTAINS", "DEPENDS"]
+    assert q.validate_labels(["Section"]) == ["Section"]
+    with pytest.raises(q.InvalidFilter):
+        q.validate_types(["CONTAINS", "FOO]->() DETACH DELETE n //"])
+    with pytest.raises(q.InvalidFilter):
+        q.validate_labels(["Person"])
+
+
+# ---------------------------------------------------------------- serialise
+
+
+def test_to_node_title_and_defaults() -> None:
+    n = to_node(node(SEC, heading=["Pods", "Intro"]))
+    assert (n.id, n.label, n.title, n.n_tokens) == (SEC, "Section", "Intro", 42)
+    bare = to_node({"node_id": DOC})
+    assert (bare.title, bare.label, bare.heading_path, bare.preview) == (DOC, "Node", [], "")
+
+
+def test_to_edge_drops_run_level_props_and_unsafe_floats() -> None:
+    e = to_edge(edge("RELATED", SEC, SEC2, cosine=float("nan"), rank_source=1))
+    assert e.props == {"cosine": None, "method": "m", "rank_source": 1}
+    assert props({"b": [1.0, float("inf")], "a": complex(1, 2)}) == {"a": "(1+2j)", "b": [1.0, None]}
+    assert degree([["RELATED", 3], ["CONTAINS", 1]]) == {"CONTAINS": 1, "RELATED": 3}
+
+
+# ---------------------------------------------------------------- repository
+
+
+def test_overview_small_run_returns_everything() -> None:
+    r, fake = repo(
+        {
+            q.COUNT_NODES: [{"n": 3}],
+            q.NODES: [{"node": node(DOC, "Document")}, {"node": node(SEC)}, {"node": node(SEC2)}],
+            q.EDGES_AMONG: [{"edge": edge("CONTAINS", DOC, SEC)}],
+        }
+    )
+    g = r.overview(RUN, ["Document", "Section"], ["CONTAINS"], 300)
+    assert [n.id for n in g.nodes] == [DOC, SEC, SEC2]
+    assert [e.type for e in g.edges] == ["CONTAINS"]
+    assert (g.truncated, g.total_nodes) == (False, 3)
+    assert fake.params_of(q.NODES)["labels"] == ["Document", "Section"]
+    assert fake.params_of(q.EDGES_AMONG)["ids"] == [DOC, SEC, SEC2]
+
+
+def test_overview_large_run_falls_back_to_documents() -> None:
+    r, fake = repo({q.COUNT_NODES: [{"n": 5000}], q.NODES: [{"node": node(DOC, "Document")}]})
+    g = r.overview(RUN, ["Document", "Section"], ["REFERENCES"], 300)
+    assert fake.params_of(q.NODES)["labels"] == ["Document"]
+    assert (g.truncated, g.total_nodes, len(g.nodes)) == (True, 5000, 1)
+
+
+def test_neighbours_marks_truncation_and_dedupes() -> None:
+    r, fake = repo(
+        {
+            q.NODES_BY_ID: [{"node": node(SEC)}],
+            q.NEIGHBOURS["out"]: [
+                {"node": node(SEC2), "edge": edge("RELATED", SEC, SEC2)},
+                {"node": node(SEC2), "edge": edge("DEPENDS", SEC, SEC2)},
+                {"node": node(DOC, "Document"), "edge": edge("CONTAINS", DOC, SEC)},
+            ],
+            q.EDGES_AMONG: [{"edge": edge("RELATED", SEC, SEC2)}],
+        }
+    )
+    g = r.neighbours(RUN, SEC, ["Document", "Section"], ["RELATED", "DEPENDS"], "out", limit=2)
+    assert [n.id for n in g.nodes] == [SEC, SEC2]
+    assert g.truncated is True
+    assert fake.params_of(q.NEIGHBOURS["out"])["limit"] == 3
+
+
+def test_node_and_dependents_not_found() -> None:
+    from depgraph_viz.repository import NotFound
+
+    r, _ = repo({})
+    with pytest.raises(NotFound):
+        r.node(RUN, "nope")
+    with pytest.raises(NotFound):
+        r.neighbours(RUN, "nope", ["Section"], ["RELATED"], "both", 10)
+    with pytest.raises(NotFound):
+        r.dependents(RUN, "nope")
+
+
+def test_dependents_collects_both_hops() -> None:
+    r, fake = repo(
+        {
+            q.NODES_BY_ID: lambda p: [{"node": node(i)} for i in p["ids"]],
+            q.DEPENDENTS: [{"direct": [SEC2], "two_hop": [DOC]}],
+            q.EDGES_AMONG: [{"edge": edge("DEPENDS", SEC2, SEC)}],
+        }
+    )
+    d = r.dependents(RUN, SEC)
+    assert (d.direct, d.two_hop) == ([SEC2], [DOC])
+    assert [n.id for n in d.graph.nodes] == [SEC, SEC2, DOC]
+    assert [c for c in fake.calls if c[0] == q.EDGES_AMONG][0][1]["types"] == ["DEPENDS"]
+
+
+def test_schema_unknown_run() -> None:
+    from depgraph_viz.repository import NotFound
+
+    r, _ = repo({q.SCHEMA_LABELS: []})
+    with pytest.raises(NotFound):
+        r.schema("missing")
+
+
+# ---------------------------------------------------------------- HTTP API
+
+
+def client(answers: dict[str, Any]) -> tuple[TestClient, FakeReader]:
+    r, fake = repo(answers)
+    return TestClient(create_app(SETTINGS, repository=r)), fake
+
+
+def test_api_graph_and_headers() -> None:
+    c, _ = client({q.COUNT_NODES: [{"n": 1}], q.NODES: [{"node": node(DOC, "Document")}]})
+    res = c.get("/api/graph", params={"run_id": RUN})
+    assert res.status_code == 200
+    assert res.json()["nodes"][0]["id"] == DOC
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert "default-src 'self'" in res.headers["content-security-policy"]
+    assert res.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize(
+    "path,params",
+    [
+        ("/api/graph", {"run_id": RUN, "types": "FOO"}),
+        ("/api/graph", {"run_id": RUN, "labels": "Person"}),
+        ("/api/graph", {"run_id": RUN, "limit": 999999}),
+        ("/api/graph", {"run_id": RUN, "limit": 0}),
+        ("/api/graph", {}),
+        ("/api/search", {"run_id": RUN, "q": "x"}),
+        ("/api/neighbours", {"run_id": RUN, "node_id": SEC, "direction": "sideways"}),
+    ],
+)
+def test_api_rejects_bad_input(path: str, params: dict[str, Any]) -> None:
+    c, fake = client({})
+    assert c.get(path, params=params).status_code == 422
+    assert fake.calls == []  # nothing reached Neo4j
+
+
+def test_api_node_id_with_slash_and_hash() -> None:
+    c, fake = client({q.NODE_DETAIL: [{"node": node(SEC), "props": {"text": "full"}, "degree": [["CONTAINS", 1]]}]})
+    res = c.get("/api/node", params={"run_id": RUN, "node_id": SEC})
+    assert res.status_code == 200
+    assert res.json()["properties"] == {"text": "full"}
+    assert fake.params_of(q.NODE_DETAIL)["node_id"] == SEC
+
+
+def test_api_error_mapping() -> None:
+    c, _ = client({q.RUNS: DatabaseUnavailable("Neo4j is not reachable"), q.SCHEMA_LABELS: QueryFailed("bad")})
+    assert c.get("/api/runs").status_code == 503
+    assert c.get("/api/schema", params={"run_id": RUN}).status_code == 502
+    assert c.get("/api/node", params={"run_id": RUN, "node_id": "nope"}).status_code == 404
+
+
+def test_api_search_lowercases() -> None:
+    c, fake = client({q.SEARCH: [{"node": node(SEC), "matched": "heading"}]})
+    res = c.get("/api/search", params={"run_id": RUN, "q": "  Init Container "})
+    assert res.status_code == 200 and res.json()[0]["matched"] == "heading"
+    assert fake.params_of(q.SEARCH)["q"] == "init container"
+
+
+def test_health_without_database() -> None:
+    c, _ = client({})
+    assert c.get("/api/health").json() == {"status": "degraded", "neo4j": False}
+
+
+def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEPGRAPH_VIZ_PORT", "9001")
+    monkeypatch.setenv("DEPGRAPH_VIZ_MAX_NODES", "50")
+    s = Settings.from_env()
+    assert (s.port, s.max_nodes, s.host) == (9001, 50, "127.0.0.1")
+    monkeypatch.setenv("DEPGRAPH_VIZ_PORT", "abc")
+    with pytest.raises(ValueError):
+        Settings.from_env()

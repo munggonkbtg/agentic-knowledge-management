@@ -101,6 +101,18 @@ outputs match their inputs, and every LLM answer is cached in `cache/llm.sqlite`
 
 Other command: `ingest --dataset <folder> [--out <dir>]` (raw markdown → corpus only). See `uv run depgraph --help`.
 
+### Graph viewer
+
+After G5, explore a run in the browser (read-only; zoom, filter, search, expand, properties on click):
+
+```
+uv sync --extra viz
+cd web && npm ci && npm run build && cd ..
+uv run depgraph-viz            # http://127.0.0.1:8765
+```
+
+Setup, API and security notes: [`viz/README.md`](viz/README.md).
+
 ## Pipeline stages (G0–G5)
 
 ```
