@@ -379,6 +379,13 @@ Each item says who decided it. Anything not listed follows the plan as written.
     dependencies (a few MB for every install); uvicorn, only needed to serve locally, stays in `viz`. The Vercel
     bundle now also carries the pipeline's base packages (transformers, numpy; no torch). A test keeps FastAPI in
     the base dependencies.
+67. **Vercel: the frontend is the app's StaticFiles mount (`web/dist`), not `public/`** (user decision, 2026-12-07).
+    With FastAPI installed the second deploy served the API (`/api/health` ok, Neo4j reachable) but `/` and
+    `/assets/*` were FastAPI 404s: the `public/` folder written by the build was not served. Vercel's FastAPI preset
+    promotes the files of the app's own `StaticFiles` mounts to its CDN, so the build now runs the normal
+    `npm run build` into `web/dist`, which `create_app` already mounts at `/`; the `build:vercel` script is gone.
+    `web/dist` stays in the function bundle (only `web/node_modules` and `web/src` are excluded), so the app can serve
+    the files itself if the CDN does not.
 
 ## Observations to carry forward
 

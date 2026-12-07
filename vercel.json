@@ -1,9 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm --prefix web ci && npm --prefix web run build:vercel",
+  "buildCommand": "npm --prefix web ci && npm --prefix web run build",
   "functions": {
     "index.py": {
-      "excludeFiles": "{web/**,public/**,tests/**,docs/**,model_check/**,data/**,prompts/**,config/**,cache/**,output/**,runs/**,stats/**,uv.lock}"
+      "excludeFiles": "{web/node_modules/**,web/src/**,tests/**,docs/**,model_check/**,data/**,prompts/**,config/**,cache/**,output/**,runs/**,stats/**,uv.lock}"
     }
   },
   "headers": [

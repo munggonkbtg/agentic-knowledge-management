@@ -2,8 +2,9 @@
 
 Vercel looks for a top-level `app` in a root-level `index.py`. Locally, keep using `uv run depgraph-viz`.
 
-On Vercel the built frontend is in `public/` (served by Vercel's CDN, not by this app) and the Neo4j credentials
-are project environment variables: `load_credentials` falls back to os.environ when there is no `.env` file.
+The build (vercel.json) writes the frontend to `web/dist`, which `create_app` mounts as StaticFiles; Vercel's
+FastAPI preset finds that mount and serves the files from its CDN (decision 67). The Neo4j credentials are project
+environment variables: `load_credentials` falls back to os.environ when there is no `.env` file.
 """
 
 from __future__ import annotations

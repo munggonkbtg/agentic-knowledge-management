@@ -56,6 +56,5 @@ dist/
 web/node_modules/
 web/dist/
 web/*.tsbuildinfo
-# Vercel build output of web/ (vercel.json) and the Vercel CLI's project link
-public/
+# the Vercel CLI's project link
 .vercel/
