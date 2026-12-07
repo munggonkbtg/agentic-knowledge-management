@@ -15,6 +15,9 @@ dependencies = [
     "numpy>=1.26",
     "markdown-it-py>=4.3,<5",
     "tiktoken>=0.14,<0.15",
+    # graph viewer (src/depgraph_viz). A base dependency, not part of the `viz` extra, because Vercel installs only
+    # the base dependencies from uv.lock (decision 66).
+    "fastapi>=0.115",
 ]
 
 [project.optional-dependencies]
@@ -23,9 +26,8 @@ embed = [
     "torch>=2.6",
     "sentence-transformers>=3.0",
 ]
-# graph viewer (src/depgraph_viz, web/). Install with `uv sync --extra viz`.
+# local server for the graph viewer (`depgraph-viz`). Install with `uv sync --extra viz`.
 viz = [
-    "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
 ]
 

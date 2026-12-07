@@ -13,7 +13,7 @@ from pathlib import Path
 
 _SRC = Path(__file__).resolve().parent / "src"
 if str(_SRC) not in sys.path:
-    sys.path.insert(0, str(_SRC))  # src layout: Vercel installs requirements.txt, not this project
+    sys.path.insert(0, str(_SRC))  # src layout: Vercel installs the dependencies, not this project
 
 from depgraph_viz.app import create_app  # noqa: E402
 

@@ -148,7 +148,7 @@ The repository deploys as one Vercel project (decision 65 in `docs/decisions.md`
 | file | role |
 | --- | --- |
 | `index.py` | entrypoint: the FastAPI `app` (`create_app()` with `src/` on the path) |
-| `requirements.txt` | the viewer's runtime packages only, pinned to `uv.lock` |
+| `pyproject.toml` / `uv.lock` | Vercel installs the base dependencies from `uv.lock` (FastAPI is one of them; no extras, so no torch) |
 | `vercel.json` | builds `web/` into `public/` (served by Vercel's CDN), keeps tests and data out of the function, security headers for the static files |
 
 Before the first deploy:
@@ -165,10 +165,9 @@ Before the first deploy:
 Then import the GitHub repository in Vercel with the root directory as the project root (Framework Preset: FastAPI
 if it is not detected), or from a terminal: `npx vercel` (preview) and `npx vercel --prod`.
 
-Check the first build log: the Python step must install from `requirements.txt` (four packages). Vercel's docs do
-not say which file wins when `pyproject.toml` also exists; if the log shows the pipeline's packages (transformers,
-numpy) and the function fails with `No module named 'fastapi'`, report it. After the deploy,
-`/api/health` should answer `{"status": "ok", "neo4j": true}`.
+The build log shows `Installing required dependencies from uv.lock` and then the `build:vercel` frontend build.
+After the deploy, `/api/health` should answer `{"status": "ok", "neo4j": true}`. Environment variables added after
+a deploy take effect only after a redeploy.
 
 Locally, `uv run depgraph-viz` is unchanged. To try the Vercel layout: `npm --prefix web run build:vercel`, then
 `uv run --extra viz uvicorn index:app` (the frontend in `public/` is not served this way; on Vercel the CDN serves it).

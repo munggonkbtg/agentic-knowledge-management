@@ -268,9 +268,8 @@ def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_vercel_config_matches_app() -> None:
-    """vercel.json repeats the app's CSP for CDN-served files; requirements.txt pins what uv.lock pins."""
+    """vercel.json repeats the app's CSP for CDN-served files."""
     import json
-    import tomllib
 
     from depgraph_viz.app import CSP
 
@@ -278,7 +277,11 @@ def test_vercel_config_matches_app() -> None:
     headers = {h["key"]: h["value"] for rule in cfg["headers"] for h in rule["headers"]}
     assert headers["Content-Security-Policy"] == CSP
 
-    locked = {p["name"]: p["version"] for p in tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))["package"]}
-    lines = (REPO / "requirements.txt").read_text(encoding="utf-8").splitlines()
-    pins = dict(line.split("==") for line in lines if line and not line.startswith("#"))
-    assert pins and all(locked.get(name) == version for name, version in pins.items()), pins
+
+def test_viewer_runtime_is_in_base_dependencies() -> None:
+    """Vercel installs only the base dependencies from uv.lock (decision 66), so FastAPI must be one of them."""
+    import tomllib
+
+    deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    names = {re.split(r"[<>=!~\[ ]", d, maxsplit=1)[0] for d in deps}
+    assert {"fastapi", "neo4j", "pydantic", "python-dotenv"} <= names

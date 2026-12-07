@@ -359,7 +359,7 @@ Each item says who decided it. Anything not listed follows the plan as written.
     300 nodes. FastAPI/uvicorn are the optional extra `viz`. npm 10 cannot resolve vitest 4's optional peers, so
     `web/.npmrc` sets `legacy-peer-deps`. Guide: `viz/README.md`.
 
-65. **Graph viewer on Vercel: root `index.py`, slim `requirements.txt`, `vercel.json`** (user decision, 2026-12-07).
+65. **Graph viewer on Vercel: root `index.py`, slim `requirements.txt`, `vercel.json`** (requirements.txt replaced by #66) (user decision, 2026-12-07).
     The user wants the viewer deployable on Vercel. Vercel's Python runtime finds a top-level `app` in a root-level
     `index.py`, which puts `src/` on `sys.path` and calls `create_app()`; nothing in `depgraph_viz` changed except a
     comment. `requirements.txt` pins only what the viewer imports (fastapi, neo4j, pydantic, python-dotenv, 17 MB
@@ -371,6 +371,14 @@ Each item says who decided it. Anything not listed follows the plan as written.
     Deployment Protection and a read-only Neo4j user before deploying. Not verified on Vercel itself: which file
     Vercel installs when both `pyproject.toml` and `requirements.txt` exist (its docs do not say); the first build
     log must show `requirements.txt`. Guide: `viz/README.md`, "Deploy on Vercel".
+66. **FastAPI is a base dependency; `requirements.txt` removed** (user decision, 2026-12-07). The first Vercel
+    deploy showed `Installing required dependencies from uv.lock`: with `pyproject.toml` present Vercel ignores
+    `requirements.txt` and installs the base dependencies only, without extras. FastAPI was in the `viz` extra, so
+    the function failed to import (500 `FUNCTION_INVOCATION_FAILED` on every path) and Vercel's FastAPI static-file
+    collection, which imports the app, failed too, so `public/` was not served. FastAPI moves to the base
+    dependencies (a few MB for every install); uvicorn, only needed to serve locally, stays in `viz`. The Vercel
+    bundle now also carries the pipeline's base packages (transformers, numpy; no torch). A test keeps FastAPI in
+    the base dependencies.
 
 ## Observations to carry forward
 

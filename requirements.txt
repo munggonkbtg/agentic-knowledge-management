@@ -1,7 +1,0 @@
-# Runtime dependencies of the graph viewer on Vercel (index.py, viz/README.md "Deploy on Vercel").
-# Only what src/depgraph_viz imports; the pipeline's dependencies stay in pyproject.toml (uv sync).
-# Versions match uv.lock.
-fastapi==0.165.2
-neo4j==6.4.1
-pydantic==2.14.4
-python-dotenv==1.2.4
