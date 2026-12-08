@@ -134,6 +134,18 @@ def test_masked_link_removed_before_lifting():
     assert (A + "#x/y", B + "#second") not in by_pair(res)
 
 
+def test_unmasked_sibling_link_to_the_masked_url_is_dropped_too():
+    """A sibling block in the masked link's section links the same URL: its Section text loses the link, so the
+    held-out pair A#x/y -> B#second must not come back through the sibling's dataset edge."""
+    sib = {**ref("sib", A + "#x/y#p2", B + "#second"), "evidence": {"raw_link": MASK["raw_link"]}}
+    other = {**ref("other", A + "#_intro#p1", B + "#second"), "evidence": {"raw_link": MASK["raw_link"]}}
+    res = build_structural(corpus(), [*dataset_edges(), sib, other], [MASK], [A, B], "r", lambda text: False)
+    assert res.counts["references_masked_sibling_removed"] == 1
+    assert (A + "#x/y", B + "#second") not in by_pair(res)
+    # a section that is not an ancestor of the masked link keeps its own link to the same URL
+    assert "other" in by_pair(res)[(A + "#_intro", B + "#second")].attrs["dataset_edge_ids"]
+
+
 def test_masked_link_removed_from_text_of_source_and_ancestors():
     res = build()
     nodes = {n.node_id: n for n in res.nodes}

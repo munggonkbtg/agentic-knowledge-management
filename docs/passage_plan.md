@@ -253,7 +253,7 @@ passage:
 
 1. `uv run pytest`, `ruff` และ `mypy` ผ่านทั้งหมด
 2. `nodes.jsonl` และ `edges_structural.jsonl` ของ `dev-pods-01` เหมือนเดิมทุก byte เทียบก่อนและหลัง
-3. กฎครอบคลุมผ่านทุก Section ใน `dev-pods-01` และใน `concepts/` — ผ่านแล้ว (2026-12-08, decision 74: 2,006 passages, ทุกการตรวจเป็น 0)
+3. กฎครอบคลุมผ่านทุก Section ใน `dev-pods-01` และใน `concepts/` — ผ่านแล้ว (2026-12-08, decisions 74-75: 1,997 passages, ทุกการตรวจเป็น 0)
 4. ไม่มี Passage ใดที่ `n_tokens_embed` เกิน `embedding.max_tokens`
 5. ไม่มี masked link เหลือในข้อความ Passage
 6. จำนวน node และ edge ที่อ่านกลับจาก Neo4j เท่ากับในไฟล์ และ check ของ G5 ผ่านทั้งหมด

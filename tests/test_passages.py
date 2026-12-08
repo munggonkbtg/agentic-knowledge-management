@@ -178,5 +178,31 @@ def test_coverage_accepts_a_block_repeating_the_heading_line():
     """Ingest can repeat the heading as a paragraph block (an HTML comment right above it, K8s `<!-- overview -->`)."""
     text = "## Model\n\nBody words."
     ps = run([block(1, "paragraph", "## Model"), block(2, "paragraph", "Body words.")])
-    assert coverage_ok(text, 2, ps)
-    assert not coverage_ok(text, 2, run([block(1, "paragraph", "## Other"), block(2, "paragraph", "Body words.")]))
+    assert coverage_ok(text, 2, ps, first_block="## Model")
+    # without that first block, a heading inside the passages is an error (text never holds the heading)
+    assert not coverage_ok(text, 2, ps)
+    assert not coverage_ok(text, 2, ps, first_block="Body words.")
+
+
+def test_split_pieces_rejoin_with_their_own_separator():
+    """Pieces of one split block that end up in one passage (here by the short-tail merge) keep the block's own
+    separator, so a table stays one table."""
+    rows = "\n".join(f"x{i} y" for i in range(11))  # 22 words, over max 20
+    ps = run([block(1, "table", rows)], target=10, max_tokens=20, min_tokens=3)
+    assert len(ps) == 2 and all(p.split_block for p in ps)
+    assert "\n\n" not in ps[1].text and ps[1].text.count("\n") == 5
+    assert "\n".join(p.text for p in ps) == rows
+
+
+def test_short_tail_measured_on_its_own_text():
+    """min_tokens counts the tail's own text, not the model prefix and special tokens every passage carries."""
+    from depgraph.shared.passages import pack_section
+
+    def with_overhead(text: str) -> int:  # like e5: "passage: " prefix plus special tokens
+        return words(text) + 5
+
+    blocks = [para(1, 14), para(2, 3)]  # 19 and 8 tokens with overhead; 22 together, over target 20
+    cfg = PassageConfig(target_tokens=20, max_tokens=40, min_tokens=4, heading_prefix=False)
+    assert len(pack_section(["S"], blocks, with_overhead, cfg, 40)) == 1  # tail text 3 < 4: merged
+    cfg3 = cfg.model_copy(update={"min_tokens": 3})
+    assert len(pack_section(["S"], blocks, with_overhead, cfg3, 40)) == 2  # 3 is not under 3: kept apart

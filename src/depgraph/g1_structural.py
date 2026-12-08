@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import statistics
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -36,8 +36,9 @@ from depgraph.shared.passages import PASSAGE_VERSION, build_passages, coverage_o
 from depgraph.shared.schemas import Edge, Node, OutOfScopeLink, Passage, edge_id
 
 # bump when the logic changes; part of the resume fingerprint
-# (v2: masked links out of text; v3: Passage nodes; v4: Document nodes without text)
-G1_VERSION = "g1-v5"
+# (v2: masked links out of text; v3: Passage nodes; v4: Document nodes without text; v5: passage masking and
+# coverage fixes; v6: sibling links of masked URLs dropped, passage-v2)
+G1_VERSION = "g1-v6"
 STRUCTURAL = ("document", "section")
 INTRO_SUFFIX = "#_intro"
 
@@ -103,7 +104,8 @@ def build_structural(
     nodes = _build_nodes(units, masks, scope, run_id, needs_truncation, c)
     node_ids = {n.node_id for n in nodes}
     out_edges = _build_contains(units, edges, node_ids, run_id, c)
-    groups, out_of_scope = _group_references(units, edges, scope, masked_ids, sections_by_doc, run_id, c)
+    siblings = masked_sibling_edge_ids(units, edges, masks) - masked_ids
+    groups, out_of_scope = _group_references(units, edges, scope, masked_ids, siblings, sections_by_doc, run_id, c)
     out_edges += _lift_references(units, groups, run_id, c)
     c["masks_total_in_dataset"] = len(masked_ids)
     return G1Result(nodes=nodes, edges=out_edges, out_of_scope=out_of_scope, counts=dict(c))
@@ -180,13 +182,15 @@ def _group_references(
     edges: list[dict],
     scope: set[str],
     masked_ids: set[str],
+    siblings: set[str],
     sections_by_doc: dict[str, list[dict]],
     run_id: str,
     c: Counter[str],
 ) -> tuple[dict[tuple[str, str], dict[str, Any]], list[OutOfScopeLink]]:
     """Dataset REFERENCES links from in-scope sources, lifted to (source section, target section) groups.
 
-    Masked links are dropped, links into documents outside the scope are returned as OutOfScopeLink, and links
+    Masked links are dropped, and so are their unmasked siblings (`masked_sibling_edge_ids`); links into documents
+    outside the scope are returned as OutOfScopeLink, and links
     within one section are dropped."""
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     out_of_scope: list[OutOfScopeLink] = []
@@ -199,6 +203,9 @@ def _group_references(
         c["references_dataset_in_scope_source"] += 1
         if e["edge_id"] in masked_ids:
             c["references_masked_removed"] += 1
+            continue
+        if e["edge_id"] in siblings:
+            c["references_masked_sibling_removed"] += 1
             continue
         tgt = units.get(e["target"])
         if tgt is None:
@@ -279,15 +286,35 @@ def section_blocks(
 
 
 def masked_hrefs_by_section(
-    units: Mapping[str, Mapping[str, Any]], masks: list[Mapping[str, Any]]
+    units: Mapping[str, Mapping[str, Any]],
+    masks: Sequence[Mapping[str, Any]],
+    key: Callable[[Mapping[str, Any]], str] | None = None,
 ) -> dict[str, set[str]]:
-    """{ancestor unit_id: hrefs of masks under it}. `masked_texts` removes every copy of a masked href from the
-    source's ancestors, so a sibling block that links the same URL loses that link in its Section's text too."""
+    """{ancestor unit_id: hrefs (or `key`) of masks under it}. `masked_texts` removes every copy of a masked href
+    from the source's ancestors, so a sibling block that links the same URL loses that link in its Section's text."""
     out: dict[str, set[str]] = defaultdict(set)
     for m in masks:
         if m["source_unit_id"] in units:
             for a in ancestors(units, m["source_unit_id"]):
-                out[a].add(mask_href(m))
+                out[a].add((key or mask_href)(m))
+    return out
+
+
+def masked_sibling_edge_ids(
+    units: Mapping[str, Mapping[str, Any]], edges: Sequence[Mapping[str, Any]], masks: Sequence[Mapping[str, Any]]
+) -> set[str]:
+    """Dataset REFERENCES edges that link a masked URL from a block of one of the mask source's ancestor sections
+    (or from such a section itself). Their Section text has lost the link, and keeping the edge would put the
+    held-out (source section, target section) pair back into the graph."""
+    by_section = masked_hrefs_by_section(units, masks, key=lambda m: str(m["raw_link"]))
+    out: set[str] = set()
+    for e in edges:
+        u = units.get(e["source"])
+        if e["edge_type"] != "REFERENCES" or u is None:
+            continue
+        holder = e["source"] if u["unit_type"] in STRUCTURAL else u.get("parent_id") or ""
+        if (e.get("evidence") or {}).get("raw_link") in by_section.get(holder, ()):
+            out.add(e["edge_id"])
     return out
 
 
@@ -388,7 +415,12 @@ def validate_passages(
         if (
             per_section.get(sid)
             if not blocks[sid]
-            else not coverage_ok(n.text or "", int(units[sid].get("heading_level") or 0), per_section.get(sid, []))
+            else not coverage_ok(
+                n.text or "",
+                int(units[sid].get("heading_level") or 0),
+                per_section.get(sid, []),
+                first_block=str(min(blocks[sid], key=lambda b: (b["order"], b["unit_id"]))["text"]),
+            )
         )
     ]
     over_max = [p.node_id for p in passages if p.n_tokens_embed > max_tokens]

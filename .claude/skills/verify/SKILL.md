@@ -27,7 +27,7 @@ scratch folder with `--out` where the command has it.
   and `g1`, then remove `data/docs/`, `output/data-01/` and `runs/data-01/` (data/ contents are git-ignored).
 - K8s folders: `../kms-dataset/kubernetes` (419 pages; dev_concepts.yaml, run.yaml) and `../kms-dataset/kubernetes_test`
   (the 6 pods pages; dev.yaml). Expected G1: dev-pods-01 6 documents / 69 sections / 22 REFERENCES / 9 masks,
-  0 out-of-scope links (95 unresolved at ingest); dev-concepts-01 109 / 1,254 / 528.
+  0 out-of-scope links (95 unresolved at ingest); dev-concepts-01 109 / 1,254 / 526 (528 before decision 75 dropped 6 sibling links of masked URLs).
 - G3 replay without calling the LLM server: set `llm.base_url` (or `LLM_BASE_URL` in the shell) to `http://127.0.0.1:9`;
   an uncached call then fails with exit 2 and the "cannot reach the LLM" message.
 - LLM endpoint check: `uv run depgraph --config <yaml> check-llm` (exit 0 ok, 2 not reachable / model not served).

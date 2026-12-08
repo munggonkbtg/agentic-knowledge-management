@@ -50,7 +50,8 @@ export default function App() {
   const canvas = useRef<GraphCanvasHandle>(null);
   const [runId, setRunId] = useState<string | null>(() => storage.get(RUN_KEY));
   const [graph, setGraph] = useState<GraphState>(emptyGraph);
-  // the graph as last rendered: a setGraph updater runs later, during render, so it cannot report what it added
+  // the graph as last rendered (expand also moves it on as soon as it merges): a setGraph updater runs later,
+  // during render, so it cannot report what it added
   const graphRef = useRef(graph);
   graphRef.current = graph;
   // Passages are hidden at first so the page-and-section picture reads as before (docs/passage_plan.md)
@@ -139,6 +140,11 @@ export default function App() {
   const expand = useCallback(
     async (id: string, direction: Direction = "both", focus = false) => {
       if (!runId) return;
+      // before the schema arrives there are no types or labels to send, so nothing is "hidden" yet
+      if (!schema.data) {
+        notify("info", "Still loading this run's schema; try again in a moment.");
+        return;
+      }
       if (visibleTypes.length === 0) {
         notify("info", "Every relationship type is hidden; turn one on to expand.");
         return;
@@ -150,7 +156,11 @@ export default function App() {
       setBusy(true);
       try {
         const payload = await api.neighbours(runId, id, visibleTypes, visibleLabels, direction);
-        const added = payload.nodes.filter((n) => !graphRef.current.nodes.has(n.id)).length;
+        // count against the graph including expands that finished but have not rendered yet, then move the ref on
+        // at once so an overlapping expand does not count the same nodes again
+        const merged = mergeGraph(graphRef.current, payload);
+        const added = merged.addedNodes.length;
+        graphRef.current = merged.graph;
         setGraph((g) => mergeGraph(g, payload).graph);
         if (payload.truncated) notify("info", "Showing the first 50 neighbours of this node.");
         else if (added === 0 && !focus) notify("info", "No new neighbours to add.");
@@ -161,7 +171,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [runId, visibleTypes, visibleLabels, notify],
+    [runId, schema.data, visibleTypes, visibleLabels, notify],
   );
 
   const showDependents = useCallback(

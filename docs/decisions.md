@@ -437,6 +437,19 @@ Each item says who decided it. Anything not listed follows the plan as written.
     heading as a paragraph block (1 section): coverage also accepts the passages equal to the whole Section text.
     Ingest is unchanged (it must match v0.2). G1 is `g1-v5`. concepts (dev_concepts.yaml scope): 2,006 passages,
     802 NEXT_PASSAGE, 37 blocks split, e5 tokens median 176 / max 508, 50 sections without a passage; all checks 0.
+75. **Code-review fixes to the Passage layer; chunker `passage-v2`** (/code-review, 2026-12-08; user: fix all).
+    (a) Masked links: a dataset REFERENCES link with the same `raw_link` as a mask, from a block of one of the
+    mask source's ancestor sections (or from such a section), is dropped like the masked link
+    (`references_masked_sibling_removed`); its Section text has already lost the link (#74), and keeping it put
+    the held-out (source section, target section) pair back into the graph. Links from other sections stay.
+    (b) `passage-v2`: pieces of one split block packed into one passage are joined with the separator they were
+    cut on (a line for list items, table rows and code lines), not a blank line, so a table stays one table;
+    `min_tokens` counts the tail's own text (the model's prefix and special tokens left out, as the heading path
+    already was). (c) Coverage accepts passages holding the heading line only when the section's first block is
+    that heading line (#74 c), not for every section. (d) Viewer: expand waits for the run's schema and counts
+    new nodes against the graph including overlapping expands. G1 is `g1-v6`. dev-pods-01 unchanged (22
+    REFERENCES, 132 passages). concepts: REFERENCES 528 -> 526 (6 sibling links), passages 2,006 -> 1,997, 793
+    NEXT_PASSAGE, e5 tokens median 176 / max 508; all checks 0. Aura still holds dev-pods-01 as `passage-v1`.
 
 ## Observations to carry forward
 

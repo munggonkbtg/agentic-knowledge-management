@@ -28,7 +28,8 @@ from depgraph.core.config import PassageConfig
 from depgraph.shared.files import sha256_text
 from depgraph.shared.schemas import Edge, Passage, edge_id
 
-PASSAGE_VERSION = "passage-v1"  # bump when the packing rules change; part of G1's fingerprint
+PASSAGE_VERSION = "passage-v2"  # bump when the packing rules change; part of G1's fingerprint
+# (v2: split pieces of one block rejoined with their own separator; min_tokens on the text alone)
 BLOCK_SEP = "\n\n"
 HEADING_SEP = " > "
 
@@ -41,6 +42,7 @@ class _Piece:
     unit_id: str
     text: str
     split: bool  # part of a block that was split
+    join: str = BLOCK_SEP  # separator before this piece when it follows a piece of the same split block
 
 
 Counter_ = Callable[[str], int]
@@ -52,7 +54,15 @@ def embed_input(heading_path: Sequence[str], text: str, heading_prefix: bool) ->
 
 
 def _join(pieces: Sequence[_Piece]) -> str:
-    return BLOCK_SEP.join(p.text for p in pieces)
+    """Pieces joined: blocks by a blank line, consecutive pieces of one split block by the separator they were cut
+    on (so a table or list packed back together stays one table or list)."""
+    out: list[str] = []
+    for i, p in enumerate(pieces):
+        if i:
+            prev = pieces[i - 1]
+            out.append(p.join if p.split and prev.split and prev.unit_id == p.unit_id else BLOCK_SEP)
+        out.append(p.text)
+    return "".join(out)
 
 
 # ---------------------------------------------------------------- splitting one block
@@ -82,28 +92,32 @@ def _fallback(text: str) -> tuple[list[str], str]:
     return list(text), ""
 
 
-def _fit(atoms: list[str], sep: str, fits: Callable[[str], bool], budget_fits: Callable[[str], bool]) -> list[str]:
+def _fit(
+    atoms: list[str], sep: str, fits: Callable[[str], bool], budget_fits: Callable[[str], bool]
+) -> list[tuple[str, str]]:
     """Pack atoms greedily into chunks that satisfy `budget_fits`; an atom that does not even satisfy `fits`
-    (the hard cap) is split further with `_fallback`."""
-    out: list[str] = []
+    (the hard cap) is split further with `_fallback`. Returns (chunk, separator that joins it to the chunk before)."""
+    out: list[tuple[str, str]] = []
     cur: list[str] = []
     for atom in atoms:
         if not fits(atom):
             if cur:
-                out.append(sep.join(cur))
+                out.append((sep.join(cur), sep))
                 cur = []
             sub, sub_sep = _fallback(atom)
             if len(sub) <= 1:  # one character over the cap: nothing smaller exists
-                out.append(atom)
+                out.append((atom, sep))
                 continue
-            out.extend(_fit(sub, sub_sep, fits, budget_fits))
+            inner = _fit(sub, sub_sep, fits, budget_fits)
+            out.append((inner[0][0], sep))  # the first chunk starts at an atom boundary
+            out.extend(inner[1:])
             continue
         if cur and not budget_fits(sep.join([*cur, atom])):
-            out.append(sep.join(cur))
+            out.append((sep.join(cur), sep))
             cur = []
         cur.append(atom)
     if cur:
-        out.append(sep.join(cur))
+        out.append((sep.join(cur), sep))
     return out
 
 
@@ -116,7 +130,7 @@ def split_block(
         return [_Piece(block["unit_id"], text, False)]
     atoms, sep = _atoms(str(block["unit_type"]), text)
     chunks = _fit(atoms, sep, fits, budget_fits)
-    return [_Piece(block["unit_id"], c, True) for c in chunks]
+    return [_Piece(block["unit_id"], c, True, j) for c, j in chunks]
 
 
 # ---------------------------------------------------------------- one section
@@ -176,7 +190,9 @@ def pack_section(
     if len(passages) >= 2:
         tail = passages[-1]
         merged = [*passages[-2], *tail]
-        if count_embed(_join(tail)) < cfg.min_tokens and fits(_join(merged)):
+        # the tail's own text: embedding tokens minus what every passage of this section carries anyway (heading
+        # path when `heading_prefix`, the model's prefix and special tokens)
+        if cost(_join(tail)) - cost("") < cfg.min_tokens and fits(_join(merged)):
             passages[-2:] = [merged]
     return passages
 
@@ -262,10 +278,17 @@ def section_body(section_text: str, heading_level: int) -> str:
     return section_text.split("\n", 1)[1] if "\n" in section_text else ""
 
 
-def coverage_ok(section_text: str, heading_level: int, passages: Sequence[Passage]) -> bool:
+def coverage_ok(
+    section_text: str, heading_level: int, passages: Sequence[Passage], first_block: str | None = None
+) -> bool:
     """The passages, joined, hold the section's own text: equal once whitespace is removed.
 
-    The whole text, heading line included, also counts: ingest sometimes repeats the heading as a paragraph block
-    (an HTML comment right above the heading, e.g. `<!-- overview -->` in K8s pages)."""
+    When the section's first block is its own heading line (ingest repeats the heading as a paragraph block after
+    an HTML comment right above it, e.g. `<!-- overview -->` in K8s pages), the whole text, heading included,
+    is what the passages must hold."""
     got = _squash("".join(p.text for p in passages))
-    return got == _squash(section_body(section_text, heading_level)) or got == _squash(section_text)
+    body = section_body(section_text, heading_level)
+    heading_line = section_text.split("\n", 1)[0]
+    if heading_level and first_block is not None and _squash(first_block) == _squash(heading_line):
+        body = section_text
+    return got == _squash(body)
