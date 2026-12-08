@@ -93,3 +93,18 @@ def test_batches_and_query_types():
         assert f"[e:{t}]" in load_edges_query(t) and "$run_id" in load_edges_query(t)
     with pytest.raises(ValueError):  # an explicit check, so it also holds under python -O
         load_edges_query("DROP")
+
+
+def test_select_edges_reads_passage_edges_with_contains(run_dir):
+    write(
+        run_dir / "edges_passage.jsonl",
+        [e("CONTAINS", "d#a", "d#a#psg1"), e("CONTAINS", "d#a", "d#a#psg2"), e("NEXT_PASSAGE", "d#a#psg1", "d#a#psg2")],
+    )
+    got = select_edges(RunLayout(run_dir), None, [0.90], [5])
+    assert {x["target"] for x in got["CONTAINS"]} == {"d#a", "d#a#psg1", "d#a#psg2"}
+    assert [(x["source"], x["target"]) for x in got["NEXT_PASSAGE"]] == [("d#a#psg1", "d#a#psg2")]
+
+
+def test_select_edges_without_passage_file(run_dir):
+    got = select_edges(RunLayout(run_dir), None, [0.90], [5])
+    assert got["NEXT_PASSAGE"] == [] and len(got["CONTAINS"]) == 1

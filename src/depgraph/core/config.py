@@ -13,7 +13,7 @@ from typing import Any
 
 import yaml
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from depgraph.core.errors import DepgraphError, SetupError
 from depgraph.core.layout import RunLayout
@@ -99,6 +99,16 @@ class DependsConfig(_Section):
     stop_max_rate: float = 0.10
 
 
+class PassageConfig(_Section):
+    """Passage nodes: each section's blocks packed into embedding-sized pieces (docs/passage_plan.md)."""
+
+    enabled: bool = True
+    target_tokens: int = Field(default=256, gt=0)  # packing budget, embedding-model tokens (researcher, 2026-12-08)
+    max_tokens: int | None = Field(default=None, gt=0)  # hard cap; None = embedding.max_tokens
+    min_tokens: int = Field(default=40, ge=0)  # a shorter last passage is merged into the one before
+    heading_prefix: bool = True  # heading path counted in the budget (and embedded); never stored in `text`
+
+
 class Neo4jConfig(_Section):
     batch_size: int = 500
 
@@ -119,6 +129,7 @@ class Config(_Section):
     scope: ScopeConfig
     related: RelatedConfig
     depends: DependsConfig
+    passage: PassageConfig = PassageConfig()
     neo4j: Neo4jConfig
     paths: PathsConfig
     config_file: Path
@@ -142,6 +153,17 @@ class Config(_Section):
     @property
     def run_dir(self) -> Path:
         return self.paths.runs / self.run_id
+
+    @property
+    def passage_max_tokens(self) -> int:
+        """The passage hard cap: `passage.max_tokens`, else the embedding model's input limit."""
+        return self.passage.max_tokens or self.embedding.max_tokens
+
+    @model_validator(mode="after")
+    def _passage_budget(self) -> Config:
+        if self.passage.target_tokens > self.passage_max_tokens:
+            raise ValueError("passage.target_tokens must not exceed passage.max_tokens (or embedding.max_tokens)")
+        return self
 
     def dump(self) -> dict[str, Any]:
         return self.model_dump(mode="json")

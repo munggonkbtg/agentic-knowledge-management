@@ -28,11 +28,15 @@ def props(d: dict[str, Any] | None, skip: tuple[str, ...] = ()) -> dict[str, Any
 def to_node(m: dict[str, Any]) -> GraphNode:
     path = [str(h) for h in (m.get("heading_path") or [])]
     node_id = str(m["node_id"])
+    label = str(m.get("node_type") or "Node")
+    title = path[-1] if path else node_id
+    if label == "Passage":  # passages share their section's heading path; the order tells them apart
+        title = f"psg{m.get('order')} · {title}"
     return GraphNode(
         id=node_id,
-        label=str(m.get("node_type") or "Node"),
+        label=label,
         doc_id=m.get("doc_id"),
-        title=path[-1] if path else node_id,
+        title=title,
         heading_path=path,
         order=m.get("order"),
         n_tokens=m.get("n_tokens"),

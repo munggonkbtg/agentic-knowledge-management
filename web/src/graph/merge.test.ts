@@ -54,3 +54,19 @@ describe("removeNodes / countBy", () => {
     expect(removeNodes(g, ["nope"])).toBe(g);
   });
 });
+
+describe("passages", () => {
+  it("counts Passage nodes and NEXT_PASSAGE edges apart, and drops them with their section", () => {
+    const g = mergeGraph(emptyGraph(), {
+      nodes: [node("s"), node("s#psg1", "Passage"), node("s#psg2", "Passage")],
+      edges: [
+        edge("c1", "s", "s#psg1", "CONTAINS"),
+        edge("c2", "s", "s#psg2", "CONTAINS"),
+        edge("n1", "s#psg1", "s#psg2", "NEXT_PASSAGE"),
+      ],
+    }).graph;
+    expect(countBy(g)).toEqual({ labels: { Section: 1, Passage: 2 }, types: { CONTAINS: 2, NEXT_PASSAGE: 1 } });
+    const left = removeNodes(g, ["s#psg1"]);
+    expect([...left.edges.keys()]).toEqual(["c2"]);
+  });
+});

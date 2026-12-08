@@ -6,7 +6,9 @@
 - RELATED: only edges passing `related.load_criterion` are loaded; all of them stay in edges_related.jsonl.
 - The Neo4j version reported by the server is written to runs/<run_id>/config.json.
 
-Nodes get label :DGNode plus :Document or :Section. Relationship types are the edge types.
+Nodes get label :DGNode plus :Document, :Section or :Passage (passages.jsonl, when G1 wrote it; decision 68).
+Relationship types are the edge types. CONTAINS reaches both Sections and Passages, so its counts are also read
+back by target label (decision 69).
 Outputs: stats/g5_neo4j.json, runs/<run_id>/stats_g5.json.
 """
 
@@ -39,10 +41,11 @@ from depgraph.shared.related import check_load_criterion, criteria
 def edge_files(lay: RunLayout) -> dict[str, list[Path]]:
     """The run's files that hold each edge type, in schema order (G3 / G4 files may be missing)."""
     return {
-        "CONTAINS": [lay.edges_structural],
+        "CONTAINS": [lay.edges_structural, lay.edges_passage],  # Document/Section -> Section, Section -> Passage
         "REFERENCES": [lay.edges_structural],
         "RELATED": [lay.edges_related],
         "DEPENDS": [lay.edges_depends_within, lay.edges_depends_cross],
+        "NEXT_PASSAGE": [lay.edges_passage],
     }
 
 
@@ -104,6 +107,17 @@ CHECKS = {
         "OPTIONAL MATCH (p)-[c:CONTAINS {run_id: $run_id}]->(s) "
         "WITH s, count(c) AS parents WHERE parents <> 1 RETURN count(s) AS n"
     ),
+    "passages_without_one_section_parent": (
+        "MATCH (p:Passage {run_id: $run_id}) "
+        "OPTIONAL MATCH (x)-[c:CONTAINS {run_id: $run_id}]->(p) "
+        "WITH p, count(c) AS parents, count(CASE WHEN x:Section AND x.node_id = p.parent_id THEN 1 END) AS own "
+        "WHERE parents <> 1 OR own <> 1 RETURN count(p) AS n"
+    ),
+    "next_passage_across_sections": (
+        "MATCH (a)-[r:NEXT_PASSAGE {run_id: $run_id}]->(b) "
+        "WHERE NOT a:Passage OR NOT b:Passage OR a.parent_id <> b.parent_id OR b.order <> a.order + 1 "
+        "RETURN count(r) AS n"
+    ),
     "depends_without_evidence": (
         "MATCH ()-[r:DEPENDS {run_id: $run_id}]->() "
         "WHERE r.evidence_source IS NULL OR r.evidence_target IS NULL "
@@ -111,6 +125,14 @@ CHECKS = {
         "RETURN count(r) AS n"
     ),
 }
+
+# CONTAINS counted by the target's label: Section targets come from the markdown, Passage targets from the chunker,
+# and the two must never be read as one number (decision 69)
+CONTAINS_BY_TARGET = (
+    "MATCH ()-[r:CONTAINS {run_id: $run_id}]->(b:DGNode) "
+    "RETURN [l IN labels(b) WHERE l <> 'DGNode'][0] AS k, count(r) AS n"
+)
+NODE_LABELS = ("Document", "Section", "Passage")
 
 EXAMPLE_TARGET = (
     "MATCH (x:Section {run_id: $run_id})-[:DEPENDS {run_id: $run_id}]->(s:Section {run_id: $run_id}) "
@@ -171,7 +193,7 @@ def _load(
     s.run(INDEX).consume()
     removed = delete_run(s, run_id)
     t_load = time.perf_counter()
-    for label in ("Document", "Section"):
+    for label in NODE_LABELS:
         load_node_rows(s, label, [node_row(n) for n in nodes if n["node_type"] == label], size)
     created: Counter[str] = Counter()
     for etype in EDGE_TYPES:
@@ -179,10 +201,14 @@ def _load(
     return removed, created, time.perf_counter() - t_load
 
 
-def _read_back(s: Any, run_id: str) -> tuple[dict[str, int], dict[str, int], dict[str, int], dict[str, Any]]:
-    """Counts by label and type, the CHECKS values and the example dependents query, read from Neo4j."""
+def _read_back(
+    s: Any, run_id: str
+) -> tuple[dict[str, int], dict[str, int], dict[str, int], dict[str, int], dict[str, Any]]:
+    """Counts by label, by type and of CONTAINS by target label, the CHECKS values and the example dependents
+    query, read from Neo4j."""
     got_nodes = {r["k"]: r["n"] for r in s.run(CHECKS["nodes_by_label"], run_id=run_id)}
     got_edges = {r["k"]: r["n"] for r in s.run(CHECKS["edges_by_type"], run_id=run_id)}
+    got_contains = {r["k"]: r["n"] for r in s.run(CONTAINS_BY_TARGET, run_id=run_id)}
     check_vals = {
         k: _single(s, q, run_id=run_id)["n"] for k, q in CHECKS.items() if k not in ("nodes_by_label", "edges_by_type")
     }
@@ -195,26 +221,33 @@ def _read_back(s: Any, run_id: str) -> tuple[dict[str, int], dict[str, int], dic
             "direct_dependents": sorted(r["direct"]),
             "two_hop_dependents": sorted(r["two_hop"]),
         }
-    return got_nodes, got_edges, check_vals, example
+    return got_nodes, got_edges, got_contains, check_vals, example
 
 
 def _compare(
     nodes: list[dict[str, Any]],
     edges: dict[str, list[dict]],
     created: Counter[str],
-    got_nodes: dict[str, int],
-    got_edges: dict[str, int],
+    got: tuple[dict[str, int], dict[str, int], dict[str, int]],
     check_vals: dict[str, int],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """File counts vs created vs read back, and the checks verdict. Returns (counts, checks)."""
+    """File counts vs created vs read back (`got`: by label, by type, CONTAINS by target label), and the checks
+    verdict. Returns (counts, checks)."""
+    got_nodes, got_edges, got_contains = got
     expected_nodes = Counter(n["node_type"] for n in nodes)
+    label_of = {n["node_id"]: n["node_type"] for n in nodes}
+    expected_contains = Counter(label_of.get(e["target"], "?") for e in edges["CONTAINS"])
     counts_match = {
-        "nodes": {k: {"file": expected_nodes.get(k, 0), "neo4j": got_nodes.get(k, 0)} for k in ("Document", "Section")},
+        "nodes": {k: {"file": expected_nodes.get(k, 0), "neo4j": got_nodes.get(k, 0)} for k in NODE_LABELS},
         "edges": {t: {"file": len(edges[t]), "created": created[t], "neo4j": got_edges.get(t, 0)} for t in EDGE_TYPES},
+        "contains_by_target": {
+            k: {"file": expected_contains.get(k, 0), "neo4j": got_contains.get(k, 0)}
+            for k in sorted(set(expected_contains) | set(got_contains))
+        },
     }
-    ok_counts = all(v["file"] == v["neo4j"] for v in counts_match["nodes"].values()) and all(
-        v["file"] == v["created"] == v["neo4j"] for v in counts_match["edges"].values()
-    )
+    ok_counts = all(
+        v["file"] == v["neo4j"] for part in ("nodes", "contains_by_target") for v in counts_match[part].values()
+    ) and all(v["file"] == v["created"] == v["neo4j"] for v in counts_match["edges"].values())
     checks = {
         "counts_match_files": ok_counts,
         **{k: v for k, v in check_vals.items()},
@@ -227,6 +260,8 @@ def run_g5(cfg: Config) -> dict[str, Any]:
     from neo4j import GraphDatabase
 
     nodes = list(load_nodes(cfg, error=SetupError).values())
+    if cfg.layout.passages.exists():  # a run from before Passage nodes (or with passage.enabled off) has none
+        nodes += read_jsonl(cfg.layout.passages)
     rel = cfg.related
     edges = select_edges(cfg.layout, rel.load_criterion, rel.thresholds, rel.top_k)
     size, uri, auth = _batch_size_and_credentials(cfg)
@@ -237,9 +272,9 @@ def run_g5(cfg: Config) -> dict[str, Any]:
         version = server_version(drv)
         with drv.session() as s:
             removed, created, load_s = _load(s, cfg.run_id, nodes, edges, size)
-            got_nodes, got_edges, check_vals, example = _read_back(s, cfg.run_id)
+            got_nodes, got_edges, got_contains, check_vals, example = _read_back(s, cfg.run_id)
 
-    counts_match, checks = _compare(nodes, edges, created, got_nodes, got_edges, check_vals)
+    counts_match, checks = _compare(nodes, edges, created, (got_nodes, got_edges, got_contains), check_vals)
     stats = {
         **stats_header(cfg, "G5", "counts read back from Neo4j after loading"),
         "neo4j": version,

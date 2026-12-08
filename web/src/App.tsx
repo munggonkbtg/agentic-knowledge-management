@@ -12,6 +12,7 @@ import { countBy, emptyGraph, mergeGraph, removeNodes, type GraphState } from ".
 
 const RUN_KEY = "depgraph-viz:run";
 const LAYOUT_KEY = "depgraph-viz:layout";
+const DEFAULT_HIDDEN_LABELS = ["Passage"];
 // below this width the sidebar is an overlay that starts closed (matches the CSS breakpoint)
 const NARROW = "(max-width: 900px)";
 const isNarrow = () => window.matchMedia(NARROW).matches;
@@ -49,7 +50,11 @@ export default function App() {
   const canvas = useRef<GraphCanvasHandle>(null);
   const [runId, setRunId] = useState<string | null>(() => storage.get(RUN_KEY));
   const [graph, setGraph] = useState<GraphState>(emptyGraph);
-  const [hiddenLabels, setHiddenLabels] = useState<ReadonlySet<string>>(new Set());
+  // the graph as last rendered: a setGraph updater runs later, during render, so it cannot report what it added
+  const graphRef = useRef(graph);
+  graphRef.current = graph;
+  // Passages are hidden at first so the page-and-section picture reads as before (docs/passage_plan.md)
+  const [hiddenLabels, setHiddenLabels] = useState<ReadonlySet<string>>(() => new Set(DEFAULT_HIDDEN_LABELS));
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<string>>(new Set());
   const [selection, setSelection] = useState<Selection | null>(null);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
@@ -116,6 +121,21 @@ export default function App() {
     [schema.data, hiddenTypes],
   );
 
+  const visibleLabels = useMemo(
+    () => Object.keys(schema.data?.labels ?? {}).filter((l) => !hiddenLabels.has(l)),
+    [schema.data, hiddenLabels],
+  );
+
+  const toggleLabel = useCallback(
+    (name: string) => {
+      if (name === "Passage" && hiddenLabels.has(name)) {
+        notify("info", "Passages load when you expand a section.");
+      }
+      setHiddenLabels((h) => toggle(h, name));
+    },
+    [hiddenLabels, notify],
+  );
+
   const expand = useCallback(
     async (id: string, direction: Direction = "both", focus = false) => {
       if (!runId) return;
@@ -123,15 +143,15 @@ export default function App() {
         notify("info", "Every relationship type is hidden; turn one on to expand.");
         return;
       }
+      if (visibleLabels.length === 0) {
+        notify("info", "Every node label is hidden; turn one on to expand.");
+        return;
+      }
       setBusy(true);
       try {
-        const payload = await api.neighbours(runId, id, visibleTypes, direction);
-        let added = 0;
-        setGraph((g) => {
-          const r = mergeGraph(g, payload);
-          added = r.addedNodes.length;
-          return r.graph;
-        });
+        const payload = await api.neighbours(runId, id, visibleTypes, visibleLabels, direction);
+        const added = payload.nodes.filter((n) => !graphRef.current.nodes.has(n.id)).length;
+        setGraph((g) => mergeGraph(g, payload).graph);
         if (payload.truncated) notify("info", "Showing the first 50 neighbours of this node.");
         else if (added === 0 && !focus) notify("info", "No new neighbours to add.");
         if (focus) window.setTimeout(() => canvas.current?.focus(id), 450);
@@ -141,7 +161,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [runId, visibleTypes, notify],
+    [runId, visibleTypes, visibleLabels, notify],
   );
 
   const showDependents = useCallback(
@@ -232,7 +252,7 @@ export default function App() {
             shownTypes={shown.types}
             hiddenLabels={hiddenLabels}
             hiddenTypes={hiddenTypes}
-            onToggleLabel={(n) => setHiddenLabels((h) => toggle(h, n))}
+            onToggleLabel={toggleLabel}
             onToggleType={(n) => setHiddenTypes((h) => toggle(h, n))}
           />
         )}

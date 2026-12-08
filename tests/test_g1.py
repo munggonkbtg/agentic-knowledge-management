@@ -137,11 +137,14 @@ def test_masked_link_removed_before_lifting():
 def test_masked_link_removed_from_text_of_source_and_ancestors():
     res = build()
     nodes = {n.node_id: n for n in res.nodes}
-    for nid in (A + "#x/y", A):
-        assert "/docs/b/#second" not in nodes[nid].text
-        assert "- see page b" in nodes[nid].text
-        assert KEEP in nodes[nid].text
-        assert nodes[nid].content_hash == sha256_text(nodes[nid].text)
+    sec = nodes[A + "#x/y"]
+    assert sec.text is not None
+    assert "/docs/b/#second" not in sec.text and "- see page b" in sec.text and KEEP in sec.text
+    assert sec.content_hash == sha256_text(sec.text)
+    # the Document keeps no text (decision 73), but its hash is that of the masked page, so it changed too
+    doc = nodes[A]
+    assert doc.text is None
+    assert doc.content_hash == sha256_text(f"A\n\n- see page b\n\n{KEEP}")
     assert nodes[A + "#x"].text == "text" and nodes[A + "#x"].content_hash == "h"  # untouched ancestor
     assert res.counts["masks_applied"] == 1
     assert res.counts["masks_link_not_found"] == 0
@@ -192,3 +195,109 @@ def test_edge_id_must_match_type_source_target():
             method="dataset",
             run_id="r",
         )
+
+
+# ---------------------------------------------------------------- Passage layer (docs/passage_plan.md)
+
+D = "docs/d.md"
+PMASK = {"edge_id": "pm", "source_unit_id": D + "#s#l1", "ancestor_unit_ids": [D + "#s", D], "raw_link": "/x/"}
+
+
+def passage_corpus():
+    us = [
+        unit(D, D, "document", None, 0, text="intro para\n\n## S\n\n- see [b](/x/)\n\nmore words here"),
+        unit(D + "#_intro", D, "section", D, 1, text="intro para"),
+        unit(D + "#_intro#p1", D, "paragraph", D + "#_intro", 2, text="intro para"),
+        unit(D + "#s", D, "section", D, 3, text="## S\n\n- see [b](/x/)\n\nmore words here"),
+        unit(D + "#s#l1", D, "list", D + "#s", 4, text="- see [b](/x/)"),
+        unit(D + "#s#p2", D, "paragraph", D + "#s", 5, text="more words here"),
+        unit(D + "#empty", D, "section", D, 6, text="## Empty"),
+    ]
+    for u in us:
+        u["heading_level"] = 0 if u["unit_id"].endswith("_intro") else 2
+    return {u["unit_id"]: u for u in us}
+
+
+def passage_layer(target=256, units=None):
+    from depgraph.core.config import PassageConfig
+    from depgraph.g1_structural import build_passage_layer
+
+    units = units or passage_corpus()
+    edges = [contains(D, D + "#_intro"), contains(D, D + "#s"), contains(D, D + "#empty")]
+    res = build_structural(units, edges, [PMASK], [D], "r", needs_truncation=lambda text: False)
+    words = lambda t: len(t.split())  # noqa: E731
+    cfg = PassageConfig(target_tokens=target, max_tokens=max(target, 8), min_tokens=0, heading_prefix=False)
+    passages, p_edges = build_passage_layer(units, res.nodes, [PMASK], words, words, cfg, max(target, 8), "r")
+    return units, res.nodes, passages, p_edges
+
+
+def test_passages_built_from_masked_blocks_and_checks_pass():
+    from depgraph.g1_structural import validate_passages
+
+    units, nodes, passages, p_edges = passage_layer()
+    by_id = {p.node_id: p for p in passages}
+    assert sorted(by_id) == [D + "#_intro#psg1", D + "#s#psg1"]  # no passage for a section without blocks
+    assert by_id[D + "#s#psg1"].text == "- see b\n\nmore words here"  # masked link -> anchor text
+    assert by_id[D + "#s#psg1"].unit_ids == [D + "#s#l1", D + "#s#p2"]
+    assert all(e.edge_type == "CONTAINS" for e in p_edges)
+    checks = validate_passages(units, nodes, passages, p_edges, [PMASK], 256)
+    assert not any(checks.values()), checks
+
+
+def test_next_passage_chain_within_section():
+    from depgraph.g1_structural import validate_passages
+
+    units, nodes, passages, p_edges = passage_layer(target=3)
+    s_passages = [p for p in passages if p.parent_id == D + "#s"]
+    assert len(s_passages) == 2
+    nxt = [(e.source, e.target) for e in p_edges if e.edge_type == "NEXT_PASSAGE"]
+    assert nxt == [(D + "#s#psg1", D + "#s#psg2")]
+    assert not any(validate_passages(units, nodes, passages, p_edges, [PMASK], 8).values())
+
+
+def test_validate_passages_catches_broken_layer():
+    from depgraph.g1_structural import validate_passages
+
+    units, nodes, passages, p_edges = passage_layer(target=3)
+    no_next = [e for e in p_edges if e.edge_type != "NEXT_PASSAGE"]
+    assert validate_passages(units, nodes, passages, no_next, [PMASK], 8)["next_passage_not_one_chain_per_section"]
+    no_contains = [e for e in p_edges if not (e.edge_type == "CONTAINS" and e.target.endswith("#s#psg2"))]
+    checks = validate_passages(units, nodes, passages, no_contains, [PMASK], 8)
+    assert checks["passages_without_one_section_parent"] == [D + "#s#psg2"]
+    dropped = [p for p in passages if p.node_id != D + "#s#psg2"]
+    checks = validate_passages(units, nodes, dropped, p_edges, [PMASK], 8)
+    assert checks["blocks_not_in_one_passage"] and checks["sections_text_not_covered_by_passages"] == [D + "#s"]
+    assert validate_passages(units, nodes, passages, p_edges, [PMASK], 2)["passages_over_max_tokens"]
+    leaked = [p.model_copy(update={"text": "- see [b](/x/)"}) if p.node_id == D + "#s#psg1" else p for p in passages]
+    assert validate_passages(units, nodes, leaked, p_edges, [PMASK], 8)["masked_links_in_passage_text"] == ["pm"]
+
+
+def test_sibling_block_linking_the_masked_url_loses_the_link_too():
+    """The Section text loses every copy of a masked URL, so a sibling block's passage must lose it as well."""
+    from depgraph.g1_structural import validate_passages
+
+    units = passage_corpus()
+    units[D + "#s"]["text"] = "## S\n\n- see [b](/x/)\n\nmore [again](/x/) here"
+    units[D + "#s#p2"]["text"] = "more [again](/x/) here"
+    units, nodes, passages, p_edges = passage_layer(target=3, units=units)
+    assert [p.text for p in passages if p.parent_id == D + "#s"] == ["- see b", "more again here"]
+    assert not any(validate_passages(units, nodes, passages, p_edges, [PMASK], 8).values())
+    leaked = [
+        p.model_copy(update={"text": "more [again](/x/) here"}) if p.node_id == D + "#s#psg2" else p for p in passages
+    ]
+    assert validate_passages(units, nodes, leaked, p_edges, [PMASK], 8)["masked_links_in_passage_text"] == ["pm"]
+
+
+def test_blockless_intro_with_page_title_text_has_no_passage():
+    """An `_index.md` page with no body: ingest gives its _intro section the page title as text, and no blocks."""
+    from depgraph.g1_structural import validate_passages
+
+    units = passage_corpus()
+    units[D + "#_intro"]["text"] = "Page Title"
+    del units[D + "#_intro#p1"]
+    units, nodes, passages, p_edges = passage_layer(units=units)
+    assert not [p for p in passages if p.parent_id == D + "#_intro"]
+    assert not any(validate_passages(units, nodes, passages, p_edges, [PMASK], 256).values())
+    stray = passages[0].model_copy(update={"node_id": D + "#_intro#psg1", "parent_id": D + "#_intro", "order": 1})
+    checks = validate_passages(units, nodes, [*passages, stray], p_edges, [PMASK], 256)
+    assert D + "#_intro" in checks["sections_text_not_covered_by_passages"]

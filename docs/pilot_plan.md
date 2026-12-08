@@ -200,6 +200,8 @@ Qwen3.6-35B-A3B เป็น model แบบ MoE ที่ใช้งานจ�
 {"node_id": "<unit_id>", "node_type": "Section", "doc_id": "content/en/docs/concepts/...", "heading_path": ["..."], "order": 3, "text": "...", "content_hash": "...", "n_tokens": 412, "truncated_for_embedding": false}
 ```
 
+Node `Document` มี `"text": null` ไม่เก็บข้อความทั้งหน้า (decision 73) แต่ยังมี `content_hash` และ `n_tokens` ของหน้านั้น
+
 ### Edge ทุกไฟล์
 
 ```json
@@ -211,9 +213,21 @@ Qwen3.6-35B-A3B เป็น model แบบ MoE ที่ใช้งานจ�
 | ชนิด | `attrs` |
 | --- | --- |
 | `CONTAINS` | ไม่มี |
+| `NEXT_PASSAGE` | ไม่มี |
 | `REFERENCES` | `count` จำนวน link หลังรวม, `source_unit_ids` |
 | `RELATED` | `cosine`, `directed: false` และเก็บคู่เดียว (source < target) |
 | `DEPENDS` | `evidence_source`, `evidence_target` (คำพูดที่ยกมา), `reason`, `matched_term` (เฉพาะข้ามเอกสาร), `llm_call_id` |
+
+### `passages.jsonl` และ `edges_passage.jsonl`
+
+G1 เขียน (decision 68–71, `docs/passage_plan.md`) Passage คือชิ้นข้อความของ Section หนึ่ง ไม่รวม subsection และไม่มีบรรทัดหัวข้อ
+
+```json
+{"node_id": "<section_id>#psg1", "node_type": "Passage", "doc_id": "...", "parent_id": "<section_id>", "heading_path": ["..."], "order": 1, "text": "...", "content_hash": "<sha256 ของ text>", "n_tokens": 166, "n_tokens_embed": 190, "unit_ids": ["<unit_id ของ block>"], "split_block": false, "passage_version": "passage-v1", "run_id": "..."}
+```
+
+`edges_passage.jsonl` เก็บ `CONTAINS` (Section → Passage) และ `NEXT_PASSAGE` (Passage k → k+1 ใน Section เดียวกัน)
+ทั้งสองชนิดมี `method: "passage-v1"` และไม่มี `attrs`
 
 ### `def_use.jsonl` และ `candidates.jsonl`
 

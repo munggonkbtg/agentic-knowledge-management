@@ -90,13 +90,20 @@ def test_queries_are_read_only_and_parameterised(query: str) -> None:
 
 
 def test_validate_types_and_labels() -> None:
-    assert q.validate_types(None) == ["CONTAINS", "REFERENCES", "RELATED", "DEPENDS"]
+    assert q.validate_types(None) == ["CONTAINS", "REFERENCES", "RELATED", "DEPENDS", "NEXT_PASSAGE"]
     assert q.validate_types(["DEPENDS", "CONTAINS", "DEPENDS"]) == ["CONTAINS", "DEPENDS"]
     assert q.validate_labels(["Section"]) == ["Section"]
     with pytest.raises(q.InvalidFilter):
         q.validate_types(["CONTAINS", "FOO]->() DETACH DELETE n //"])
     with pytest.raises(q.InvalidFilter):
         q.validate_labels(["Person"])
+    assert q.validate_labels(None) == ["Document", "Section", "Passage"]
+    assert q.overview_labels(None) == ["Document", "Section"]  # Passages only on request (decision 68)
+    assert q.overview_labels(["Passage"]) == ["Passage"]
+
+
+def test_search_leaves_passages_out() -> None:
+    assert "n.node_type <> 'Passage'" in q.SEARCH
 
 
 # ---------------------------------------------------------------- serialise
@@ -285,3 +292,26 @@ def test_viewer_runtime_is_in_base_dependencies() -> None:
     deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     names = {re.split(r"[<>=!~\[ ]", d, maxsplit=1)[0] for d in deps}
     assert {"fastapi", "neo4j", "pydantic", "python-dotenv"} <= names
+
+
+def test_api_graph_leaves_passages_out_unless_asked() -> None:
+    c, fake = client({q.COUNT_NODES: [{"n": 1}], q.NODES: [{"node": node(DOC, "Document")}]})
+    assert c.get("/api/graph", params={"run_id": RUN}).status_code == 200
+    assert fake.params_of(q.NODES)["labels"] == ["Document", "Section"]
+    c, fake = client({q.COUNT_NODES: [{"n": 1}], q.NODES: [{"node": node(SEC + "#psg1", "Passage")}]})
+    assert c.get("/api/graph", params={"run_id": RUN, "labels": ["Section", "Passage"]}).status_code == 200
+    assert fake.params_of(q.NODES)["labels"] == ["Section", "Passage"]
+
+
+def test_api_neighbours_passes_labels() -> None:
+    c, fake = client({q.NODES_BY_ID: [{"node": node(SEC)}], q.NEIGHBOURS["both"]: [], q.EDGES_AMONG: []})
+    res = c.get("/api/neighbours", params={"run_id": RUN, "node_id": SEC, "labels": ["Document", "Section"]})
+    assert res.status_code == 200
+    assert fake.params_of(q.NEIGHBOURS["both"])["labels"] == ["Document", "Section"]
+
+
+def test_passage_title_carries_its_order() -> None:
+    from depgraph_viz.serialize import to_node
+
+    n = to_node({"node_id": SEC + "#psg3", "node_type": "Passage", "heading_path": ["Pods", "Using Pods"], "order": 3})
+    assert n.title == "psg3 · Using Pods" and n.label == "Passage"

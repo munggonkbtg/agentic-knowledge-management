@@ -40,6 +40,16 @@ class RunLayout:
         return self.root / "edges_structural.jsonl"
 
     @property
+    def passages(self) -> Path:
+        """Passage nodes (G1 -> G5); kept out of nodes.jsonl so G2-G4 fingerprints do not change."""
+        return self.root / "passages.jsonl"
+
+    @property
+    def edges_passage(self) -> Path:
+        """CONTAINS Section -> Passage and NEXT_PASSAGE (G1 -> G5)."""
+        return self.root / "edges_passage.jsonl"
+
+    @property
     def edges_out_of_scope(self) -> Path:
         """Links whose target lies outside the scope; kept out of the graph (G1 only)."""
         return self.root / "edges_out_of_scope.jsonl"

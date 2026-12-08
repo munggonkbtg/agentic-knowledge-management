@@ -16,7 +16,7 @@ import pytest
 from depgraph import g5_neo4j
 from depgraph.core.config import Config
 from depgraph.core.errors import CheckFailed, SetupError
-from depgraph.g5_neo4j import CHECKS, EXAMPLE_DEPENDENTS, EXAMPLE_TARGET, run_g5
+from depgraph.g5_neo4j import CHECKS, CONTAINS_BY_TARGET, EXAMPLE_DEPENDENTS, EXAMPLE_TARGET, run_g5
 from depgraph.shared import neo4j_store
 from depgraph.shared.files import write_jsonl
 from depgraph.shared.schemas import edge_id
@@ -86,6 +86,31 @@ class Graph:
         if query == CHECKS["sections_without_one_parent"]:
             parents = Counter(r["b"] for r in rels if r["type"] == "CONTAINS")
             bad = sum(1 for k, v in nodes.items() if "Section" in v["labels"] and parents[k] != 1)
+            return Result([{"n": bad}])
+        if query == CONTAINS_BY_TARGET:
+            c = Counter(next(iter(nodes[r["b"]]["labels"])) for r in rels if r["type"] == "CONTAINS")
+            return Result([{"k": k, "n": n} for k, n in c.items()])
+        if query == CHECKS["passages_without_one_section_parent"]:
+            bad = 0
+            for k, v in nodes.items():
+                if "Passage" not in v["labels"]:
+                    continue
+                into = [r["a"] for r in rels if r["type"] == "CONTAINS" and r["b"] == k]
+                own = [a for a in into if "Section" in nodes[a]["labels"] and a[1] == v["props"]["parent_id"]]
+                bad += len(into) != 1 or len(own) != 1
+            return Result([{"n": bad}])
+        if query == CHECKS["next_passage_across_sections"]:
+            bad = 0
+            for r in rels:
+                if r["type"] != "NEXT_PASSAGE":
+                    continue
+                a, b = nodes[r["a"]], nodes[r["b"]]
+                bad += (
+                    "Passage" not in a["labels"]
+                    or "Passage" not in b["labels"]
+                    or a["props"]["parent_id"] != b["props"]["parent_id"]
+                    or b["props"]["order"] != a["props"]["order"] + 1
+                )
             return Result([{"n": bad}])
         if query == CHECKS["depends_without_evidence"]:
             bad = sum(
@@ -214,7 +239,12 @@ def test_run_g5_loads_this_run_checks_it_and_reports_dependents(cfg: Config, gra
     assert edges["CONTAINS"] == {"file": 4, "created": 4, "neo4j": 4}
     assert edges["RELATED"]["file"] == 1  # load_criterion top_k:5 keeps only the ranked pair
     assert edges["DEPENDS"]["neo4j"] == 2 and edges["REFERENCES"]["neo4j"] == 1
-    assert stats["counts"]["nodes"] == {"Document": {"file": 2, "neo4j": 2}, "Section": {"file": 4, "neo4j": 4}}
+    assert stats["counts"]["nodes"] == {
+        "Document": {"file": 2, "neo4j": 2},
+        "Section": {"file": 4, "neo4j": 4},
+        "Passage": {"file": 0, "neo4j": 0},  # a run without passages.jsonl loads as before
+    }
+    assert stats["counts"]["contains_by_target"] == {"Section": {"file": 4, "neo4j": 4}}
     assert stats["example_dependents_query"] == {
         "section": "d1#a",
         "direct_dependents": ["d1#b"],
@@ -261,3 +291,44 @@ def test_a_query_without_a_row_is_a_setup_error():
     with pytest.raises(SetupError, match="Neo4j returned no row") as e:
         g5_neo4j._single(NoRow(), "MATCH (n) RETURN count(n) AS n")
     assert e.value.exit_code == 2
+
+
+def write_passages(cfg: Config, next_edges: list[tuple[str, str]] | None = None) -> None:
+    """Two passages under d1#a and one under d1#b, with their CONTAINS and NEXT_PASSAGE edges."""
+    ps = [("d1#a", 1), ("d1#a", 2), ("d1#b", 1)]
+    rows = [
+        {"node_id": f"{sec}#psg{k}", "node_type": "Passage", "doc_id": "d1", "parent_id": sec, "order": k,
+         "heading_path": ["d1"], "text": f"{sec} part {k}", "unit_ids": [f"{sec}#p{k}"], "run_id": "test-run"}
+        for sec, k in ps
+    ]  # fmt: skip
+    write_jsonl(cfg.out_dir / "passages.jsonl", rows, None, "node_id")
+    edges = [_edge("CONTAINS", sec, f"{sec}#psg{k}") for sec, k in ps]
+    pairs = [("d1#a#psg1", "d1#a#psg2")] if next_edges is None else next_edges
+    edges += [_edge("NEXT_PASSAGE", a, b) for a, b in pairs]
+    write_jsonl(cfg.out_dir / "edges_passage.jsonl", edges, None, "edge_id")
+
+
+def test_run_g5_loads_passages_and_counts_contains_by_target(cfg: Config, graph: Graph):
+    write_run(cfg)
+    write_passages(cfg)
+    stats = run_g5(cfg)
+    assert stats["checks"]["passed"] is True
+    assert stats["checks"]["passages_without_one_section_parent"] == 0
+    assert stats["checks"]["next_passage_across_sections"] == 0
+    assert stats["counts"]["nodes"]["Passage"] == {"file": 3, "neo4j": 3}
+    assert stats["counts"]["edges"]["CONTAINS"] == {"file": 7, "created": 7, "neo4j": 7}
+    assert stats["counts"]["edges"]["NEXT_PASSAGE"] == {"file": 1, "created": 1, "neo4j": 1}
+    assert stats["counts"]["contains_by_target"] == {
+        "Passage": {"file": 3, "neo4j": 3},
+        "Section": {"file": 4, "neo4j": 4},
+    }
+    assert stats["checks"]["sections_without_one_parent"] == 0  # passages do not count as section parents
+
+
+def test_run_g5_next_passage_across_sections_fails(cfg: Config, graph: Graph):
+    write_run(cfg)
+    write_passages(cfg, next_edges=[("d1#a#psg2", "d1#b#psg1")])
+    with pytest.raises(CheckFailed):
+        run_g5(cfg)
+    written = json.loads((cfg.out_dir / "stats" / "g5_neo4j.json").read_text(encoding="utf-8"))
+    assert written["checks"]["next_passage_across_sections"] == 1

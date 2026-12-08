@@ -55,8 +55,14 @@ export const api = {
     get<SearchHit[]>("/api/search", { run_id: runId, q, limit: 20 }, signal),
   node: (runId: string, nodeId: string, signal?: AbortSignal) =>
     get<NodeDetail>("/api/node", { run_id: runId, node_id: nodeId }, signal),
-  neighbours: (runId: string, nodeId: string, types: readonly string[], direction: Direction, limit = 50) =>
-    get<GraphPayload>("/api/neighbours", { run_id: runId, node_id: nodeId, types, direction, limit }),
+  neighbours: (
+    runId: string,
+    nodeId: string,
+    types: readonly string[],
+    labels: readonly string[],
+    direction: Direction,
+    limit = 50,
+  ) => get<GraphPayload>("/api/neighbours", { run_id: runId, node_id: nodeId, types, labels, direction, limit }),
   dependents: (runId: string, nodeId: string) =>
     get<Dependents>("/api/dependents", { run_id: runId, node_id: nodeId }),
 };

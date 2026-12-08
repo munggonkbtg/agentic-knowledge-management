@@ -3,8 +3,10 @@
 An interactive web viewer for the graphs that G5 loads into Neo4j: one run at a time, read-only.
 
 - zoom (wheel, `+` / `−`), pan (drag the background), drag nodes
-- colours per node label (Document, Section) and relationship type (CONTAINS, REFERENCES, RELATED, DEPENDS); the
-  filter list is the legend
+- colours per node label (Document, Section, Passage) and relationship type (CONTAINS, REFERENCES, RELATED, DEPENDS,
+  NEXT_PASSAGE); the filter list is the legend
+- Passages (pieces of a section's text, decision 68) are hidden at first and left out of the overview and search;
+  turn the label on and expand a section to see them
 - click a node or relationship for its properties; DEPENDS shows the evidence quotes and reason
 - search by heading, node id or text; picking a result adds the node with its neighbours and focuses it
 - double-click a node (or **Expand**) to add its neighbours; **Dependents** highlights what depends on a section
@@ -25,7 +27,7 @@ Browser ── React + Cytoscape.js (web/)
 FastAPI ── src/depgraph_viz/        one Neo4j driver per process, READ routing
    │  fixed, parameterised Cypher (queries.py), always scoped by $run_id
    ▼
-Neo4j (Aura) ── the graph G5 loaded (:DGNode:Document / :DGNode:Section, run_id on everything)
+Neo4j (Aura) ── the graph G5 loaded (:DGNode:Document / :Section / :Passage, run_id on everything)
 ```
 
 | backend module | role |
@@ -67,8 +69,8 @@ are the `node_id` query parameter. OpenAPI: `http://127.0.0.1:8765/api/docs`.
 | `/api/health` | `{"status": "ok" \| "degraded", "neo4j": bool}` |
 | `/api/runs` | run ids with node counts |
 | `/api/schema?run_id=` | node count per label, relationship count per type |
-| `/api/graph?run_id=&labels=&types=&limit=` | overview: the whole run if it has ≤ `limit` nodes (default 300), else its Documents; `truncated`, `total_nodes` |
-| `/api/search?run_id=&q=&limit=` | nodes whose heading, id or text contains `q` (case-insensitive), headings first |
+| `/api/graph?run_id=&labels=&types=&limit=` | overview: the whole run if it has ≤ `limit` nodes (default 300), else its Documents; `truncated`, `total_nodes`. Without `labels`: Document and Section only |
+| `/api/search?run_id=&q=&limit=` | nodes (not Passages) whose heading, id or text contains `q` (case-insensitive), headings first |
 | `/api/node?run_id=&node_id=` | all properties (full text) and relationship count per type |
 | `/api/neighbours?run_id=&node_id=&types=&labels=&direction=out\|in\|both&limit=` | the node, up to `limit` (default 50) neighbours and the edges among them |
 | `/api/dependents?run_id=&node_id=` | sections that DEPENDS on the node directly and in two hops, with their subgraph |

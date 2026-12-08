@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 class GraphNode(BaseModel):
     id: str
-    label: str  # Document | Section (the node_type property, which equals the Neo4j label)
+    label: str  # Document | Section | Passage (the node_type property, which equals the Neo4j label)
     doc_id: str | None = None
     title: str  # last heading of heading_path, or the id
     heading_path: list[str] = Field(default_factory=list)

@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from depgraph_viz.models import Dependents, GraphPayload, Health, NodeDetail, RunInfo, SchemaInfo, SearchHit
-from depgraph_viz.queries import InvalidFilter, validate_labels, validate_types
+from depgraph_viz.queries import InvalidFilter, overview_labels, validate_labels, validate_types
 from depgraph_viz.repository import Direction, GraphRepository
 from depgraph_viz.settings import Settings
 
@@ -23,7 +23,9 @@ NEIGHBOURS_DEFAULT_LIMIT = 50
 RunId = Annotated[str, Query(min_length=1, max_length=200, description="run_id of the graph (G5)")]
 NodeId = Annotated[str, Query(min_length=1, max_length=1000)]
 Types = Annotated[list[str] | None, Query(description="relationship types; all when omitted")]
-Labels = Annotated[list[str] | None, Query(description="node labels; all when omitted")]
+Labels = Annotated[
+    list[str] | None, Query(description="node labels; all when omitted (/api/graph: Document and Section)")
+]
 Limit = Annotated[int | None, Query(ge=1)]
 
 
@@ -79,6 +81,7 @@ def graph(
     repo: Repo, cfg: Cfg, run_id: RunId, labels: Labels = None, types: Types = None, limit: Limit = None
 ) -> GraphPayload:
     ls, ts = _filters(labels, types)
+    ls = overview_labels(labels)  # validated above
     return repo.overview(run_id, ls, ts, _limit(limit, cfg.overview_limit, cfg))
 
 

@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from depgraph.shared.neo4j_store import EDGE_TYPES
 
-NODE_LABELS: tuple[str, ...] = ("Document", "Section")
+NODE_LABELS: tuple[str, ...] = ("Document", "Section", "Passage")
+# /api/graph without `labels`: Passages (decision 68) would crowd a page-and-section map and push a mid-sized run
+# over the overview cap; they are loaded by asking for the label or by expanding a section
+OVERVIEW_LABELS: tuple[str, ...] = ("Document", "Section")
 
 # light node map for graph payloads: no full text, only a preview
 _NODE = (
@@ -54,8 +57,9 @@ EDGES_AMONG = (
     f"RETURN {edge_map('r')} AS edge ORDER BY type(r), a.node_id, b.node_id LIMIT $limit"
 )
 
+# Passages are left out: a passage's text is part of its section's text, so the section is found instead
 SEARCH = (
-    "MATCH (n:DGNode {run_id: $run_id}) "
+    "MATCH (n:DGNode {run_id: $run_id}) WHERE n.node_type <> 'Passage' "
     "WITH n, any(h IN coalesce(n.heading_path, []) WHERE toLower(h) CONTAINS $q) AS in_heading, "
     "toLower(n.node_id) CONTAINS $q AS in_id "
     "WHERE in_heading OR in_id OR toLower(coalesce(n.text, '')) CONTAINS $q "
@@ -128,3 +132,8 @@ def validate_types(types: list[str] | None) -> list[str]:
 
 def validate_labels(labels: list[str] | None) -> list[str]:
     return _validate(labels, NODE_LABELS, "node label")
+
+
+def overview_labels(labels: list[str] | None) -> list[str]:
+    """Labels for the overview: the requested ones, else OVERVIEW_LABELS (no Passages)."""
+    return validate_labels(labels) if labels else list(OVERVIEW_LABELS)

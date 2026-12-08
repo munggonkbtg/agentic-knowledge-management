@@ -387,6 +387,57 @@ Each item says who decided it. Anything not listed follows the plan as written.
     `web/dist` stays in the function bundle (only `web/node_modules` and `web/src` are excluded), so the app can serve
     the files itself if the CDN does not.
 
+68. **A third node type, `Passage`** (user decision, 2026-12-08; plan: `docs/passage_plan.md`). 12 of the 69 dev
+    sections exceed e5's 512 tokens and lose their tail in G2. Each section's own blocks are packed into passages
+    (`:DGNode:Passage`, id `<section_id>#psg<k>`) in a separate class `Passage` (schemas.py), written by G1 to
+    `passages.jsonl`. `nodes.jsonl`, `edges_structural.jsonl`, the section embeddings, `RELATED`, G3 and G4 are
+    unchanged, so G2-G4 resume from their caches. The id depends on order: compare passages by `content_hash`.
+69. **Section -> Passage uses the existing `CONTAINS`, with `method: passage-v1`** (user decision, 2026-12-08).
+    No `HAS_PASSAGE`. Rule everywhere: a query or check that follows `CONTAINS` names the target label; graph
+    quality metrics (RQ4) and the updated-vs-rebuilt comparison (RQ3) leave out edges whose target is a Passage,
+    which are deterministic and would inflate the scores. These edges live in `edges_passage.jsonl`, not in
+    `edges_structural.jsonl`, and G1 stats count them apart (`passage.edges`).
+70. **`NEXT_PASSAGE` orders passages within one section only** (user decision, 2026-12-08). Appended to `EdgeType`
+    (so to `EDGE_TYPES`); `DEPENDS`, `REFERENCES` and `RELATED` stay at the Section level (decision of 1 Dec).
+    G5 loads `passages.jsonl` as `:DGNode:Passage` and reads `CONTAINS` from both `edges_structural.jsonl` and
+    `edges_passage.jsonl`; it reads `CONTAINS` back by target label and adds two checks
+    (`passages_without_one_section_parent`, `next_passage_across_sections`). A run without `passages.jsonl` loads
+    as before. dev-pods-01 in Aura: 132 Passage, CONTAINS 69 to Section + 132 to Passage, NEXT_PASSAGE 65.
+71. **Chunker `passage-v1` and its defaults** (user decision, 2026-12-08; target 256 chosen by the researcher, 40
+    proposed, neither measured yet). No LLM, no overlap, never across a section. A paragraph ending in ":" stays
+    with the next block; a group over `max_tokens` (default `embedding.max_tokens`) is split back into blocks and a
+    block still over it by kind (list items, table rows, code lines, sentences), then words, then characters; groups
+    are packed greedily to `target_tokens`; a last passage under `min_tokens` joins the previous one if it fits.
+    The budget is e5 tokens on `heading path + blank line + text` (`heading_prefix`); `text` holds no heading.
+    Table pieces do not repeat the header (no repeated text). G1 checks: one Section parent per passage, one
+    `NEXT_PASSAGE` chain per section, every block in exactly one passage unless split, the passages cover the
+    section's own text (whitespace removed), none over `max_tokens`, no masked link left. G1 is now `g1-v3`.
+    dev-pods-01: 132 passages (median 1 per section, max 8), e5 tokens median 186, max 508; 2 blocks split.
+72. **Graph viewer: Passages hidden by default and loaded on demand** (researcher, 2026-12-08: hide by default).
+    `/api/graph` without `labels` returns Document and Section only, so a run's overview and its 300-node cap are
+    as before; search leaves Passages out (a passage's text is part of its section's, so the section is found);
+    the frontend starts with the Passage label off and sends the visible labels when expanding a node (as it already
+    did for relationship types), so Passages are fetched only once the label is on. Passage titles are
+    `psg<k> · <heading>`. Every node is a circle, sized Document 44 px > Section 20 px > Passage 10 px (user, 2026-12-08); Passages are pink, `NEXT_PASSAGE` a dotted line. The node detail's degree
+    still counts CONTAINS to Passages together with CONTAINS to subsections.
+73. **Document nodes store no text** (user decision, 2026-12-08). A Document's `text` was the whole page, the same
+    words a third time beside its Sections and Passages, and nothing read it: G2 embeds Sections only, `page_title`
+    uses `heading_path`, the LLM prompts hold Section text. `Node.text` is now `None` for a Document (schema-checked)
+    and absent in Neo4j; its `content_hash` (of the masked page) and `n_tokens` stay, so a changed page is still
+    detected. G2's fingerprint covers Sections only, so G2-G4 resume without re-embedding or new LLM calls.
+    G1 is `g1-v4`. dev-pods-01: nodes.jsonl 207 KB -> 123 KB; only the 6 Document rows changed. In the viewer a
+    Document has no text preview and is found by heading or id only.
+74. **Passage masking and coverage fixed on the full `concepts/` scope** (found by /verify, 2026-12-08). Three
+    cases that dev-pods-01 did not have. (a) `masked_texts` removes every copy of a masked URL from the source's
+    ancestors, so a sibling block that links the same URL lost the link in its Section's text but kept it in its
+    passage (4 masks): passages now remove the masked hrefs from every block of the source's ancestor sections,
+    and the leak check scans all passages of those sections. (b) A block-less `_intro` of an `_index.md` page gets
+    the page title as text from ingest (11 sections): a section with no blocks must have no passages, and there
+    is no body to cover. (c) An HTML comment right above a heading (`<!-- overview -->`) makes ingest repeat the
+    heading as a paragraph block (1 section): coverage also accepts the passages equal to the whole Section text.
+    Ingest is unchanged (it must match v0.2). G1 is `g1-v5`. concepts (dev_concepts.yaml scope): 2,006 passages,
+    802 NEXT_PASSAGE, 37 blocks split, e5 tokens median 176 / max 508, 50 sections without a passage; all checks 0.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

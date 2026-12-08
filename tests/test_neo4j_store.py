@@ -125,3 +125,8 @@ def test_server_version():
         "agent": "Neo4j/5.27-aura",
         "components": [{"name": "Neo4j Kernel", "versions": ["5.27-aura"], "edition": "enterprise"}],
     }
+
+
+def test_every_node_label_has_a_load_query():
+    assert set(LOAD_NODES) == {"Document", "Section", "Passage"}
+    assert ":DGNode:Passage" in LOAD_NODES["Passage"]

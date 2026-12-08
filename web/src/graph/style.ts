@@ -4,14 +4,16 @@ import type cytoscape from "cytoscape";
 export const LABEL_COLORS: Record<string, string> = {
   Document: "#0072B2",
   Section: "#009E73",
+  Passage: "#CC79A7",
 };
 export const TYPE_COLORS: Record<string, string> = {
   CONTAINS: "#8C8C8C",
   REFERENCES: "#56B4E9",
   RELATED: "#E69F00",
   DEPENDS: "#D55E00",
+  NEXT_PASSAGE: "#CC79A7",
 };
-const FALLBACK = "#CC79A7";
+const FALLBACK = "#999999";
 
 export const labelColor = (label: string): string => LABEL_COLORS[label] ?? FALLBACK;
 export const typeColor = (type: string): string => TYPE_COLORS[type] ?? FALLBACK;
@@ -72,6 +74,11 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
       // same shape as sections, about twice the diameter, so pages read as hubs
       style: { width: 44, height: 44, "font-size": 12, "font-weight": 600, "text-margin-y": 6 },
     },
+    {
+      selector: 'node[label = "Passage"]',
+      // every node is a circle; size goes Document (44) > Section (20) > Passage (10)
+      style: { width: 10, height: 10, "font-size": 8, "text-margin-y": 3 },
+    },
     ...labelRules,
     {
       selector: "edge",
@@ -90,6 +97,7 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
     { selector: "edge[!directed]", style: { "target-arrow-shape": "none" } },
     { selector: 'edge[type = "DEPENDS"]', style: { width: 2.6, opacity: 0.95 } },
     { selector: 'edge[type = "RELATED"]', style: { "line-style": "dashed", "line-dash-pattern": [6, 4] } },
+    { selector: 'edge[type = "NEXT_PASSAGE"]', style: { width: 1.2, "line-style": "dotted", "arrow-scale": 0.6 } },
     {
       selector: "node:selected",
       style: { "border-width": 4, "border-color": theme.selection, "border-opacity": 1 },
