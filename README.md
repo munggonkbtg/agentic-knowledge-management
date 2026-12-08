@@ -45,6 +45,10 @@ uv sync --extra embed      # torch + sentence-transformers (needed from G2 on)
    `LLM_BASE_URL` / `LLM_MODEL` override `llm.base_url` / `llm.model` from the config. The server's context length
    must be at least 8192.
 
+   If G5 stops with `cannot reach NEO4J_URI` on a network whose proxy blocks Bolt (port 7687), use the same host
+   with `https://` (`NEO4J_URI=https://<id>.databases.neo4j.io`): G0 and G5 then use Neo4j's HTTP Query API on
+   port 443. The graph viewer still needs Bolt.
+
 ### Your own markdown (`data/`)
 
 1. Put the `.md` files in `data/docs/` (sub-folders are fine):

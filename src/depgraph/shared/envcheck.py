@@ -24,7 +24,7 @@ from depgraph.shared.llm import (
     served_models,
     unreachable_message,
 )
-from depgraph.shared.neo4j_store import load_credentials, server_version
+from depgraph.shared.neo4j_store import load_credentials, open_driver, server_version
 
 MODELS_TIMEOUT_S = 10  # listing models is quick; a slow answer means the server is not healthy
 SMOKE_MAX_TOKENS = 16  # enough tokens for the one-word smoke answer
@@ -118,9 +118,7 @@ def check_neo4j(cfg: Config) -> dict[str, Any]:
         return {"ok": None, "status": "not checked: NEO4J_* not set in .env"}
     uri, auth = creds
     try:
-        from neo4j import GraphDatabase
-
-        with GraphDatabase.driver(uri, auth=auth) as drv:
+        with open_driver(uri, auth) as drv:
             drv.verify_connectivity()
             return {"ok": True, **server_version(drv)}
     except Exception as e:  # noqa: BLE001 - G0 reports every failure instead of stopping

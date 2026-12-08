@@ -1,7 +1,8 @@
 """G5: load the graph of one run into Neo4j (Aura) and check it.
 
 - Credentials only from .env (NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD); never logged or written.
-- Python driver, UNWIND in batches of `neo4j.batch_size` (500-1,000). No LOAD CSV.
+- Python driver, or the HTTP Query API for an https:// NEO4J_URI (decision 76); UNWIND in batches of
+  `neo4j.batch_size` (500-1,000). No LOAD CSV.
 - Every node and relationship carries `run_id`; before loading, only nodes/relationships of this run_id are deleted.
 - RELATED: only edges passing `related.load_criterion` are loaded; all of them stay in edges_related.jsonl.
 - The Neo4j version reported by the server is written to runs/<run_id>/config.json.
@@ -32,6 +33,7 @@ from depgraph.shared.neo4j_store import (
     load_credentials,
     load_edges,
     node_row,
+    open_driver,
     server_version,
 )
 from depgraph.shared.neo4j_store import load_nodes as load_node_rows
@@ -257,8 +259,6 @@ def _compare(
 
 
 def run_g5(cfg: Config) -> dict[str, Any]:
-    from neo4j import GraphDatabase
-
     nodes = list(load_nodes(cfg, error=SetupError).values())
     if cfg.layout.passages.exists():  # a run from before Passage nodes (or with passage.enabled off) has none
         nodes += read_jsonl(cfg.layout.passages)
@@ -267,7 +267,7 @@ def run_g5(cfg: Config) -> dict[str, Any]:
     size, uri, auth = _batch_size_and_credentials(cfg)
     t0 = time.perf_counter()
 
-    with GraphDatabase.driver(uri, auth=auth) as drv:
+    with open_driver(uri, auth) as drv:
         _verify_connectivity(drv)
         version = server_version(drv)
         with drv.session() as s:

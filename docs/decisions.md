@@ -450,6 +450,17 @@ Each item says who decided it. Anything not listed follows the plan as written.
     new nodes against the graph including overlapping expands. G1 is `g1-v6`. dev-pods-01 unchanged (22
     REFERENCES, 132 passages). concepts: REFERENCES 528 -> 526 (6 sibling links), passages 2,006 -> 1,997, 793
     NEXT_PASSAGE, e5 tokens median 176 / max 508; all checks 0. Aura still holds dev-pods-01 as `passage-v1`.
+76. **G5 over the HTTP Query API when Bolt is blocked** (user, 2026-12-08). A TLS-inspecting proxy (Zscaler) on
+    the corporate network lets HTTPS on 443 through but closes Bolt on 7687 during its handshake ("closed with
+    incomplete handshake response" for both `neo4j+s` and `bolt+s`), while TLS itself verifies. `NEO4J_URI=https://
+    <host>` (optionally `/db/<database>`, default `neo4j`) now makes G5 and G0's Neo4j check send the same Cypher to
+    Aura's Query API (`POST /db/<database>/query/v2`, Basic auth) through `shared/neo4j_http.py`; any other scheme
+    keeps the official driver. Each query is one request in its own implicit transaction, and every G5 write is one
+    query per batch, so a batch still commits or fails whole (#2). A request that never reached the server, or a
+    `Neo.TransientError`, is tried up to 3 times; one that may have reached it (read timeout, dropped connection) is
+    not, so a batch cannot load twice. 401 / 403 map to the driver's AuthError and an unreachable host to
+    ServiceUnavailable, so G5's messages are unchanged. TLS uses `ssl.create_default_context()`, which reads
+    `SSL_CERT_FILE` like the driver. The graph viewer (`depgraph_viz`) still uses Bolt.
 
 ## Observations to carry forward
 

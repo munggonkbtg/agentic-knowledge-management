@@ -254,6 +254,46 @@ def test_run_g5_loads_this_run_checks_it_and_reports_dependents(cfg: Config, gra
     assert (cfg.out_dir / "stats" / "g5_neo4j.json").exists() and (cfg.run_dir / "stats_g5.json").exists()
 
 
+def test_run_g5_over_the_http_query_api(cfg: Config, graph: Graph, monkeypatch: pytest.MonkeyPatch):
+    """NEO4J_URI=https://... sends the same Cypher as HTTP requests (decision 76); the JSON round trip keeps the
+    numbers the fake compares (limit, order) as ints."""
+    import functools
+
+    import httpx
+
+    from depgraph.shared.neo4j_http import HttpDriver
+
+    statements: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        statements.append(body["statement"])
+        if body["statement"] == "RETURN 1 AS n":
+            fields, rows = ["n"], [{"n": 1}]
+        elif "dbms.components" in body["statement"]:
+            fields = ["name", "versions", "edition"]
+            rows = [{"name": "Neo4j Kernel", "versions": ["5.27-aura"], "edition": "enterprise"}]
+        else:
+            rows = graph.run(body["statement"], **body["parameters"]).rows
+            fields = list(rows[0]) if rows else []
+        values = [[r[f] for f in fields] for r in rows]
+        return httpx.Response(202, json={"data": {"fields": fields, "values": values}})
+
+    monkeypatch.setenv("NEO4J_URI", "https://fake.databases.neo4j.io")
+    monkeypatch.setattr(
+        neo4j_store, "HttpDriver", functools.partial(HttpDriver, transport=httpx.MockTransport(handler))
+    )
+    monkeypatch.setattr("neo4j.GraphDatabase.driver", lambda uri, auth: pytest.fail("Bolt driver used"))
+    write_run(cfg)
+    write_passages(cfg)
+    stats = run_g5(cfg)
+    assert stats["checks"]["passed"] is True
+    assert stats["counts"]["nodes"]["Passage"] == {"file": 3, "neo4j": 3}
+    assert stats["counts"]["edges"]["DEPENDS"] == {"file": 2, "created": 2, "neo4j": 2}
+    assert stats["neo4j"]["agent"] == "Neo4j/5.27-aura (HTTP Query API)"
+    assert statements[0] == "RETURN 1 AS n" and neo4j_store.INDEX in statements
+
+
 def test_run_g5_blank_evidence_fails_the_checks_with_code_3(cfg: Config, graph: Graph):
     write_run(cfg, depends_evidence=" ")
     with pytest.raises(CheckFailed) as e:
