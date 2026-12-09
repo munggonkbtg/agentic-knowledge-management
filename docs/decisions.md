@@ -495,6 +495,13 @@ open question in its section 8 (2026-12-09).
     Its state lives in `data/_kb/` (lock, versions, jobs, history), which G0 never reads.
 82. **The 445-event evaluation runs the DEPENDS round after every document only in the phase-8 experiment**
     (researcher, 2026-12-09; plan 8.3 option a), which compares memoized rebuild with local update.
+83. **Design of the phase-8 experiment** (researcher, 2026-12-09; `upload_experiment_plan.md` section 9, option a or
+    b as recommended on each). Events run independently from T0 with a rollback after each, plus one cumulative
+    sequence of events whose destinations do not repeat. The local-update code (mode B) lives in
+    `experiments/upload_modes/`, outside `src/`, because it calls G2 / G4 internals that `depgraph_upload` may not
+    import. The cost of a full rebuild without cache (mode C) is estimated from the base build's stats, not run.
+    The base is `concepts/**` as in `run-concepts-01`: 28 dev events (20 new, 8 updates). Which machine runs it is
+    decided before the run.
 
 ## Observations to carry forward
 
