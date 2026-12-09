@@ -54,6 +54,7 @@ packages = ["src/depgraph", "src/depgraph_viz", "src/depgraph_upload"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["experiments"]  # experiments/upload_modes (decision 83), not an installed package
 
 [tool.coverage.run]
 source = ["depgraph", "depgraph_viz", "depgraph_upload"]
@@ -66,7 +67,7 @@ skip_covered = true
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-src = ["src", "tests"]
+src = ["src", "tests", "experiments"]
 
 [tool.ruff.format]
 line-ending = "lf"  # matches .gitattributes (eol=lf)
@@ -75,12 +76,12 @@ line-ending = "lf"  # matches .gitattributes (eol=lf)
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["depgraph", "depgraph_viz", "depgraph_upload"]
+known-first-party = ["depgraph", "depgraph_viz", "depgraph_upload", "upload_modes"]
 
 [tool.mypy]
 python_version = "3.11"
-mypy_path = "src"
-packages = ["depgraph", "depgraph_viz", "depgraph_upload"]
+mypy_path = "src,experiments"
+packages = ["depgraph", "depgraph_viz", "depgraph_upload", "upload_modes"]
 check_untyped_defs = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

@@ -3,7 +3,7 @@
   "buildCommand": "npm --prefix web ci && npm --prefix web run build",
   "functions": {
     "index.py": {
-      "excludeFiles": "{web/node_modules/**,web/src/**,tests/**,src/depgraph_upload/**,docs/**,model_check/**,data/**,prompts/**,config/**,cache/**,output/**,runs/**,stats/**,uv.lock}"
+      "excludeFiles": "{web/node_modules/**,web/src/**,tests/**,src/depgraph_upload/**,experiments/**,docs/**,model_check/**,data/**,prompts/**,config/**,cache/**,output/**,runs/**,stats/**,uv.lock}"
     }
   },
   "headers": [

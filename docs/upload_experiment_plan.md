@@ -1,6 +1,6 @@
 # แผนการทดลอง: memoized rebuild เทียบ local update (ระยะที่ 8 ของ upload_plan)
 
-สถานะ: **ตัดสินหัวข้อ 9 ข้อ 1–4 แล้ว (decision 83)** ข้อ 5 (เครื่องที่รัน) ตัดสินก่อนขั้น 8.3 ยังไม่มีโค้ดของแผนนี้
+สถานะ: **ตัดสินหัวข้อ 9 ข้อ 1–4 แล้ว (decision 83)** ข้อ 5 (เครื่องที่รัน) ตัดสินก่อนขั้น 8.3 ขั้น 8.1 เสร็จ ถัดไปขั้น 8.2
 
 อ้างอิง: [`upload_plan.md`](upload_plan.md) ระยะที่ 8, decision 77–82, ชุดข้อมูล `kms-dataset/kubernetes/eval/incoming_documents/`
 
@@ -127,12 +127,24 @@
 
 ### ขั้น 8.1: ตัวอัปเดตเฉพาะส่วน (B)
 
-- [ ] โมดูลของ B ใน `experiments/upload_modes/` รับ run ฐาน, รายการ section ที่เปลี่ยน, cache ที่ใช้อ่าน แล้วเขียนไฟล์ edge ของ run B
-- [ ] ใช้ฟังก์ชันของ stage ซ้ำ (cosine และ top-k ของ G2, การเลือก candidate และ prompt ของ G4, window ของ G3)
-      ไม่แก้ stage
-- [ ] log คีย์ของ cache ที่ขอ เพื่อนับต้นทุน
-- [ ] test บนชุดเล็กในรีโป (mini-commonmark): เอกสารใหม่ที่ไม่มีคำร่วมกับคลังให้ผลเท่า A; ชนิดที่คาดว่าเท่ากันเท่ากันเสมอ;
-      section เดิมไม่ได้ candidate ใหม่
+- [x] `experiments/upload_modes/local_update.py` รับ run ฐาน, nodes หลัง upload และ cache ฐาน (สำหรับนับต้นทุน)
+      แล้วเขียน `edges_related`, `edges_depends_within`, `edges_depends_cross`, `def_use`, `candidates` และ
+      `stats/local_update.json` ของ run B
+- [x] ใช้ฟังก์ชันของ stage ซ้ำ (ลำดับ neighbour และ edge ของ G2, window และ judge ของ G3, def-use, term matching,
+      `match_candidates` และ edge ของ G4) ไม่แก้ stage
+- [x] นับต้นทุนจากคีย์ของ LLM และข้อความที่ไม่อยู่ใน cache ฐาน ต่อ step
+- [x] `tests/test_local_update.py` (5 test, รันกับ G2–G4 จริงด้วย LLM และ vector ปลอม): เอกสารใหม่ที่ไม่มีคำร่วมกับคลัง
+      ให้ DEPENDS เท่า A; RELATED ต่างเฉพาะคู่ของ section เดิมที่ list ถูกแช่ไว้ และ top-k ของ section ที่เปลี่ยนเท่า A;
+      section เดิมไม่ได้ definer ใหม่; candidate ที่ definer ถูกแก้ถูกถามใหม่และ section ที่ถูกลบหายไป; B ไม่ส่งคำขอ LLM
+      เลย (อ่านจาก cache ของ A ทั้งหมด)
+
+รายละเอียดที่ตัดสินระหว่าง implement:
+
+- section นับว่าเปลี่ยนเมื่อเป็นของใหม่ หรือข้อความ, heading path หรือ title ของหน้าต่างจากฐาน
+  เอกสารนับว่าเปลี่ยนเมื่อมี section ที่เปลี่ยนหรือถูกลบ
+- RELATED: section เดิมไม่ปรับ list ของตัวเอง จึงให้ rank ของ section ที่เปลี่ยนเป็น None (เกิน top-k)
+- G4: candidate ของ section เดิมที่ definer ถูกแก้จะถูกถามใหม่ด้วยข้อความใหม่ ไม่ใช่เก็บ edge เดิมที่หลักฐานอาจไม่อยู่แล้ว
+- B ไม่ใช้กฎหยุดของ G3 และ G4 (คำตอบเป็นชุดเดียวกับที่ A ผ่านมาแล้ว) แต่บันทึกผลกฎหยุดของ def-use ไว้ใน stats
 
 ### ขั้น 8.2: ตัวรันการทดลอง
 
