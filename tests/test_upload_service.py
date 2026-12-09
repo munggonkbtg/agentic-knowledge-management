@@ -22,7 +22,7 @@ from depgraph.shared.files import iter_jsonl, read_jsonl, sha256_file, write_jso
 from depgraph.shared.schemas import edge_id
 from depgraph_upload import jobs
 from depgraph_upload.runner import StageRun
-from depgraph_upload.service import StageFailed, UploadService
+from depgraph_upload.service import NeedsDecision, StageFailed, UploadService
 from depgraph_upload.store import UploadRejected, commit_files, docs_sha256
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
@@ -45,12 +45,15 @@ class FakeRunner:
         self.cfg = cfg
         self.calls: list[str] = []
         self.codes: dict[str, list[int]] = {}
+        self.effects: dict[str, Callable[[], None]] = {}  # what a stage writes before it exits
 
     def fail(self, stage: str, *codes: int) -> None:
         self.codes[stage] = list(codes)
 
     def __call__(self, stage: str, args: list[str], log_path: Path, on_progress: Any) -> StageRun:
         self.calls.append(stage)
+        if stage in self.effects:
+            self.effects[stage]()
         scripted = self.codes.get(stage)
         if scripted:
             return StageRun(exit_code=scripted.pop(0), seconds=0.0, stderr_tail=f"STOP: {stage} scripted failure")
@@ -76,7 +79,7 @@ def env(make_config: Callable[..., Config], tmp_path: Path, capsys: pytest.Captu
     assert depgraph_main([*args, "g0", "--no-env"]) == 0
     assert depgraph_main([*args, "g1"]) == 0
     runner = FakeRunner(cfg)
-    svc = UploadService(cfg, run_stage=runner, neo4j_check=lambda c: {"ok": True})
+    svc = UploadService(cfg, run_stage=runner, neo4j_check=lambda c: {"ok": True}, llm_check=lambda c: {"ok": True})
     svc.init()
     capsys.readouterr()
     return svc, runner
@@ -331,3 +334,153 @@ def test_cli_end_to_end(env, tmp_path: Path, capsys: pytest.CaptureFixture[str],
     cli.main([*args, "plan", job_id])
     assert cli.main([*args, "commit", job_id]) == 3
     assert "depgraph-upload retry" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- DEPENDS round (phase 4)
+
+
+def _g3_writes(svc: UploadService, edges: list[dict[str, Any]], new_calls: int) -> Callable[[], None]:
+    def write() -> None:
+        lay = svc.cfg.layout
+        write_jsonl(lay.edges_depends_within, edges, None, "edge_id")
+        stats = {"calls": 10, "cache_hits": 10 - new_calls, "new_calls": new_calls, "seconds_per_call_mean": 1.5}
+        lay.stats("g3_depends_within").parent.mkdir(parents=True, exist_ok=True)
+        lay.stats("g3_depends_within").write_text(json.dumps(stats), encoding="utf-8")
+
+    return write
+
+
+def _g4_writes(svc: UploadService, edges: list[dict[str, Any]], per_section: float) -> Callable[[], None]:
+    def write() -> None:
+        lay = svc.cfg.layout
+        write_jsonl(lay.edges_depends_cross, edges, None, "edge_id")
+        stats = {
+            "sections": 8,
+            "edges": len(edges),
+            "edges_per_section": per_section,
+            "def_use": {"calls": 8, "cache_hits": 6, "new_calls": 2},
+            "counterfactual": {"calls": 4, "cache_hits": 4, "new_calls": 0},
+            "post_g4_checkpoint": {"value": per_section, "passed": per_section >= 0.1},
+        }
+        lay.stats("g4_depends_cross").write_text(json.dumps(stats), encoding="utf-8")
+
+    return write
+
+
+WITHIN = _depends(SETUP + "#install", SETUP + "#_intro")
+CROSS = _depends("guide/deploy.md#deploy", SETUP + "#install")
+
+
+def test_depends_round_clears_pending_sections(env):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    svc.run(upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")}))
+    assert svc.state().kb_state == "depends_pending"
+    pending = len(svc.state().pending_sections)
+    runner.calls.clear()
+    runner.effects = {"g3": _g3_writes(svc, [WITHIN], new_calls=2), "g4": _g4_writes(svc, [CROSS], 0.5)}
+
+    job = svc.run(svc.create_depends().job_id)
+    assert runner.calls == ["g3", "g4", "g5"] and job.status == "succeeded" and job.kind == "depends"
+    assert job.diff["depends_after"] == {"DEPENDS": 2}  # type: ignore[index]
+    assert job.diff["pending_sections_judged"] == pending  # type: ignore[index]
+    assert job.diff["llm"]["total"] == {"calls": 22, "cache_hits": 18, "new_calls": 4}  # type: ignore[index]
+    assert svc.state().kb_state == "in_sync" and svc.state().pending_sections == []
+
+
+def test_depends_round_refused_without_llm_server(env):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    down = UploadService(
+        svc.cfg,
+        run_stage=runner,
+        neo4j_check=lambda c: {"ok": True},
+        llm_check=lambda c: {"ok": False, "error": "cannot reach the LLM"},
+    )
+    with pytest.raises(UploadRejected) as e:
+        down.create_depends()
+    assert e.value.status == 503 and "cannot reach the LLM" in str(e.value) and down.jobs() == []
+
+
+def test_g4_checkpoint_stops_in_needs_decision_then_load(env):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    runner.effects = {"g3": _g3_writes(svc, [], new_calls=0), "g4": _g4_writes(svc, [CROSS], 0.05)}
+    runner.fail("g4", 4)
+    job_id = svc.create_depends().job_id
+    with pytest.raises(NeedsDecision) as e:
+        svc.run(job_id)
+    job = e.value.job
+    assert job.status == "needs_decision" and job.step == "g5" and "g5" not in runner.calls
+    assert job.decision["edges_per_section"] == 0.05 and job.decision["threshold"] == 0.1  # type: ignore[index]
+    assert not svc.kb.lock.exists() and svc.state().kb_state == "stale"
+    with pytest.raises(UploadRejected):
+        svc.create()  # nothing else runs while the decision waits
+    with pytest.raises(UploadRejected, match="load or rollback"):
+        svc.decide(job_id, "maybe")
+
+    job = svc.decide(job_id, "load")
+    assert job.status == "succeeded" and runner.calls[-1] == "g5"
+    assert job.decision["choice"] == "load"  # type: ignore[index]
+    assert [e["edge_id"] for e in iter_jsonl(svc.cfg.layout.edges_depends_cross)] == [CROSS["edge_id"]]
+    assert svc.state().kb_state == "in_sync"
+
+
+def test_g4_checkpoint_then_rollback_restores_the_depends_files(env):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    lay = svc.cfg.layout
+    write_jsonl(lay.edges_depends_within, [WITHIN], None, "edge_id")  # an earlier round's edges; no cross file
+    state_before = svc.state()
+    runner.effects = {"g3": _g3_writes(svc, [], new_calls=1), "g4": _g4_writes(svc, [CROSS], 0.05)}
+    runner.fail("g4", 4)
+    job_id = svc.create_depends().job_id
+    with pytest.raises(NeedsDecision):
+        svc.run(job_id)
+    job = svc.decide(job_id, "rollback")
+    assert job.status == "rolled_back" and "g5" not in runner.calls  # G5 never ran: Neo4j still has the old graph
+    assert [e["edge_id"] for e in iter_jsonl(lay.edges_depends_within)] == [WITHIN["edge_id"]]
+    assert not lay.edges_depends_cross.exists() and not lay.stats("g4_depends_cross").exists()
+    assert svc.state().kb_state == state_before.kb_state
+
+
+def test_an_upload_cannot_be_rolled_back_under_a_later_depends_round(env):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    first = upload(svc, {"guide/scale.md": (NEW_PAGE, "new_knowledge")})
+    svc.run(first)
+    runner.effects = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [], 0.5)}
+    dep = svc.run(svc.create_depends().job_id)
+    with pytest.raises(UploadRejected, match="roll that back first"):
+        svc.rollback(first)
+    svc.rollback(dep.job_id)
+    assert svc.rollback(first).status == "rolled_back"
+
+
+def test_cli_depends_and_decide(env, capsys: pytest.CaptureFixture[str], monkeypatch):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    from depgraph_upload import cli
+
+    real = cli.UploadService
+
+    def make(cfg: Config) -> UploadService:
+        return real(cfg, run_stage=runner, neo4j_check=lambda c: {"ok": True}, llm_check=lambda c: {"ok": True})
+
+    monkeypatch.setattr(cli, "UploadService", make)
+    runner.effects = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [], 0.0)}
+    runner.fail("g4", 4)
+    args = ["--config", str(svc.cfg.config_file)]
+    assert cli.main([*args, "depends"]) == 4
+    out, err = capsys.readouterr()
+    job_id = json.loads(out)["job_id"]
+    assert f"decide {job_id} load" in err
+    assert cli.main([*args, "decide", job_id, "load"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "succeeded"
+
+
+def test_a_failed_depends_round_keeps_pending_sections(env):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    svc.run(upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")}))
+    pending = svc.state().pending_sections
+    runner.fail("g3", 2)
+    job_id = svc.create_depends().job_id
+    with pytest.raises(StageFailed):
+        svc.run(job_id)
+    assert svc.state().kb_state == "stale" and svc.state().pending_sections == pending
+    svc.rollback(job_id)
+    assert svc.state().kb_state == "depends_pending" and svc.state().pending_sections == pending

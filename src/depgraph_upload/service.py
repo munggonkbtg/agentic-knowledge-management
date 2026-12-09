@@ -1,21 +1,28 @@
-"""The upload round, step by step (docs/upload_plan.md 4.6); the CLI and the API call this module only.
+"""The upload round and the DEPENDS round, step by step (docs/upload_plan.md 4.6, 4.7); the CLI and the API call
+this module only.
 
 draft (add files, set `upload_as` and `dest_path`) -> plan (dry-run) -> commit (preflight, queued) -> run:
 snapshot -> commit files -> g0 --no-env -> g1 -> g2 -> prune stale DEPENDS -> g5 -> finish. A failed step leaves the
 job `failed` with `step` at that step and the knowledge base `stale`; `retry` runs again from there, `rollback`
 puts docs/, the versions file, state.json and output/<run_id>/ back as they were and reloads Neo4j if needed.
+
+DEPENDS round (LLM server on): snapshot of the G3 / G4 files -> g3 -> g4 -> g5 -> finish, on the whole corpus; the
+LLM cache answers every unchanged pair. G4's exit code 4 (post-G4 checkpoint) stops the job in `needs_decision`
+(decision 80): `decide load` runs G5 with those edges, `decide rollback` puts the files back.
 """
 
 from __future__ import annotations
 
+import json
 import shutil
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
 from depgraph.core.layout import RunLayout
-from depgraph.shared.envcheck import check_neo4j
+from depgraph.shared.envcheck import check_llm, check_neo4j
 from depgraph.shared.files import now_utc
 from depgraph.shared.ingest.dataset import load_spec
 from depgraph.shared.schemas import UploadAs
@@ -44,7 +51,9 @@ from depgraph_upload.runner import (
     RunStage,
     brief,
     outcome,
+    restore_files_snapshot,
     restore_output,
+    snapshot_files,
     snapshot_output,
     subprocess_runner,
 )
@@ -65,6 +74,9 @@ from depgraph_upload.store import (
 from depgraph_upload.versions import VersionChange, add_versions, current_by_doc, init, read_records, write_records
 
 UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
+DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
+STEPS = {"upload": UPLOAD_STEPS, "depends": DEPENDS_STEPS}
+CHECKPOINT_THRESHOLD = 0.1  # G4's post-G4 checkpoint (g4_depends_cross.CHECKPOINT_MIN_EDGES_PER_SECTION)
 STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
 MB = 1024 * 1024
 VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
@@ -78,12 +90,17 @@ class StageFailed(Exception):
         self.job = job
 
 
+class NeedsDecision(StageFailed):
+    """G4 ended with exit code 4: the job waits in needs_decision for `decide load` or `decide rollback`."""
+
+
 class UploadService:
     def __init__(
         self,
         cfg: Config,
         run_stage: RunStage | None = None,
         neo4j_check: Callable[[Config], dict[str, Any]] = check_neo4j,
+        llm_check: Callable[[Config], dict[str, Any]] = check_llm,
     ):
         if not cfg.upload.enabled:
             raise SetupError(
@@ -100,6 +117,7 @@ class UploadService:
         self.kb = KBPaths(dataset_root=cfg.dataset.root, versions=cfg.dataset.versions, docs_dir=spec.docs_dir)
         self._run_stage = run_stage
         self._neo4j_check = neo4j_check
+        self._llm_check = llm_check
         self.recovered = self.recover()
 
     # ---------------------------------------------------------------- reading
@@ -234,36 +252,78 @@ class UploadService:
             raise UploadRejected("nothing to commit: every file is already in docs/ with the same bytes")
         if docs_sha256(self.kb.docs) != plan.docs_sha256:
             raise UploadRejected("docs/ changed since the plan; plan the job again", status=409)
-        neo = self._neo4j_check(self.cfg)
-        if neo.get("ok") is not True:
-            raise UploadRejected(f"Neo4j is not reachable ({neo.get('error') or neo.get('status')})", status=503)
+        self._require_neo4j()
         transition(job, "queued")
         save_job(self.kb, job)
         return job
+
+    def _require_neo4j(self) -> None:
+        neo = self._neo4j_check(self.cfg)
+        if neo.get("ok") is not True:
+            raise UploadRejected(f"Neo4j is not reachable ({neo.get('error') or neo.get('status')})", status=503)
+
+    def create_depends(self) -> Job:
+        """A queued DEPENDS-round job; refused (no job made) when the LLM server or Neo4j cannot be reached."""
+        require_idle(self.kb)
+        if not self.cfg.layout.nodes.exists():
+            raise UploadRejected("the run has no nodes.jsonl yet; upload or run g0-g2 first", status=409)
+        llm = self._llm_check(self.cfg)
+        if llm.get("ok") is not True:
+            raise UploadRejected(f"the LLM server is not ready: {llm.get('error', 'see check-llm')}", status=503)
+        self._require_neo4j()
+        now = now_utc()
+        job = Job(job_id=new_job_id(self.kb), kind="depends", created_at=now, updated_at=now, run_id=self.cfg.run_id)
+        transition(job, "planned")
+        transition(job, "queued")
+        save_job(self.kb, job)
+        return job
+
+    def decide(self, job_id: str, choice: str) -> Job:
+        """For a job in needs_decision: `load` the DEPENDS edges G4 wrote (run G5), or `rollback`."""
+        job = self.job(job_id)
+        if job.status != "needs_decision":
+            raise UploadRejected(f"job {job_id} is {job.status}; nothing to decide", status=409)
+        if choice == "rollback":
+            return self.rollback(job_id)
+        if choice != "load":
+            raise UploadRejected(f"decision must be load or rollback, not {choice!r}")
+        job.decision = {**(job.decision or {}), "choice": "load", "decided_at": now_utc()}
+        job.step = "g5"
+        save_job(self.kb, job)
+        return self._execute(job)
 
     def run(self, job_id: str) -> Job:
         """Run a queued (or failed: retry) upload job from its current step. Raises StageFailed on a failed step."""
         job = self.job(job_id)
         if job.status not in ("queued", "failed"):
             raise UploadRejected(f"job {job_id} is {job.status}; only a queued or failed job runs", status=409)
+        return self._execute(job)
+
+    def _execute(self, job: Job) -> Job:
+        """Run a job from `job.step` (or its first step) to the end, under the lock."""
+        job_id = job.job_id
         state = load_state(self.kb)
         if state.kb_state in ("updating", "stale") and state.last_job != job_id:
             require_idle(self.kb)  # another job is running or waits to be retried / rolled back
         acquire_lock(self.kb, job_id)
+        steps = STEPS[job.kind]
         try:
             transition(job, "running")
             job.error, job.retryable = None, False
             jp = self.kb.job(job_id)
             if not job.snapshot_taken:
                 backup_file(jp.backup, STATE_BACKUP, self.kb.state)
-                backup_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
-                snapshot_output(self.cfg.out_dir, jp.snapshot)
+                if job.kind == "upload":
+                    backup_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
+                    snapshot_output(self.cfg.out_dir, jp.snapshot)
+                else:
+                    snapshot_files(self._depends_outputs(), self.cfg.out_dir, jp.snapshot)
                 job.snapshot_taken = True
             state = load_state(self.kb)
             state.kb_state, state.last_job = "updating", job_id
             save_state(self.kb, state)
-            start = UPLOAD_STEPS.index(job.step) if job.step in UPLOAD_STEPS else 0
-            for step in UPLOAD_STEPS[start:]:
+            start = steps.index(job.step) if job.step in steps else 0
+            for step in steps[start:]:
                 job.step = step
                 save_job(self.kb, job)
                 self._step(job, step)
@@ -294,7 +354,10 @@ class UploadService:
 
         job.progress = Progress(stage=stage)
         save_job(self.kb, job)
-        res = self._runner(job)(stage, STAGE_ARGS.get(stage, []), jp.logs / f"{stage}.log", on_progress)
+        log = jp.logs / f"{stage}.log"
+        if log.exists():  # a retry keeps the earlier attempt's log
+            log.replace(log.with_name(f"{stage}.{len([s for s in job.stages if s.stage == stage])}.log"))
+        res = self._runner(job)(stage, STAGE_ARGS.get(stage, []), log, on_progress)
         last_line = res.stderr_tail.strip().splitlines()[-1] if res.stderr_tail.strip() else ""
         rec = StageRecord(
             stage=stage,
@@ -305,16 +368,74 @@ class UploadService:
         )
         job.stages.append(rec)
         job.progress = None
+        if res.exit_code == 4 and job.kind == "depends" and stage == "g4":
+            self._needs_decision(job)
         if res.exit_code != 0:
             kind = outcome(res.exit_code)
             self._fail(job, f"{stage} exited with code {res.exit_code}: {last_line}", retryable=kind == "retry")
             raise StageFailed(job)
         save_job(self.kb, job)
 
+    def _needs_decision(self, job: Job) -> None:
+        """G4's checkpoint failed: keep its files, stop before G5, and let a person decide (decision 80)."""
+        g4 = self._stats("g4_depends_cross")
+        checkpoint = g4.get("post_g4_checkpoint") or {}
+        job.decision = {
+            "reason": "post-G4 checkpoint: fewer cross-document DEPENDS per section than the threshold",
+            "edges_per_section": checkpoint.get("value", g4.get("edges_per_section")),
+            "threshold": CHECKPOINT_THRESHOLD,
+            "edges": g4.get("edges"),
+            "sections": g4.get("sections"),
+            "llm": self._llm_summary(),
+        }
+        job.step = "g5"
+        job.error = f"g4 checkpoint: {job.decision['edges_per_section']} edges per section < {CHECKPOINT_THRESHOLD}"
+        job.progress = None
+        transition(job, "needs_decision")
+        save_job(self.kb, job)
+        state = load_state(self.kb)
+        state.kb_state, state.last_job = "stale", job.job_id
+        save_state(self.kb, state)
+        release_lock(self.kb, job.job_id)
+        raise NeedsDecision(job)
+
+    def _stats(self, name: str) -> dict[str, Any]:
+        path = self.cfg.layout.stats(name)
+        if not path.exists():
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+
+    def _llm_summary(self) -> dict[str, Any]:
+        """LLM calls of this round's G3 and G4 (calls, cache hits, new calls, seconds per call)."""
+        g3, g4 = self._stats("g3_depends_within"), self._stats("g4_depends_cross")
+        steps = {"g3": g3, "g4_def_use": g4.get("def_use") or {}, "g4_counterfactual": g4.get("counterfactual") or {}}
+        keys = ("calls", "cache_hits", "new_calls", "seconds_per_call_mean")
+        out: dict[str, Any] = {k: {x: v.get(x) for x in keys} for k, v in steps.items() if v}
+        counted = ("calls", "cache_hits", "new_calls")
+        out["total"] = {x: sum(int(v.get(x) or 0) for v in steps.values()) for x in counted}
+        return out
+
+    def _depends_outputs(self) -> list[Path]:
+        """Every file G3 and G4 write in the run folder (a DEPENDS round snapshots and restores these)."""
+        lay = self.cfg.layout
+        return [
+            lay.edges_depends_within,
+            lay.depends_within_judgements,
+            lay.depends_within_unsure,
+            lay.def_use,
+            lay.candidates,
+            lay.edges_depends_cross,
+            lay.depends_cross_judgements,
+            lay.depends_cross_unsure,
+            lay.stats("g3_depends_within"),
+            lay.stats("g4_depends_cross"),
+        ]
+
     def _step(self, job: Job, step: str) -> None:
         if step == "commit":
             self._commit_files(job)
-        elif step in ("g0", "g1", "g2"):
+        elif step in ("g0", "g1", "g2", "g3", "g4"):
             self._stage(job, step)
         elif step == "prune":
             self._prune(job)
@@ -385,10 +506,21 @@ class UploadService:
 
     def _finish(self, job: Job) -> None:
         lay = self.cfg.layout
-        before = RunLayout(self.kb.job(job.job_id).snapshot / "run")
-        d = graph_diff.node_diff(before.nodes, lay.nodes)
-        job.diff = graph_diff.summary(before, lay, d, (job.diff or {}).get("depends_dropped", {}))
         state = load_state(self.kb)
+        if job.kind == "upload":
+            before = RunLayout(self.kb.job(job.job_id).snapshot / "run")
+            d = graph_diff.node_diff(before.nodes, lay.nodes)
+            job.diff = graph_diff.summary(before, lay, d, (job.diff or {}).get("depends_dropped", {}))
+        else:
+            snap = self.kb.job(job.job_id).snapshot / "files"
+            files = graph_diff.depends_files(lay)
+            job.diff = {
+                "depends_before": graph_diff.edge_counts(lay, [snap / lay.rel(f) for f in files]),
+                "depends_after": graph_diff.edge_counts(lay, files),
+                "pending_sections_judged": len(state.pending_sections),
+                "llm": self._llm_summary(),
+            }
+            state.pending_sections = []  # cleared only when the round succeeded (plan 4.7)
         state.kb_state = "depends_pending" if state.pending_sections else "in_sync"
         state.last_job = job.job_id
         save_state(self.kb, state)
@@ -434,7 +566,11 @@ class UploadService:
         job = self.job(job_id)
         if job.status not in ("succeeded", "failed", "needs_decision"):
             raise UploadRejected(f"job {job_id} is {job.status}; it cannot be rolled back", status=409)
-        later = [j for j in self.jobs() if j.job_id > job_id and j.committed and j.status != "rolled_back"]
+        later = [
+            j
+            for j in self.jobs()
+            if j.job_id > job_id and j.snapshot_taken and j.status not in ("rolled_back", "cancelled")
+        ]
         if later:
             raise UploadRejected(f"job {later[-1].job_id} came after this one; roll that back first", status=409)
         acquire_lock(self.kb, job_id)
@@ -443,8 +579,10 @@ class UploadService:
             if job.committed:
                 restore_files(self.kb, jp.backup)
                 restore_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
-            if job.snapshot_taken:
+            if job.snapshot_taken and job.kind == "upload":
                 restore_output(jp.snapshot, self.cfg.out_dir)
+            elif job.snapshot_taken:
+                restore_files_snapshot(jp.snapshot, self.cfg.out_dir)
             restore_file(jp.backup, STATE_BACKUP, self.kb.state)
             if job.reached_g5:  # the job stays as it is until G5 has loaded the old graph again
                 self._stage_for_rollback(job)

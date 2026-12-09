@@ -7,9 +7,11 @@
     commit JOB                              preflight, then the upload round (g0, g1, g2, g5), synchronously
     status JOB | list [--limit N] | state   job, jobs (newest first), knowledge base state
     retry JOB | rollback JOB | cancel JOB
+    depends                                 the DEPENDS round (g3, g4, g5) on the whole corpus; needs the LLM server
+    decide JOB {load,rollback}              after G4's checkpoint stopped a DEPENDS round (exit code 4)
 
 Output is JSON on stdout; messages go to stderr. Exit codes: 0 ok, 2 refused or a stage failed in a way a retry
-may fix, 3 a stage check failed (a person decides: retry or rollback).
+may fix, 3 a stage check failed (a person decides: retry or rollback), 4 G4's checkpoint: `decide` the job.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from typing import Any
 from depgraph.core.config import ENV_VAR, load_config
 from depgraph.core.errors import DepgraphError
 from depgraph_upload.jobs import Job
-from depgraph_upload.service import StageFailed, UploadService
+from depgraph_upload.service import NeedsDecision, StageFailed, UploadService
 
 TYPES = ("new_knowledge", "existing_knowledge_update")
 
@@ -68,6 +70,13 @@ def _commit(svc: UploadService, args: argparse.Namespace) -> int:
     return 0
 
 
+def _depends(svc: UploadService) -> int:
+    job = svc.create_depends()
+    print(f"job {job.job_id}: running the DEPENDS round (g3, g4, g5)...", file=sys.stderr)
+    _print(_job_view(svc.run(job.job_id)))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="depgraph-upload", description="upload documents into the knowledge base")
     p.add_argument("--config", help=f"YAML config with upload.enabled (or set {ENV_VAR})")
@@ -86,6 +95,10 @@ def build_parser() -> argparse.ArgumentParser:
     lst = sub.add_parser("list")
     lst.add_argument("--limit", type=int, default=20)
     sub.add_parser("state")
+    sub.add_parser("depends", help="the DEPENDS round on the whole corpus (LLM server on)")
+    dec = sub.add_parser("decide", help="load or roll back a DEPENDS round stopped by G4's checkpoint")
+    dec.add_argument("job")
+    dec.add_argument("choice", choices=("load", "rollback"))
     return p
 
 
@@ -116,6 +129,10 @@ def run(args: argparse.Namespace) -> int:
         _print(_job_view(svc.rollback(args.job)))
     elif c == "cancel":
         _print(_job_view(svc.cancel(args.job)))
+    elif c == "depends":
+        return _depends(svc)
+    elif c == "decide":
+        _print(_job_view(svc.decide(args.job, args.choice)))
     return 0
 
 
@@ -126,6 +143,11 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return run(args)
+    except NeedsDecision as e:
+        _print(_job_view(e.job))
+        print(f"job {e.job.job_id} waits for a decision: {e.job.error}", file=sys.stderr)
+        print(f"next: `depgraph-upload decide {e.job.job_id} load` or `... rollback`", file=sys.stderr)
+        return 4
     except StageFailed as e:
         if args.debug:
             raise

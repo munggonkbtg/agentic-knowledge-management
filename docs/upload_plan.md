@@ -1,6 +1,6 @@
 # แผน implement ระบบ upload เอกสารใหม่
 
-วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–3 เสร็จ (decision 77–82) ถัดไประยะที่ 4**
+วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–4 เสร็จ (decision 77–82) รอรันจริงบน `data/` ตามจุดหยุดรายงานของระยะที่ 4**
 
 เอกสารนี้ต่อจาก `docs/pilot_plan.md`, `docs/passage_plan.md` และ `docs/decisions.md` (ข้อล่าสุดคือ 76)
 เขียนจากโค้ดที่ commit `724315d` ตัวเลขทุกตัวนับจาก `output/dev-pods-01/` (6 หน้า, 69 sections, 132 passages)
@@ -358,9 +358,9 @@ run ที่มีไฟล์ version (เขียนมือ 2 ฉบับ
 
 ### ระยะที่ 4: รอบ DEPENDS
 
-- [ ] `service.py`: รอบ DEPENDS ตามข้อ 4.7 รวม `needs_decision`
-- [ ] `cli.py`: `depends`, `decide <job_id> load|rollback`
-- [ ] test: exit code 4 หยุดก่อน G5; `decide load` รัน G5; `decide rollback` คืนไฟล์; `pending_sections` ถูกล้างเมื่อสำเร็จเท่านั้น
+- [x] `service.py`: รอบ DEPENDS ตามข้อ 4.7 รวม `needs_decision`
+- [x] `cli.py`: `depends`, `decide <job_id> load|rollback`
+- [x] test: exit code 4 หยุดก่อน G5; `decide load` รัน G5; `decide rollback` คืนไฟล์; `pending_sections` ถูกล้างเมื่อสำเร็จเท่านั้น
 
 **หยุดรายงาน** (รันจริงบน `data/` ด้วย `config/data.yaml`): upload เอกสารใหม่ 1 ฉบับและฉบับอัปเดต 1 ฉบับผ่าน CLI โดยปิด
 LLM server; จำนวน node และ edge ก่อนและหลัง; รอบ DEPENDS หนึ่งรอบพร้อมจำนวนคำขอ LLM จริงและ cache hit
