@@ -138,6 +138,8 @@ def term_similarity(cfg: Config, used: list[str], defined: list[str]) -> tuple[d
         "used_terms": len(used),
         "defined_terms": len(defined),
         "encode_seconds": info["encode_seconds"],
+        "terms_cached": info.get("cached", 0),
+        "terms_embedded": info.get("embedded", len(used) + len(defined)),
         "min_cosine": cfg.depends.term_match_min_cosine,
         "term_cosine_quantiles_min_p50_p90_p99_max": q,
         "used_terms_with_embedding_match": len(near),

@@ -1,6 +1,6 @@
 # แผน implement ระบบ upload เอกสารใหม่
 
-วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–6 เสร็จ (decision 77–82); user journey ในเบราว์เซอร์รอคนกด Upload; รอบ DEPENDS บน `data/` ยังรอ LLM server**
+วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–7 เสร็จ (decision 77–82) ถัดไประยะที่ 8 (เขียนแผนการทดลองแยกก่อน); รอบ DEPENDS บน `data/` ยังรอ LLM server**
 
 เอกสารนี้ต่อจาก `docs/pilot_plan.md`, `docs/passage_plan.md` และ `docs/decisions.md` (ข้อล่าสุดคือ 76)
 เขียนจากโค้ดที่ commit `724315d` ตัวเลขทุกตัวนับจาก `output/dev-pods-01/` (6 หน้า, 69 sections, 132 passages)
@@ -387,10 +387,10 @@ LLM server; จำนวน node และ edge ก่อนและหลั�
 
 ### ระยะที่ 7: Cache ของ embedding
 
-- [ ] `shared/embedding.py`: `embed_texts` อ่านและเขียน vector ตามคีย์ (model, revision, prefix, max_tokens, sha256 ของข้อความ)
+- [x] `shared/embedding.py`: `embed_texts` อ่านและเขียน vector ตามคีย์ (model, revision, prefix, max_tokens, sha256 ของข้อความ)
       ใน `cache/embeddings.sqlite` ใช้กับ section ใน G2 และ term ใน G4
-- [ ] stats ของ G2: จำนวนที่ embed จริงและจำนวนที่ได้จาก cache
-- [ ] test: ผลเท่ากับการ embed ใหม่ทั้งหมดทุกค่า; เปลี่ยน model หรือ revision แล้วไม่ใช้ cache เดิม
+- [x] stats ของ G2: จำนวนที่ embed จริงและจำนวนที่ได้จาก cache
+- [x] test: ผลเท่ากับการ embed ใหม่ทั้งหมดทุกค่า; เปลี่ยน model หรือ revision แล้วไม่ใช้ cache เดิม
 
 ### ระยะที่ 8: การทดลอง (เขียนแผนแยกก่อนเริ่ม)
 

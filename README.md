@@ -109,6 +109,9 @@ Global options: `--verbose` (debug log: one line per LLM call, each file written
 
 Each stage prints a JSON summary on stdout and progress on stderr. Stages are resumable: G1/G2 skip work when their
 outputs match their inputs, and every LLM answer is cached in `cache/llm.sqlite`, so a re-run never repeats a call.
+Every e5 vector (G2 sections, G4 terms) is cached in `cache/embeddings.sqlite`, keyed by model, revision, prefix,
+max_tokens and the text: after an upload only new or changed sections are encoded, and G2 / G4 report `cached` and
+`embedded` counts in their stats.
 
 | exit code | meaning |
 | --- | --- |
