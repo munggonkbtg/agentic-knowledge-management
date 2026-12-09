@@ -1,6 +1,6 @@
 # แผนการทดลอง: memoized rebuild เทียบ local update (ระยะที่ 8 ของ upload_plan)
 
-สถานะ: **ตัดสินหัวข้อ 9 ข้อ 1–4 แล้ว (decision 83)** ข้อ 5 (เครื่องที่รัน) ตัดสินก่อนขั้น 8.3 ขั้น 8.1 เสร็จ ถัดไปขั้น 8.2
+สถานะ: **ตัดสินหัวข้อ 9 ข้อ 1–4 แล้ว (decision 83)** ข้อ 5 (เครื่องที่รัน) ตัดสินก่อนขั้น 8.3 ขั้น 8.1–8.2 เสร็จ ถัดไปขั้น 8.3 (ต้องมี LLM server และตัดสินข้อ 5)
 
 อ้างอิง: [`upload_plan.md`](upload_plan.md) ระยะที่ 8, decision 77–82, ชุดข้อมูล `kms-dataset/kubernetes/eval/incoming_documents/`
 
@@ -148,10 +148,28 @@
 
 ### ขั้น 8.2: ตัวรันการทดลอง
 
-- [ ] อ่าน `index.jsonl` และ `expected.json` เลือกเหตุการณ์ตามหัวข้อ 4
-- [ ] ขั้นตอนของหัวข้อ 5 ผ่าน `UploadService` (ตัวสั่ง stage จริง) พร้อมการคืนสำเนาฐานและ cache
-- [ ] ตัวชี้วัดของหัวข้อ 6 และเขียน `results.jsonl`, `report.md`
-- [ ] test: ตัวรันบนชุดเล็กด้วยตัวสั่ง stage ปลอม (แบบใน `test_upload_service.py`) ตรวจลำดับ, การคืนสภาพ และการคำนวณ precision / recall
+- [x] `experiments/upload_modes/experiment.py` และ `experiments/run_upload_modes.py` (`prepare`, `run`, `report`)
+      config `config/exp_upload_modes.yaml` (ค่าของ `run.yaml`, run_id `exp-upload-a`, ชุดข้อมูลเป็นสำเนาใน
+      `experiments/upload_modes/work/`)
+- [x] เลือกเหตุการณ์จาก `index.jsonl` และ `expected.json`: split dev ที่ปลายทางอยู่ใน `scope.include` ได้ 28 เหตุการณ์
+      (new 20, update 8) ตรงกับหัวข้อ 2
+- [x] ขั้นตอนของหัวข้อ 5: A ผ่าน `UploadService`, ตรวจ A ด้วย g0–g4 ต่อเนื่องที่ใช้ cache ของ A และ LLM ที่เข้าไม่ถึง,
+      B, rollback ผ่าน service แล้วเทียบ hash ของ `docs/`, `versions.jsonl` และ `nodes.jsonl` กับก่อนเหตุการณ์
+- [x] ตัวชี้วัดของหัวข้อ 6 และ `results.jsonl`, `report.md`; หยุดทันทีเมื่อการตรวจ A หรือ rollback ไม่ผ่าน
+- [x] `tests/test_upload_experiment.py` (5 test): ทุก stage รันจริงใน process เดียว (ยกเว้น G5) ด้วย LLM และ vector ปลอม
+      ครอบคลุมการเลือกเหตุการณ์, prepare, แบบอิสระ 3 เหตุการณ์ (ตรวจ A และ rollback ผ่าน), แบบสะสม และตัวชี้วัด
+
+รายละเอียดที่ตัดสินระหว่าง implement:
+
+- โหมด C ประมาณจากจำนวนคำขอทั้งหมดของ A ในเหตุการณ์นั้น (รวมที่ได้จาก cache) × เวลาเฉลี่ยต่อคำขอ ซึ่งเท่ากับสิ่งที่
+  full rebuild ไม่มี cache ต้องถาม; ข้อ 5.3 เดิมใช้ต้นทุนของการสร้างฐาน แต่วิธีนี้ตรงกับ corpus หลัง upload
+- แบบสะสม: B ของเหตุการณ์ k เริ่มจากผลของ B ในเหตุการณ์ k−1 (B เขียน nodes และ vector ของตัวเองไว้ด้วย)
+  และต้นทุนของ B นับคีย์ที่ B เคยจ่ายแล้วในลำดับเป็นของที่มีอยู่แล้ว
+- ทั้ง 28 เหตุการณ์มีปลายทางไม่ซ้ำกัน แบบสะสมจึงมี 28 เหตุการณ์เท่ากัน ต้นทุน LLM ของสองแบบรวมกันราวสองเท่าของแบบอิสระ
+  (ตามที่ประเมินไว้ในหัวข้อ 9 ข้อ 1)
+- B ได้ LLM ที่เข้าไม่ถึงในหน่วยความจำ ไม่ใช่ใน yaml เพราะ `LLM_BASE_URL` ใน `.env` ชนะค่าใน yaml
+- config ต้องอยู่ใน `config/` เพื่อให้ G5 หา `.env` ของ Neo4j เจอ; test ของ config อนุญาต upload ใน config นี้เพราะ
+  `dataset.root` ไม่อยู่ใต้ `kms-dataset`
 
 ### ขั้น 8.3: รันจริง
 

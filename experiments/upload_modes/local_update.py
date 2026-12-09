@@ -109,6 +109,7 @@ class Cost:
     """Distinct LLM request keys and texts to embed per step, and how many of them the base caches lacked."""
 
     base_cache: Path
+    known: frozenset[str] = frozenset()  # keys paid for after the base run (earlier events of a cumulative sequence)
     llm: dict[str, list[str]] = field(default_factory=dict)
     texts: dict[str, list[str]] = field(default_factory=dict)
 
@@ -119,18 +120,25 @@ class Cost:
         self.texts.setdefault(step, []).extend(texts)
 
     def summary(self, cfg: Config) -> dict[str, Any]:
+        new_keys: set[str] = set()
+
+        def count(distinct: list[str], db: Path, table: str) -> int:
+            fresh = set(distinct) - _present(db, table, distinct) - self.known
+            new_keys.update(fresh)
+            return len(fresh)
+
         llm: dict[str, Any] = {}
         for step, keys in self.llm.items():
             distinct = list(dict.fromkeys(keys))
-            known = _present(self.base_cache / LLM_CACHE_FILE, "calls", distinct)
-            llm[step] = {"requests": len(distinct), "not_in_base_cache": len(distinct) - len(known)}
+            n = count(distinct, self.base_cache / LLM_CACHE_FILE, "calls")
+            llm[step] = {"requests": len(distinct), "not_in_base_cache": n}
         emb: dict[str, Any] = {}
         for step, texts in self.texts.items():
             distinct = list(dict.fromkeys(cache_key(cfg.embedding, t) for t in texts))
-            known = _present(self.base_cache / CACHE_FILE, "vectors", distinct)
-            emb[step] = {"texts": len(distinct), "not_in_base_cache": len(distinct) - len(known)}
+            n = count(distinct, self.base_cache / CACHE_FILE, "vectors")
+            emb[step] = {"texts": len(distinct), "not_in_base_cache": n}
         total = sum(v["not_in_base_cache"] for v in llm.values())
-        return {"llm": llm, "llm_not_in_base_cache": total, "embedding": emb}
+        return {"llm": llm, "llm_not_in_base_cache": total, "embedding": emb, "new_keys": sorted(new_keys)}
 
 
 def _rebase(rows: list[dict], run_id: str) -> list[Edge]:
@@ -302,24 +310,32 @@ def cross_local(
 # ---------------------------------------------------------------- run
 
 
-def run_local_update(cfg: Config, base_dir: Path, out_dir: Path, base_cache: Path) -> dict[str, Any]:
-    """Write mode B's edge files for the nodes in `cfg`'s run folder into `out_dir`; returns the stats.
+def run_local_update(
+    cfg: Config, base_dir: Path, out_dir: Path, base_cache: Path, known: frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    """Write mode B's files for the nodes in `cfg`'s run folder into `out_dir`; returns the stats.
 
-    `base_dir` holds the base run's G1-G4 files, `base_cache` the caches as they were before the upload (for the
-    cost only; answers and vectors come from `cfg.paths.cache`)."""
+    `base_dir` holds the base run's G1-G4 files (or B's own output of the previous event), `base_cache` the caches
+    as they were before the first upload and `known` the cache keys paid for since (both for the cost only; answers
+    and vectors come from `cfg.paths.cache`). `out_dir` gets the nodes and section vectors too, so it can be the
+    base of the next event; `stats["cost"]["new_keys"]` are the keys this event paid for."""
     t0 = time.perf_counter()
     base, out = RunLayout(base_dir), RunLayout(out_dir)
     nodes = load_nodes(cfg)
     base_nodes = {n["node_id"]: n for n in read_jsonl(base.nodes)}
     change = diff_sections(base_nodes, nodes)
-    cost = Cost(base_cache)
+    cost = Cost(base_cache, known)
 
     related, vecs, row, rel_info = related_local(cfg, base, nodes, change, cost)
     with LLMClient(cfg) as client:
         within, within_info = within_local(cfg, base, nodes, change, client, cost)
         cross, def_use, candidates, cross_info = cross_local(cfg, base, nodes, change, client, cost, vecs, row)
 
+    out.root.mkdir(parents=True, exist_ok=True)
+    np.save(out.embeddings, vecs.astype(np.float32))
+    write_json(out.embedding_ids, {"node_ids": sorted(row, key=row.__getitem__), "normalized": True})
     files = {
+        out.rel(out.nodes): write_jsonl(out.nodes, list(nodes.values()), None, "node_id"),
         out.rel(out.edges_related): write_jsonl(out.edges_related, related, Edge, "edge_id"),
         out.rel(out.edges_depends_within): write_jsonl(out.edges_depends_within, within, Edge, "edge_id"),
         out.rel(out.edges_depends_cross): write_jsonl(out.edges_depends_cross, cross, Edge, "edge_id"),

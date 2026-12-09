@@ -12,10 +12,15 @@ from depgraph.core.errors import DepgraphError, SetupError
 REPO = Path(__file__).resolve().parent.parent
 
 
+EXPERIMENT_CONFIG = "exp_upload_modes.yaml"
+
+
 @pytest.mark.parametrize("name", sorted(p.name for p in (REPO / "config").glob("*.yaml")))
 def test_every_repo_config_validates(name: str):
     cfg = load_config(REPO / "config" / name)
-    assert cfg.paths.output.is_absolute() and cfg.paths.output.parent == REPO
+    # output/ in the repo; the phase-8 experiment keeps everything in its own working folder (decision 83)
+    home = REPO / "experiments" / "upload_modes" / "work" if name == EXPERIMENT_CONFIG else REPO
+    assert cfg.paths.output.is_absolute() and cfg.paths.output.parent == home
     assert cfg.out_dir == cfg.paths.output / cfg.run_id and cfg.run_dir == cfg.paths.runs / cfg.run_id
 
 
@@ -125,4 +130,7 @@ def test_only_data_yaml_enables_upload():
 
     configs = sorted((Path(__file__).parent.parent / "config").glob("*.yaml"))
     enabled = {p.name for p in configs if load_config(p).upload.enabled}
-    assert enabled <= {"data.yaml"}  # kms-dataset is never written (decision 81)
+    assert enabled <= {"data.yaml", EXPERIMENT_CONFIG}  # kms-dataset is never written (decision 81)
+    for name in enabled:  # the experiment writes only its working copy of the dataset (decision 83)
+        root = load_config(REPO / "config" / name).dataset.root.resolve()
+        assert "kms-dataset" not in root.parts, (name, root)
