@@ -32,6 +32,8 @@ def to_node(m: dict[str, Any]) -> GraphNode:
     title = path[-1] if path else node_id
     if label == "Passage":  # passages share their section's heading path; the order tells them apart
         title = f"psg{m.get('order')} · {title}"
+    elif label == "Version":  # heading_path is [title of the document in that version]
+        title = f"v{m.get('order')} · {title}"
     return GraphNode(
         id=node_id,
         label=label,

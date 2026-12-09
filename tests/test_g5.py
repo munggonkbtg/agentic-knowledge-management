@@ -108,3 +108,15 @@ def test_select_edges_reads_passage_edges_with_contains(run_dir):
 def test_select_edges_without_passage_file(run_dir):
     got = select_edges(RunLayout(run_dir), None, [0.90], [5])
     assert got["NEXT_PASSAGE"] == [] and len(got["CONTAINS"]) == 1
+
+
+def test_select_edges_reads_version_edges(run_dir):
+    write(
+        run_dir / "edges_version.jsonl",
+        [e("HAS_VERSION", "d", "d@v0001"), e("HAS_VERSION", "d", "d@v0002"), e("SUPERSEDES", "d@v0002", "d@v0001")],
+    )
+    got = select_edges(RunLayout(run_dir), None, [0.90], [5])
+    assert len(got["HAS_VERSION"]) == 2 and [(x["source"], x["target"]) for x in got["SUPERSEDES"]] == [
+        ("d@v0002", "d@v0001")
+    ]
+    assert len(got["CONTAINS"]) == 1  # version edges never count as CONTAINS

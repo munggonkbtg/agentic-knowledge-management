@@ -16,10 +16,10 @@ export const isLayoutName = (v: unknown): v is LayoutName => LAYOUTS.some((l) =>
 // edges do not pull every section into one ball.
 // Passages sit close to their section and to each other (NEXT_PASSAGE), so a section reads as one small cluster.
 const EDGE_LENGTH: Record<string, number> = {
-  CONTAINS: 110, REFERENCES: 220, DEPENDS: 200, RELATED: 300, NEXT_PASSAGE: 50,
+  CONTAINS: 110, REFERENCES: 220, DEPENDS: 200, RELATED: 300, NEXT_PASSAGE: 50, HAS_VERSION: 70, SUPERSEDES: 50,
 };
 const EDGE_ELASTICITY: Record<string, number> = {
-  CONTAINS: 0.45, REFERENCES: 0.15, DEPENDS: 0.25, RELATED: 0.02, NEXT_PASSAGE: 0.6,
+  CONTAINS: 0.45, REFERENCES: 0.15, DEPENDS: 0.25, RELATED: 0.02, NEXT_PASSAGE: 0.6, HAS_VERSION: 0.5, SUPERSEDES: 0.6,
 };
 
 const byDocument = (a: cytoscape.NodeSingular, b: cytoscape.NodeSingular) =>

@@ -79,10 +79,12 @@ def load_corpus(cfg: Config) -> Corpus:
 
 
 def corpus_inputs(cfg: Config) -> dict[str, Any]:
-    """What G1's outputs depend on: the corpus files and the holdout file (for the resume fingerprint)."""
+    """What G1's outputs depend on: the corpus files, the holdout file and the versions file (for the resume
+    fingerprint)."""
     manifest = read_manifest(cfg)
-    holdout = cfg.dataset.holdout
+    holdout, versions = cfg.dataset.holdout, cfg.dataset.versions
     return {
         "corpus": manifest["outputs"],
         "holdout": sha256_file(holdout) if holdout is not None and holdout.exists() else None,
+        "versions": sha256_file(versions) if versions is not None and versions.exists() else None,
     }

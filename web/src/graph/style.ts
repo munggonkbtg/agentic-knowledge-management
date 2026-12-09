@@ -5,6 +5,7 @@ export const LABEL_COLORS: Record<string, string> = {
   Document: "#0072B2",
   Section: "#009E73",
   Passage: "#CC79A7",
+  Version: "#F0E442",
 };
 export const TYPE_COLORS: Record<string, string> = {
   CONTAINS: "#8C8C8C",
@@ -12,6 +13,8 @@ export const TYPE_COLORS: Record<string, string> = {
   RELATED: "#E69F00",
   DEPENDS: "#D55E00",
   NEXT_PASSAGE: "#CC79A7",
+  HAS_VERSION: "#B8A800",
+  SUPERSEDES: "#000000",
 };
 const FALLBACK = "#999999";
 
@@ -79,6 +82,11 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
       // every node is a circle; size goes Document (44) > Section (20) > Passage (10)
       style: { width: 10, height: 10, "font-size": 8, "text-margin-y": 3 },
     },
+    {
+      selector: 'node[label = "Version"]',
+      // a document's stored versions (decision 77): small squares, so they never read as sections
+      style: { shape: "round-rectangle", width: 14, height: 14, "font-size": 8, "text-margin-y": 3 },
+    },
     ...labelRules,
     {
       selector: "edge",
@@ -98,6 +106,8 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
     { selector: 'edge[type = "DEPENDS"]', style: { width: 2.6, opacity: 0.95 } },
     { selector: 'edge[type = "RELATED"]', style: { "line-style": "dashed", "line-dash-pattern": [6, 4] } },
     { selector: 'edge[type = "NEXT_PASSAGE"]', style: { width: 1.2, "line-style": "dotted", "arrow-scale": 0.6 } },
+    { selector: 'edge[type = "HAS_VERSION"]', style: { width: 1.2, "arrow-scale": 0.6 } },
+    { selector: 'edge[type = "SUPERSEDES"]', style: { width: 1.2, "line-style": "dashed", "line-dash-pattern": [3, 3], "arrow-scale": 0.6 } },
     {
       selector: "node:selected",
       style: { "border-width": 4, "border-color": theme.selection, "border-opacity": 1 },

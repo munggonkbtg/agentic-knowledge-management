@@ -109,3 +109,20 @@ def test_unusable_config_files_are_setup_errors(tmp_path: Path, text: str | None
     with pytest.raises(SetupError, match=phrase) as e:
         load_config(path)
     assert e.value.exit_code == 2
+
+
+def test_versions_path_resolves_and_upload_is_off_by_default(make_config, tmp_path: Path):
+    cfg = make_config(dataset={"root": "dataset", "versions": "data/_kb/versions.jsonl"})
+    assert cfg.dataset.versions == (tmp_path / "data" / "_kb" / "versions.jsonl").resolve()
+    assert cfg.upload.enabled is False and cfg.upload.max_file_mb == 5 and cfg.upload.max_files == 50
+    assert make_config().dataset.versions is None  # a missing versions file is not an error (decision 77)
+    with pytest.raises(SetupError, match="upload.max_files"):
+        make_config(upload={"max_files": 0})
+
+
+def test_only_data_yaml_enables_upload():
+    from depgraph.core.config import load_config
+
+    configs = sorted((Path(__file__).parent.parent / "config").glob("*.yaml"))
+    enabled = {p.name for p in configs if load_config(p).upload.enabled}
+    assert enabled <= {"data.yaml"}  # kms-dataset is never written (decision 81)

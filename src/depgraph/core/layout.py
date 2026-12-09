@@ -50,6 +50,16 @@ class RunLayout:
         return self.root / "edges_passage.jsonl"
 
     @property
+    def versions(self) -> Path:
+        """Version nodes (G1 -> G5), from the dataset's versions.jsonl; absent when the dataset has none."""
+        return self.root / "versions.jsonl"
+
+    @property
+    def edges_version(self) -> Path:
+        """HAS_VERSION and SUPERSEDES (G1 -> G5)."""
+        return self.root / "edges_version.jsonl"
+
+    @property
     def edges_out_of_scope(self) -> Path:
         """Links whose target lies outside the scope; kept out of the graph (G1 only)."""
         return self.root / "edges_out_of_scope.jsonl"

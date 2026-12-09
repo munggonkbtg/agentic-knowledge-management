@@ -12,7 +12,8 @@ import { countBy, emptyGraph, mergeGraph, removeNodes, type GraphState } from ".
 
 const RUN_KEY = "depgraph-viz:run";
 const LAYOUT_KEY = "depgraph-viz:layout";
-const DEFAULT_HIDDEN_LABELS = ["Passage"];
+// Passages and Versions are loaded on demand, by expanding a section or a document (decisions 72, 77)
+const DEFAULT_HIDDEN_LABELS = ["Passage", "Version"];
 // below this width the sidebar is an overlay that starts closed (matches the CSS breakpoint)
 const NARROW = "(max-width: 900px)";
 const isNarrow = () => window.matchMedia(NARROW).matches;
@@ -131,6 +132,9 @@ export default function App() {
     (name: string) => {
       if (name === "Passage" && hiddenLabels.has(name)) {
         notify("info", "Passages load when you expand a section.");
+      }
+      if (name === "Version" && hiddenLabels.has(name)) {
+        notify("info", "Versions load when you expand a document.");
       }
       setHiddenLabels((h) => toggle(h, name));
     },

@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from depgraph.shared.neo4j_store import EDGE_TYPES
 
-NODE_LABELS: tuple[str, ...] = ("Document", "Section", "Passage")
+NODE_LABELS: tuple[str, ...] = ("Document", "Section", "Passage", "Version")
 # /api/graph without `labels`: Passages (decision 68) would crowd a page-and-section map and push a mid-sized run
-# over the overview cap; they are loaded by asking for the label or by expanding a section
+# over the overview cap; they are loaded by asking for the label or by expanding a section. Versions (decision 77)
+# likewise, by expanding a document
 OVERVIEW_LABELS: tuple[str, ...] = ("Document", "Section")
 
 # light node map for graph payloads: no full text, only a preview
@@ -57,9 +58,10 @@ EDGES_AMONG = (
     f"RETURN {edge_map('r')} AS edge ORDER BY type(r), a.node_id, b.node_id LIMIT $limit"
 )
 
-# Passages are left out: a passage's text is part of its section's text, so the section is found instead
+# Passages are left out: a passage's text is part of its section's text, so the section is found instead;
+# Versions too: they carry the document's title and id, so the document is found instead
 SEARCH = (
-    "MATCH (n:DGNode {run_id: $run_id}) WHERE n.node_type <> 'Passage' "
+    "MATCH (n:DGNode {run_id: $run_id}) WHERE NOT n.node_type IN ['Passage', 'Version'] "
     "WITH n, any(h IN coalesce(n.heading_path, []) WHERE toLower(h) CONTAINS $q) AS in_heading, "
     "toLower(n.node_id) CONTAINS $q AS in_id "
     "WHERE in_heading OR in_id OR toLower(coalesce(n.text, '')) CONTAINS $q "

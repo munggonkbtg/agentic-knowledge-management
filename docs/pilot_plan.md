@@ -229,6 +229,22 @@ G1 เขียน (decision 68–71, `docs/passage_plan.md`) Passage คือ�
 `edges_passage.jsonl` เก็บ `CONTAINS` (Section → Passage) และ `NEXT_PASSAGE` (Passage k → k+1 ใน Section เดียวกัน)
 ทั้งสองชนิดมี `method: "passage-v1"` และไม่มี `attrs`
 
+### `versions.jsonl` และ `edges_version.jsonl`
+
+(decision 77, `docs/upload_plan.md`) มีสองไฟล์ชื่อเดียวกัน:
+
+- `data/_kb/versions.jsonl` ของ dataset (`dataset.versions`) เขียนโดย `depgraph-upload` หนึ่งบรรทัดต่อ version ของเอกสาร
+
+```json
+{"doc_id": "<doc_id>", "heading_path": ["<title>"], "order": 2, "content_hash": "<sha256 ของไฟล์>", "created_at": "2026-12-09T03:40:00Z", "job_id": "20261209T034000Z-0001", "upload_as": "existing_knowledge_update", "detected_as": "existing_knowledge_update", "is_current": true, "history_path": null, "sections_added": [], "sections_changed": ["..."], "sections_removed": [], "version_schema": "version-v1"}
+```
+
+- `output/<run_id>/versions.jsonl` เขียนโดย G1 field เดียวกันบวก `node_id` (`<doc_id>@v0002`), `node_type: "Version"`, `run_id`
+  เฉพาะเอกสารที่อยู่ใน scope
+
+`edges_version.jsonl` เก็บ `HAS_VERSION` (Document → Version ทุกฉบับ) และ `SUPERSEDES` (Version ใหม่ → ฉบับก่อนหน้า)
+ทั้งสองชนิดมี `method: "version-v1"` และไม่มี `attrs` run ที่ไม่มีไฟล์ version ของ dataset ไม่มีสองไฟล์นี้
+
 ### `def_use.jsonl` และ `candidates.jsonl`
 
 ```json

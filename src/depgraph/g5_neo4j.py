@@ -7,7 +7,8 @@
 - RELATED: only edges passing `related.load_criterion` are loaded; all of them stay in edges_related.jsonl.
 - The Neo4j version reported by the server is written to runs/<run_id>/config.json.
 
-Nodes get label :DGNode plus :Document, :Section or :Passage (passages.jsonl, when G1 wrote it; decision 68).
+Nodes get label :DGNode plus :Document, :Section, :Passage (passages.jsonl, when G1 wrote it; decision 68) or
+:Version (versions.jsonl, when the dataset has versions; decision 77).
 Relationship types are the edge types. CONTAINS reaches both Sections and Passages, so its counts are also read
 back by target label (decision 69).
 Outputs: stats/g5_neo4j.json, runs/<run_id>/stats_g5.json.
@@ -48,6 +49,8 @@ def edge_files(lay: RunLayout) -> dict[str, list[Path]]:
         "RELATED": [lay.edges_related],
         "DEPENDS": [lay.edges_depends_within, lay.edges_depends_cross],
         "NEXT_PASSAGE": [lay.edges_passage],
+        "HAS_VERSION": [lay.edges_version],
+        "SUPERSEDES": [lay.edges_version],
     }
 
 
@@ -120,6 +123,18 @@ CHECKS = {
         "WHERE NOT a:Passage OR NOT b:Passage OR a.parent_id <> b.parent_id OR b.order <> a.order + 1 "
         "RETURN count(r) AS n"
     ),
+    "has_version_wrong_endpoints": (
+        "MATCH (a)-[r:HAS_VERSION {run_id: $run_id}]->(b) "
+        "WHERE NOT a:Document OR NOT b:Version OR a.doc_id <> b.doc_id RETURN count(r) AS n"
+    ),
+    # every Version k > 1 supersedes exactly version k-1 of its own document, and version 1 supersedes nothing
+    "supersedes_not_a_chain": (
+        "MATCH (v:Version {run_id: $run_id}) "
+        "OPTIONAL MATCH (v)-[r:SUPERSEDES {run_id: $run_id}]->(p) "
+        "WITH v, count(r) AS out, "
+        "count(CASE WHEN p:Version AND p.doc_id = v.doc_id AND p.order = v.order - 1 THEN 1 END) AS ok "
+        "WHERE out <> CASE WHEN v.order = 1 THEN 0 ELSE 1 END OR ok <> out RETURN count(v) AS n"
+    ),
     "depends_without_evidence": (
         "MATCH ()-[r:DEPENDS {run_id: $run_id}]->() "
         "WHERE r.evidence_source IS NULL OR r.evidence_target IS NULL "
@@ -134,7 +149,13 @@ CONTAINS_BY_TARGET = (
     "MATCH ()-[r:CONTAINS {run_id: $run_id}]->(b:DGNode) "
     "RETURN [l IN labels(b) WHERE l <> 'DGNode'][0] AS k, count(r) AS n"
 )
-NODE_LABELS = ("Document", "Section", "Passage")
+NODE_LABELS = ("Document", "Section", "Passage", "Version")
+# only for a run with Version nodes: a run without a versions file has no Version at all (decision 77)
+CURRENT_VERSION_CHECK = (
+    "MATCH (d:Document {run_id: $run_id}) "
+    "OPTIONAL MATCH (d)-[:HAS_VERSION {run_id: $run_id}]->(v:Version {run_id: $run_id}) WHERE v.is_current "
+    "WITH d, count(v) AS current WHERE current <> 1 RETURN count(d) AS n"
+)
 
 EXAMPLE_TARGET = (
     "MATCH (x:Section {run_id: $run_id})-[:DEPENDS {run_id: $run_id}]->(s:Section {run_id: $run_id}) "
@@ -204,7 +225,7 @@ def _load(
 
 
 def _read_back(
-    s: Any, run_id: str
+    s: Any, run_id: str, has_versions: bool = False
 ) -> tuple[dict[str, int], dict[str, int], dict[str, int], dict[str, int], dict[str, Any]]:
     """Counts by label, by type and of CONTAINS by target label, the CHECKS values and the example dependents
     query, read from Neo4j."""
@@ -214,6 +235,8 @@ def _read_back(
     check_vals = {
         k: _single(s, q, run_id=run_id)["n"] for k, q in CHECKS.items() if k not in ("nodes_by_label", "edges_by_type")
     }
+    if has_versions:
+        check_vals["documents_without_one_current_version"] = _single(s, CURRENT_VERSION_CHECK, run_id=run_id)["n"]
     example: dict[str, Any] = {}
     top = s.run(EXAMPLE_TARGET, run_id=run_id).single()
     if top:
@@ -262,6 +285,9 @@ def run_g5(cfg: Config) -> dict[str, Any]:
     nodes = list(load_nodes(cfg, error=SetupError).values())
     if cfg.layout.passages.exists():  # a run from before Passage nodes (or with passage.enabled off) has none
         nodes += read_jsonl(cfg.layout.passages)
+    has_versions = cfg.layout.versions.exists()  # G1 writes it only when the dataset has a versions file
+    if has_versions:
+        nodes += read_jsonl(cfg.layout.versions)
     rel = cfg.related
     edges = select_edges(cfg.layout, rel.load_criterion, rel.thresholds, rel.top_k)
     size, uri, auth = _batch_size_and_credentials(cfg)
@@ -272,7 +298,7 @@ def run_g5(cfg: Config) -> dict[str, Any]:
         version = server_version(drv)
         with drv.session() as s:
             removed, created, load_s = _load(s, cfg.run_id, nodes, edges, size)
-            got_nodes, got_edges, got_contains, check_vals, example = _read_back(s, cfg.run_id)
+            got_nodes, got_edges, got_contains, check_vals, example = _read_back(s, cfg.run_id, has_versions)
 
     counts_match, checks = _compare(nodes, edges, created, (got_nodes, got_edges, got_contains), check_vals)
     stats = {

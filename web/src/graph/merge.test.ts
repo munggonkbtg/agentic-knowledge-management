@@ -70,3 +70,18 @@ describe("passages", () => {
     expect([...left.edges.keys()]).toEqual(["c2"]);
   });
 });
+
+describe("versions", () => {
+  it("counts Version nodes with HAS_VERSION and SUPERSEDES apart from the document's sections", () => {
+    const g = mergeGraph(emptyGraph(), {
+      nodes: [node("d", "Document"), node("d@v0001", "Version"), node("d@v0002", "Version")],
+      edges: [
+        edge("h1", "d", "d@v0001", "HAS_VERSION"),
+        edge("h2", "d", "d@v0002", "HAS_VERSION"),
+        edge("s1", "d@v0002", "d@v0001", "SUPERSEDES"),
+      ],
+    }).graph;
+    expect(countBy(g)).toEqual({ labels: { Document: 1, Version: 2 }, types: { HAS_VERSION: 2, SUPERSEDES: 1 } });
+    expect([...removeNodes(g, ["d@v0001"]).edges.keys()]).toEqual(["h2"]);
+  });
+});

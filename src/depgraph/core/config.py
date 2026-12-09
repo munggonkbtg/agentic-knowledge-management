@@ -73,6 +73,19 @@ class DatasetConfig(_Section):
 
     root: Path
     holdout: Path | None = None  # JSONL of links hidden from the graph (kms-dataset link_masks.jsonl format)
+    # document versions written by depgraph-upload (decision 77); None or a missing file = no Version nodes. Not an
+    # error when missing (unlike holdout): config/data.yaml names it before `depgraph-upload init` creates it
+    versions: Path | None = None
+
+
+class UploadConfig(_Section):
+    """Document upload (`depgraph_upload`, docs/upload_plan.md); refused unless `enabled` (decision 81)."""
+
+    enabled: bool = False
+    max_file_mb: float = Field(default=5, gt=0)
+    max_files: int = Field(default=50, gt=0)
+    max_job_mb: float = Field(default=50, gt=0)
+    keep_snapshots: int = Field(default=5, ge=1)  # jobs whose snapshot/ and backup/ are kept
 
 
 class ScopeConfig(_Section):
@@ -131,6 +144,7 @@ class Config(_Section):
     depends: DependsConfig
     passage: PassageConfig = PassageConfig()
     neo4j: Neo4jConfig
+    upload: UploadConfig = UploadConfig()
     paths: PathsConfig
     config_file: Path
     env_overrides: list[str] = []  # names of the LLM_* variables that replaced yaml values (never their values)
@@ -204,7 +218,7 @@ def load_config(path: str | Path | None = None) -> Config:
         for key, value in raw["paths"].items():
             raw["paths"][key] = resolve(value)
     if isinstance(raw.get("dataset"), dict):
-        for key in ("root", "holdout"):
+        for key in ("root", "holdout", "versions"):
             if raw["dataset"].get(key):
                 raw["dataset"][key] = resolve(raw["dataset"][key])
     if not isinstance(raw.setdefault("llm", {}), dict):

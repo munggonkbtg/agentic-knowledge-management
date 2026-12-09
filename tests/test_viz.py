@@ -90,20 +90,23 @@ def test_queries_are_read_only_and_parameterised(query: str) -> None:
 
 
 def test_validate_types_and_labels() -> None:
-    assert q.validate_types(None) == ["CONTAINS", "REFERENCES", "RELATED", "DEPENDS", "NEXT_PASSAGE"]
+    assert q.validate_types(None) == [
+        "CONTAINS", "REFERENCES", "RELATED", "DEPENDS", "NEXT_PASSAGE", "HAS_VERSION", "SUPERSEDES"
+    ]  # fmt: skip
     assert q.validate_types(["DEPENDS", "CONTAINS", "DEPENDS"]) == ["CONTAINS", "DEPENDS"]
     assert q.validate_labels(["Section"]) == ["Section"]
     with pytest.raises(q.InvalidFilter):
         q.validate_types(["CONTAINS", "FOO]->() DETACH DELETE n //"])
     with pytest.raises(q.InvalidFilter):
         q.validate_labels(["Person"])
-    assert q.validate_labels(None) == ["Document", "Section", "Passage"]
-    assert q.overview_labels(None) == ["Document", "Section"]  # Passages only on request (decision 68)
+    assert q.validate_labels(None) == ["Document", "Section", "Passage", "Version"]
+    # Passages and Versions only on request (decisions 68, 77)
+    assert q.overview_labels(None) == ["Document", "Section"]
     assert q.overview_labels(["Passage"]) == ["Passage"]
 
 
-def test_search_leaves_passages_out() -> None:
-    assert "n.node_type <> 'Passage'" in q.SEARCH
+def test_search_leaves_passages_and_versions_out() -> None:
+    assert "NOT n.node_type IN ['Passage', 'Version']" in q.SEARCH
 
 
 # ---------------------------------------------------------------- serialise
@@ -315,3 +318,5 @@ def test_passage_title_carries_its_order() -> None:
 
     n = to_node({"node_id": SEC + "#psg3", "node_type": "Passage", "heading_path": ["Pods", "Using Pods"], "order": 3})
     assert n.title == "psg3 · Using Pods" and n.label == "Passage"
+    v = to_node({"node_id": DOC + "@v0002", "node_type": "Version", "heading_path": ["Pods"], "order": 2})
+    assert v.title == "v2 · Pods" and v.label == "Version" and v.preview == ""

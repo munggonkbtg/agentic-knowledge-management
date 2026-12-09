@@ -128,5 +128,5 @@ def test_server_version():
 
 
 def test_every_node_label_has_a_load_query():
-    assert set(LOAD_NODES) == {"Document", "Section", "Passage"}
-    assert ":DGNode:Passage" in LOAD_NODES["Passage"]
+    assert set(LOAD_NODES) == {"Document", "Section", "Passage", "Version"}
+    assert ":DGNode:Passage" in LOAD_NODES["Passage"] and ":DGNode:Version" in LOAD_NODES["Version"]

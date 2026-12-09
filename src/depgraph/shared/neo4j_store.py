@@ -4,7 +4,8 @@ Rules from docs/decisions.md that live here:
 - credentials only from `.env` (NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD), never logged or written (#1);
 - the Python driver with UNWIND batches, no LOAD CSV (#2);
 - every node and relationship carries `run_id`, and only this run's nodes are deleted, in batches (#3, #35);
-- nodes get `:DGNode` plus `:Document` / `:Section` / `:Passage` (#68); edge `attrs` become properties (#34);
+- nodes get `:DGNode` plus `:Document` / `:Section` / `:Passage` / `:Version` (#68, #77); edge `attrs` become
+  properties (#34);
 - `NEO4J_URI=https://...` talks to the HTTP Query API instead of Bolt (`open_driver`, `neo4j_http`, #76).
 
 The `neo4j` package is imported lazily by callers, so stages that do not talk to Neo4j never load it.
@@ -116,6 +117,7 @@ LOAD_NODES = {
     "Document": "UNWIND $rows AS r CREATE (n:DGNode:Document) SET n = r.props",
     "Section": "UNWIND $rows AS r CREATE (n:DGNode:Section) SET n = r.props",
     "Passage": "UNWIND $rows AS r CREATE (n:DGNode:Passage) SET n = r.props",
+    "Version": "UNWIND $rows AS r CREATE (n:DGNode:Version) SET n = r.props",
 }
 
 

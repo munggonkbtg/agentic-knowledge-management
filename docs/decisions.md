@@ -462,6 +462,40 @@ Each item says who decided it. Anything not listed follows the plan as written.
     ServiceUnavailable, so G5's messages are unchanged. TLS uses `ssl.create_default_context()`, which reads
     `SSL_CERT_FILE` like the driver. The graph viewer (`depgraph_viz`) still uses Bolt.
 
+## Document upload (2026-12-09)
+
+Plan: `docs/upload_plan.md`. The researcher agreed the table in its section 1 and chose the first option of each
+open question in its section 8 (2026-12-09).
+
+77. **Document versions live in the graph as metadata** (researcher, 2026-12-09; plan 8.1 option a). A fourth node
+    type, `Version` (`:DGNode:Version`, id `<doc_id>@v<4 digits>`), one per stored version of a document, in a class
+    of its own (schemas.py) like `Passage`. `HAS_VERSION` (Document -> every Version) and `SUPERSEDES` (newer ->
+    previous) are appended to `EdgeType`, with `method: version-v1` and no `attrs`. Sections and Passages belong to
+    the current version only; older text is read from `data/_kb/history/` (`history_path`). The source of truth is
+    `data/_kb/versions.jsonl` (`dataset.versions`), written by `depgraph-upload`; G1 turns it into
+    `versions.jsonl` and `edges_version.jsonl` under the run, so `nodes.jsonl` and the G2-G4 fingerprints do not
+    change. Rule (after #69): graph-quality metrics (RQ4) and the updated-vs-rebuilt comparison (RQ3) leave out
+    `HAS_VERSION` and `SUPERSEDES`, which are deterministic.
+78. **The uploader always states the document type; the system's guess is kept apart** (researcher, 2026-12-09).
+    Every file needs `upload_as` (`new_knowledge` or `existing_knowledge_update`; `initial` for the versions made by
+    `depgraph-upload init`); `detected_as` is what the path and sha256 suggest. Neither is used to classify the
+    change as addition, replacement or conflict (later research work).
+79. **Upload in two rounds; DEPENDS of changed sections leave the graph until the DEPENDS round** (researcher,
+    2026-12-09; plan 8.2 option a). The upload round runs G0, G1, G2, G5 without the LLM; then every DEPENDS edge
+    with an endpoint among the added, changed or removed sections is dropped from the DEPENDS files, the sections
+    go to `pending_sections` and the knowledge base is `depends_pending`. A DEPENDS round (G3, G4, G5 on the whole
+    corpus, LLM server on) covers every pending upload; the LLM cache answers unchanged pairs.
+80. **G4 exit code 4 stops a DEPENDS round for a person to decide** (researcher, 2026-12-09). The job waits in
+    `needs_decision`; G5 runs only after "load", "rollback" restores the files. On the six-page dev corpus G4 is
+    below the 0.1 checkpoint, so this is expected on most rounds there.
+81. **Limits and the `depgraph_upload` package** (researcher, 2026-12-09; limits chosen by the designer). 5 MB per
+    file, 50 files and 50 MB per job, all in the new `upload` config section (off unless `upload.enabled`, on only in
+    `config/data.yaml`, so `kms-dataset` is never written). The code is a separate package beside `depgraph_viz`
+    that imports only `depgraph.core` and `depgraph.shared` and runs stages as subprocesses of the `depgraph` CLI.
+    Its state lives in `data/_kb/` (lock, versions, jobs, history), which G0 never reads.
+82. **The 445-event evaluation runs the DEPENDS round after every document only in the phase-8 experiment**
+    (researcher, 2026-12-09; plan 8.3 option a), which compares memoized rebuild with local update.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

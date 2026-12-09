@@ -3,7 +3,8 @@
 Inputs: this run's corpus (output/<run_id>/corpus/units.jsonl, edges.jsonl, written by g0) and the optional
 holdout file (`dataset.holdout`, kms-dataset link_masks.jsonl format).
 Outputs (output/<run_id>/): nodes.jsonl, edges_structural.jsonl, edges_out_of_scope.jsonl, stats/g1_structural.json,
-and (when `passage.enabled`) passages.jsonl, edges_passage.jsonl.
+and (when `passage.enabled`) passages.jsonl, edges_passage.jsonl, and (when the dataset has a versions file,
+`dataset.versions`) versions.jsonl, edges_version.jsonl.
 
 - Nodes: units of type document and section whose doc is in scope. Masked links are removed from their text
   first (the link becomes its anchor text, in the source unit and every ancestor; decision 51), so the hidden
@@ -16,6 +17,8 @@ and (when `passage.enabled`) passages.jsonl, edges_passage.jsonl.
 - Passages (docs/passage_plan.md): each section's own blocks, masked text, packed by `shared/passages.py`.
   CONTAINS Section -> Passage and NEXT_PASSAGE go to edges_passage.jsonl, so nodes.jsonl and
   edges_structural.jsonl (and the fingerprints of G2-G4) do not change.
+- Versions (decision 77): the dataset's version records of the in-scope documents become Version nodes, with
+  HAS_VERSION and SUPERSEDES in edges_version.jsonl (`shared/versions.py`); the same reason keeps them apart.
 """
 
 from __future__ import annotations
@@ -33,12 +36,19 @@ from depgraph.shared.common import MEASURED_DATA, record_stage, stats_header
 from depgraph.shared.files import sha256_text, write_json, write_jsonl
 from depgraph.shared.ingest.corpus import corpus_inputs, load_corpus, read_manifest
 from depgraph.shared.passages import PASSAGE_VERSION, build_passages, coverage_ok, passage_edges
-from depgraph.shared.schemas import Edge, Node, OutOfScopeLink, Passage, edge_id
+from depgraph.shared.schemas import Edge, Node, OutOfScopeLink, Passage, Version, edge_id
+from depgraph.shared.versions import (
+    build_versions,
+    load_version_records,
+    validate_versions,
+    version_edges,
+    version_stats,
+)
 
 # bump when the logic changes; part of the resume fingerprint
 # (v2: masked links out of text; v3: Passage nodes; v4: Document nodes without text; v5: passage masking and
-# coverage fixes; v6: sibling links of masked URLs dropped, passage-v2)
-G1_VERSION = "g1-v6"
+# coverage fixes; v6: sibling links of masked URLs dropped, passage-v2; v7: Version nodes)
+G1_VERSION = "g1-v7"
 STRUCTURAL = ("document", "section")
 INTRO_SUFFIX = "#_intro"
 
@@ -533,6 +543,9 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
     outputs = [lay.nodes, lay.edges_structural, lay.edges_out_of_scope]
     if cfg.passage.enabled:
         outputs += [lay.passages, lay.edges_passage]
+    records = load_version_records(cfg.dataset.versions)
+    if records:
+        outputs += [lay.versions, lay.edges_version]
     if not force and stats_path.exists() and all(p.exists() for p in outputs):
         old = json.loads(stats_path.read_text(encoding="utf-8"))
         if old.get("fingerprint") == fp:
@@ -564,6 +577,16 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
             cfg.run_id,
         )
         checks |= validate_passages(corpus.units, res.nodes, passages, p_edges, corpus.masks, cfg.passage_max_tokens)
+    versions: list[Version] = []
+    v_edges: list[Edge] = []
+    if records:
+        documents = {n.doc_id: n for n in res.nodes if n.node_type == "Document"}
+        versions = build_versions(records, documents, cfg.run_id)
+        v_edges = version_edges(versions, cfg.run_id)
+        manifest = read_manifest(cfg)
+        checks |= validate_versions(
+            versions, v_edges, documents, manifest["inputs"], manifest["dataset"]["spec"]["id_prefix"]
+        )
     if any(checks.values()):
         raise CheckFailed(f"STOP: G1 graph checks failed: { {k: len(v) for k, v in checks.items()} }")
 
@@ -581,6 +604,12 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
     else:  # files of an earlier run with passages on would otherwise be loaded by G5
         lay.passages.unlink(missing_ok=True)
         lay.edges_passage.unlink(missing_ok=True)
+    if records:
+        files[lay.rel(lay.versions)] = write_jsonl(lay.versions, versions, Version, "node_id")
+        files[lay.rel(lay.edges_version)] = write_jsonl(lay.edges_version, v_edges, Edge, "edge_id")
+    else:  # likewise for an earlier run whose dataset had a versions file
+        lay.versions.unlink(missing_ok=True)
+        lay.edges_version.unlink(missing_ok=True)
 
     nt = Counter(n.node_type for n in res.nodes)
     et = Counter(e.edge_type for e in res.edges)
@@ -603,6 +632,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
             if cfg.passage.enabled
             else {"enabled": False}
         ),
+        "version": version_stats(versions, v_edges) if records else {"enabled": False},
         "counts": dict(sorted(res.counts.items())),
         "checks": {k: len(v) for k, v in checks.items()},
     }

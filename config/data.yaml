@@ -29,6 +29,7 @@ embedding:
 dataset:
   root: data                             # relative to this repo; put your .md files in data/docs/ (see data/README.md)
   holdout: null                          # no masked links for your own data
+  versions: data/_kb/versions.jsonl     # document versions written by depgraph-upload (decision 77); none until `init`
 
 scope:
   include: ["**"]                        # every page under data/docs/ (globs relative to docs/)

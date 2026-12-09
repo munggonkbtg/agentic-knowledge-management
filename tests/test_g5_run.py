@@ -16,7 +16,14 @@ import pytest
 from depgraph import g5_neo4j
 from depgraph.core.config import Config
 from depgraph.core.errors import CheckFailed, SetupError
-from depgraph.g5_neo4j import CHECKS, CONTAINS_BY_TARGET, EXAMPLE_DEPENDENTS, EXAMPLE_TARGET, run_g5
+from depgraph.g5_neo4j import (
+    CHECKS,
+    CONTAINS_BY_TARGET,
+    CURRENT_VERSION_CHECK,
+    EXAMPLE_DEPENDENTS,
+    EXAMPLE_TARGET,
+    run_g5,
+)
 from depgraph.shared import neo4j_store
 from depgraph.shared.files import write_jsonl
 from depgraph.shared.schemas import edge_id
@@ -111,6 +118,43 @@ class Graph:
                     or a["props"]["parent_id"] != b["props"]["parent_id"]
                     or b["props"]["order"] != a["props"]["order"] + 1
                 )
+            return Result([{"n": bad}])
+        if query == CHECKS["has_version_wrong_endpoints"]:
+            bad = 0
+            for r in rels:
+                if r["type"] != "HAS_VERSION":
+                    continue
+                a, b = nodes[r["a"]], nodes[r["b"]]
+                bad += (
+                    "Document" not in a["labels"]
+                    or "Version" not in b["labels"]
+                    or a["props"]["doc_id"] != b["props"]["doc_id"]
+                )
+            return Result([{"n": bad}])
+        if query == CHECKS["supersedes_not_a_chain"]:
+            bad = 0
+            for k, v in nodes.items():
+                if "Version" not in v["labels"]:
+                    continue
+                outs = [nodes[r["b"]] for r in rels if r["type"] == "SUPERSEDES" and r["a"] == k]
+                ok = [
+                    p_ for p_ in outs
+                    if "Version" in p_["labels"] and p_["props"]["doc_id"] == v["props"]["doc_id"]
+                    and p_["props"]["order"] == v["props"]["order"] - 1
+                ]  # fmt: skip
+                bad += len(outs) != (0 if v["props"]["order"] == 1 else 1) or len(ok) != len(outs)
+            return Result([{"n": bad}])
+        if query == CURRENT_VERSION_CHECK:
+            bad = 0
+            for k, v in nodes.items():
+                if "Document" not in v["labels"]:
+                    continue
+                current = [
+                    r for r in rels
+                    if r["type"] == "HAS_VERSION" and r["a"] == k and "Version" in nodes[r["b"]]["labels"]
+                    and nodes[r["b"]]["props"].get("is_current")
+                ]  # fmt: skip
+                bad += len(current) != 1
             return Result([{"n": bad}])
         if query == CHECKS["depends_without_evidence"]:
             bad = sum(
@@ -243,7 +287,9 @@ def test_run_g5_loads_this_run_checks_it_and_reports_dependents(cfg: Config, gra
         "Document": {"file": 2, "neo4j": 2},
         "Section": {"file": 4, "neo4j": 4},
         "Passage": {"file": 0, "neo4j": 0},  # a run without passages.jsonl loads as before
+        "Version": {"file": 0, "neo4j": 0},  # likewise without versions.jsonl
     }
+    assert "documents_without_one_current_version" not in stats["checks"]
     assert stats["counts"]["contains_by_target"] == {"Section": {"file": 4, "neo4j": 4}}
     assert stats["example_dependents_query"] == {
         "section": "d1#a",
@@ -372,3 +418,47 @@ def test_run_g5_next_passage_across_sections_fails(cfg: Config, graph: Graph):
         run_g5(cfg)
     written = json.loads((cfg.out_dir / "stats" / "g5_neo4j.json").read_text(encoding="utf-8"))
     assert written["checks"]["next_passage_across_sections"] == 1
+
+
+def write_versions(cfg: Config, current: tuple[bool, bool] = (False, True), chain: bool = True) -> None:
+    """Two versions of d1 and one of d2, with HAS_VERSION and (when `chain`) SUPERSEDES d1@v0002 -> d1@v0001."""
+    vs = [("d1", 1, current[0]), ("d1", 2, current[1]), ("d2", 1, True)]
+    rows = [
+        {"node_id": f"{d}@v{k:04d}", "node_type": "Version", "doc_id": d, "heading_path": [d], "order": k,
+         "content_hash": "h", "is_current": cur, "run_id": "test-run"}
+        for d, k, cur in vs
+    ]  # fmt: skip
+    write_jsonl(cfg.out_dir / "versions.jsonl", rows, None, "node_id")
+    edges = [_edge("HAS_VERSION", d, f"{d}@v{k:04d}") for d, k, _ in vs]
+    if chain:
+        edges.append(_edge("SUPERSEDES", "d1@v0002", "d1@v0001"))
+    write_jsonl(cfg.out_dir / "edges_version.jsonl", edges, None, "edge_id")
+
+
+def test_run_g5_loads_versions_and_checks_them(cfg: Config, graph: Graph):
+    write_run(cfg)
+    write_versions(cfg)
+    stats = run_g5(cfg)
+    assert stats["checks"]["passed"] is True
+    assert stats["checks"]["documents_without_one_current_version"] == 0
+    assert stats["checks"]["supersedes_not_a_chain"] == 0 and stats["checks"]["has_version_wrong_endpoints"] == 0
+    assert stats["counts"]["nodes"]["Version"] == {"file": 3, "neo4j": 3}
+    assert stats["counts"]["edges"]["HAS_VERSION"] == {"file": 3, "created": 3, "neo4j": 3}
+    assert stats["counts"]["edges"]["SUPERSEDES"] == {"file": 1, "created": 1, "neo4j": 1}
+    assert stats["counts"]["contains_by_target"] == {"Section": {"file": 4, "neo4j": 4}}  # HAS_VERSION is apart
+
+
+@pytest.mark.parametrize(
+    ("kw", "check"),
+    [
+        ({"current": (True, True)}, "documents_without_one_current_version"),
+        ({"chain": False}, "supersedes_not_a_chain"),
+    ],
+)
+def test_run_g5_broken_version_layer_fails(cfg: Config, graph: Graph, kw: dict[str, Any], check: str):
+    write_run(cfg)
+    write_versions(cfg, **kw)
+    with pytest.raises(CheckFailed):
+        run_g5(cfg)
+    written = json.loads((cfg.out_dir / "stats" / "g5_neo4j.json").read_text(encoding="utf-8"))
+    assert written["checks"][check] == 1

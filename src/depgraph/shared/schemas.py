@@ -9,7 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from depgraph.shared.files import sha256_text
 
 NodeType = Literal["Document", "Section"]
-EdgeType = Literal["CONTAINS", "REFERENCES", "RELATED", "DEPENDS", "NEXT_PASSAGE"]  # order = neo4j_store.EDGE_TYPES
+# order = neo4j_store.EDGE_TYPES; new types are appended (decisions 70, 77)
+EdgeType = Literal["CONTAINS", "REFERENCES", "RELATED", "DEPENDS", "NEXT_PASSAGE", "HAS_VERSION", "SUPERSEDES"]
+UploadAs = Literal["initial", "new_knowledge", "existing_knowledge_update"]
 
 
 class Node(BaseModel):
@@ -68,6 +70,52 @@ class Passage(BaseModel):
         return self
 
 
+class VersionRecord(BaseModel):
+    """One stored version of a document, as `depgraph-upload` writes it to the dataset's versions.jsonl
+    (`dataset.versions`; decision 77, docs/upload_plan.md 4.2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    doc_id: str
+    heading_path: list[str]  # [title of the document] in that version, so the viewer can name it
+    order: int = Field(ge=1)  # version number, from 1
+    content_hash: str  # sha256 of the file's bytes (the value in the corpus manifest's `inputs`)
+    created_at: str  # UTC time of the commit
+    job_id: str | None = None  # the upload job; None for the versions made by `depgraph-upload init`
+    upload_as: UploadAs  # what the uploader said
+    detected_as: UploadAs  # what path and sha256 suggested
+    is_current: bool  # the version in docs/ now
+    history_path: str | None = None  # the file under data/_kb/history/; None for the current version
+    sections_added: list[str] = Field(default_factory=list)
+    sections_changed: list[str] = Field(default_factory=list)
+    sections_removed: list[str] = Field(default_factory=list)
+    version_schema: str
+
+    @model_validator(mode="after")
+    def _current_has_no_history(self) -> VersionRecord:
+        if self.is_current != (self.history_path is None):
+            raise ValueError("the current version has no history_path; every older version has one")
+        return self
+
+
+class Version(VersionRecord):
+    """A Version node (versions.jsonl of a run, written by G1): a VersionRecord of an in-scope document."""
+
+    node_id: str  # <doc_id>@v<order, 4 digits>
+    node_type: Literal["Version"] = "Version"
+    run_id: str
+
+    @model_validator(mode="after")
+    def _id(self) -> Version:
+        if self.node_id != version_id(self.doc_id, self.order):
+            raise ValueError("Version node_id must be <doc_id>@v<order:04d>")
+        return self
+
+
+def version_id(doc_id: str, order: int) -> str:
+    return f"{doc_id}@v{order:04d}"
+
+
 def edge_id(edge_type: str, source: str, target: str) -> str:
     return sha256_text(f"{edge_type}|{source}|{target}")
 
@@ -97,7 +145,7 @@ class Edge(BaseModel):
     def _check(self) -> Edge:
         if self.edge_id != edge_id(self.edge_type, self.source, self.target):
             raise ValueError("edge_id must be sha256(type|source|target)")
-        if self.edge_type in ("CONTAINS", "NEXT_PASSAGE") and self.attrs:
+        if self.edge_type in ("CONTAINS", "NEXT_PASSAGE", "HAS_VERSION", "SUPERSEDES") and self.attrs:
             raise ValueError(f"{self.edge_type} has no attrs")
         if self.edge_type == "REFERENCES":
             ReferencesAttrs.model_validate(self.attrs)
