@@ -1,6 +1,6 @@
 # แผน implement ระบบ upload เอกสารใหม่
 
-วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–5 เสร็จ (decision 77–82) ถัดไประยะที่ 6; รอบ DEPENDS บน `data/` ยังรอ LLM server**
+วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–6 เสร็จ (decision 77–82); user journey ในเบราว์เซอร์รอคนกด Upload; รอบ DEPENDS บน `data/` ยังรอ LLM server**
 
 เอกสารนี้ต่อจาก `docs/pilot_plan.md`, `docs/passage_plan.md` และ `docs/decisions.md` (ข้อล่าสุดคือ 76)
 เขียนจากโค้ดที่ commit `724315d` ตัวเลขทุกตัวนับจาก `output/dev-pods-01/` (6 หน้า, 69 sections, 132 passages)
@@ -377,11 +377,11 @@ LLM server; จำนวน node และ edge ก่อนและหลั�
 
 ### ระยะที่ 6: UI
 
-- [ ] `web/src/api/uploads.ts`: type และ client (`send` สำหรับ POST / PATCH / DELETE, `XMLHttpRequest` สำหรับ PUT)
-- [ ] `web/src/upload/UploadPanel.tsx`, `FileTable.tsx`, `StageStepper.tsx`, `ResultView.tsx`, `DecisionView.tsx`
-- [ ] `web/src/App.tsx`: ปุ่ม Upload, ป้ายสถานะคลัง, ปุ่มรัน DEPENDS, invalidate query; `styles/app.css`
-- [ ] test `web/src/api/uploads.test.ts`; `npm run typecheck`, `npm test`, `npm run build`
-- [ ] `README.md`, `data/README.md`, `viz/README.md`: วิธีใช้และโครงสร้าง `data/_kb/`
+- [x] `web/src/api/uploads.ts`: type และ client (`send` สำหรับ POST / PATCH / DELETE, `XMLHttpRequest` สำหรับ PUT)
+- [x] `web/src/upload/UploadPanel.tsx`, `FileTable.tsx`, `StageStepper.tsx`, `ResultView.tsx`, `DecisionView.tsx`
+- [x] `web/src/App.tsx`: ปุ่ม Upload, ป้ายสถานะคลัง, ปุ่มรัน DEPENDS, invalidate query; `styles/app.css`
+- [x] test `web/src/api/uploads.test.ts`; `npm run typecheck`, `npm test`, `npm run build`
+- [x] `README.md`, `data/README.md`, `viz/README.md`: วิธีใช้และโครงสร้าง `data/_kb/`
 
 **หยุดรายงาน**: ทำ user journey ครบในเบราว์เซอร์ และยืนยันว่า viewer ที่ไม่ตั้ง `DEPGRAPH_VIZ_UPLOAD_CONFIG` ไม่มีปุ่ม Upload
 

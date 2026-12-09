@@ -24,3 +24,21 @@ uv run depgraph --config config/data.yaml g1
 ```
 
 After adding or changing files, run again from `g0`.
+
+## Uploads
+
+`depgraph-upload` (or the viewer's **Upload** button) adds and updates files in `docs/` for you, keeps every
+earlier version, and runs the stages: `init` once, then `add`, `plan`, `commit`; `depends` for the DEPENDS round
+(needs the LLM server); `rollback` undoes the latest job. Its own files live in `_kb/`:
+
+```
+data/_kb/
+├── versions.jsonl   every version of every document (decision 77); G1 turns it into Version nodes
+├── state.json       kb_state (in_sync, updating, depends_pending, stale) and the sections waiting for DEPENDS
+├── LOCK             held while a job writes (a `depgraph` stage run by hand meanwhile prints a warning)
+├── history/         the bytes of every replaced version: <path>/v0001__<time>__<sha8>.md
+└── jobs/<job_id>/   job.json, the uploaded files, plan preview, backups, snapshot, a log per stage
+```
+
+Do not edit `_kb/` by hand. A copy of `docs/` changed by hand (not through upload) makes the next `plan` stop with
+409 until you run `g0` again.

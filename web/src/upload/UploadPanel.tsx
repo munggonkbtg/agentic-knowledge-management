@@ -1,0 +1,270 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import {
+  defaultDest,
+  folders as folderList,
+  putFile,
+  RUNNING,
+  uploads,
+  type Capabilities,
+  type Job,
+  type JobStatus,
+  type UploadAs,
+} from "../api/uploads";
+import { DecisionView } from "./DecisionView";
+import { FileTable } from "./FileTable";
+import { ResultView } from "./ResultView";
+import { StageStepper } from "./StageStepper";
+
+interface Props {
+  caps: Capabilities;
+  jobId: string | null;
+  onJobId(id: string | null): void;
+  onFinished(job: Job): void; // a job ended in a state that changed the graph (refresh the views)
+  onShow(docId: string): void;
+  onClose(): void;
+}
+
+const STEP_TITLE: Record<JobStatus, string> = {
+  draft: "2 · Review",
+  planned: "2 · Review",
+  queued: "3 · Processing",
+  running: "3 · Processing",
+  needs_decision: "Decision needed",
+  failed: "4 · Result",
+  succeeded: "4 · Result",
+  cancelled: "4 · Result",
+  rolled_back: "4 · Result",
+};
+
+/** Upload documents: pick files → review (type and path for each, then a dry-run plan) → processing → result. */
+export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose }: Props) {
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<Record<string, number>>({});
+  const [dragging, setDragging] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  // the status a job had when this panel started work on it in the background (rollback, retry, decision): the
+  // server may keep that status until the work ends, so poll until it changes
+  const [following, setFollowing] = useState<JobStatus | null>(null);
+
+  const tree = useQuery({ queryKey: ["kb-tree"], queryFn: uploads.tree, staleTime: 30_000 });
+  const job = useQuery({
+    queryKey: ["upload-job", jobId],
+    queryFn: () => uploads.job(jobId!),
+    enabled: !!jobId,
+    refetchInterval: (q) => {
+      const status = q.state.data?.status;
+      return status && (RUNNING.has(status) || status === following) ? 2000 : false;
+    },
+  });
+  const j = job.data;
+  const folders = useMemo(() => folderList(tree.data ?? []), [tree.data]);
+
+  // tell the app once when a job this panel follows finishes in a state that changed (or restored) the graph
+  const last = useRef<JobStatus | null>(null);
+  useEffect(() => {
+    if (!j) return;
+    const was = last.current;
+    last.current = j.status;
+    const changed = j.status === "succeeded" || j.status === "rolled_back" || j.status === "needs_decision";
+    if (was && was !== j.status && changed) onFinished(j);
+    if (following && j.status !== following) setFollowing(null);
+  }, [j, onFinished, following]);
+
+  useEffect(() => {
+    if (job.error && (job.error as { status?: number }).status === 404) onJobId(null); // job folder gone
+  }, [job.error, onJobId]);
+
+  const act = async (fn: () => Promise<unknown>, follow = false) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      if (follow && j) setFollowing(j.status);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      await qc.invalidateQueries({ queryKey: ["upload-job"] });
+      await qc.invalidateQueries({ queryKey: ["capabilities"] });
+    }
+  };
+
+  const addFiles = (list: FileList | File[]) =>
+    act(async () => {
+      const files = [...list];
+      if (files.length === 0) return;
+      const max = caps.limits?.max_files ?? 50;
+      const current = j && (j.status === "draft" || j.status === "planned") ? j : null;
+      if ((current?.files.length ?? 0) + files.length > max) throw new Error(`A job holds at most ${max} files.`);
+      const target = current ?? (await uploads.create());
+      if (!current) onJobId(target.job_id);
+      let n = Math.max(0, ...target.files.map((f) => Number(f.file_id.replace(/\D/g, "")) || 0));
+      for (const file of files) {
+        const fileId = `f${String(++n).padStart(3, "0")}`;
+        setProgress((p) => ({ ...p, [fileId]: 0 }));
+        await putFile(target.job_id, fileId, file, (x) => setProgress((p) => ({ ...p, [fileId]: x })));
+        setProgress((p) => ({ ...p, [fileId]: 1 }));
+        await uploads.updateFile(target.job_id, fileId, { dest_path: defaultDest(file.name, tree.data ?? []) });
+      }
+    });
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    void addFiles(e.dataTransfer.files);
+  };
+
+  const editable = !!j && (j.status === "draft" || j.status === "planned");
+  const ready = editable && j.files.length > 0 && j.files.every((f) => f.upload_as && f.dest_path);
+  const plan = j?.status === "planned" ? j.plan : null;
+  const committable = !!plan && plan.files.some((f) => !f.unchanged);
+
+  const dropZone = (
+    <div
+      className={`dropzone ${dragging ? "dragging" : ""}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={onDrop}
+    >
+      <p>Drop Markdown files here</p>
+      <button type="button" disabled={busy} onClick={() => input.current?.click()}>
+        Choose files
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept=".md,.markdown,text/markdown"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files) void addFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      {caps.limits && (
+        <p className="small muted">
+          Up to {caps.limits.max_files} files, {caps.limits.max_file_mb} MB each
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <aside className="details upload-panel" aria-label="Upload documents">
+      <button type="button" className="icon close" aria-label="Close upload" onClick={onClose}>
+        ×
+      </button>
+      <header className="details-head">
+        <span className="chip">{j ? STEP_TITLE[j.status] : "1 · Choose files"}</span>
+        <h2>Upload documents</h2>
+        <p className="crumbs">
+          into run {caps.run_id} · {j ? `job ${j.job_id}` : "new job"}
+        </p>
+      </header>
+
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {!j && !job.isLoading && dropZone}
+      {job.isLoading && <p className="muted">Loading…</p>}
+
+      {editable && (
+        <>
+          <FileTable
+            files={j.files}
+            previews={plan?.files ?? null}
+            tree={tree.data ?? []}
+            folders={folders}
+            progress={progress}
+            disabled={busy}
+            onChange={(id, change: { upload_as?: UploadAs; dest_path?: string }) =>
+              void act(() => uploads.updateFile(j.job_id, id, change))
+            }
+            onRemove={(id) => void act(() => uploads.removeFile(j.job_id, id))}
+          />
+          {dropZone}
+          {plan && (
+            <section className="plan">
+              <h3>Plan</h3>
+              <ul className="plain small">
+                <li>
+                  {plan.documents_new.length} new, {plan.documents_updated.length} updated documents
+                </li>
+                <li>
+                  {plan.sections.added.length} sections added, {plan.sections.changed.length} changed,{" "}
+                  {plan.sections.removed.length} removed
+                </li>
+                {plan.sections.changed.length + plan.sections.removed.length > 0 && (
+                  <li>Their DEPENDS edges are dropped until the next DEPENDS round.</li>
+                )}
+                {plan.warnings.map((w) => (
+                  <li key={w} className="warn">
+                    {w}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <div className="actions">
+            {!plan && (
+              <button type="button" className="primary" disabled={!ready || busy} onClick={() => void act(() => uploads.plan(j.job_id))}>
+                Check
+              </button>
+            )}
+            {plan && (
+              <button
+                type="button"
+                className="primary"
+                disabled={!committable || busy}
+                onClick={() => void act(() => uploads.commit(j.job_id))}
+              >
+                Upload
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void act(async () => (await uploads.cancel(j.job_id), onJobId(null)))}
+            >
+              Cancel
+            </button>
+          </div>
+          {!ready && j.files.length > 0 && <p className="small muted">Choose a type for every file.</p>}
+        </>
+      )}
+
+      {j && (RUNNING.has(j.status) || j.status === "failed" || j.status === "needs_decision") && <StageStepper job={j} />}
+      {j && RUNNING.has(j.status) && (
+        <p className="small muted">You can close this panel; the job keeps running on the server.</p>
+      )}
+
+      {j?.status === "needs_decision" && (
+        <DecisionView job={j} busy={busy} onDecide={(c) => void act(() => uploads.decide(j.job_id, c), true)} />
+      )}
+
+      {j && ["succeeded", "failed", "cancelled", "rolled_back"].includes(j.status) && (
+        <ResultView
+          job={j}
+          busy={busy}
+          onShow={onShow}
+          onRetry={() => void act(() => uploads.retry(j.job_id), true)}
+          onRollback={() => {
+            if (window.confirm("Roll back this job? docs/ and the graph go back to how they were before it.")) {
+              void act(() => uploads.rollback(j.job_id), true);
+            }
+          }}
+          onNew={() => onJobId(null)}
+        />
+      )}
+    </aside>
+  );
+}

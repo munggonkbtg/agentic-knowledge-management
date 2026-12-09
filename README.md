@@ -72,6 +72,20 @@ uv sync --extra embed      # torch + sentence-transformers (needed from G2 on)
    ```
 
    G0 reads `data/` again on every run, so after adding or changing files, start again from `g0`.
+3. Or upload documents instead of copying them (docs/upload_plan.md): version history, a dry-run, one command per
+   round, and rollback. Run `init` once after the first `g0`, then:
+
+   ```
+   uv run depgraph-upload --config config/data.yaml init
+   uv run depgraph-upload --config config/data.yaml add new.md --as new_knowledge --dir guide
+   uv run depgraph-upload --config config/data.yaml plan <job_id>       # dry-run: what would change
+   uv run depgraph-upload --config config/data.yaml commit <job_id>     # g0, g1, g2, g5
+   uv run depgraph-upload --config config/data.yaml depends             # g3, g4, g5 (LLM server on)
+   uv run depgraph-upload --config config/data.yaml rollback <job_id>
+   ```
+
+   The same is in the viewer (an **Upload** button) when it runs with `DEPGRAPH_VIZ_UPLOAD_CONFIG=config/data.yaml`;
+   see [`viz/README.md`](viz/README.md#uploads). Uploads are on only in `config/data.yaml`.
 
 G0 stops with exit code 2 and a one-line `STOP: dataset ...` message when `data/` or `data/docs/` does not exist,
 when `data/docs/` holds no `.md` file, when a file cannot be read (permissions, locked by another program), or when

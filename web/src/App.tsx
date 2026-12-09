@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api/client";
 import type { Direction, GraphPayload, SearchHit } from "./api/types";
+import { uploads, type Job, type KbState } from "./api/uploads";
 import { DetailsPanel, type Selection } from "./components/DetailsPanel";
 import { FilterPanel } from "./components/FilterPanel";
 import { SearchBox } from "./components/SearchBox";
@@ -9,9 +10,17 @@ import { Toolbar } from "./components/Toolbar";
 import { GraphCanvas, type GraphCanvasHandle, type Highlight } from "./graph/GraphCanvas";
 import { isLayoutName, type LayoutName } from "./graph/layouts";
 import { countBy, emptyGraph, mergeGraph, removeNodes, type GraphState } from "./graph/merge";
+import { UploadPanel } from "./upload/UploadPanel";
 
 const RUN_KEY = "depgraph-viz:run";
 const LAYOUT_KEY = "depgraph-viz:layout";
+const UPLOAD_JOB_KEY = "depgraph-viz:upload-job";
+const KB_STATE: Record<KbState, string> = {
+  in_sync: "Up to date",
+  updating: "Updating…",
+  depends_pending: "DEPENDS pending",
+  stale: "Needs attention",
+};
 // Passages and Versions are loaded on demand, by expanding a section or a document (decisions 72, 77)
 const DEFAULT_HIDDEN_LABELS = ["Passage", "Version"];
 // below this width the sidebar is an overlay that starts closed (matches the CSS breakpoint)
@@ -67,6 +76,13 @@ export default function App() {
     return isLayoutName(saved) ? saved : "force";
   });
   const [notices, setNotices] = useState<Notice[]>([]);
+  const qc = useQueryClient();
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadJob, setUploadJobState] = useState<string | null>(() => storage.get(UPLOAD_JOB_KEY));
+  const setUploadJob = useCallback((id: string | null) => {
+    setUploadJobState(id);
+    storage.set(UPLOAD_JOB_KEY, id ?? "");
+  }, []);
 
   useEffect(() => storage.set(LAYOUT_KEY, layout), [layout]);
 
@@ -85,6 +101,14 @@ export default function App() {
   }, []);
 
   const runs = useQuery({ queryKey: ["runs"], queryFn: ({ signal }) => api.runs(signal), staleTime: 60_000 });
+  // uploads exist only when the server says so (DEPGRAPH_VIZ_UPLOAD_CONFIG on a loopback host)
+  const caps = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: uploads.capabilities,
+    staleTime: 10_000,
+    refetchInterval: (q) => (q.state.data?.kb_state === "updating" ? 3000 : false),
+  });
+  const canUpload = caps.data?.uploads === true;
 
   // pick a run: the remembered one if it still exists, else the first
   useEffect(() => {
@@ -197,6 +221,43 @@ export default function App() {
     [runId, notify],
   );
 
+  // a job changed the graph files and Neo4j: drop every cached view of the run
+  const onJobFinished = useCallback(
+    (job: Job) => {
+      void qc.invalidateQueries({ queryKey: ["runs"] });
+      void qc.invalidateQueries({ queryKey: ["schema"] });
+      void qc.invalidateQueries({ queryKey: ["graph"] });
+      void qc.invalidateQueries({ queryKey: ["node"] });
+      void qc.invalidateQueries({ queryKey: ["kb-tree"] });
+      void qc.invalidateQueries({ queryKey: ["capabilities"] });
+      if (job.status === "succeeded") notify("info", "The graph is updated.");
+      if (job.status === "rolled_back") notify("info", "Rolled back: the graph is as before.");
+    },
+    [qc, notify],
+  );
+
+  const runDepends = useCallback(async () => {
+    try {
+      const job = await uploads.depends();
+      setUploadJob(job.job_id);
+      setSelection(null);
+      setUploadOpen(true);
+      void qc.invalidateQueries({ queryKey: ["capabilities"] });
+    } catch (e) {
+      notify("error", (e as Error).message);
+    }
+  }, [qc, notify, setUploadJob]);
+
+  const showOnGraph = useCallback(
+    (docId: string) => {
+      if (caps.data?.run_id && caps.data.run_id !== runId) setRunId(caps.data.run_id);
+      setUploadOpen(false);
+      setSelection({ kind: "node", id: docId });
+      window.setTimeout(() => void expand(docId, "both", true), 600);
+    },
+    [caps.data, runId, expand],
+  );
+
   const pickSearch = useCallback(
     (hit: SearchHit) => {
       setGraph((g) => mergeGraph(g, { nodes: [hit.node], edges: [] }).graph);
@@ -222,7 +283,7 @@ export default function App() {
   const empty = graph.nodes.size === 0;
 
   return (
-    <div className={`app ${selection ? "has-details" : ""} ${sidebarOpen ? "sidebar-open" : ""}`}>
+    <div className={`app ${selection || uploadOpen ? "has-details" : ""} ${sidebarOpen ? "sidebar-open" : ""}`}>
       <header className="topbar">
         <button
           type="button"
@@ -254,6 +315,36 @@ export default function App() {
         <p className="stats muted small" aria-live="polite">
           {graph.nodes.size.toLocaleString()} nodes · {graph.edges.size.toLocaleString()} relationships loaded
         </p>
+        {canUpload && caps.data?.kb_state && (
+          <span
+            className={`kb-state kb-${caps.data.kb_state}`}
+            title={
+              caps.data.pending_sections
+                ? `${caps.data.pending_sections} sections wait for the DEPENDS round`
+                : `Knowledge base of run ${caps.data.run_id}`
+            }
+          >
+            {KB_STATE[caps.data.kb_state]}
+          </span>
+        )}
+        {canUpload && caps.data?.kb_state === "depends_pending" && (
+          <button type="button" onClick={() => void runDepends()}>
+            Run DEPENDS
+          </button>
+        )}
+        {canUpload && (
+          <button
+            type="button"
+            className="primary"
+            aria-expanded={uploadOpen}
+            onClick={() => {
+              setSelection(null);
+              setUploadOpen((o) => !o);
+            }}
+          >
+            Upload
+          </button>
+        )}
       </header>
 
       <nav id="sidebar" className="sidebar" aria-label="Search and filters" aria-hidden={!sidebarOpen}>
@@ -286,6 +377,7 @@ export default function App() {
           hiddenTypes={hiddenTypes}
           highlight={highlight}
           onSelectNode={(id) => {
+            if (id) setUploadOpen(false);
             setSelection(id ? { kind: "node", id } : null);
             if (!id) setHighlight(null);
           }}
@@ -338,7 +430,18 @@ export default function App() {
         </div>
       </main>
 
-      {selection && runId && (
+      {uploadOpen && caps.data && (
+        <UploadPanel
+          caps={caps.data}
+          jobId={uploadJob || null}
+          onJobId={setUploadJob}
+          onFinished={onJobFinished}
+          onShow={showOnGraph}
+          onClose={() => setUploadOpen(false)}
+        />
+      )}
+
+      {!uploadOpen && selection && runId && (
         <DetailsPanel
           runId={runId}
           selection={selection}

@@ -1,0 +1,276 @@
+/** Upload API (docs/upload_plan.md 4.8): types mirror src/depgraph_upload (jobs.py, plan.py); change both together. */
+import { ApiError, buildUrl } from "./client";
+
+export type UploadAs = "new_knowledge" | "existing_knowledge_update";
+export type JobStatus =
+  | "draft"
+  | "planned"
+  | "queued"
+  | "running"
+  | "needs_decision"
+  | "failed"
+  | "succeeded"
+  | "cancelled"
+  | "rolled_back";
+export type KbState = "in_sync" | "updating" | "depends_pending" | "stale";
+
+export interface Capabilities {
+  uploads: boolean;
+  limits: { max_file_mb: number; max_files: number; max_job_mb: number } | null;
+  kb_state: KbState | null;
+  pending_sections: number;
+  run_id: string | null;
+}
+
+export interface KbDoc {
+  path: string;
+  doc_id: string;
+  title: string | null;
+  sha256: string;
+  version: number | null;
+}
+
+export interface VersionRow {
+  doc_id: string;
+  order: number;
+  created_at: string;
+  upload_as: string;
+  is_current: boolean;
+  job_id: string | null;
+}
+
+export interface JobFile {
+  file_id: string;
+  filename: string;
+  size: number;
+  sha256: string;
+  sensitive: Record<string, number>;
+  upload_as: UploadAs | null;
+  dest_path: string | null;
+  note: string | null;
+}
+
+export interface SectionDiff {
+  added: string[];
+  changed: string[];
+  removed: string[];
+}
+
+export interface FilePreview {
+  file_id: string;
+  dest_path: string;
+  doc_id: string;
+  title: string | null;
+  upload_as: UploadAs;
+  detected_as: string;
+  unchanged: boolean;
+  in_scope: boolean;
+  sections: SectionDiff;
+  links_resolved: number;
+  links_unresolved: { href: string }[];
+  warnings: string[];
+}
+
+export interface Plan {
+  documents_new: string[];
+  documents_updated: string[];
+  sections: SectionDiff;
+  newly_resolved_links: unknown[];
+  newly_broken_links: unknown[];
+  warnings: string[];
+  files: FilePreview[];
+}
+
+export interface StageRecord {
+  stage: string;
+  exit_code: number;
+  seconds: number;
+  error: string | null;
+}
+
+export interface UploadDiff {
+  nodes?: { before: Record<string, number>; after: Record<string, number> };
+  edges?: { before: Record<string, number>; after: Record<string, number> };
+  changes?: {
+    documents_added: string[];
+    documents_changed: string[];
+    documents_removed: string[];
+    sections_added: string[];
+    sections_changed: string[];
+    sections_removed: string[];
+  };
+  depends_dropped?: Record<string, number>;
+  depends_before?: Record<string, number>;
+  depends_after?: Record<string, number>;
+  llm?: { total?: { calls: number; cache_hits: number; new_calls: number } };
+}
+
+export interface Decision {
+  reason: string;
+  edges_per_section: number | null;
+  threshold: number;
+  edges: number | null;
+  sections: number | null;
+  choice?: string;
+}
+
+export interface Job {
+  job_id: string;
+  kind: "upload" | "depends";
+  status: JobStatus;
+  step: string | null;
+  created_at: string;
+  updated_at: string;
+  run_id: string;
+  files: JobFile[];
+  plan: Plan | null;
+  stages: StageRecord[];
+  progress: { stage: string; done: number | null; total: number | null } | null;
+  diff: UploadDiff | null;
+  decision: Decision | null;
+  error: string | null;
+  retryable: boolean;
+  committed: boolean;
+}
+
+async function parse<T>(res: Response): Promise<T> {
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    /* empty or not JSON */
+  }
+  if (!res.ok) {
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    const msg = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d) => d?.msg ?? d).join("; ") : "";
+    throw new ApiError(res.status, msg || res.statusText || `HTTP ${res.status}`);
+  }
+  return body as T;
+}
+
+async function get<T>(path: string, params?: Record<string, string | number | undefined>): Promise<T> {
+  return parse<T>(await fetch(buildUrl(path, params), { headers: { Accept: "application/json" } }));
+}
+
+/** POST / PATCH / DELETE with an optional JSON body. */
+export async function send<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return parse<T>(res);
+}
+
+/** PUT one file as the raw body; XMLHttpRequest because fetch reports no upload progress. */
+export function putFile(
+  jobId: string,
+  fileId: string,
+  file: Blob & { name: string },
+  onProgress?: (fraction: number) => void,
+): Promise<JobFile> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", buildUrl(`/api/uploads/${encodeURIComponent(jobId)}/files/${fileId}`, { filename: file.name }));
+    xhr.setRequestHeader("Content-Type", "text/markdown");
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      let body: { detail?: unknown } | null = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        /* not JSON */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as unknown as JobFile);
+      else {
+        const detail = typeof body?.detail === "string" ? body.detail : `HTTP ${xhr.status}`;
+        reject(new ApiError(xhr.status, detail));
+      }
+    };
+    xhr.onerror = () => reject(new ApiError(0, "the server could not be reached"));
+    xhr.send(file);
+  });
+}
+
+const job = (id: string) => `/api/uploads/${encodeURIComponent(id)}`;
+
+export const uploads = {
+  capabilities: () => get<Capabilities>("/api/capabilities"),
+  tree: () => get<KbDoc[]>("/api/kb/tree"),
+  versions: (docPath: string) => get<VersionRow[]>("/api/kb/versions", { doc_path: docPath }),
+  job: (id: string) => get<Job>(job(id)),
+  list: (limit = 20) => get<Job[]>("/api/uploads", { limit }),
+  create: () => send<Job>("POST", "/api/uploads"),
+  updateFile: (id: string, fileId: string, body: { upload_as?: UploadAs; dest_path?: string; note?: string }) =>
+    send<JobFile>("PATCH", `${job(id)}/files/${fileId}`, body),
+  removeFile: (id: string, fileId: string) => send<Job>("DELETE", `${job(id)}/files/${fileId}`),
+  plan: (id: string) => send<Job>("POST", `${job(id)}/plan`),
+  commit: (id: string) => send<Job>("POST", `${job(id)}/commit`),
+  cancel: (id: string) => send<Job>("POST", `${job(id)}/cancel`),
+  retry: (id: string) => send<Job>("POST", `${job(id)}/retry`),
+  rollback: (id: string) => send<Job>("POST", `${job(id)}/rollback`),
+  decide: (id: string, choice: "load" | "rollback") => send<Job>("POST", `${job(id)}/decision`, { choice }),
+  depends: () => send<Job>("POST", "/api/kb/depends"),
+};
+
+// ---------------------------------------------------------------- helpers the panel uses (tested)
+
+/** The steps the stepper shows, per job kind; the service's own steps that are not shown fold into a neighbour. */
+export const SHOWN_STEPS: Record<Job["kind"], { step: string; label: string }[]> = {
+  upload: [
+    { step: "commit", label: "Save files" },
+    { step: "g0", label: "Read documents" },
+    { step: "g1", label: "Build structure" },
+    { step: "g2", label: "Embeddings" },
+    { step: "g5", label: "Load graph" },
+  ],
+  depends: [
+    { step: "g3", label: "Within documents" },
+    { step: "g4", label: "Across documents" },
+    { step: "g5", label: "Load graph" },
+  ],
+};
+const ALL_STEPS: Record<Job["kind"], string[]> = {
+  upload: ["commit", "g0", "g1", "g2", "prune", "g5", "finish"],
+  depends: ["g3", "g4", "g5", "finish"],
+};
+
+export type StepState = "done" | "active" | "failed" | "waiting" | "pending";
+
+/** The state of each shown step for a job (status + current step). */
+export function stepStates(j: Pick<Job, "kind" | "status" | "step">): StepState[] {
+  const all = ALL_STEPS[j.kind];
+  const shown = SHOWN_STEPS[j.kind];
+  if (j.status === "succeeded") return shown.map(() => "done");
+  if (j.status === "queued" || j.status === "draft" || j.status === "planned") return shown.map(() => "pending");
+  const at = j.step ? all.indexOf(j.step) : -1;
+  return shown.map(({ step }) => {
+    const i = all.indexOf(step);
+    if (at < 0 || i > at) return "pending";
+    if (i < at) return "done";
+    if (j.status === "failed") return "failed";
+    if (j.status === "needs_decision") return "waiting";
+    return "active";
+  });
+}
+
+/** Where a picked file goes by default: the existing document with that file name (an update), else docs/<name>. */
+export function defaultDest(filename: string, tree: readonly KbDoc[]): string {
+  const same = tree.filter((d) => d.path.split("/").pop()?.toLowerCase() === filename.toLowerCase());
+  return same.length === 1 ? same[0].path : filename;
+}
+
+/** Folders in docs/ (for the destination suggestions). */
+export function folders(tree: readonly KbDoc[]): string[] {
+  const out = new Set<string>();
+  for (const d of tree) {
+    const parts = d.path.split("/").slice(0, -1);
+    for (let i = 1; i <= parts.length; i++) out.add(parts.slice(0, i).join("/"));
+  }
+  return [...out].sort();
+}
+
+export const RUNNING: ReadonlySet<JobStatus> = new Set(["queued", "running"]);

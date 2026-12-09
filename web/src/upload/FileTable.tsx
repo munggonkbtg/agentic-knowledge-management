@@ -1,0 +1,117 @@
+import { useId } from "react";
+import type { FilePreview, JobFile, KbDoc, UploadAs } from "../api/uploads";
+
+const TYPES: { value: UploadAs; label: string }[] = [
+  { value: "new_knowledge", label: "New document" },
+  { value: "existing_knowledge_update", label: "Update of a document" },
+];
+const DETECTED: Record<string, string> = {
+  new_knowledge: "new document",
+  existing_knowledge_update: "update of a document",
+};
+
+function size(n: number): string {
+  return n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+interface Props {
+  files: JobFile[];
+  previews: FilePreview[] | null;
+  tree: readonly KbDoc[];
+  folders: readonly string[];
+  progress: Record<string, number>;
+  disabled: boolean;
+  onChange(fileId: string, change: { upload_as?: UploadAs; dest_path?: string }): void;
+  onRemove(fileId: string): void;
+}
+
+/** One row per file: the type (required, never preset), where it goes in docs/, and what the plan found. */
+export function FileTable({ files, previews, tree, folders, progress, disabled, onChange, onRemove }: Props) {
+  const listId = useId();
+  return (
+    <div className="file-table">
+      <datalist id={listId}>
+        {tree.map((d) => (
+          <option key={d.path} value={d.path} />
+        ))}
+        {folders.map((f) => (
+          <option key={f} value={`${f}/`} />
+        ))}
+      </datalist>
+      {files.map((f) => {
+        const p = previews?.find((x) => x.file_id === f.file_id);
+        const sensitive = Object.keys(f.sensitive);
+        const mismatch = p && p.detected_as !== p.upload_as && DETECTED[p.detected_as];
+        return (
+          <div key={f.file_id} className="file-row">
+            <div className="file-head">
+              <span className="file-name" title={f.filename}>
+                {f.filename}
+              </span>
+              <span className="muted small">{size(f.size)}</span>
+              <button
+                type="button"
+                className="icon"
+                aria-label={`Remove ${f.filename}`}
+                title="Remove"
+                disabled={disabled}
+                onClick={() => onRemove(f.file_id)}
+              >
+                ×
+              </button>
+            </div>
+            <label className="field">
+              <span className="small muted">Type</span>
+              <select
+                value={f.upload_as ?? ""}
+                required
+                disabled={disabled}
+                aria-invalid={!f.upload_as}
+                onChange={(e) => onChange(f.file_id, { upload_as: e.target.value as UploadAs })}
+              >
+                <option value="" disabled>
+                  Choose…
+                </option>
+                {TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="small muted">Path in docs/</span>
+              <input
+                type="text"
+                list={listId}
+                defaultValue={f.dest_path ?? ""}
+                key={f.dest_path ?? ""}
+                disabled={disabled}
+                spellCheck={false}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v && v !== f.dest_path) onChange(f.file_id, { dest_path: v });
+                }}
+              />
+            </label>
+            {progress[f.file_id] !== undefined && progress[f.file_id] < 1 && (
+              <progress value={progress[f.file_id]} max={1} aria-label={`Sending ${f.filename}`} />
+            )}
+            {sensitive.length > 0 && (
+              <p className="warn small">Looks like it holds {sensitive.join(", ")}: check before uploading.</p>
+            )}
+            {p && (
+              <p className="small muted">
+                {p.unchanged
+                  ? "Same as the file already there: skipped."
+                  : `${p.sections.added.length} sections added · ${p.sections.changed.length} changed · ${p.sections.removed.length} removed · ${p.links_resolved} links found`}
+              </p>
+            )}
+            {mismatch && <p className="warn small">This path looks like a {mismatch}; check the type.</p>}
+            {p && !p.in_scope && <p className="warn small">Outside the run's scope: it will not be in the graph.</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

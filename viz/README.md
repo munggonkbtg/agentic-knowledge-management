@@ -105,6 +105,7 @@ Neo4j credentials come from the repository's `.env`, the same keys G5 uses (see 
 | `DEPGRAPH_VIZ_MAX_NODES` | `2000` | largest `limit` any request may ask for |
 | `DEPGRAPH_VIZ_MAX_EDGES` | `5000` | edges returned with one node set |
 | `DEPGRAPH_VIZ_PREVIEW_CHARS` | `280` | section text sent with graph nodes |
+| `DEPGRAPH_VIZ_UPLOAD_CONFIG` | unset | depgraph YAML with `upload.enabled: true`: turns on [uploads](#uploads) |
 
 ## Run
 
@@ -123,10 +124,41 @@ uv run depgraph-viz            # API on :8765
 cd web && npm run dev          # UI on http://localhost:5173, /api proxied to :8765
 ```
 
+## Uploads
+
+With `DEPGRAPH_VIZ_UPLOAD_CONFIG=config/data.yaml` the viewer also uploads documents into that config's dataset
+(docs/upload_plan.md). The routes are added only when that config has `upload.enabled: true` **and** the host is
+`127.0.0.1` or `localhost`; otherwise the server logs why and serves the read-only viewer. Vercel never ships the
+upload package (`vercel.json` excludes `src/depgraph_upload/**`).
+
+```
+$env:DEPGRAPH_VIZ_UPLOAD_CONFIG = "config/data.yaml"; uv run depgraph-viz
+```
+
+In the page: **Upload** (top right) → drop or choose `.md` files → for each, a type (new document or update; never
+preset) and its path in `docs/` → **Check** (dry-run) → **Upload** → the stages run on the server (the panel can be
+closed) → the result with counts before and after, **View on graph** and **Roll back**. The badge next to it shows the
+knowledge base state; **Run DEPENDS** appears while sections wait for the DEPENDS round. When G4's checkpoint stops
+that round, the panel shows the measured value and asks: load anyway or roll back.
+
+| endpoint | does |
+| --- | --- |
+| `GET /api/capabilities` | always: `uploads`, limits, `kb_state`, sections waiting for DEPENDS |
+| `GET /api/kb/tree`, `GET /api/kb/versions?doc_path=` | documents in `docs/`; versions of one |
+| `POST /api/uploads`, `GET /api/uploads[/{job_id}]` | new draft job; jobs, newest first |
+| `PUT /api/uploads/{job_id}/files/{file_id}?filename=` | one file as the raw body (limit checked while it streams) |
+| `PATCH`, `DELETE /api/uploads/{job_id}/files/{file_id}` | `upload_as`, `dest_path`, `note`; remove |
+| `POST /api/uploads/{job_id}/plan` | dry-run |
+| `POST /api/uploads/{job_id}/commit`, `POST /api/kb/depends` | start the upload round / the DEPENDS round (202) |
+| `POST /api/uploads/{job_id}/cancel`, `retry`, `rollback`, `decision` | control a job |
+
+One job runs at a time (409 otherwise). Errors are `{"detail": "..."}` with 404, 409, 413, 415, 422 or 503 (Neo4j or
+the LLM server not reachable).
+
 ## Test
 
 ```
-uv run pytest tests/test_viz.py      # queries, serialisation, repository, API (no Neo4j needed)
+uv run pytest tests/test_viz.py tests/test_upload_api.py   # viewer and upload API (no Neo4j needed)
 uv run ruff check src tests && uv run mypy
 cd web && npm run typecheck && npm test && npm run build
 ```
