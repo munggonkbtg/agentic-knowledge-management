@@ -62,6 +62,14 @@ class Dependents(BaseModel):
     graph: GraphPayload
 
 
+class Capabilities(BaseModel):
+    uploads: bool  # the upload routes are on (DEPGRAPH_VIZ_UPLOAD_CONFIG, upload.enabled, loopback host)
+    limits: dict[str, float] | None = None
+    kb_state: str | None = None  # in_sync | updating | depends_pending | stale
+    pending_sections: int = 0  # sections waiting for the DEPENDS round
+    run_id: str | None = None  # the run the uploads change
+
+
 class Health(BaseModel):
     status: Literal["ok", "degraded"]
     neo4j: bool

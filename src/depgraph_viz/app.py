@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -24,10 +25,30 @@ CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
 )
+LOOPBACK = ("127.0.0.1", "localhost")  # uploads write files: never on a host other machines can reach (plan 4.8)
 
 
-def create_app(settings: Settings | None = None, repository: GraphRepository | None = None) -> FastAPI:
-    """The app. With `repository` given (tests), no Neo4j driver is opened."""
+def _attach_uploads(app: FastAPI, cfg: Settings, service: Any) -> None:
+    """Add the upload routes when DEPGRAPH_VIZ_UPLOAD_CONFIG (or a test's `service`) asks for them, the host is
+    loopback, and the config has upload.enabled. depgraph_upload is imported only then (Vercel ships without it)."""
+    if service is None and cfg.upload_config is None:
+        return
+    if cfg.host not in LOOPBACK:
+        log.warning("uploads off: host %s is not loopback (%s)", cfg.host, " or ".join(LOOPBACK))
+        return
+    from depgraph_upload.api import attach, service_from_config
+
+    svc = service if service is not None else service_from_config(cfg.upload_config)  # type: ignore[arg-type]
+    if svc is not None:
+        attach(app, svc)
+        log.info("uploads on for run %s", svc.cfg.run_id)
+
+
+def create_app(
+    settings: Settings | None = None, repository: GraphRepository | None = None, upload_service: Any = None
+) -> FastAPI:
+    """The app. With `repository` given (tests), no Neo4j driver is opened; `upload_service` (tests) is an
+    UploadService used instead of the one DEPGRAPH_VIZ_UPLOAD_CONFIG names."""
     cfg = settings or Settings.from_env()
 
     @asynccontextmanager
@@ -78,6 +99,8 @@ def create_app(settings: Settings | None = None, repository: GraphRepository | N
         return response
 
     app.include_router(router)
+    app.state.upload_capabilities = None
+    _attach_uploads(app, cfg, upload_service)
 
     if cfg.static_dir.is_dir():
         app.mount("/", StaticFiles(directory=cfg.static_dir, html=True), name="web")

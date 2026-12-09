@@ -23,9 +23,9 @@ from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
 from depgraph.core.layout import RunLayout
 from depgraph.shared.envcheck import check_llm, check_neo4j
-from depgraph.shared.files import now_utc
+from depgraph.shared.files import iter_jsonl, now_utc
 from depgraph.shared.ingest.dataset import load_spec
-from depgraph.shared.schemas import UploadAs
+from depgraph.shared.schemas import UploadAs, VersionRecord
 from depgraph_upload import diff as graph_diff
 from depgraph_upload.jobs import (
     FINISHED,
@@ -130,6 +130,75 @@ class UploadService:
 
     def jobs(self, limit: int | None = None) -> list[Job]:
         return list_jobs(self.kb, limit)
+
+    def _id_prefix(self) -> str:
+        manifest = self.cfg.corpus_dir / "manifest.json"
+        if not manifest.exists():
+            return ""
+        prefix: str = json.loads(manifest.read_text(encoding="utf-8"))["dataset"]["spec"]["id_prefix"]
+        return prefix
+
+    def tree(self) -> list[dict[str, Any]]:
+        """Every document in docs/: path, doc_id, title (from the run's corpus), sha256, current version order."""
+        prefix = self._id_prefix()
+        titles: dict[str, str] = {}
+        documents = self.cfg.corpus_dir / "documents.jsonl"
+        if documents.exists():
+            titles = {d["doc_id"]: d["title"] for d in iter_jsonl(documents)}
+        current = current_by_doc(read_records(self.kb.versions))
+        out = []
+        for path, sha in sorted(docs_sha256(self.kb.docs).items()):
+            doc_id = prefix + path
+            version = current.get(doc_id)
+            out.append(
+                {
+                    "path": path,
+                    "doc_id": doc_id,
+                    "title": titles.get(doc_id),
+                    "sha256": sha,
+                    "version": version.order if version else None,
+                }
+            )
+        return out
+
+    def versions_of(self, doc_path: str) -> list[VersionRecord]:
+        """Every version of one document (oldest first); 404 when it has none."""
+        doc_id = self._id_prefix() + normalize_dest_path(doc_path)
+        rows = sorted((r for r in read_records(self.kb.versions) if r.doc_id == doc_id), key=lambda r: r.order)
+        if not rows:
+            raise UploadRejected(f"no versions for {doc_path}", status=404)
+        return rows
+
+    # ---------------------------------------------------------------- checks before work is queued (API)
+
+    def check_retry(self, job_id: str) -> Job:
+        job = self.job(job_id)
+        if job.status != "failed":
+            raise UploadRejected(f"job {job_id} is {job.status}; only a failed job is retried", status=409)
+        return job
+
+    def check_decide(self, job_id: str, choice: str) -> Job:
+        job = self.job(job_id)
+        if job.status != "needs_decision":
+            raise UploadRejected(f"job {job_id} is {job.status}; nothing to decide", status=409)
+        if choice not in ("load", "rollback"):
+            raise UploadRejected(f"decision must be load or rollback, not {choice!r}")
+        if choice == "rollback":
+            self.check_rollback(job_id)
+        return job
+
+    def check_rollback(self, job_id: str) -> Job:
+        job = self.job(job_id)
+        if job.status not in ("succeeded", "failed", "needs_decision"):
+            raise UploadRejected(f"job {job_id} is {job.status}; it cannot be rolled back", status=409)
+        later = [
+            j
+            for j in self.jobs()
+            if j.job_id > job_id and j.snapshot_taken and j.status not in ("rolled_back", "cancelled")
+        ]
+        if later:
+            raise UploadRejected(f"job {later[-1].job_id} came after this one; roll that back first", status=409)
+        return job
 
     # ---------------------------------------------------------------- init
 
@@ -280,13 +349,9 @@ class UploadService:
 
     def decide(self, job_id: str, choice: str) -> Job:
         """For a job in needs_decision: `load` the DEPENDS edges G4 wrote (run G5), or `rollback`."""
-        job = self.job(job_id)
-        if job.status != "needs_decision":
-            raise UploadRejected(f"job {job_id} is {job.status}; nothing to decide", status=409)
+        job = self.check_decide(job_id, choice)
         if choice == "rollback":
             return self.rollback(job_id)
-        if choice != "load":
-            raise UploadRejected(f"decision must be load or rollback, not {choice!r}")
         job.decision = {**(job.decision or {}), "choice": "load", "decided_at": now_utc()}
         job.step = "g5"
         save_job(self.kb, job)
@@ -335,9 +400,7 @@ class UploadService:
         return job
 
     def retry(self, job_id: str) -> Job:
-        job = self.job(job_id)
-        if job.status != "failed":
-            raise UploadRejected(f"job {job_id} is {job.status}; only a failed job is retried", status=409)
+        self.check_retry(job_id)
         return self.run(job_id)
 
     # ---------------------------------------------------------------- steps
@@ -563,16 +626,7 @@ class UploadService:
 
     def rollback(self, job_id: str) -> Job:
         """Undo a job: docs/, versions file, state.json and the run folder as before it; Neo4j reloaded if G5 ran."""
-        job = self.job(job_id)
-        if job.status not in ("succeeded", "failed", "needs_decision"):
-            raise UploadRejected(f"job {job_id} is {job.status}; it cannot be rolled back", status=409)
-        later = [
-            j
-            for j in self.jobs()
-            if j.job_id > job_id and j.snapshot_taken and j.status not in ("rolled_back", "cancelled")
-        ]
-        if later:
-            raise UploadRejected(f"job {later[-1].job_id} came after this one; roll that back first", status=409)
+        job = self.check_rollback(job_id)
         acquire_lock(self.kb, job_id)
         jp = self.kb.job(job_id)
         try:

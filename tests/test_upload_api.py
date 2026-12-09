@@ -1,0 +1,226 @@
+"""The upload routes in the viewer app (docs/upload_plan.md 4.8): every endpoint, the error codes, and the
+conditions under which the routes are attached at all. Stages are the FakeRunner of test_upload_service."""
+
+# ruff: noqa: F811 - `env` is a fixture imported from test_upload_service and used as a test argument
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from depgraph_upload.service import UploadService  # noqa: E402
+from depgraph_viz.app import create_app  # noqa: E402
+from depgraph_viz.settings import Settings  # noqa: E402
+from test_upload_service import (  # noqa: E402, F401 - env and no_tokenizers are fixtures
+    NEW_PAGE,
+    NEW_SETUP,
+    SETUP,
+    _g3_writes,
+    _g4_writes,
+    env,
+    no_tokenizers,
+)
+
+UPLOAD = "/api/uploads"
+
+
+class NoGraph:
+    """The viewer's graph repository is not used by these tests."""
+
+
+@pytest.fixture
+def api(env, tmp_path: Path):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    app = create_app(Settings(static_dir=tmp_path / "none"), repository=NoGraph(), upload_service=svc)  # type: ignore[arg-type]
+    with TestClient(app) as client:
+        yield client, svc, runner, app.state.upload_worker
+
+
+def draft(client: TestClient, files: dict[str, tuple[str, str]]) -> str:
+    job_id: str = client.post(UPLOAD).json()["job_id"]
+    for i, (dest, (text, kind)) in enumerate(files.items(), 1):
+        fid = f"f{i}"
+        r = client.put(f"{UPLOAD}/{job_id}/files/{fid}", params={"filename": dest.rsplit("/", 1)[-1]},
+                       content=text.encode())  # fmt: skip
+        assert r.status_code == 200, r.text
+        r = client.patch(f"{UPLOAD}/{job_id}/files/{fid}", json={"upload_as": kind, "dest_path": dest})
+        assert r.status_code == 200, r.text
+    return job_id
+
+
+def test_capabilities_and_kb_reads(api):  # type: ignore[no-untyped-def]
+    client, svc, _, _ = api
+    cap = client.get("/api/capabilities").json()
+    assert cap["uploads"] is True and cap["kb_state"] == "in_sync" and cap["limits"]["max_files"] == 50
+    tree = client.get("/api/kb/tree").json()
+    assert [d["path"] for d in tree] == ["README.md", "guide/deploy.md", SETUP]
+    assert all(d["version"] == 1 and len(d["sha256"]) == 64 for d in tree)
+    versions = client.get("/api/kb/versions", params={"doc_path": SETUP}).json()
+    assert [(v["order"], v["upload_as"]) for v in versions] == [(1, "initial")]
+    assert client.get("/api/kb/versions", params={"doc_path": "nope.md"}).status_code == 404
+
+
+def test_upload_through_the_api(api):  # type: ignore[no-untyped-def]
+    client, svc, runner, worker = api
+    job_id = draft(
+        client, {SETUP: (NEW_SETUP, "existing_knowledge_update"), "guide/scale.md": (NEW_PAGE, "new_knowledge")}
+    )
+    plan = client.post(f"{UPLOAD}/{job_id}/plan").json()
+    assert plan["status"] == "planned" and plan["plan"]["documents_new"] == ["guide/scale.md"]
+
+    r = client.post(f"{UPLOAD}/{job_id}/commit")
+    assert r.status_code == 202 and r.json()["status"] in ("queued", "running", "succeeded")
+    worker.wait()
+    job = client.get(f"{UPLOAD}/{job_id}").json()
+    assert job["status"] == "succeeded" and runner.calls == ["g0", "g1", "g2", "g5"]
+    assert client.get("/api/capabilities").json()["kb_state"] == "depends_pending"
+    assert [v["order"] for v in client.get("/api/kb/versions", params={"doc_path": SETUP}).json()] == [1, 2]
+    assert client.get(UPLOAD, params={"limit": 5}).json()[0]["job_id"] == job_id
+
+    assert client.post(f"{UPLOAD}/{job_id}/rollback").status_code == 202
+    worker.wait()
+    assert client.get(f"{UPLOAD}/{job_id}").json()["status"] == "rolled_back"
+    assert client.get("/api/capabilities").json()["kb_state"] == "in_sync"
+
+
+def test_draft_edits_cancel_and_error_codes(api):  # type: ignore[no-untyped-def]
+    client, svc, _, _ = api
+    job_id = draft(client, {"a.md": ("# A\n", "new_knowledge"), "b.md": ("# B\n", "new_knowledge")})
+    job = client.delete(f"{UPLOAD}/{job_id}/files/f2").json()
+    assert [f["file_id"] for f in job["files"]] == ["f1"]
+    assert client.delete(f"{UPLOAD}/{job_id}/files/f2").status_code == 404
+
+    bad = [
+        (client.get(f"{UPLOAD}/20990101T000000Z-0001"), 404),
+        (client.get(f"{UPLOAD}/..%2Fx"), 404),
+        (client.patch(f"{UPLOAD}/{job_id}/files/f1", json={"upload_as": "initial"}), 422),
+        (client.patch(f"{UPLOAD}/{job_id}/files/f1", json={"dest_path": "../x.md"}), 422),
+        (client.patch(f"{UPLOAD}/{job_id}/files/f1", json={"colour": "red"}), 422),
+        (client.put(f"{UPLOAD}/{job_id}/files/f3", params={"filename": "x.pdf"}, content=b"%PDF"), 415),
+        (client.put(f"{UPLOAD}/{job_id}/files/f3", params={"filename": "x.md"}, content=b"\xff\xfe\x00bad"), 415),
+        (
+            client.put(
+                f"{UPLOAD}/{job_id}/files/f3", params={"filename": "x.md"}, content=b"x" * (5 * 1024 * 1024 + 1)
+            ),
+            413,
+        ),  # fmt: skip
+        (client.post(f"{UPLOAD}/{job_id}/commit"), 409),  # not planned
+        (client.post(f"{UPLOAD}/{job_id}/retry"), 409),
+        (client.post(f"{UPLOAD}/{job_id}/rollback"), 409),
+        (client.post(f"{UPLOAD}/{job_id}/decision", json={"choice": "load"}), 409),
+        (client.post(f"{UPLOAD}/{job_id}/decision", json={"choice": "maybe"}), 422),
+    ]
+    for r, status in bad:
+        assert r.status_code == status, (r.request.url, r.status_code, r.text)
+        assert "detail" in r.json()
+    assert client.post(f"{UPLOAD}/{job_id}/cancel").json()["status"] == "cancelled"
+    assert client.post(f"{UPLOAD}/{job_id}/cancel").status_code == 409
+
+
+def test_limits_are_checked_while_the_body_streams(api):  # type: ignore[no-untyped-def]
+    client, *_ = api
+    job_id = client.post(UPLOAD).json()["job_id"]
+
+    def chunks() -> Any:
+        for _ in range(7):
+            yield b"x" * (1024 * 1024)
+
+    r = client.put(f"{UPLOAD}/{job_id}/files/f1", params={"filename": "big.md"}, content=chunks())
+    assert r.status_code == 413 and not list(Path(".").glob("never"))
+
+
+def test_neo4j_down_gives_503(env, tmp_path: Path):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    down = UploadService(svc.cfg, run_stage=runner, neo4j_check=lambda c: {"ok": False, "error": "x"},
+                         llm_check=lambda c: {"ok": False, "error": "no LLM"})  # fmt: skip
+    app = create_app(Settings(static_dir=tmp_path / "none"), repository=NoGraph(), upload_service=down)  # type: ignore[arg-type]
+    with TestClient(app) as client:
+        job_id = draft(client, {"a.md": ("# A\n", "new_knowledge")})
+        client.post(f"{UPLOAD}/{job_id}/plan")
+        assert client.post(f"{UPLOAD}/{job_id}/commit").status_code == 503
+        r = client.post("/api/kb/depends")
+        assert r.status_code == 503 and "no LLM" in r.json()["detail"]
+
+
+def test_depends_round_and_decision(api):  # type: ignore[no-untyped-def]
+    client, svc, runner, worker = api
+    runner.effects = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [], 0.0)}
+    runner.fail("g4", 4)
+    r = client.post("/api/kb/depends")
+    assert r.status_code == 202
+    job_id = r.json()["job_id"]
+    worker.wait()
+    job = client.get(f"{UPLOAD}/{job_id}").json()
+    assert job["status"] == "needs_decision" and job["decision"]["threshold"] == 0.1
+    assert client.post(UPLOAD).status_code == 409  # the knowledge base waits for the decision
+    assert client.post(f"{UPLOAD}/{job_id}/decision", json={"choice": "load"}).status_code == 202
+    worker.wait()
+    assert client.get(f"{UPLOAD}/{job_id}").json()["status"] == "succeeded"
+
+
+def test_a_second_job_is_refused_while_one_runs(api):  # type: ignore[no-untyped-def]
+    client, svc, runner, worker = api
+    import threading
+
+    gate = threading.Event()
+    runner.effects = {"g2": lambda: gate.wait(10)}
+    first = draft(client, {"guide/scale.md": (NEW_PAGE, "new_knowledge")})
+    client.post(f"{UPLOAD}/{first}/plan")
+    assert client.post(f"{UPLOAD}/{first}/commit").status_code == 202
+    try:
+        r = client.post("/api/kb/depends")
+        assert r.status_code == 409
+        assert client.post(f"{UPLOAD}/{first}/rollback").status_code == 409
+    finally:
+        gate.set()
+    worker.wait()
+    assert client.get(f"{UPLOAD}/{first}").json()["status"] == "succeeded"
+
+
+# ---------------------------------------------------------------- when the routes are attached
+
+
+def _routes(app: Any) -> set[str]:
+    """{"/api/uploads"} when the upload routes answer, else an empty set."""
+    with TestClient(app) as c:
+        return {"/api/uploads"} if c.get("/api/uploads").status_code == 200 else set()
+
+
+def test_routes_attach_only_with_config_enabled_and_loopback(env, tmp_path: Path, make_config, caplog):  # type: ignore[no-untyped-def]
+    svc, _ = env
+    static = tmp_path / "none"
+    plain = create_app(Settings(static_dir=static), repository=NoGraph())  # type: ignore[arg-type]
+    assert "/api/uploads" not in _routes(plain)
+    with TestClient(plain) as c:
+        assert c.get("/api/capabilities").json() == {"uploads": False, "limits": None, "kb_state": None,
+                                                     "pending_sections": 0, "run_id": None}  # fmt: skip
+
+    on = create_app(Settings(static_dir=static, upload_config=svc.cfg.config_file), repository=NoGraph())  # type: ignore[arg-type]
+    assert "/api/uploads" in _routes(on)
+
+    wide = Settings(static_dir=static, host="0.0.0.0", upload_config=svc.cfg.config_file)  # noqa: S104
+    assert "/api/uploads" not in _routes(create_app(wide, repository=NoGraph()))  # type: ignore[arg-type]
+    assert "not loopback" in caplog.text
+
+    off = make_config(dataset={"root": str(svc.cfg.dataset.root)})
+    disabled = create_app(Settings(static_dir=static, upload_config=off.config_file), repository=NoGraph())  # type: ignore[arg-type]
+    assert "/api/uploads" not in _routes(disabled)
+
+
+def test_settings_read_the_upload_config(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("DEPGRAPH_VIZ_UPLOAD_CONFIG", "config/data.yaml")
+    assert Settings.from_env().upload_config == Path("config/data.yaml")
+    monkeypatch.delenv("DEPGRAPH_VIZ_UPLOAD_CONFIG")
+    assert Settings.from_env().upload_config is None
+
+
+def test_vercel_never_ships_the_upload_package():
+    vercel = json.loads((Path(__file__).parents[1] / "vercel.json").read_text(encoding="utf-8"))
+    assert "src/depgraph_upload/**" in vercel["functions"]["index.py"]["excludeFiles"]

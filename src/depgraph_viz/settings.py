@@ -31,6 +31,7 @@ class Settings:
     max_nodes: int = 2000  # hard cap of every `limit` parameter
     max_edges: int = 5000  # edges returned with one node set
     preview_chars: int = 280  # section text sent with graph nodes (full text only from /api/node)
+    upload_config: Path | None = None  # depgraph YAML with upload.enabled; uploads only on a loopback host
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -46,4 +47,5 @@ class Settings:
             max_nodes=_int("MAX_NODES", d.max_nodes),
             max_edges=_int("MAX_EDGES", d.max_edges),
             preview_chars=_int("PREVIEW_CHARS", d.preview_chars),
+            upload_config=Path(env[PREFIX + "UPLOAD_CONFIG"]) if env.get(PREFIX + "UPLOAD_CONFIG") else None,
         )

@@ -1,6 +1,6 @@
 # แผน implement ระบบ upload เอกสารใหม่
 
-วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–4 เสร็จ (decision 77–82) รอรันจริงบน `data/` ตามจุดหยุดรายงานของระยะที่ 4**
+วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–5 เสร็จ (decision 77–82) ถัดไประยะที่ 6; รอบ DEPENDS บน `data/` ยังรอ LLM server**
 
 เอกสารนี้ต่อจาก `docs/pilot_plan.md`, `docs/passage_plan.md` และ `docs/decisions.md` (ข้อล่าสุดคือ 76)
 เขียนจากโค้ดที่ commit `724315d` ตัวเลขทุกตัวนับจาก `output/dev-pods-01/` (6 หน้า, 69 sections, 132 passages)
@@ -368,11 +368,11 @@ LLM server; จำนวน node และ edge ก่อนและหลั�
 
 ### ระยะที่ 5: API
 
-- [ ] `depgraph_upload/api.py`: router ตามข้อ 4.8, worker thread เดียว, จำกัดขนาดระหว่างอ่าน stream
-- [ ] `depgraph_viz/settings.py`: `DEPGRAPH_VIZ_UPLOAD_CONFIG`; `app.py`: ต่อ router แบบ lazy ตามเงื่อนไข;
+- [x] `depgraph_upload/api.py`: router ตามข้อ 4.8, worker thread เดียว, จำกัดขนาดระหว่างอ่าน stream
+- [x] `depgraph_viz/settings.py`: `DEPGRAPH_VIZ_UPLOAD_CONFIG`; `app.py`: ต่อ router แบบ lazy ตามเงื่อนไข;
       `api.py` และ `models.py`: `GET /api/capabilities`
-- [ ] `vercel.json`: เพิ่ม `src/depgraph_upload/**` ใน `excludeFiles`
-- [ ] test `tests/test_upload_api.py`: ทุก endpoint, รหัสผิดพลาด, router ไม่ถูกต่อเมื่อปิดหรือ host ไม่ใช่ loopback;
+- [x] `vercel.json`: เพิ่ม `src/depgraph_upload/**` ใน `excludeFiles`
+- [x] test `tests/test_upload_api.py`: ทุก endpoint, รหัสผิดพลาด, router ไม่ถูกต่อเมื่อปิดหรือ host ไม่ใช่ loopback;
       `test_viz.py` เดิมผ่านทั้งหมด รวม test ที่ตรวจว่า `queries.py` ไม่มีคำสั่งเขียน
 
 ### ระยะที่ 6: UI

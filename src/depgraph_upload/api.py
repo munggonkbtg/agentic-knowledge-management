@@ -1,0 +1,240 @@
+"""HTTP routes of the upload (docs/upload_plan.md 4.8), attached to the viewer's FastAPI app by `attach`.
+
+The only module of depgraph_upload that imports fastapi. Requests that change files or run stages call the same
+UploadService methods as the CLI. Work that runs stages (commit, the DEPENDS round, retry, rollback, decision) goes
+to one worker thread, so at most one job runs at a time in this server; the request returns 202 with the job as it
+is when queued, and the client follows it with GET /api/uploads/{job_id}.
+
+Errors: UploadRejected becomes its own status (404, 409, 413, 415, 422, 503) with `{"detail": "..."}`.
+"""
+
+from __future__ import annotations
+
+import logging
+import queue
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Body, FastAPI, Query, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
+
+from depgraph.core.config import load_config
+from depgraph.core.errors import DepgraphError
+from depgraph.shared.schemas import UploadAs
+from depgraph_upload.jobs import Job
+from depgraph_upload.service import MB, StageFailed, UploadService
+from depgraph_upload.store import UploadRejected
+
+log = logging.getLogger("depgraph_upload")
+
+JobId = Annotated[str, Query(min_length=1, max_length=40)]
+
+
+class FileSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    upload_as: UploadAs | None = None
+    dest_path: str | None = None
+    note: str | None = None
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    choice: Literal["load", "rollback"]
+
+
+class Worker:
+    """One thread that runs queued work in order; errors are written into the job by the service, and logged."""
+
+    def __init__(self) -> None:
+        self._queue: queue.Queue[tuple[str, Callable[[], Any]]] = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self.active: str | None = None  # job id being worked on
+
+    def busy(self) -> bool:
+        return self.active is not None or not self._queue.empty()
+
+    def submit(self, job_id: str, work: Callable[[], Any]) -> None:
+        with self._lock:
+            if self.busy():
+                raise UploadRejected(f"job {self.active or 'another job'} is running; wait for it", status=409)
+            self.active = job_id  # taken before the thread starts, so a second request is refused at once
+            self._queue.put((job_id, work))
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(target=self._loop, name="depgraph-upload", daemon=True)
+                self._thread.start()
+
+    def _loop(self) -> None:
+        while True:
+            job_id, work = self._queue.get()
+            self.active = job_id
+            try:
+                work()
+            except StageFailed as e:
+                log.warning("job %s stopped at %s: %s", job_id, e.job.step, e.job.error)
+            except Exception:  # noqa: BLE001 - the thread must live on; the job file says what happened
+                log.exception("job %s: unexpected error", job_id)
+            finally:
+                self.active = None
+                self._queue.task_done()
+
+    def wait(self) -> None:
+        """Until the queue is empty (tests)."""
+        self._queue.join()
+
+
+def _job(job: Job) -> dict[str, Any]:
+    return job.model_dump(mode="json")
+
+
+async def _read_limited(request: Request, limit: int) -> bytes:
+    """The request body, refused with 413 as soon as it passes `limit` bytes (never read whole first)."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise UploadRejected(f"file is larger than {limit // MB} MB", status=413)
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise UploadRejected(f"file is larger than {limit // MB} MB", status=413)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def build_router(svc: UploadService, worker: Worker) -> APIRouter:
+    r = APIRouter(prefix="/api")
+
+    def start(job: Job, work: Callable[[], Any]) -> JSONResponse:
+        worker.submit(job.job_id, work)
+        return JSONResponse(_job(svc.job(job.job_id)), status_code=202)
+
+    @r.get("/kb/tree")
+    def kb_tree() -> list[dict[str, Any]]:
+        return svc.tree()
+
+    @r.get("/kb/versions")
+    def kb_versions(doc_path: Annotated[str, Query(min_length=1, max_length=1000)]) -> list[dict[str, Any]]:
+        return [v.model_dump(mode="json") for v in svc.versions_of(doc_path)]
+
+    @r.post("/kb/depends", status_code=202)
+    def kb_depends() -> JSONResponse:
+        if worker.busy():
+            raise UploadRejected("another job is running; wait for it", status=409)
+        job = svc.create_depends()
+        return start(job, lambda: svc.run(job.job_id))
+
+    @r.post("/uploads", status_code=201)
+    def create_upload() -> dict[str, Any]:
+        return _job(svc.create())
+
+    @r.get("/uploads")
+    def list_uploads(limit: Annotated[int, Query(ge=1, le=200)] = 20) -> list[dict[str, Any]]:
+        return [_job(j) for j in svc.jobs(limit)]
+
+    @r.get("/uploads/{job_id}")
+    def get_upload(job_id: str) -> dict[str, Any]:
+        return _job(svc.job(job_id))
+
+    @r.put("/uploads/{job_id}/files/{file_id}")
+    async def put_file(
+        job_id: str, file_id: str, request: Request, filename: Annotated[str, Query(min_length=1, max_length=255)]
+    ) -> dict[str, Any]:
+        data = await _read_limited(request, int(svc.cfg.upload.max_file_mb * MB))
+        return svc.add_file(job_id, filename, data, file_id=file_id).model_dump(mode="json")
+
+    @r.patch("/uploads/{job_id}/files/{file_id}")
+    def patch_file(job_id: str, file_id: str, body: FileSettings) -> dict[str, Any]:
+        f = svc.update_file(job_id, file_id, upload_as=body.upload_as, dest_path=body.dest_path, note=body.note)
+        return f.model_dump(mode="json")
+
+    @r.delete("/uploads/{job_id}/files/{file_id}")
+    def delete_file(job_id: str, file_id: str) -> dict[str, Any]:
+        return _job(svc.remove_file(job_id, file_id))
+
+    @r.post("/uploads/{job_id}/plan")
+    def plan(job_id: str) -> dict[str, Any]:
+        return _job(svc.plan(job_id))
+
+    @r.post("/uploads/{job_id}/commit", status_code=202)
+    def commit(job_id: str) -> JSONResponse:
+        if worker.busy():
+            raise UploadRejected("another job is running; wait for it", status=409)
+        job = svc.commit(job_id)
+        return start(job, lambda: svc.run(job_id))
+
+    @r.post("/uploads/{job_id}/cancel")
+    def cancel(job_id: str) -> dict[str, Any]:
+        return _job(svc.cancel(job_id))
+
+    @r.post("/uploads/{job_id}/retry", status_code=202)
+    def retry(job_id: str) -> JSONResponse:
+        return start(svc.check_retry(job_id), lambda: svc.retry(job_id))
+
+    @r.post("/uploads/{job_id}/rollback", status_code=202)
+    def rollback(job_id: str) -> JSONResponse:
+        return start(svc.check_rollback(job_id), lambda: svc.rollback(job_id))
+
+    @r.post("/uploads/{job_id}/decision", status_code=202)
+    def decision(job_id: str, body: Annotated[Decision, Body()]) -> JSONResponse:
+        return start(svc.check_decide(job_id, body.choice), lambda: svc.decide(job_id, body.choice))
+
+    return r
+
+
+def capabilities(svc: UploadService) -> Callable[[], dict[str, Any]]:
+    """What GET /api/capabilities reports when uploads are on."""
+
+    def read() -> dict[str, Any]:
+        lim = svc.cfg.upload
+        state = svc.state()
+        return {
+            "uploads": True,
+            "limits": {"max_file_mb": lim.max_file_mb, "max_files": lim.max_files, "max_job_mb": lim.max_job_mb},
+            "kb_state": state.kb_state,
+            "pending_sections": len(state.pending_sections),
+            "run_id": svc.cfg.run_id,
+        }
+
+    return read
+
+
+def service_from_config(path: Path) -> UploadService | None:
+    """The service for DEPGRAPH_VIZ_UPLOAD_CONFIG, or None (logged) when that config does not turn uploads on."""
+    try:
+        cfg = load_config(path)
+    except DepgraphError as e:
+        log.warning("uploads off: %s", e)
+        return None
+    if not cfg.upload.enabled:
+        log.warning("uploads off: %s has upload.enabled false", path)
+        return None
+    try:
+        return UploadService(cfg)
+    except DepgraphError as e:
+        log.warning("uploads off: %s", e)
+        return None
+
+
+def attach(app: FastAPI, svc: UploadService) -> Worker:
+    """Add the upload routes, the UploadRejected handler and the capabilities reader to the viewer app."""
+    worker = Worker()
+
+    async def rejected(_: Request, exc: Exception) -> Response:
+        status = exc.status if isinstance(exc, UploadRejected) else 422
+        return JSONResponse({"detail": str(exc)}, status_code=status)
+
+    async def setup_error(_: Request, exc: Exception) -> Response:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    app.add_exception_handler(UploadRejected, rejected)
+    app.add_exception_handler(DepgraphError, setup_error)  # e.g. a corpus out of step with docs/
+    app.include_router(build_router(svc, worker))
+    app.state.upload_capabilities = capabilities(svc)
+    app.state.upload_worker = worker
+    if svc.recovered:
+        log.warning("jobs interrupted earlier, now failed: %s", ", ".join(svc.recovered))
+    return worker

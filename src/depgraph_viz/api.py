@@ -11,7 +11,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from depgraph_viz.models import Dependents, GraphPayload, Health, NodeDetail, RunInfo, SchemaInfo, SearchHit
+from depgraph_viz.models import (
+    Capabilities,
+    Dependents,
+    GraphPayload,
+    Health,
+    NodeDetail,
+    RunInfo,
+    SchemaInfo,
+    SearchHit,
+)
 from depgraph_viz.queries import InvalidFilter, overview_labels, validate_labels, validate_types
 from depgraph_viz.repository import Direction, GraphRepository
 from depgraph_viz.settings import Settings
@@ -64,6 +73,13 @@ def health(request: Request) -> Health:
     db = getattr(request.app.state, "database", None)
     ok = bool(db is not None and db.ping())
     return Health(status="ok" if ok else "degraded", neo4j=ok)
+
+
+@router.get("/capabilities", response_model=Capabilities)
+def capabilities(request: Request) -> Capabilities:
+    """Always answers: whether uploads are on and, if so, their limits and the knowledge base state."""
+    read = getattr(request.app.state, "upload_capabilities", None)
+    return Capabilities.model_validate(read()) if read is not None else Capabilities(uploads=False)
 
 
 @router.get("/runs", response_model=list[RunInfo])
