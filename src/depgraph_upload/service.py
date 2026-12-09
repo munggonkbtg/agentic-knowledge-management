@@ -1,0 +1,492 @@
+"""The upload round, step by step (docs/upload_plan.md 4.6); the CLI and the API call this module only.
+
+draft (add files, set `upload_as` and `dest_path`) -> plan (dry-run) -> commit (preflight, queued) -> run:
+snapshot -> commit files -> g0 --no-env -> g1 -> g2 -> prune stale DEPENDS -> g5 -> finish. A failed step leaves the
+job `failed` with `step` at that step and the knowledge base `stale`; `retry` runs again from there, `rollback`
+puts docs/, the versions file, state.json and output/<run_id>/ back as they were and reloads Neo4j if needed.
+"""
+
+from __future__ import annotations
+
+import shutil
+from collections.abc import Callable
+from typing import Any
+
+from depgraph.core.config import Config
+from depgraph.core.errors import SetupError
+from depgraph.core.layout import RunLayout
+from depgraph.shared.envcheck import check_neo4j
+from depgraph.shared.files import now_utc
+from depgraph.shared.ingest.dataset import load_spec
+from depgraph.shared.schemas import UploadAs
+from depgraph_upload import diff as graph_diff
+from depgraph_upload.jobs import (
+    FINISHED,
+    Job,
+    JobFile,
+    KBState,
+    Progress,
+    StageRecord,
+    acquire_lock,
+    interrupted_jobs,
+    list_jobs,
+    load_job,
+    load_state,
+    new_job_id,
+    release_lock,
+    require_idle,
+    save_job,
+    save_state,
+    transition,
+)
+from depgraph_upload.plan import PlanFile, PlanResult, plan_upload
+from depgraph_upload.runner import (
+    RunStage,
+    brief,
+    outcome,
+    restore_output,
+    snapshot_output,
+    subprocess_runner,
+)
+from depgraph_upload.store import (
+    CommitItem,
+    KBPaths,
+    UploadRejected,
+    backup_file,
+    check_content,
+    commit_files,
+    docs_sha256,
+    normalize_dest_path,
+    normalize_filename,
+    restore_file,
+    restore_files,
+    stage_bytes,
+)
+from depgraph_upload.versions import VersionChange, add_versions, current_by_doc, init, read_records, write_records
+
+UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
+STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
+MB = 1024 * 1024
+VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
+
+
+class StageFailed(Exception):
+    """A step that failed; the job is already saved as failed."""
+
+    def __init__(self, job: Job):
+        super().__init__(job.error)
+        self.job = job
+
+
+class UploadService:
+    def __init__(
+        self,
+        cfg: Config,
+        run_stage: RunStage | None = None,
+        neo4j_check: Callable[[Config], dict[str, Any]] = check_neo4j,
+    ):
+        if not cfg.upload.enabled:
+            raise SetupError(
+                f"STOP: upload is off in {cfg.config_file.name}; it is on only for your own data "
+                "(config/data.yaml, upload.enabled: true)"
+            )
+        if cfg.dataset.versions is None:
+            raise SetupError(f"STOP: {cfg.config_file.name} has no dataset.versions; upload needs a versions file")
+        try:
+            spec, _ = load_spec(cfg.dataset.root)
+        except (OSError, ValueError) as e:
+            raise SetupError(f"STOP: dataset {cfg.dataset.root}: {e}") from None
+        self.cfg = cfg
+        self.kb = KBPaths(dataset_root=cfg.dataset.root, versions=cfg.dataset.versions, docs_dir=spec.docs_dir)
+        self._run_stage = run_stage
+        self._neo4j_check = neo4j_check
+        self.recovered = self.recover()
+
+    # ---------------------------------------------------------------- reading
+
+    def state(self) -> KBState:
+        return load_state(self.kb)
+
+    def job(self, job_id: str) -> Job:
+        return load_job(self.kb, job_id)
+
+    def jobs(self, limit: int | None = None) -> list[Job]:
+        return list_jobs(self.kb, limit)
+
+    # ---------------------------------------------------------------- init
+
+    def init(self) -> dict[str, Any]:
+        """Version 1 of every document of the run's corpus (`depgraph-upload init`)."""
+        require_idle(self.kb)
+        n = init(self.kb, self.cfg.corpus_dir, now_utc())
+        return {"versions_file": str(self.kb.versions), "documents": n}
+
+    # ---------------------------------------------------------------- draft
+
+    def create(self) -> Job:
+        require_idle(self.kb)
+        now = now_utc()
+        job = Job(job_id=new_job_id(self.kb), kind="upload", created_at=now, updated_at=now, run_id=self.cfg.run_id)
+        save_job(self.kb, job)
+        return job
+
+    def _editable(self, job_id: str) -> Job:
+        job = self.job(job_id)
+        if job.kind != "upload":
+            raise UploadRejected(f"job {job_id} is a {job.kind} job", status=409)
+        if job.status == "planned":
+            transition(job, "draft")  # a change after the plan needs a new plan
+            job.plan = None
+        if job.status != "draft":
+            raise UploadRejected(f"job {job_id} is {job.status}; files can change only before commit", status=409)
+        return job
+
+    def add_file(self, job_id: str, filename: str, data: bytes, file_id: str | None = None) -> JobFile:
+        job = self._editable(job_id)
+        lim = self.cfg.upload
+        name = normalize_filename(filename)
+        existing = {f.file_id for f in job.files}
+        if file_id is None:
+            file_id = f"f{len(job.files) + 1:03d}"
+            while file_id in existing:
+                file_id = f"{file_id}x"
+        elif not file_id.isalnum() or len(file_id) > 40:
+            raise UploadRejected(f"file id {file_id!r}: letters and digits only, at most 40", status=422)
+        others = [f for f in job.files if f.file_id != file_id]
+        if len(others) + 1 > lim.max_files:
+            raise UploadRejected(f"a job holds at most {lim.max_files} files", status=413)
+        check = check_content(data, int(lim.max_file_mb * MB))
+        if sum(f.size for f in others) + check.size > lim.max_job_mb * MB:
+            raise UploadRejected(f"a job holds at most {lim.max_job_mb:g} MB", status=413)
+        stage_bytes(self.kb.job(job_id).incoming_file(file_id), data)
+        old = next((f for f in job.files if f.file_id == file_id), None)
+        new = JobFile.from_check(file_id, name, check)
+        if old is not None:  # replacing the bytes keeps the uploader's settings
+            new = new.model_copy(update={"upload_as": old.upload_as, "dest_path": old.dest_path, "note": old.note})
+        job.files = [*others, new]
+        save_job(self.kb, job)
+        return new
+
+    def update_file(
+        self,
+        job_id: str,
+        file_id: str,
+        upload_as: UploadAs | None = None,
+        dest_path: str | None = None,
+        note: str | None = None,
+    ) -> JobFile:
+        job = self._editable(job_id)
+        f = job.file(file_id)
+        if upload_as is not None:
+            if upload_as == "initial":
+                raise UploadRejected("upload_as must be new_knowledge or existing_knowledge_update")
+            f.upload_as = upload_as
+        if dest_path is not None:
+            f.dest_path = normalize_dest_path(dest_path)
+        if note is not None:
+            f.note = note
+        save_job(self.kb, job)
+        return f
+
+    def remove_file(self, job_id: str, file_id: str) -> Job:
+        job = self._editable(job_id)
+        job.file(file_id)
+        job.files = [f for f in job.files if f.file_id != file_id]
+        self.kb.job(job_id).incoming_file(file_id).unlink(missing_ok=True)
+        save_job(self.kb, job)
+        return job
+
+    # ---------------------------------------------------------------- plan and commit
+
+    def plan(self, job_id: str) -> Job:
+        job = self._editable(job_id)
+        if not read_records(self.kb.versions):
+            raise UploadRejected("the knowledge base has no versions yet; run `depgraph-upload init` first", 409)
+        missing = [f.filename for f in job.files if f.upload_as is None or f.dest_path is None]
+        if missing:
+            raise UploadRejected(f"set upload_as and dest_path for every file first: {', '.join(missing)}")
+        jp = self.kb.job(job_id)
+        files = [
+            PlanFile(
+                file_id=f.file_id,
+                dest_path=f.dest_path,  # type: ignore[arg-type]  # checked above
+                upload_as=f.upload_as,  # type: ignore[arg-type]
+                sha256=f.sha256,
+                incoming=jp.incoming_file(f.file_id),
+                sensitive=f.sensitive,
+            )
+            for f in job.files
+        ]
+        result = plan_upload(self.kb, self.cfg.corpus_dir, jp.preview, files, self.cfg.scope.include)
+        job.plan = result.model_dump(mode="json")
+        transition(job, "planned")
+        save_job(self.kb, job)
+        return job
+
+    def commit(self, job_id: str) -> Job:
+        """Preflight, then queue the job (run() does the work)."""
+        job = self.job(job_id)
+        if job.status != "planned" or job.plan is None:
+            raise UploadRejected(f"job {job_id} is {job.status}; plan it first", status=409)
+        require_idle(self.kb)
+        plan = PlanResult.model_validate(job.plan)
+        if not plan.committable():
+            raise UploadRejected("nothing to commit: every file is already in docs/ with the same bytes")
+        if docs_sha256(self.kb.docs) != plan.docs_sha256:
+            raise UploadRejected("docs/ changed since the plan; plan the job again", status=409)
+        neo = self._neo4j_check(self.cfg)
+        if neo.get("ok") is not True:
+            raise UploadRejected(f"Neo4j is not reachable ({neo.get('error') or neo.get('status')})", status=503)
+        transition(job, "queued")
+        save_job(self.kb, job)
+        return job
+
+    def run(self, job_id: str) -> Job:
+        """Run a queued (or failed: retry) upload job from its current step. Raises StageFailed on a failed step."""
+        job = self.job(job_id)
+        if job.status not in ("queued", "failed"):
+            raise UploadRejected(f"job {job_id} is {job.status}; only a queued or failed job runs", status=409)
+        state = load_state(self.kb)
+        if state.kb_state in ("updating", "stale") and state.last_job != job_id:
+            require_idle(self.kb)  # another job is running or waits to be retried / rolled back
+        acquire_lock(self.kb, job_id)
+        try:
+            transition(job, "running")
+            job.error, job.retryable = None, False
+            jp = self.kb.job(job_id)
+            if not job.snapshot_taken:
+                backup_file(jp.backup, STATE_BACKUP, self.kb.state)
+                backup_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
+                snapshot_output(self.cfg.out_dir, jp.snapshot)
+                job.snapshot_taken = True
+            state = load_state(self.kb)
+            state.kb_state, state.last_job = "updating", job_id
+            save_state(self.kb, state)
+            start = UPLOAD_STEPS.index(job.step) if job.step in UPLOAD_STEPS else 0
+            for step in UPLOAD_STEPS[start:]:
+                job.step = step
+                save_job(self.kb, job)
+                self._step(job, step)
+        except StageFailed:
+            raise
+        except Exception as e:
+            self._fail(job, f"{job.step}: {e}", retryable=True)
+            raise StageFailed(job) from e
+        return job
+
+    def retry(self, job_id: str) -> Job:
+        job = self.job(job_id)
+        if job.status != "failed":
+            raise UploadRejected(f"job {job_id} is {job.status}; only a failed job is retried", status=409)
+        return self.run(job_id)
+
+    # ---------------------------------------------------------------- steps
+
+    def _runner(self, job: Job) -> RunStage:
+        return self._run_stage or subprocess_runner(self.cfg.config_file, job.job_id)
+
+    def _stage(self, job: Job, stage: str) -> None:
+        jp = self.kb.job(job.job_id)
+
+        def on_progress(tag: str, done: int, total: int) -> None:
+            job.progress = Progress(stage=stage, done=done, total=total)
+            save_job(self.kb, job)
+
+        job.progress = Progress(stage=stage)
+        save_job(self.kb, job)
+        res = self._runner(job)(stage, STAGE_ARGS.get(stage, []), jp.logs / f"{stage}.log", on_progress)
+        last_line = res.stderr_tail.strip().splitlines()[-1] if res.stderr_tail.strip() else ""
+        rec = StageRecord(
+            stage=stage,
+            exit_code=res.exit_code,
+            seconds=res.seconds,
+            summary=brief(res.summary),
+            error=None if res.exit_code == 0 else res.stderr_tail[-2000:],
+        )
+        job.stages.append(rec)
+        job.progress = None
+        if res.exit_code != 0:
+            kind = outcome(res.exit_code)
+            self._fail(job, f"{stage} exited with code {res.exit_code}: {last_line}", retryable=kind == "retry")
+            raise StageFailed(job)
+        save_job(self.kb, job)
+
+    def _step(self, job: Job, step: str) -> None:
+        if step == "commit":
+            self._commit_files(job)
+        elif step in ("g0", "g1", "g2"):
+            self._stage(job, step)
+        elif step == "prune":
+            self._prune(job)
+        elif step == "g5":
+            job.reached_g5 = True  # G5 deletes this run's nodes first: from here a rollback must reload
+            self._stage(job, "g5")
+        elif step == "finish":
+            self._finish(job)
+
+    def _commit_files(self, job: Job) -> None:
+        if job.committed:
+            return
+        plan = PlanResult.model_validate(job.plan)
+        jp = self.kb.job(job.job_id)
+        records = read_records(self.kb.versions)
+        current = current_by_doc(records)
+        files = {f.file_id: f for f in job.files}
+        items = [
+            CommitItem(
+                dest_path=p.dest_path,
+                source=jp.incoming_file(p.file_id),
+                sha256=files[p.file_id].sha256,
+                previous_order=current[p.doc_id].order if p.doc_id in current else None,
+            )
+            for p in plan.committable()
+        ]
+        if docs_sha256(self.kb.docs) != plan.docs_sha256:
+            raise UploadRejected("docs/ changed since the plan; roll back this job and plan again", status=409)
+        created = now_utc()
+        try:
+            result = commit_files(self.kb, jp.backup, items, created)
+            changes = [
+                VersionChange(
+                    doc_id=p.doc_id,
+                    title=[p.title] if p.title else [],
+                    content_hash=files[p.file_id].sha256,
+                    upload_as=p.upload_as,
+                    detected_as=p.detected_as,
+                    previous_history_path=result.history_paths.get(p.dest_path),
+                    sections_added=p.sections.added,
+                    sections_changed=p.sections.changed,
+                    sections_removed=p.sections.removed,
+                )
+                for p in plan.committable()
+            ]
+            write_records(self.kb.versions, add_versions(records, changes, job.job_id, created))
+        except BaseException:
+            restore_files(self.kb, jp.backup)
+            restore_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
+            raise
+        job.commit = result.model_dump(mode="json")
+        job.committed = True
+        save_job(self.kb, job)
+
+    def _prune(self, job: Job) -> None:
+        lay = self.cfg.layout
+        before = RunLayout(self.kb.job(job.job_id).snapshot / "run")
+        d = graph_diff.node_diff(before.nodes, lay.nodes)
+        dropped = graph_diff.prune_depends(lay, d.touched_sections)
+        state = load_state(self.kb)
+        pending = (set(state.pending_sections) | set(d.sections_added) | set(d.sections_changed)) - set(
+            d.sections_removed
+        )
+        state.pending_sections = sorted(pending)
+        save_state(self.kb, state)
+        job.diff = {"changes": d.model_dump(), "depends_dropped": dropped}
+        save_job(self.kb, job)
+
+    def _finish(self, job: Job) -> None:
+        lay = self.cfg.layout
+        before = RunLayout(self.kb.job(job.job_id).snapshot / "run")
+        d = graph_diff.node_diff(before.nodes, lay.nodes)
+        job.diff = graph_diff.summary(before, lay, d, (job.diff or {}).get("depends_dropped", {}))
+        state = load_state(self.kb)
+        state.kb_state = "depends_pending" if state.pending_sections else "in_sync"
+        state.last_job = job.job_id
+        save_state(self.kb, state)
+        transition(job, "succeeded")
+        job.step = None
+        save_job(self.kb, job)
+        release_lock(self.kb, job.job_id)
+        self._cleanup(job)
+
+    def _fail(self, job: Job, error: str, retryable: bool) -> None:
+        job.error, job.retryable = error, retryable
+        job.progress = None
+        if job.status == "running":
+            transition(job, "failed")
+        save_job(self.kb, job)
+        state = load_state(self.kb)
+        state.kb_state, state.last_job = "stale", job.job_id
+        save_state(self.kb, state)
+        release_lock(self.kb, job.job_id)
+
+    def _cleanup(self, job: Job) -> None:
+        """Remove the preview, and snapshot/ + backup/ of finished jobs beyond `upload.keep_snapshots`."""
+        shutil.rmtree(self.kb.job(job.job_id).preview, ignore_errors=True)
+        done = [j for j in self.jobs() if j.status in FINISHED and j.snapshot_taken]
+        for old in done[self.cfg.upload.keep_snapshots :]:
+            jp = self.kb.job(old.job_id)
+            shutil.rmtree(jp.snapshot, ignore_errors=True)
+            shutil.rmtree(jp.backup, ignore_errors=True)
+
+    # ---------------------------------------------------------------- cancel, rollback, recovery
+
+    def cancel(self, job_id: str) -> Job:
+        job = self.job(job_id)
+        if job.status not in ("draft", "planned", "queued"):
+            raise UploadRejected(f"job {job_id} is {job.status}; it cannot be cancelled (roll it back)", status=409)
+        transition(job, "cancelled")
+        save_job(self.kb, job)
+        shutil.rmtree(self.kb.job(job_id).preview, ignore_errors=True)
+        return job
+
+    def rollback(self, job_id: str) -> Job:
+        """Undo a job: docs/, versions file, state.json and the run folder as before it; Neo4j reloaded if G5 ran."""
+        job = self.job(job_id)
+        if job.status not in ("succeeded", "failed", "needs_decision"):
+            raise UploadRejected(f"job {job_id} is {job.status}; it cannot be rolled back", status=409)
+        later = [j for j in self.jobs() if j.job_id > job_id and j.committed and j.status != "rolled_back"]
+        if later:
+            raise UploadRejected(f"job {later[-1].job_id} came after this one; roll that back first", status=409)
+        acquire_lock(self.kb, job_id)
+        jp = self.kb.job(job_id)
+        try:
+            if job.committed:
+                restore_files(self.kb, jp.backup)
+                restore_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
+            if job.snapshot_taken:
+                restore_output(jp.snapshot, self.cfg.out_dir)
+            restore_file(jp.backup, STATE_BACKUP, self.kb.state)
+            if job.reached_g5:  # the job stays as it is until G5 has loaded the old graph again
+                self._stage_for_rollback(job)
+        except StageFailed:
+            raise
+        except Exception as e:
+            self._fail(job, f"rollback: {e}", retryable=True)
+            raise StageFailed(job) from e
+        job.committed = False
+        transition(job, "rolled_back")
+        job.step, job.error = None, None
+        save_job(self.kb, job)
+        state = load_state(self.kb)
+        state.last_job = job_id
+        save_state(self.kb, state)
+        release_lock(self.kb, job_id)
+        shutil.rmtree(jp.preview, ignore_errors=True)
+        return job
+
+    def _stage_for_rollback(self, job: Job) -> None:
+        jp = self.kb.job(job.job_id)
+        res = self._runner(job)("g5", [], jp.logs / "g5_rollback.log", lambda *_: None)
+        job.stages.append(StageRecord(stage="g5_rollback", exit_code=res.exit_code, seconds=res.seconds,
+                                      summary=brief(res.summary)))  # fmt: skip
+        if res.exit_code != 0:
+            job.error, job.retryable = f"rollback: g5 exited with code {res.exit_code}; roll back again", True
+            save_job(self.kb, job)
+            state = load_state(self.kb)
+            state.kb_state, state.last_job = "stale", job.job_id
+            save_state(self.kb, state)
+            release_lock(self.kb, job.job_id)
+            raise StageFailed(job)
+
+    def recover(self) -> list[str]:
+        """Jobs left `running` by a process that ended: undo a half-done commit, mark them failed (retry or roll
+        back), knowledge base stale. Returns their ids."""
+        out = []
+        for job in interrupted_jobs(self.kb):
+            jp = self.kb.job(job.job_id)
+            if job.step == "commit" and not job.committed:
+                restore_files(self.kb, jp.backup)
+                restore_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
+            self._fail(job, f"interrupted during {job.step}: the process ended", retryable=True)
+            out.append(job.job_id)
+        return out

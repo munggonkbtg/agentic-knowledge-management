@@ -322,7 +322,7 @@ def commit_files(kb: KBPaths, backup: Path, items: list[CommitItem], created_at:
     the error is raised again."""
     check_destinations(i.dest_path for i in items)
     docs = kb.docs
-    manifest = BackupManifest()
+    manifest = BackupManifest(extra=(read_backup_manifest(backup) or BackupManifest()).extra)  # keep backup_file()s
     plan: list[tuple[CommitItem, Path, str | None]] = []
     for it in items:
         target = docs.joinpath(*it.dest_path.split("/"))

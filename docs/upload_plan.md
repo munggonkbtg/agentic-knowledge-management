@@ -1,6 +1,6 @@
 # แผน implement ระบบ upload เอกสารใหม่
 
-วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–2 เสร็จ (decision 77–82) ถัดไประยะที่ 3**
+วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–3 เสร็จ (decision 77–82) ถัดไประยะที่ 4**
 
 เอกสารนี้ต่อจาก `docs/pilot_plan.md`, `docs/passage_plan.md` และ `docs/decisions.md` (ข้อล่าสุดคือ 76)
 เขียนจากโค้ดที่ commit `724315d` ตัวเลขทุกตัวนับจาก `output/dev-pods-01/` (6 หน้า, 69 sections, 132 passages)
@@ -343,16 +343,16 @@ run ที่มีไฟล์ version (เขียนมือ 2 ฉบับ
 
 ### ระยะที่ 3: Job, ตัวสั่ง stage และรอบ upload ผ่าน CLI
 
-- [ ] `jobs.py`: model, state machine, `LOCK`, `state.json`, กู้คืน job ที่ค้าง `running` ตอนเริ่ม
-- [ ] `runner.py`: รับ `run_stage` เป็นพารามิเตอร์เพื่อให้ test ใส่ตัวปลอมได้; ตัวจริงใช้ subprocess; อ่าน progress; snapshot และคืนค่า
-- [ ] `diff.py`: diff ของ node และ edge แยกตามชนิด; การคัด DEPENDS เดิม
-- [ ] `service.py`: รอบ upload ตามข้อ 4.6
-- [ ] `cli.py` และ script `depgraph-upload` ใน `pyproject.toml` (เพิ่ม `src/depgraph_upload` ใน wheel):
+- [x] `jobs.py`: model, state machine, `LOCK`, `state.json`, กู้คืน job ที่ค้าง `running` ตอนเริ่ม
+- [x] `runner.py`: รับ `run_stage` เป็นพารามิเตอร์เพื่อให้ test ใส่ตัวปลอมได้; ตัวจริงใช้ subprocess; อ่าน progress; snapshot และคืนค่า
+- [x] `diff.py`: diff ของ node และ edge แยกตามชนิด; การคัด DEPENDS เดิม
+- [x] `service.py`: รอบ upload ตามข้อ 4.6
+- [x] `cli.py` และ script `depgraph-upload` ใน `pyproject.toml` (เพิ่ม `src/depgraph_upload` ใน wheel):
       `init`, `add`, `plan`, `commit`, `status`, `list`, `retry`, `rollback`, `cancel`
-- [ ] `config/data.yaml`: `upload.enabled: true`
-- [ ] `depgraph/cli.py`: เตือนทาง stderr เมื่อรัน stage ด้วยมือขณะมี `LOCK` ของ dataset นั้น (ไม่หยุด)
-- [ ] `tests/test_architecture.py`: กฎของ `depgraph_upload`
-- [ ] test `tests/test_upload_jobs.py`, `test_upload_runner.py`, `test_upload_service.py`: ลำดับขั้น, exit code 2 และ 3,
+- [x] `config/data.yaml`: `upload.enabled: true`
+- [x] `depgraph/cli.py`: เตือนทาง stderr เมื่อรัน stage ด้วยมือขณะมี `LOCK` ของ dataset นั้น (ไม่หยุด)
+- [x] `tests/test_architecture.py`: กฎของ `depgraph_upload`
+- [x] test `tests/test_upload_jobs.py`, `test_upload_runner.py`, `test_upload_service.py`: ลำดับขั้น, exit code 2 และ 3,
       retry จาก stage ที่ล้ม, rollback, lock ซ้อน, crash ระหว่าง commit, การคัด DEPENDS (edge ที่ปลายถูกแก้หรือลบหายไป
       ที่เหลือคงอยู่), test รูปแบบบรรทัด progress เทียบกับ `shared/common.progress`
 

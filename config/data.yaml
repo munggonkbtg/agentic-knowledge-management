@@ -31,6 +31,13 @@ dataset:
   holdout: null                          # no masked links for your own data
   versions: data/_kb/versions.jsonl     # document versions written by depgraph-upload (decision 77); none until `init`
 
+upload:                                  # depgraph-upload (docs/upload_plan.md); on only here, never for kms-dataset
+  enabled: true
+  max_file_mb: 5
+  max_files: 50
+  max_job_mb: 50
+  keep_snapshots: 5
+
 scope:
   include: ["**"]                        # every page under data/docs/ (globs relative to docs/)
   limit_docs: null                       # first N doc_ids after sorting; null = all

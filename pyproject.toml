@@ -34,6 +34,7 @@ viz = [
 [project.scripts]
 depgraph = "depgraph.cli:main"
 depgraph-viz = "depgraph_viz.__main__:main"
+depgraph-upload = "depgraph_upload.cli:main"
 
 [dependency-groups]
 dev = [

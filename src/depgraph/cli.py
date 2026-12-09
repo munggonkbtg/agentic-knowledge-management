@@ -147,10 +147,29 @@ def build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------- entry point
 
 
+UPLOAD_LOCK = ("_kb", "LOCK")  # depgraph-upload's write lock in the dataset folder (docs/upload_plan.md 4.1)
+UPLOAD_JOB_ENV = "DEPGRAPH_UPLOAD_JOB"  # set by depgraph-upload for the stages it runs itself
+
+
+def _warn_if_upload_running(cfg: Config) -> None:
+    """A stage run by hand while an upload job holds the dataset's lock may race it: warn, do not stop."""
+    import os
+
+    lock = cfg.dataset.root.joinpath(*UPLOAD_LOCK)
+    if lock.exists() and not os.environ.get(UPLOAD_JOB_ENV):
+        print(
+            f"warning: an upload job holds {lock}; running a stage by hand now may race it "
+            "(see `depgraph-upload state`)",
+            file=sys.stderr,
+        )
+
+
 def _run(args: argparse.Namespace) -> int:
     if not args.needs_config:
         return int(args.handler(args))
-    return int(args.handler(args, load_config(args.config)))
+    cfg = load_config(args.config)
+    _warn_if_upload_running(cfg)
+    return int(args.handler(args, cfg))
 
 
 def main(argv: list[str] | None = None) -> int:
