@@ -134,3 +134,37 @@ def test_run_file_names_live_only_in_layout():
             if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.rsplit("/", 1)[-1] in names:
                 bad.append(f"{_module_name(p)}:{n.lineno} {n.value!r}")
     assert not bad, bad
+
+
+UPLOAD = PKG.parent / "depgraph_upload"
+
+
+def _imports(path: Path) -> set[str]:
+    out: set[str] = set()
+    for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(n, ast.ImportFrom) and n.module and n.level == 0:
+            out.add(n.module)
+        elif isinstance(n, ast.Import):
+            out.update(a.name for a in n.names)
+    return out
+
+
+@pytest.mark.parametrize("path", sorted(UPLOAD.glob("*.py")), ids=lambda p: p.name)
+def test_upload_package_uses_only_core_and_shared(path: Path):
+    """depgraph_upload (decision 81) runs stages as subprocesses: it never imports a stage or the CLI, and only its
+    api.py may import FastAPI, so the CLI works without the server."""
+    bad = sorted(
+        m
+        for m in _imports(path)
+        if (m.startswith("depgraph.") or m == "depgraph")
+        and not _under(m, "depgraph.core", "depgraph.shared")
+        or (m.split(".")[0] in ("fastapi", "starlette") and path.name != "api.py")
+        or _under(m, "depgraph_viz")
+    )
+    assert not bad, f"{path.name}: {bad}"
+
+
+def test_depgraph_never_imports_the_upload_package():
+    users = [p for p in sorted(PKG.rglob("*.py")) if any(_under(m, "depgraph_upload") for m in _imports(p))]
+    assert not users, users
+    assert len(list(UPLOAD.glob("*.py"))) >= 4  # the walk sees the package

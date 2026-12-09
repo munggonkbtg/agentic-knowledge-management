@@ -1,6 +1,6 @@
 # แผน implement ระบบ upload เอกสารใหม่
 
-วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–1 เสร็จ (decision 77–82) รอรายงานผลระยะที่ 1 ก่อนเริ่มระยะที่ 2**
+วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–2 เสร็จ (decision 77–82) ถัดไประยะที่ 3**
 
 เอกสารนี้ต่อจาก `docs/pilot_plan.md`, `docs/passage_plan.md` และ `docs/decisions.md` (ข้อล่าสุดคือ 76)
 เขียนจากโค้ดที่ commit `724315d` ตัวเลขทุกตัวนับจาก `output/dev-pods-01/` (6 หน้า, 69 sections, 132 passages)
@@ -333,10 +333,10 @@ run ที่มีไฟล์ version (เขียนมือ 2 ฉบับ
 
 ### ระยะที่ 2: การจัดเก็บและ dry-run (ยังไม่รัน pipeline)
 
-- [ ] `store.py`: ตรวจไฟล์, ตรวจชื่อและ path, ตรวจชน, staging, commit พร้อม backup, history, คืนค่า
-- [ ] `versions.py`: `init`, เพิ่ม version, คืนค่าจาก backup
-- [ ] `plan.py`: โฟลเดอร์จำลอง, `run_ingest`, preview และ diff ระดับ section, link ที่เพิ่ง resolve หรือเพิ่งขาด
-- [ ] test `tests/test_upload_store.py`, `test_upload_plan.py` ด้วย fixture `mini-commonmark` และ `mini-hugo`:
+- [x] `store.py`: ตรวจไฟล์, ตรวจชื่อและ path, ตรวจชน, staging, commit พร้อม backup, history, คืนค่า
+- [x] `versions.py`: `init`, เพิ่ม version, คืนค่าจาก backup
+- [x] `plan.py`: โฟลเดอร์จำลอง, `run_ingest`, preview และ diff ระดับ section, link ที่เพิ่ง resolve หรือเพิ่งขาด
+- [x] test `tests/test_upload_store.py`, `test_upload_plan.py` ด้วย fixture `mini-commonmark` และ `mini-hugo`:
       เอกสารใหม่, ชื่อซ้ำ, เนื้อหาซ้ำที่ path เดิมและ path อื่น, ฉบับอัปเดต, หลายไฟล์ที่ link ถึงกัน, สองไฟล์ชี้ path เดียวกัน,
       path traversal, ชื่อสงวนของ Windows, ชนแบบต่างตัวพิมพ์, ไฟล์ไม่ใช่ UTF-8, ไฟล์ตก scope, commit ล้มกลางทางแล้วคืนค่า,
       sha256 ของ `docs/` หลัง rollback เท่าก่อน commit

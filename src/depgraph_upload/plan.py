@@ -1,0 +1,279 @@
+"""Dry-run of an upload (docs/upload_plan.md 4.6 step 2): copy the dataset into `preview/dataset/` with the new
+files in place, ingest it into `preview/corpus/` with the same `run_ingest` G0 uses, and compare with the run's
+corpus: documents that appear or change, sections added / changed / removed, links of the new files that resolve
+or not, links elsewhere that newly resolve or break, files that fall out of scope. Nothing in `docs/` is touched.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from collections import defaultdict
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from depgraph.core.errors import SetupError
+from depgraph.shared.files import iter_jsonl
+from depgraph.shared.ingest import run_ingest
+from depgraph.shared.ingest.dataset import SPEC_FILE, load_spec, matches
+from depgraph.shared.schemas import UploadAs
+from depgraph_upload.store import Detected, KBPaths, UploadRejected, check_destinations, detect, docs_sha256
+
+
+class PlanFile(BaseModel):
+    """A staged file with the uploader's settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    file_id: str
+    dest_path: str  # under docs/, already normalised (store.normalize_dest_path)
+    upload_as: UploadAs
+    sha256: str
+    incoming: Path
+    sensitive: dict[str, int] = Field(default_factory=dict)  # store.ContentCheck.sensitive
+
+
+class Link(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    doc_id: str
+    unit_id: str
+    href: str
+    reason: str | None = None  # why it does not resolve (ingest's unresolved_links.jsonl)
+
+
+class SectionDiff(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    added: list[str] = Field(default_factory=list)
+    changed: list[str] = Field(default_factory=list)  # same unit_id, different content_hash
+    removed: list[str] = Field(default_factory=list)
+
+    @property
+    def any(self) -> bool:
+        return bool(self.added or self.changed or self.removed)
+
+
+class FilePreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file_id: str
+    dest_path: str
+    doc_id: str
+    title: str | None = None
+    upload_as: UploadAs
+    detected_as: Detected
+    unchanged: bool = False  # same bytes already at that path: skipped at commit
+    same_content_at: list[str] = Field(default_factory=list)
+    in_scope: bool = True  # a document of the corpus (dataset scope) and of the run (scope.include)
+    out_of_scope_reason: str | None = None
+    sections: SectionDiff = Field(default_factory=SectionDiff)
+    links_resolved: int = 0  # REFERENCES from this document in the preview corpus
+    links_unresolved: list[Link] = Field(default_factory=list)
+    links_in: int = 0  # REFERENCES from other documents to this one
+    warnings: list[str] = Field(default_factory=list)
+
+
+class PlanResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    corpus_fingerprint: str  # the run's corpus the preview was compared with
+    docs_sha256: dict[str, str]  # docs/ at plan time; preflight refuses to commit if it changed
+    preview_fingerprint: str
+    files: list[FilePreview]
+    documents_new: list[str]
+    documents_updated: list[str]
+    sections: SectionDiff  # over the whole corpus
+    newly_resolved_links: list[Link]  # links of other documents that resolve once the files are in
+    newly_broken_links: list[Link]  # links of other documents that stop resolving
+    warnings: list[str]
+
+    def committable(self) -> list[FilePreview]:
+        return [f for f in self.files if not f.unchanged]
+
+
+# ---------------------------------------------------------------- corpus reading
+
+
+def _read_corpus(corpus: Path) -> dict[str, Any]:
+    manifest = json.loads((corpus / "manifest.json").read_text(encoding="utf-8"))
+    units = list(iter_jsonl(corpus / "units.jsonl"))
+    return {
+        "manifest": manifest,
+        "units": units,
+        "unit_doc": {u["unit_id"]: u["doc_id"] for u in units},
+        "edges": [e for e in iter_jsonl(corpus / "edges.jsonl") if e["edge_type"] == "REFERENCES"],
+        "unresolved": list(iter_jsonl(corpus / "unresolved_links.jsonl"))
+        if (corpus / "unresolved_links.jsonl").exists()
+        else [],
+        "excluded": {r["doc_id"]: r["reason"] for r in iter_jsonl(corpus / "excluded.jsonl")}
+        if (corpus / "excluded.jsonl").exists()
+        else {},
+    }
+
+
+def section_hashes(units: Sequence[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """doc_id -> {section unit_id: content_hash}."""
+    out: dict[str, dict[str, str]] = defaultdict(dict)
+    for u in units:
+        if u["unit_type"] == "section":
+            out[u["doc_id"]][u["unit_id"]] = u["content_hash"]
+    return out
+
+
+def diff_sections(old: dict[str, str], new: dict[str, str]) -> SectionDiff:
+    return SectionDiff(
+        added=sorted(set(new) - set(old)),
+        changed=sorted(k for k in set(old) & set(new) if old[k] != new[k]),
+        removed=sorted(set(old) - set(new)),
+    )
+
+
+def _merge(diffs: Sequence[SectionDiff]) -> SectionDiff:
+    return SectionDiff(
+        added=sorted(x for d in diffs for x in d.added),
+        changed=sorted(x for d in diffs for x in d.changed),
+        removed=sorted(x for d in diffs for x in d.removed),
+    )
+
+
+def _link(row: dict[str, Any]) -> Link:
+    return Link(doc_id=row["doc_id"], unit_id=row["unit_id"], href=row["href"], reason=row.get("reason"))
+
+
+# ---------------------------------------------------------------- preview folder
+
+
+def build_preview_dataset(kb: KBPaths, target: Path, files: Sequence[PlanFile]) -> Path:
+    """A copy of the dataset (dataset.yaml, site folder, docs/) with the files at their destinations."""
+    spec, _ = load_spec(kb.dataset_root)
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True)
+    if (kb.dataset_root / SPEC_FILE).is_file():
+        shutil.copyfile(kb.dataset_root / SPEC_FILE, target / SPEC_FILE)
+    site = kb.dataset_root / spec.site_dir
+    if site.is_dir():
+        shutil.copytree(site, target / spec.site_dir)
+    docs = kb.dataset_root / spec.docs_dir
+    if docs.is_dir():
+        shutil.copytree(docs, target / spec.docs_dir)
+    for f in files:
+        dest = target / spec.docs_dir / f.dest_path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f.incoming, dest)
+    return target
+
+
+# ---------------------------------------------------------------- the plan
+
+
+def plan_upload(
+    kb: KBPaths,
+    current_corpus: Path,
+    preview: Path,
+    files: Sequence[PlanFile],
+    scope_include: list[str] | None = None,
+) -> PlanResult:
+    """Preview what committing `files` would do. `current_corpus` is the run's corpus (output/<run_id>/corpus/);
+    `preview` the job's preview/ folder (dataset/ and corpus/ are written under it)."""
+    if not files:
+        raise UploadRejected("the job has no files")
+    check_destinations(f.dest_path for f in files)
+    if any(f.upload_as == "initial" for f in files):
+        raise UploadRejected("upload_as must be new_knowledge or existing_knowledge_update ('initial' is for init)")
+    if not (current_corpus / "manifest.json").exists():
+        raise SetupError(f"STOP: no corpus in {current_corpus}; run `depgraph g0` first")
+    old = _read_corpus(current_corpus)
+    current = docs_sha256(kb.docs)
+    if old["manifest"]["inputs"] != current:
+        raise UploadRejected(
+            "docs/ differs from the run's corpus (edited by hand, or g0 not run since the last change); "
+            "run `depgraph g0` and plan again",
+            status=409,
+        )
+    prefix: str = old["manifest"]["dataset"]["spec"]["id_prefix"]
+
+    collisions = {f.file_id: detect(f.dest_path, f.sha256, current) for f in files}
+    dataset = build_preview_dataset(kb, preview / "dataset", [f for f in files if not collisions[f.file_id].unchanged])
+    try:
+        run_ingest(dataset, preview / "corpus")
+    except SetupError as e:
+        raise UploadRejected(f"the knowledge base with these files cannot be ingested: {e}") from None
+    new = _read_corpus(preview / "corpus")
+
+    old_sec, new_sec = section_hashes(old["units"]), section_hashes(new["units"])
+    titles = {u["doc_id"]: (u["heading_path"] or [None])[0] for u in new["units"] if u["unit_type"] == "document"}
+    uploaded = {prefix + f.dest_path for f in files}
+    previews: list[FilePreview] = []
+    for f in files:
+        c = collisions[f.file_id]
+        doc_id = prefix + f.dest_path
+        p = FilePreview(
+            file_id=f.file_id,
+            dest_path=f.dest_path,
+            doc_id=doc_id,
+            title=titles.get(doc_id),
+            upload_as=f.upload_as,
+            detected_as=c.detected_as,
+            unchanged=c.unchanged,
+            same_content_at=c.same_content_at,
+        )
+        if doc_id in new["excluded"]:
+            p.in_scope, p.out_of_scope_reason = False, new["excluded"][doc_id]
+        elif scope_include is not None and matches(f.dest_path, scope_include) is None:
+            p.in_scope, p.out_of_scope_reason = False, "not in the run's scope.include"
+        p.sections = diff_sections(old_sec.get(doc_id, {}), new_sec.get(doc_id, {}))
+        p.links_resolved = sum(1 for e in new["edges"] if new["unit_doc"].get(e["source"]) == doc_id)
+        p.links_in = sum(
+            1
+            for e in new["edges"]
+            if new["unit_doc"].get(e["target"]) == doc_id and new["unit_doc"].get(e["source"]) != doc_id
+        )
+        p.links_unresolved = [_link(r) for r in new["unresolved"] if r["doc_id"] == doc_id]
+        p.warnings = _file_warnings(f, p)
+        previews.append(p)
+
+    def outside(rows: list[dict[str, Any]]) -> set[tuple[str, str, str, str | None]]:
+        return {(r["doc_id"], r["unit_id"], r["href"], r.get("reason")) for r in rows if r["doc_id"] not in uploaded}
+
+    def links(keys: set[tuple[str, str, str, str | None]]) -> list[Link]:
+        return [Link(doc_id=d, unit_id=u, href=h, reason=r) for d, u, h, r in sorted(keys, key=str)]
+
+    before, after = outside(old["unresolved"]), outside(new["unresolved"])
+    old_docs = set(old_sec) | {u["doc_id"] for u in old["units"] if u["unit_type"] == "document"}
+    all_docs = sorted(set(old_sec) | set(new_sec))
+    warnings = [w for p in previews for w in p.warnings]
+    return PlanResult(
+        corpus_fingerprint=old["manifest"]["fingerprint"],
+        docs_sha256=current,
+        preview_fingerprint=new["manifest"]["fingerprint"],
+        files=previews,
+        documents_new=sorted(p.doc_id for p in previews if p.in_scope and p.doc_id not in old_docs and not p.unchanged),
+        documents_updated=sorted(p.doc_id for p in previews if p.doc_id in old_docs and not p.unchanged),
+        sections=_merge([diff_sections(old_sec.get(d, {}), new_sec.get(d, {})) for d in all_docs]),
+        newly_resolved_links=links(before - after),
+        newly_broken_links=links(after - before),
+        warnings=warnings,
+    )
+
+
+def _file_warnings(f: PlanFile, p: FilePreview) -> list[str]:
+    w: list[str] = []
+    if p.unchanged:
+        w.append(f"{f.dest_path}: same bytes as the file in docs/; it will be skipped")
+    elif f.upload_as != p.detected_as:
+        w.append(f"{f.dest_path}: marked {f.upload_as}, but the path suggests {p.detected_as}")
+    if f.sensitive:
+        kinds = ", ".join(f"{k} x{n}" for k, n in sorted(f.sensitive.items()))
+        w.append(f"{f.dest_path}: looks like it holds secrets or personal data ({kinds}); check before commit")
+    if p.same_content_at:
+        w.append(f"{f.dest_path}: same bytes as {', '.join(p.same_content_at)}")
+    if not p.in_scope:
+        w.append(f"{f.dest_path}: not a document of the graph ({p.out_of_scope_reason})")
+    if p.links_unresolved:
+        w.append(f"{f.dest_path}: {len(p.links_unresolved)} link(s) do not resolve")
+    return w
