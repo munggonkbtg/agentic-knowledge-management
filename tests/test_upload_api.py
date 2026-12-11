@@ -29,6 +29,7 @@ from test_upload_service import (  # noqa: E402, F401 - env and no_tokenizers ar
 )
 
 UPLOAD = "/api/uploads"
+BASE = "http://127.0.0.1:8765"  # the upload routes answer only a loopback Host
 
 
 class NoGraph:
@@ -39,7 +40,7 @@ class NoGraph:
 def api(env, tmp_path: Path):  # type: ignore[no-untyped-def]
     svc, runner = env
     app = create_app(Settings(static_dir=tmp_path / "none"), repository=NoGraph(), upload_service=svc)  # type: ignore[arg-type]
-    with TestClient(app) as client:
+    with TestClient(app, base_url=BASE) as client:
         yield client, svc, runner, app.state.upload_worker
 
 
@@ -141,7 +142,7 @@ def test_neo4j_down_gives_503(env, tmp_path: Path):  # type: ignore[no-untyped-d
     down = UploadService(svc.cfg, run_stage=runner, neo4j_check=lambda c: {"ok": False, "error": "x"},
                          llm_check=lambda c: {"ok": False, "error": "no LLM"})  # fmt: skip
     app = create_app(Settings(static_dir=tmp_path / "none"), repository=NoGraph(), upload_service=down)  # type: ignore[arg-type]
-    with TestClient(app) as client:
+    with TestClient(app, base_url=BASE) as client:
         job_id = draft(client, {"a.md": ("# A\n", "new_knowledge")})
         client.post(f"{UPLOAD}/{job_id}/plan")
         assert client.post(f"{UPLOAD}/{job_id}/commit").status_code == 503
@@ -184,12 +185,56 @@ def test_a_second_job_is_refused_while_one_runs(api):  # type: ignore[no-untyped
     assert client.get(f"{UPLOAD}/{first}").json()["status"] == "succeeded"
 
 
+def test_a_refused_commit_leaves_its_job_planned(api):  # type: ignore[no-untyped-def]
+    client, svc, runner, worker = api
+    import threading
+
+    gate = threading.Event()
+    runner.effects = {"g2": lambda: gate.wait(10)}
+    first = draft(client, {"guide/scale.md": (NEW_PAGE, "new_knowledge")})
+    client.post(f"{UPLOAD}/{first}/plan")
+    second = draft(client, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
+    client.post(f"{UPLOAD}/{second}/plan")
+    assert client.post(f"{UPLOAD}/{first}/commit").status_code == 202
+    try:
+        assert client.post(f"{UPLOAD}/{second}/commit").status_code == 409
+        assert client.get(f"{UPLOAD}/{second}").json()["status"] == "planned"  # not queued with nobody to run it
+    finally:
+        gate.set()
+    worker.wait()
+
+
+@pytest.mark.parametrize(
+    ("headers", "why"),
+    [
+        ({"origin": "https://evil.example"}, "origin"),
+        ({"origin": "null"}, "origin"),
+        ({"host": "evil.example:8765", "origin": "http://evil.example:8765"}, "host"),  # DNS rebinding
+        ({"sec-fetch-site": "cross-site"}, "cross-site"),
+    ],
+)
+def test_requests_from_other_sites_are_refused(api, headers: dict[str, str], why: str):  # type: ignore[no-untyped-def]
+    client, svc, *_ = api
+    r = client.post("/api/kb/depends", headers=headers)
+    assert r.status_code == 403 and why in r.json()["detail"]
+    assert svc.jobs() == []  # nothing was created
+
+
+def test_same_site_requests_pass(api):  # type: ignore[no-untyped-def]
+    client, *_ = api
+    for headers in ({"origin": BASE}, {"host": "localhost:5173", "origin": "http://localhost:5173"},
+                    {"host": "[::1]:8765"}, {"sec-fetch-site": "same-origin"}):  # fmt: skip
+        assert client.post(UPLOAD, headers=headers).status_code == 201, headers
+    # a cross-origin GET of a read route still needs a loopback Host
+    assert client.get("/api/kb/tree", headers={"host": "evil.example"}).status_code == 403
+
+
 # ---------------------------------------------------------------- when the routes are attached
 
 
 def _routes(app: Any) -> set[str]:
     """{"/api/uploads"} when the upload routes answer, else an empty set."""
-    with TestClient(app) as c:
+    with TestClient(app, base_url=BASE) as c:
         return {"/api/uploads"} if c.get("/api/uploads").status_code == 200 else set()
 
 
@@ -198,7 +243,7 @@ def test_routes_attach_only_with_config_enabled_and_loopback(env, tmp_path: Path
     static = tmp_path / "none"
     plain = create_app(Settings(static_dir=static), repository=NoGraph())  # type: ignore[arg-type]
     assert "/api/uploads" not in _routes(plain)
-    with TestClient(plain) as c:
+    with TestClient(plain, base_url=BASE) as c:
         assert c.get("/api/capabilities").json() == {"uploads": False, "limits": None, "kb_state": None,
                                                      "pending_sections": 0, "run_id": None}  # fmt: skip
 

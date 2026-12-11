@@ -6,6 +6,11 @@ to one worker thread, so at most one job runs at a time in this server; the requ
 is when queued, and the client follows it with GET /api/uploads/{job_id}.
 
 Errors: UploadRejected becomes its own status (404, 409, 413, 415, 422, 503) with `{"detail": "..."}`.
+
+Requests from other sites: binding to loopback does not stop a web page in the user's browser from sending a
+request to 127.0.0.1, and a POST without a body needs no CORS preflight. So every upload route refuses (403) a
+request whose Host is not a loopback name (DNS rebinding), whose Origin is not that same host, or that the browser
+marks `Sec-Fetch-Site: cross-site`.
 """
 
 from __future__ import annotations
@@ -13,9 +18,10 @@ from __future__ import annotations
 import logging
 import queue
 import threading
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Body, FastAPI, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -30,7 +36,9 @@ from depgraph_upload.store import UploadRejected
 
 log = logging.getLogger("depgraph_upload")
 
-JobId = Annotated[str, Query(min_length=1, max_length=40)]
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+GUARDED_PREFIXES = ("/api/uploads", "/api/kb")
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 class FileSettings(BaseModel):
@@ -57,15 +65,19 @@ class Worker:
     def busy(self) -> bool:
         return self.active is not None or not self._queue.empty()
 
-    def submit(self, job_id: str, work: Callable[[], Any]) -> None:
+    def submit(self, prepare: Callable[[], Job], work: Callable[[Job], Any]) -> Job:
+        """Run `prepare` (which queues the job) and hand `work` to the thread, both while holding the worker, so a
+        second request is refused before it changes any job: a job is never left queued with nobody to run it."""
         with self._lock:
             if self.busy():
                 raise UploadRejected(f"job {self.active or 'another job'} is running; wait for it", status=409)
-            self.active = job_id  # taken before the thread starts, so a second request is refused at once
-            self._queue.put((job_id, work))
+            job = prepare()  # may raise: nothing is taken then
+            self.active = job.job_id  # taken before the thread starts, so a second request is refused at once
+            self._queue.put((job.job_id, lambda: work(job)))
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._loop, name="depgraph-upload", daemon=True)
                 self._thread.start()
+            return job
 
     def _loop(self) -> None:
         while True:
@@ -108,8 +120,8 @@ async def _read_limited(request: Request, limit: int) -> bytes:
 def build_router(svc: UploadService, worker: Worker) -> APIRouter:
     r = APIRouter(prefix="/api")
 
-    def start(job: Job, work: Callable[[], Any]) -> JSONResponse:
-        worker.submit(job.job_id, work)
+    def start(prepare: Callable[[], Job], work: Callable[[Job], Any]) -> JSONResponse:
+        job = worker.submit(prepare, work)
         return JSONResponse(_job(svc.job(job.job_id)), status_code=202)
 
     @r.get("/kb/tree")
@@ -122,10 +134,7 @@ def build_router(svc: UploadService, worker: Worker) -> APIRouter:
 
     @r.post("/kb/depends", status_code=202)
     def kb_depends() -> JSONResponse:
-        if worker.busy():
-            raise UploadRejected("another job is running; wait for it", status=409)
-        job = svc.create_depends()
-        return start(job, lambda: svc.run(job.job_id))
+        return start(svc.create_depends, lambda job: svc.run(job.job_id))
 
     @r.post("/uploads", status_code=201)
     def create_upload() -> dict[str, Any]:
@@ -161,10 +170,7 @@ def build_router(svc: UploadService, worker: Worker) -> APIRouter:
 
     @r.post("/uploads/{job_id}/commit", status_code=202)
     def commit(job_id: str) -> JSONResponse:
-        if worker.busy():
-            raise UploadRejected("another job is running; wait for it", status=409)
-        job = svc.commit(job_id)
-        return start(job, lambda: svc.run(job_id))
+        return start(lambda: svc.commit(job_id), lambda job: svc.run(job.job_id))
 
     @r.post("/uploads/{job_id}/cancel")
     def cancel(job_id: str) -> dict[str, Any]:
@@ -172,15 +178,15 @@ def build_router(svc: UploadService, worker: Worker) -> APIRouter:
 
     @r.post("/uploads/{job_id}/retry", status_code=202)
     def retry(job_id: str) -> JSONResponse:
-        return start(svc.check_retry(job_id), lambda: svc.retry(job_id))
+        return start(lambda: svc.check_retry(job_id), lambda job: svc.retry(job.job_id))
 
     @r.post("/uploads/{job_id}/rollback", status_code=202)
     def rollback(job_id: str) -> JSONResponse:
-        return start(svc.check_rollback(job_id), lambda: svc.rollback(job_id))
+        return start(lambda: svc.check_rollback(job_id), lambda job: svc.rollback(job.job_id))
 
     @r.post("/uploads/{job_id}/decision", status_code=202)
     def decision(job_id: str, body: Annotated[Decision, Body()]) -> JSONResponse:
-        return start(svc.check_decide(job_id, body.choice), lambda: svc.decide(job_id, body.choice))
+        return start(lambda: svc.check_decide(job_id, body.choice), lambda job: svc.decide(job.job_id, body.choice))
 
     return r
 
@@ -219,6 +225,26 @@ def service_from_config(path: Path) -> UploadService | None:
         return None
 
 
+def _host_name(netloc: str) -> str:
+    """The host of a `Host` header or an origin's netloc, without port or IPv6 brackets, lower case."""
+    return (urlsplit(f"//{netloc}").hostname or "").lower()
+
+
+def cross_site_reason(request: Request) -> str | None:
+    """Why a request to an upload route may come from another site, or None when it comes from this one."""
+    host = request.headers.get("host", "")
+    if _host_name(host) not in LOOPBACK_HOSTS:
+        return f"host {host!r} is not a loopback name"
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        return "the browser marked the request cross-site"
+    origin = request.headers.get("origin")
+    if origin is not None and request.method not in SAFE_METHODS:
+        parts = urlsplit(origin)
+        if parts.scheme not in ("http", "https") or parts.netloc.lower() != host.lower():
+            return f"origin {origin!r} is not this server"
+    return None
+
+
 def attach(app: FastAPI, svc: UploadService) -> Worker:
     """Add the upload routes, the UploadRejected handler and the capabilities reader to the viewer app."""
     worker = Worker()
@@ -229,6 +255,15 @@ def attach(app: FastAPI, svc: UploadService) -> Worker:
 
     async def setup_error(_: Request, exc: Exception) -> Response:
         return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    @app.middleware("http")
+    async def same_site_only(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        if request.url.path.startswith(GUARDED_PREFIXES):
+            reason = cross_site_reason(request)
+            if reason is not None:
+                log.warning("refused %s %s: %s", request.method, request.url.path, reason)
+                return JSONResponse({"detail": f"refused: {reason}"}, status_code=403)
+        return await call_next(request)
 
     app.add_exception_handler(UploadRejected, rejected)
     app.add_exception_handler(DepgraphError, setup_error)  # e.g. a corpus out of step with docs/

@@ -24,6 +24,7 @@ from depgraph_upload import jobs
 from depgraph_upload.runner import StageRun
 from depgraph_upload.service import NeedsDecision, StageFailed, UploadService
 from depgraph_upload.store import UploadRejected, commit_files, docs_sha256
+from depgraph_upload.versions import read_records, write_records
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 SETUP = "guide/setup.md"
@@ -189,11 +190,14 @@ def test_lock_held_by_another_live_job_refuses_to_run(env):  # type: ignore[no-u
     svc, _ = env
     job_id = upload(svc, TWO_FILES)
     jobs.acquire_lock(svc.kb, "20990101T000000Z-9999")  # this process is alive
-    with pytest.raises(UploadRejected) as e:
+    with pytest.raises(StageFailed) as e:
         svc.run(job_id)
-    assert e.value.status == 409 and svc.job(job_id).status == "queued"
+    job = e.value.job
+    assert isinstance(e.value.__cause__, UploadRejected) and e.value.__cause__.status == 409
+    assert job.status == "failed" and job.retryable and "not started" in (job.error or "")  # not left queued
+    assert svc.state().kb_state == "in_sync" and jobs.read_lock(svc.kb).job_id == "20990101T000000Z-9999"  # type: ignore[union-attr]
     jobs.release_lock(svc.kb, "20990101T000000Z-9999")
-    assert svc.run(job_id).status == "succeeded"
+    assert svc.retry(job_id).status == "succeeded"
 
 
 def test_a_lock_of_a_dead_process_is_taken_over(env):  # type: ignore[no-untyped-def]
@@ -484,3 +488,43 @@ def test_a_failed_depends_round_keeps_pending_sections(env):  # type: ignore[no-
     assert svc.state().kb_state == "stale" and svc.state().pending_sections == pending
     svc.rollback(job_id)
     assert svc.state().kb_state == "depends_pending" and svc.state().pending_sections == pending
+
+
+def test_update_of_a_document_without_a_version_is_refused_at_plan(env):  # type: ignore[no-untyped-def]
+    svc, _ = env
+    write_records(svc.kb.versions, [r for r in read_records(svc.kb.versions) if r.doc_id != "README.md"])
+    job = svc.create()
+    f = svc.add_file(job.job_id, "README.md", b"# Read me\n\nNew text.\n")
+    svc.update_file(job.job_id, f.file_id, upload_as="existing_knowledge_update", dest_path="README.md")
+    with pytest.raises(UploadRejected, match="have no version") as e:
+        svc.plan(job.job_id)
+    assert e.value.status == 409 and svc.job(job.job_id).status == "draft"
+
+
+def test_rollback_is_refused_once_the_snapshot_is_pruned(env):  # type: ignore[no-untyped-def]
+    svc, _ = env
+    job_id = upload(svc, TWO_FILES)
+    svc.run(job_id)
+    before = fingerprint(svc)
+    shutil.rmtree(svc.kb.job(job_id).backup)  # what _cleanup does beyond upload.keep_snapshots
+    with pytest.raises(UploadRejected, match="was removed") as e:
+        svc.rollback(job_id)
+    assert e.value.status == 409 and fingerprint(svc) == before and svc.job(job_id).status == "succeeded"
+
+
+def test_a_rollback_that_stops_half_way_is_marked_failed_and_only_rolled_back_again(env):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    before = fingerprint(svc)
+    job_id = upload(svc, TWO_FILES)
+    svc.run(job_id)
+    runner.fail("g5", 2)  # the reload of the old graph fails once
+    with pytest.raises(StageFailed):
+        svc.rollback(job_id)
+    job = svc.job(job_id)
+    assert job.status == "failed" and job.step == "rollback" and "roll back again" in (job.error or "")
+    assert svc.state().kb_state == "stale" and not svc.kb.lock.exists()
+    with pytest.raises(UploadRejected, match="roll it back again"):
+        svc.retry(job_id)
+    with pytest.raises(UploadRejected, match="roll it back again"):
+        svc.run(job_id)
+    assert svc.rollback(job_id).status == "rolled_back" and fingerprint(svc) == before

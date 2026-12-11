@@ -25,7 +25,7 @@ CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
 )
-LOOPBACK = ("127.0.0.1", "localhost")  # uploads write files: never on a host other machines can reach (plan 4.8)
+LOOPBACK = ("127.0.0.1", "localhost", "::1")  # uploads write files: never on a host other machines can reach (plan 4.8)
 
 
 def _attach_uploads(app: FastAPI, cfg: Settings, service: Any) -> None:

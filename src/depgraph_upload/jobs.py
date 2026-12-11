@@ -11,6 +11,8 @@ import json
 import os
 import re
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -30,11 +32,11 @@ KBStateName = Literal["in_sync", "updating", "depends_pending", "stale"]
 TRANSITIONS: dict[str, set[str]] = {
     "draft": {"planned", "cancelled"},
     "planned": {"queued", "draft", "cancelled"},
-    "queued": {"running", "cancelled"},
+    "queued": {"running", "failed", "cancelled"},  # failed: it could not start (lock held, knowledge base busy)
     "running": {"succeeded", "failed", "needs_decision", "cancelled"},
-    "needs_decision": {"running", "rolled_back"},
+    "needs_decision": {"running", "failed", "rolled_back"},  # failed: a rollback that stopped half-way
     "failed": {"running", "rolled_back"},
-    "succeeded": {"rolled_back"},
+    "succeeded": {"failed", "rolled_back"},  # failed: a rollback that stopped half-way
     "cancelled": set(),
     "rolled_back": set(),
 }
@@ -167,28 +169,62 @@ def read_lock(kb: KBPaths) -> LockInfo | None:
         return LockInfo(job_id="?", pid=-1, created_at="?")
 
 
-def acquire_lock(kb: KBPaths, job_id: str) -> None:
-    """Create LOCK exclusively; 409 when another job holds it. A lock of the same job is taken over (retry)."""
+LOCK_GUARD = "LOCK.guard"
+
+
+@contextmanager
+def _lock_guard(kb: KBPaths) -> Iterator[None]:
+    """An OS file lock on `_kb/LOCK.guard` around reading, removing and creating LOCK, so two processes never both
+    see a stale LOCK, remove it and each create their own. The OS frees it when the process ends."""
     kb.kb.mkdir(parents=True, exist_ok=True)
-    info = LockInfo(job_id=job_id, pid=os.getpid(), created_at=now_utc())
-    held = read_lock(kb)
-    if held is not None:
-        if held.job_id == job_id or not pid_alive(held.pid):
-            kb.lock.unlink(missing_ok=True)
-        else:
-            raise UploadRejected(f"the knowledge base is busy: job {held.job_id} holds the lock", status=409)
+    fd = os.open(kb.kb / LOCK_GUARD, os.O_CREAT | os.O_RDWR)
     try:
-        fd = os.open(kb.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        raise UploadRejected("the knowledge base is busy: another job took the lock", status=409) from None
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(info.model_dump_json())
+        if sys.platform == "win32":
+            import msvcrt
+
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # retries for about 10 s, then OSError
+            try:
+                yield
+            finally:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
+def acquire_lock(kb: KBPaths, job_id: str) -> None:
+    """Create LOCK; 409 when another job holds it. A lock left by a process that ended is taken over, and so is a
+    lock of the same job held by this process (retry); the same job held by another live process is refused."""
+    info = LockInfo(job_id=job_id, pid=os.getpid(), created_at=now_utc())
+    with _lock_guard(kb):
+        held = read_lock(kb)
+        if held is not None:
+            ours = held.job_id == job_id and held.pid == os.getpid()
+            if not ours and pid_alive(held.pid):
+                raise UploadRejected(f"the knowledge base is busy: job {held.job_id} holds the lock", status=409)
+            kb.lock.unlink(missing_ok=True)
+        try:
+            fd = os.open(kb.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:  # a process that does not take the guard (an older version)
+            raise UploadRejected("the knowledge base is busy: another job took the lock", status=409) from None
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(info.model_dump_json())
 
 
 def release_lock(kb: KBPaths, job_id: str) -> None:
-    held = read_lock(kb)
-    if held is not None and held.job_id == job_id:
-        kb.lock.unlink(missing_ok=True)
+    with _lock_guard(kb):
+        held = read_lock(kb)
+        if held is not None and held.job_id == job_id:
+            kb.lock.unlink(missing_ok=True)
 
 
 def pid_alive(pid: int) -> bool:

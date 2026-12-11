@@ -129,6 +129,12 @@ def test_sensitive_patterns_are_counted_not_returned():
     assert found == {"secret_assignment": 1, "email_address": 1, "private_key": 1}
 
 
+def test_thai_national_id_needs_a_valid_checksum():
+    assert store.thai_id_checksum_ok("1101700230708") and store.thai_id_checksum_ok("1-1017-00230-70-8")
+    text = "id 1101700230708, timestamp 1733900000000, order 1234567890123\n"
+    assert check_content(text.encode(), 1000).sensitive == {"thai_national_id": 1}
+
+
 # ---------------------------------------------------------------- collisions
 
 

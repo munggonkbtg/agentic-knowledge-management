@@ -80,6 +80,39 @@ def test_lock_is_exclusive_and_released_by_its_job_only(kb: KBPaths):
     assert not kb.lock.exists()
 
 
+def test_a_lock_of_the_same_job_held_by_another_live_process_is_refused(kb: KBPaths):
+    other = jobs.LockInfo(job_id="a", pid=os.getppid(), created_at="t")  # the parent process is alive
+    kb.kb.mkdir(parents=True, exist_ok=True)
+    kb.lock.write_text(other.model_dump_json(), encoding="utf-8")
+    with pytest.raises(UploadRejected) as e:
+        jobs.acquire_lock(kb, "a")
+    assert e.value.status == 409 and jobs.read_lock(kb).pid == os.getppid()  # type: ignore[union-attr]
+
+
+def test_concurrent_takeovers_of_a_stale_lock_leave_one_holder(kb: KBPaths):
+    import threading
+
+    kb.kb.mkdir(parents=True, exist_ok=True)
+    kb.lock.write_text(jobs.LockInfo(job_id="dead", pid=999_999_999, created_at="t").model_dump_json(), "utf-8")
+    won: list[str] = []
+    start = threading.Barrier(8)
+
+    def take(name: str) -> None:
+        start.wait()
+        try:
+            jobs.acquire_lock(kb, name)
+            won.append(name)
+        except UploadRejected:
+            pass
+
+    threads = [threading.Thread(target=take, args=(f"j{i}",)) for i in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(won) == 1 and jobs.read_lock(kb).job_id == won[0]  # type: ignore[union-attr]
+
+
 def test_pid_alive():
     assert jobs.pid_alive(os.getpid()) and not jobs.pid_alive(-1) and not jobs.pid_alive(999_999_999)
 

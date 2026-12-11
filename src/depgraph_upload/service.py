@@ -29,6 +29,7 @@ from depgraph.shared.schemas import UploadAs, VersionRecord
 from depgraph_upload import diff as graph_diff
 from depgraph_upload.jobs import (
     FINISHED,
+    TRANSITIONS,
     Job,
     JobFile,
     KBState,
@@ -67,6 +68,7 @@ from depgraph_upload.store import (
     docs_sha256,
     normalize_dest_path,
     normalize_filename,
+    read_backup_manifest,
     restore_file,
     restore_files,
     stage_bytes,
@@ -80,6 +82,7 @@ CHECKPOINT_THRESHOLD = 0.1  # G4's post-G4 checkpoint (g4_depends_cross.CHECKPOI
 STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
 MB = 1024 * 1024
 VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
+ROLLBACK_STEP = "rollback"  # job.step of a job whose rollback stopped half-way: only a new rollback finishes it
 
 
 class StageFailed(Exception):
@@ -175,6 +178,8 @@ class UploadService:
         job = self.job(job_id)
         if job.status != "failed":
             raise UploadRejected(f"job {job_id} is {job.status}; only a failed job is retried", status=409)
+        if job.step == ROLLBACK_STEP:
+            raise UploadRejected(f"job {job_id} stopped while rolling back; roll it back again", status=409)
         return job
 
     def check_decide(self, job_id: str, choice: str) -> Job:
@@ -198,7 +203,23 @@ class UploadService:
         ]
         if later:
             raise UploadRejected(f"job {later[-1].job_id} came after this one; roll that back first", status=409)
+        missing = self._rollback_data_missing(job)
+        if missing:
+            raise UploadRejected(
+                f"job {job_id} cannot be rolled back: its {missing} was removed (upload.keep_snapshots)", status=409
+            )
         return job
+
+    def _rollback_data_missing(self, job: Job) -> str | None:
+        """What a rollback of `job` needs that is no longer on disk (old snapshots are pruned by _cleanup)."""
+        jp = self.kb.job(job.job_id)
+        if job.committed and read_backup_manifest(jp.backup) is None:
+            return "backup of docs/"
+        if job.snapshot_taken:
+            marker = jp.snapshot / ("taken.json" if job.kind == "upload" else "files.json")
+            if not marker.exists():
+                return "snapshot of the run folder"
+        return None
 
     # ---------------------------------------------------------------- init
 
@@ -305,6 +326,18 @@ class UploadService:
             for f in job.files
         ]
         result = plan_upload(self.kb, self.cfg.corpus_dir, jp.preview, files, self.cfg.scope.include)
+        current = current_by_doc(read_records(self.kb.versions))
+        unversioned = [
+            p.dest_path
+            for p in result.committable()
+            if p.detected_as == "existing_knowledge_update" and p.doc_id not in current
+        ]
+        if unversioned:  # commit_files would refuse them: they have no version to move to history
+            raise UploadRejected(
+                f"{', '.join(unversioned)} already in docs/ but have no version (outside the graph's scope when "
+                "`depgraph-upload init` ran); upload to another path",
+                status=409,
+            )
         job.plan = result.model_dump(mode="json")
         transition(job, "planned")
         save_job(self.kb, job)
@@ -362,15 +395,26 @@ class UploadService:
         job = self.job(job_id)
         if job.status not in ("queued", "failed"):
             raise UploadRejected(f"job {job_id} is {job.status}; only a queued or failed job runs", status=409)
+        if job.step == ROLLBACK_STEP:
+            raise UploadRejected(f"job {job_id} stopped while rolling back; roll it back again", status=409)
         return self._execute(job)
 
     def _execute(self, job: Job) -> Job:
         """Run a job from `job.step` (or its first step) to the end, under the lock."""
         job_id = job.job_id
-        state = load_state(self.kb)
-        if state.kb_state in ("updating", "stale") and state.last_job != job_id:
-            require_idle(self.kb)  # another job is running or waits to be retried / rolled back
-        acquire_lock(self.kb, job_id)
+        try:
+            state = load_state(self.kb)
+            if state.kb_state in ("updating", "stale") and state.last_job != job_id:
+                require_idle(self.kb)  # another job is running or waits to be retried / rolled back
+            acquire_lock(self.kb, job_id)
+        except UploadRejected as e:
+            # it never started: say so in the job (the API worker only logs), leave the lock and state.json to
+            # whoever holds them, and let it be retried (a queued job has no other way forward)
+            job.error, job.retryable, job.progress = f"not started: {e}", True, None
+            if job.status == "queued":
+                transition(job, "failed")
+            save_job(self.kb, job)
+            raise StageFailed(job) from e
         steps = STEPS[job.kind]
         try:
             transition(job, "running")
@@ -596,7 +640,7 @@ class UploadService:
     def _fail(self, job: Job, error: str, retryable: bool) -> None:
         job.error, job.retryable = error, retryable
         job.progress = None
-        if job.status == "running":
+        if "failed" in TRANSITIONS[job.status]:  # running, or a rollback of a succeeded / needs_decision job
             transition(job, "failed")
         save_job(self.kb, job)
         state = load_state(self.kb)
@@ -643,7 +687,8 @@ class UploadService:
         except StageFailed:
             raise
         except Exception as e:
-            self._fail(job, f"rollback: {e}", retryable=True)
+            job.step = ROLLBACK_STEP
+            self._fail(job, f"rollback: {e}; roll back again", retryable=False)
             raise StageFailed(job) from e
         job.committed = False
         transition(job, "rolled_back")
@@ -662,12 +707,8 @@ class UploadService:
         job.stages.append(StageRecord(stage="g5_rollback", exit_code=res.exit_code, seconds=res.seconds,
                                       summary=brief(res.summary)))  # fmt: skip
         if res.exit_code != 0:
-            job.error, job.retryable = f"rollback: g5 exited with code {res.exit_code}; roll back again", True
-            save_job(self.kb, job)
-            state = load_state(self.kb)
-            state.kb_state, state.last_job = "stale", job.job_id
-            save_state(self.kb, state)
-            release_lock(self.kb, job.job_id)
+            job.step = ROLLBACK_STEP
+            self._fail(job, f"rollback: g5 exited with code {res.exit_code}; roll back again", retryable=False)
             raise StageFailed(job)
 
     def recover(self) -> list[str]:

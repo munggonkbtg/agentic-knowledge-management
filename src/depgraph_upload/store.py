@@ -13,7 +13,7 @@ import os
 import re
 import shutil
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -178,6 +178,17 @@ SENSITIVE_PATTERNS: dict[str, re.Pattern[str]] = {
 }
 
 
+def thai_id_checksum_ok(match: str) -> bool:
+    """A Thai national ID's 13th digit is (11 - sum(digit_i * (14 - i)) mod 11) mod 10 over the first 12 digits;
+    most 13-digit numbers (timestamps, other ids) fail it."""
+    d = [int(c) for c in match if c.isdigit()]
+    return len(d) == 13 and (11 - sum(x * (13 - i) for i, x in enumerate(d[:12])) % 11) % 10 == d[12]
+
+
+# a match is counted only if its check passes (patterns not listed: every match counts)
+SENSITIVE_CHECKS: dict[str, Callable[[str], bool]] = {"thai_national_id": thai_id_checksum_ok}
+
+
 class ContentCheck(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -198,7 +209,11 @@ def check_content(data: bytes, max_bytes: int) -> ContentCheck:
         text = data.decode("utf-8")
     except UnicodeDecodeError as e:
         raise UploadRejected(f"file is not UTF-8 (byte {e.start})", status=415) from None
-    found = {k: n for k, rx in SENSITIVE_PATTERNS.items() if (n := len(rx.findall(text)))}
+    found = {
+        k: n
+        for k, rx in SENSITIVE_PATTERNS.items()
+        if (n := sum(1 for m in rx.finditer(text) if SENSITIVE_CHECKS.get(k, bool)(m.group(0))))
+    }
     return ContentCheck(sha256=hashlib.sha256(data).hexdigest(), size=len(data), sensitive=found)
 
 
