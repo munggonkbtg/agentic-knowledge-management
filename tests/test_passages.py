@@ -130,6 +130,8 @@ def test_section_body():
     assert section_body("## Title\n\nbody", 2) == "\nbody"
     assert section_body("intro text", 0) == "intro text"
     assert section_body("## Title", 2) == ""
+    assert section_body("Title\n=====\n\nbody", 1) == "\nbody"  # setext: the underline is part of the heading
+    assert section_body("## Title\n---\n\nbody", 2) == "---\n\nbody"  # after an ATX heading, --- is a rule
 
 
 def _golden_sections():

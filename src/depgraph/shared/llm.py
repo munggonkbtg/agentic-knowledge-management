@@ -143,6 +143,9 @@ def post_chat(
         try:
             r = http.post(url, json=body)
         except httpx.TransportError as e:
+            if isinstance(e, httpx.ReadTimeout):
+                # the server got the request and may still be generating: a retry would queue a second copy
+                raise LLMError(unreachable_message(llm, config_file, attempt, e)) from e
             last = e
         else:
             if r.status_code < 400:

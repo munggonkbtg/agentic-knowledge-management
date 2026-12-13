@@ -15,8 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from impact.audit_events import read_jsonl
-
-KS = (5, 10, 20, 50)
+from impact.harness import KS
 
 
 def _f(x: Any) -> str:

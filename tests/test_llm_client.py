@@ -132,9 +132,10 @@ def test_unreachable_server_names_the_url_the_vpn_and_the_setting(client: LLMCli
 
 
 def test_read_timeout_says_the_server_is_slow_not_unreachable(client: LLMClient, sleeps: list[float]):
-    client.http = ScriptedHTTP(*([httpx.ReadTimeout("slow")] * client.cfg.llm.max_attempts))  # type: ignore[assignment]
-    with pytest.raises(LLMError, match="no answer from the LLM at .* within timeout_s=600s"):
+    client.http = ScriptedHTTP(httpx.ReadTimeout("slow"), 200)  # type: ignore[assignment]
+    with pytest.raises(LLMError, match=r"no answer from the LLM at .* within timeout_s=600s \(1 attempt,"):
         client.call(PROBE, q="x")
+    assert sleeps == []  # not retried: the server may still be working on the first request
 
 
 def test_unknown_model_points_to_llm_model(client: LLMClient, sleeps: list[float]):
@@ -228,3 +229,9 @@ def test_api_key_goes_in_the_configured_header_and_never_into_the_config(make_co
 def test_authorization_header_uses_bearer(make_config, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("LLM_API_KEY", "sk-shell")
     assert llm.auth_headers(make_config()) == {"Authorization": "Bearer sk-shell"}
+
+
+def test_a_write_timeout_is_retried(client: LLMClient, sleeps: list[float]):
+    client.http = ScriptedHTTP(httpx.WriteTimeout("stalled"), chat_answer("{}"))  # type: ignore[assignment]
+    client.call(PROBE, q="x")
+    assert len(sleeps) == 1  # the server never got the whole request: safe to send again

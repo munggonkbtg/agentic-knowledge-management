@@ -35,6 +35,7 @@ HEADING_SEP = " > "
 
 _LIST_ITEM = re.compile(r"^(?:[-*+]|\d+[.)])(?:\s|$)")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+SETEXT_UNDERLINE = re.compile(r"\A {0,3}(?:=+|-+)[ \t]*(?:\n|\Z)")
 
 
 @dataclass(frozen=True)
@@ -275,7 +276,10 @@ def section_body(section_text: str, heading_level: int) -> str:
     """The section's own text without its heading line (an `_intro` section, level 0, has none)."""
     if heading_level == 0:
         return section_text
-    return section_text.split("\n", 1)[1] if "\n" in section_text else ""
+    head, _, body = section_text.partition("\n")
+    if head.lstrip().startswith("#"):
+        return body
+    return SETEXT_UNDERLINE.sub("", body, count=1)  # `Title` + `=====`: the heading takes two lines
 
 
 def coverage_ok(

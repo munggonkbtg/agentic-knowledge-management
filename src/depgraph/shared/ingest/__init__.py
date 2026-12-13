@@ -124,6 +124,8 @@ def run_ingest(dataset_root: Path, out_dir: Path) -> dict[str, Any]:
             f"{src.spec.docs_dir}/; excluded: {dict(reasons) or 'none'}). Check the folder and scope.include."
         )
 
+    # the files below are replaced one by one: until the new manifest is written, no stage may read a half-new corpus
+    (out_dir / "manifest.json").unlink(missing_ok=True)
     files = {
         "documents.jsonl": write_jsonl_ordered(out_dir / "documents.jsonl", docs),
         "units.jsonl": write_jsonl_ordered(out_dir / "units.jsonl", units),

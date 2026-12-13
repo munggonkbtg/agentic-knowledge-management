@@ -13,6 +13,7 @@ from typing import Any
 
 from depgraph.core.config import Config
 from depgraph.shared.common import timing_stats
+from depgraph.shared.ingest.markdown import MD_LINK_RE
 from depgraph.shared.llm import CallResult, LLMClient, Prompt
 
 ANSWERS = ("yes", "no", "unsure")
@@ -193,20 +194,21 @@ def call_stats(js: list[Judgement]) -> dict[str, Any]:
 #
 # Matching is exact after a light normalisation applied to BOTH sides:
 # - Unicode NFKC, curly quotes/dashes to ASCII
-# - markdown emphasis and code markers (`*`, `` ` ``) removed, since models often drop them
+# - markdown emphasis and code markers (`*`, `_` at a word's edge, `` ` ``) and link targets (`[text](url)` -> text)
+#   removed, since models often drop them
 # - all whitespace runs collapsed to one space
 # - the quote's own surrounding quote marks, ellipses and trailing sentence punctuation trimmed
 # Case, words and word order must match. Quotes shorter than MIN_CHARS do not count as evidence.
 
 MIN_CHARS = 8
 _TRANS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", " ": " "})
-_MARKUP = re.compile(r"[`*]")
+_MARKUP = re.compile(r"[`*]|(?<!\w)_+|_+(?!\w)")  # `_` inside a word (snake_case) stays
 _WS = re.compile(r"\s+")
 
 
 def normalise(text: str) -> str:
     t = unicodedata.normalize("NFKC", text).translate(_TRANS)
-    t = _MARKUP.sub("", t)
+    t = _MARKUP.sub("", MD_LINK_RE.sub(r"\1", t))
     return _WS.sub(" ", t).strip()
 
 

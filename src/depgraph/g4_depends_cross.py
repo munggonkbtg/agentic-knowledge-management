@@ -198,7 +198,7 @@ def _candidate_phase(
     used, defined = unique_terms(def_use, "uses"), unique_terms(def_use, "defines")
     near, stats["term_matching"] = term_similarity(cfg, used, defined)
     # section embeddings from G2 break ties between equally scored definers (plan: G4 input embeddings.npy)
-    row, emb = load_section_embeddings(cfg.layout)
+    row, emb = load_section_embeddings(cfg.layout, doc_of)
     candidates = match_candidates(
         def_use, doc_of, near, cfg.depends.candidates_per_section, section_cosine=lambda a, b: emb[row[a]] @ emb[row[b]]
     )
@@ -292,6 +292,10 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
         "reasoning_effort": cfg.llm.reasoning_effort,
         "sections": len(sections),
     }
+
+    # an early stop or --candidates-only must not leave an earlier run's edges for G5 to load
+    for f in (cfg.layout.edges_depends_cross, cfg.layout.depends_cross_judgements, cfg.layout.depends_cross_unsure):
+        f.unlink(missing_ok=True)
 
     # 1. def-use (LLM)
     with LLMClient(cfg) as client:

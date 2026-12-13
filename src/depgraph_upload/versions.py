@@ -17,10 +17,6 @@ from depgraph.shared.versions import VERSION_SCHEMA, load_version_records
 from depgraph_upload.store import Detected, KBPaths, UploadRejected, docs_sha256, stage_bytes
 
 
-def read_records(path: Path) -> list[VersionRecord]:
-    return load_version_records(path)
-
-
 def write_records(path: Path, records: Sequence[VersionRecord]) -> None:
     """Sorted by (doc_id, order), one JSON object per line, written atomically."""
     rows = sorted(records, key=lambda r: (r.doc_id, r.order))
@@ -67,7 +63,7 @@ def init_records(corpus_dir: Path, docs_inputs: Mapping[str, str], created_at: s
 
 def init(kb: KBPaths, corpus_dir: Path, created_at: str) -> int:
     """Write version 1 of every document (`depgraph-upload init`); refused when versions already exist."""
-    if read_records(kb.versions):
+    if load_version_records(kb.versions):
         raise UploadRejected(f"{kb.versions} already has versions; init runs once per knowledge base", status=409)
     records = init_records(corpus_dir, docs_sha256(kb.docs), created_at)
     write_records(kb.versions, records)

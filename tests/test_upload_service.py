@@ -20,11 +20,12 @@ from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
 from depgraph.shared.files import iter_jsonl, read_jsonl, sha256_file, write_jsonl
 from depgraph.shared.schemas import edge_id
+from depgraph.shared.versions import load_version_records
 from depgraph_upload import jobs
 from depgraph_upload.runner import StageRun
 from depgraph_upload.service import NeedsDecision, StageFailed, UploadService
 from depgraph_upload.store import UploadRejected, commit_files, docs_sha256
-from depgraph_upload.versions import read_records, write_records
+from depgraph_upload.versions import write_records
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 SETUP = "guide/setup.md"
@@ -492,7 +493,7 @@ def test_a_failed_depends_round_keeps_pending_sections(env):  # type: ignore[no-
 
 def test_update_of_a_document_without_a_version_is_refused_at_plan(env):  # type: ignore[no-untyped-def]
     svc, _ = env
-    write_records(svc.kb.versions, [r for r in read_records(svc.kb.versions) if r.doc_id != "README.md"])
+    write_records(svc.kb.versions, [r for r in load_version_records(svc.kb.versions) if r.doc_id != "README.md"])
     job = svc.create()
     f = svc.add_file(job.job_id, "README.md", b"# Read me\n\nNew text.\n")
     svc.update_file(job.job_id, f.file_id, upload_as="existing_knowledge_update", dest_path="README.md")

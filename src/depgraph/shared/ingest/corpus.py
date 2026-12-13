@@ -28,7 +28,6 @@ class Corpus:
     edges: list[dict[str, Any]]  # every corpus edge (CONTAINS, REFERENCES)
     masks: list[dict[str, Any]]  # holdout links (empty without dataset.holdout)
     scope_docs: list[str]  # doc_ids this run uses, sorted
-    id_prefix: str = ""
     scope_doc_set: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
@@ -75,7 +74,7 @@ def load_corpus(cfg: Config) -> Corpus:
     units = {u["unit_id"]: u for u in iter_jsonl(d / "units.jsonl")}
     edges = list(iter_jsonl(d / "edges.jsonl"))
     docs = select_docs(units, prefix, cfg.scope.include, cfg.scope.limit_docs)
-    return Corpus(units=units, edges=edges, masks=load_holdout(cfg), scope_docs=docs, id_prefix=prefix)
+    return Corpus(units=units, edges=edges, masks=load_holdout(cfg), scope_docs=docs)
 
 
 def corpus_inputs(cfg: Config) -> dict[str, Any]:

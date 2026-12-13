@@ -109,10 +109,7 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
 
     cfg = load_config(a.config)
     t0 = time.perf_counter()
-    row_of, matrix = load_section_embeddings(cfg.layout)
-    missing = sorted(set(kb.doc_of) - set(row_of))
-    if missing:
-        raise SystemExit(f"{len(missing)} corpus sections have no G2 vector (e.g. {missing[0]}): rerun g1 and g2")
+    row_of, matrix = load_section_embeddings(cfg.layout, kb.doc_of)
     embed_info: dict[str, Any] = {}
 
     def embed(texts: list[str]) -> Any:
@@ -240,10 +237,15 @@ COMMANDS: dict[str, Callable[[Sequence[str]], int]] = {"run": run, "report": rep
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from depgraph.core.errors import DepgraphError
+
     args = list(sys.argv[1:] if argv is None else argv)
-    if args and args[0] in COMMANDS:
-        return COMMANDS[args[0]](args[1:])
-    return run(args)  # no command: run (the form the plan's commands use)
+    try:
+        if args and args[0] in COMMANDS:
+            return COMMANDS[args[0]](args[1:])
+        return run(args)  # no command: run (the form the plan's commands use)
+    except DepgraphError as e:  # a STOP message, not a traceback
+        raise SystemExit(str(e)) from None
 
 
 if __name__ == "__main__":

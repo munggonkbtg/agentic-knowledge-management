@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
+from depgraph.core.errors import StopRuleError
 from depgraph.g4_depends_cross import (
     build_index,
     clean_terms,
@@ -157,3 +159,23 @@ def test_def_use_goes_on_at_the_limit(cfg):
     rows, stopped, stats = extract_def_use(cfg, _ScriptedClient([ok, ok, ok, None, None]), nodes, secs)  # type: ignore[arg-type]
     assert stopped is None and len(rows) == 5  # 1 of the first 4 = 0.25: not over the limit
     assert stats["parse_error"] == 2 and stats["calls"] == 5
+
+
+def test_an_early_stop_leaves_no_earlier_edges_for_g5(cfg, monkeypatch):
+    import contextlib
+
+    from depgraph import g4_depends_cross as g4
+
+    lay = cfg.layout
+    for f in (lay.edges_depends_cross, lay.depends_cross_judgements, lay.depends_cross_unsure):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text('{"old": true}\n', encoding="utf-8")
+    nodes, secs = _sections(2)
+    monkeypatch.setattr(g4, "load_nodes", lambda _cfg: {**nodes, **{s["node_id"]: s for s in secs}})
+    monkeypatch.setattr(g4, "sections_of", lambda _nodes: secs)
+    monkeypatch.setattr(g4, "LLMClient", lambda _cfg: contextlib.nullcontext())
+    monkeypatch.setattr(g4, "extract_def_use", lambda *a: ([], {"step": "def_use"}, {}))
+    with pytest.raises(StopRuleError):
+        g4.run_g4(cfg)
+    assert not lay.edges_depends_cross.exists()
+    assert not lay.depends_cross_judgements.exists() and not lay.depends_cross_unsure.exists()

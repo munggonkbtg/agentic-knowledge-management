@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import logging
 import platform
+import statistics
 import subprocess
 import time
 from collections.abc import Sequence
@@ -152,10 +153,10 @@ def cross_document_ordered_pairs(doc_sizes: Sequence[int]) -> int:
 
 
 def timing_stats(seconds: Sequence[float]) -> dict[str, float | None]:
-    """Total, mean and (upper) median of per-call LLM seconds, as written into the G3/G4 stats."""
+    """Total, mean and median of per-call LLM seconds, as written into the G3/G4 stats."""
     secs = sorted(seconds)
     return {
         "llm_seconds_total": round(sum(secs), 1),
         "seconds_per_call_mean": round(sum(secs) / len(secs), 2) if secs else None,
-        "seconds_per_call_median": secs[len(secs) // 2] if secs else None,
+        "seconds_per_call_median": round(statistics.median(secs), 2) if secs else None,
     }

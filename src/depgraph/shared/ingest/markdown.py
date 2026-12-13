@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import yaml
 from markdown_it import MarkdownIt
@@ -66,7 +66,8 @@ def slug(s: str) -> str:
 def heading_anchor(text: str) -> str:
     """GitHub-style auto heading id (also Hugo/goldmark's default)."""
     s = text.lower()
-    s = re.sub(r"[^\w\- ]", "", s)
+    # keep combining marks (Thai vowels and tones, accents in NFD text), as GitHub and Hugo do
+    s = "".join(c for c in s if c in "-_ " or c.isalnum() or unicodedata.category(c).startswith("M"))
     return s.replace(" ", "-")
 
 
@@ -113,6 +114,8 @@ def classify_href(href: str, docs_url_prefix: str | None = None, site_hosts: tup
 # corpus become edges; everything else is counted.
 
 HTML_LINK_RE = re.compile(r"""<a\s[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""", re.I | re.S)
+CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\n[ \t]*\n).)+?\1", re.S)  # a code span never crosses a blank line
+MD_LINK_RE = re.compile(r"!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])")  # [text](url), [text][ref] -> text
 
 
 def corpus_edge_id(source: str, target: str, etype: str) -> str:
@@ -128,7 +131,8 @@ def markdown_and_html_links(
     `kind_href(href)` returns (kind, href, raw_link) for the dialect."""
     out: list[Link] = []
     env = {"references": dict(refs)}
-    for t in MD.parse(src, env):
+    tokens = MD.parse(src, env)
+    for t in tokens:
         if t.type != "inline" or not t.children:
             continue
         ch = t.children
@@ -150,7 +154,12 @@ def markdown_and_html_links(
                         "raw_link": raw_link,
                     }
                 )
-    for m in HTML_LINK_RE.finditer(src):
+    # an <a href> shown in a code block or code span is an example, not a link
+    lines = src.splitlines(keepends=True)
+    for t in tokens:
+        if t.type in ("fence", "code_block") and t.map:
+            lines[t.map[0] : t.map[1]] = ["\n"] * (t.map[1] - t.map[0])
+    for m in HTML_LINK_RE.finditer(CODE_SPAN_RE.sub("", "".join(lines))):
         if "{{" in m.group(1):
             continue
         kind, href_s, raw_link = kind_href(m.group(1))
@@ -270,8 +279,8 @@ def build_edges(
 
 
 def default_anchor_of(ln: Link) -> str | None:
-    href = ln["href"]
-    return href.split("#", 1)[1] if "#" in href and href.split("#", 1)[1] else None
+    frag = ln["href"].partition("#")[2]
+    return unquote(frag) if frag else None  # markdown-it percent-encodes non-ASCII: `#café` arrives as `#caf%C3%A9`
 
 
 # ---------------------------------------------------------------- document > section > block
@@ -415,7 +424,7 @@ def parse_document(
         sec_id = f"{doc_id}#{slugpath}"
         anchor = None
         if level:
-            base = custom or heading_anchor(htext or "")
+            base = custom or heading_anchor(MD_LINK_RE.sub(r"\1", htext or ""))
             anchor = base if not used_anchors[base] else f"{base}-{used_anchors[base]}"
             used_anchors[base] += 1
             stack.append((level, sec_id, hpath))

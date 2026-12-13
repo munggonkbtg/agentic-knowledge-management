@@ -26,6 +26,7 @@ from depgraph.shared.envcheck import check_llm, check_neo4j
 from depgraph.shared.files import iter_jsonl, now_utc
 from depgraph.shared.ingest.dataset import load_spec
 from depgraph.shared.schemas import UploadAs, VersionRecord
+from depgraph.shared.versions import load_version_records
 from depgraph_upload import diff as graph_diff
 from depgraph_upload.jobs import (
     FINISHED,
@@ -73,7 +74,7 @@ from depgraph_upload.store import (
     restore_files,
     stage_bytes,
 )
-from depgraph_upload.versions import VersionChange, add_versions, current_by_doc, init, read_records, write_records
+from depgraph_upload.versions import VersionChange, add_versions, current_by_doc, init, write_records
 
 UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
 DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
@@ -118,6 +119,7 @@ class UploadService:
             raise SetupError(f"STOP: dataset {cfg.dataset.root}: {e}") from None
         self.cfg = cfg
         self.kb = KBPaths(dataset_root=cfg.dataset.root, versions=cfg.dataset.versions, docs_dir=spec.docs_dir)
+        self.id_prefix = spec.id_prefix  # not from the corpus manifest: G0 removes it while it rewrites the corpus
         self._run_stage = run_stage
         self._neo4j_check = neo4j_check
         self._llm_check = llm_check
@@ -134,21 +136,14 @@ class UploadService:
     def jobs(self, limit: int | None = None) -> list[Job]:
         return list_jobs(self.kb, limit)
 
-    def _id_prefix(self) -> str:
-        manifest = self.cfg.corpus_dir / "manifest.json"
-        if not manifest.exists():
-            return ""
-        prefix: str = json.loads(manifest.read_text(encoding="utf-8"))["dataset"]["spec"]["id_prefix"]
-        return prefix
-
     def tree(self) -> list[dict[str, Any]]:
         """Every document in docs/: path, doc_id, title (from the run's corpus), sha256, current version order."""
-        prefix = self._id_prefix()
+        prefix = self.id_prefix
         titles: dict[str, str] = {}
         documents = self.cfg.corpus_dir / "documents.jsonl"
         if documents.exists():
             titles = {d["doc_id"]: d["title"] for d in iter_jsonl(documents)}
-        current = current_by_doc(read_records(self.kb.versions))
+        current = current_by_doc(load_version_records(self.kb.versions))
         out = []
         for path, sha in sorted(docs_sha256(self.kb.docs).items()):
             doc_id = prefix + path
@@ -166,8 +161,8 @@ class UploadService:
 
     def versions_of(self, doc_path: str) -> list[VersionRecord]:
         """Every version of one document (oldest first); 404 when it has none."""
-        doc_id = self._id_prefix() + normalize_dest_path(doc_path)
-        rows = sorted((r for r in read_records(self.kb.versions) if r.doc_id == doc_id), key=lambda r: r.order)
+        doc_id = self.id_prefix + normalize_dest_path(doc_path)
+        rows = sorted((r for r in load_version_records(self.kb.versions) if r.doc_id == doc_id), key=lambda r: r.order)
         if not rows:
             raise UploadRejected(f"no versions for {doc_path}", status=404)
         return rows
@@ -308,7 +303,7 @@ class UploadService:
 
     def plan(self, job_id: str) -> Job:
         job = self._editable(job_id)
-        if not read_records(self.kb.versions):
+        if not load_version_records(self.kb.versions):
             raise UploadRejected("the knowledge base has no versions yet; run `depgraph-upload init` first", 409)
         missing = [f.filename for f in job.files if f.upload_as is None or f.dest_path is None]
         if missing:
@@ -326,7 +321,7 @@ class UploadService:
             for f in job.files
         ]
         result = plan_upload(self.kb, self.cfg.corpus_dir, jp.preview, files, self.cfg.scope.include)
-        current = current_by_doc(read_records(self.kb.versions))
+        current = current_by_doc(load_version_records(self.kb.versions))
         unversioned = [
             p.dest_path
             for p in result.committable()
@@ -557,7 +552,7 @@ class UploadService:
             return
         plan = PlanResult.model_validate(job.plan)
         jp = self.kb.job(job.job_id)
-        records = read_records(self.kb.versions)
+        records = load_version_records(self.kb.versions)
         current = current_by_doc(records)
         files = {f.file_id: f for f in job.files}
         items = [

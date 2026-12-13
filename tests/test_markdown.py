@@ -182,3 +182,38 @@ def test_build_edges_contains_references_anchor():
     assert refs[0]["evidence"]["anchor_resolved"] is True and refs[0]["cross_document"] is True
     assert stats["method:external"] == 1 and not unresolved
     assert {e["edge_type"] for e in edges} == {"CONTAINS", "REFERENCES"}
+
+
+def test_anchors_with_thai_marks_and_percent_encoded_links_resolve():
+    a_id, b_id = "content/en/docs/a.md", "content/en/docs/b.md"
+    a = "---\ntitle: A\n---\n\nSee [b](/docs/b/#การติดตั้ง) and [c](/docs/b/#café).\n"
+    b = "---\ntitle: B\n---\n\n## การติดตั้ง\n\ntext\n\n## Café\n\ntext\n"
+    d = dialect({a_id: {"title": "A"}, b_id: {"title": "B"}})
+    units = parse_document(a_id, a, None, words, d)[1] + parse_document(b_id, b, None, words, d)[1]
+    edges, unresolved, _ = build_edges({a_id: a, b_id: b}, units, d)
+    refs = [e for e in edges if e["edge_type"] == "REFERENCES"]
+    assert len(refs) == 2 and all(e["evidence"]["anchor_resolved"] for e in refs), refs
+    assert not unresolved
+
+
+def test_link_in_heading_keeps_its_anchor_and_html_links_in_code_are_not_edges():
+    a_id, b_id = "content/en/docs/a.md", "content/en/docs/b.md"
+    a = (
+        "---\ntitle: A\n---\n\nSee [b](/docs/b/#install-helm).\n\n"
+        '```html\n<a href="/docs/b/">old</a>\n```\n\nInline `<a href="/docs/b/">x</a>` too.\n'
+    )
+    b = "---\ntitle: B\n---\n\n## Install [Helm](https://helm.sh)\n\ntext\n"
+    d = dialect({a_id: {"title": "A"}, b_id: {"title": "B"}})
+    units = parse_document(a_id, a, None, words, d)[1] + parse_document(b_id, b, None, words, d)[1]
+    edges, unresolved, _ = build_edges({a_id: a, b_id: b}, units, d)
+    refs = [e for e in edges if e["edge_type"] == "REFERENCES"]
+    assert len(refs) == 1 and refs[0]["evidence"]["anchor_resolved"] is True, refs
+    assert not unresolved
+
+
+def test_a_stray_backtick_does_not_hide_a_link_and_reference_links_in_headings_keep_the_anchor():
+    from depgraph.shared.ingest.markdown import MD_LINK_RE, heading_anchor, markdown_and_html_links
+
+    src = 'Press the ` key.\n\nSee <a href="b.md">B</a>.\n\nRun `ls` now.\n'
+    assert [ln["href"] for ln in markdown_and_html_links(src, {}, lambda h: ("relative", h, h))] == ["b.md"]
+    assert heading_anchor(MD_LINK_RE.sub(r"\1", "Install [Helm][helm]")) == "install-helm"

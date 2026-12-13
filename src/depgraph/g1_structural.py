@@ -32,7 +32,7 @@ from typing import Any
 
 from depgraph.core.config import Config, PassageConfig
 from depgraph.core.errors import CheckFailed
-from depgraph.shared.common import MEASURED_DATA, record_stage, stats_header
+from depgraph.shared.common import MEASURED_DATA, quantiles, record_stage, stats_header
 from depgraph.shared.files import sha256_text, write_json, write_jsonl
 from depgraph.shared.ingest.corpus import corpus_inputs, load_corpus, read_manifest
 from depgraph.shared.passages import PASSAGE_VERSION, build_passages, coverage_ok, passage_edges
@@ -464,12 +464,8 @@ def validate_passages(
 def passage_stats(passages: list[Passage], edges: list[Edge], n_sections: int) -> dict[str, Any]:
     """The Passage layer's counts for stats/g1_structural.json."""
     per_section = Counter(p.parent_id for p in passages)
-    emb = sorted(p.n_tokens_embed for p in passages)
+    emb = quantiles([p.n_tokens_embed for p in passages])
     uses = Counter(uid for p in passages for uid in p.unit_ids)
-
-    def q(f: float) -> int:
-        return emb[min(len(emb) - 1, int(f * len(emb)))] if emb else 0
-
     et = Counter(e.edge_type for e in edges)
     return {
         "passages": len(passages),
@@ -478,7 +474,9 @@ def passage_stats(passages: list[Passage], edges: list[Edge], n_sections: int) -
             "median": statistics.median(per_section.values()) if per_section else 0,
             "max": max(per_section.values(), default=0),
         },
-        "n_tokens_embed": {"min": q(0), "median": q(0.5), "p90": q(0.9), "max": emb[-1] if emb else 0},
+        "n_tokens_embed": {
+            k: emb.get(q, 0) for k, q in (("min", "min"), ("median", "p50"), ("p90", "p90"), ("max", "max"))
+        },
         "passages_with_split_block": sum(p.split_block for p in passages),
         "blocks_split": sum(1 for n in uses.values() if n > 1),
         "edges": {"CONTAINS_section_passage": et["CONTAINS"], "NEXT_PASSAGE": et["NEXT_PASSAGE"]},

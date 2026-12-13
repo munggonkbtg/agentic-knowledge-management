@@ -247,8 +247,7 @@ class Resolver:
     def resolve(self, kind: str, val: str, doc_id: str) -> tuple[str | None, str]:
         """(target doc_id, method). Method `external` means outside the site."""
         o = self.opts
-        base_kind = kind.removeprefix("html_")
-        if base_kind in ("external", "site_path_other", "empty") or base_kind.startswith("scheme_"):
+        if kind in ("external", "site_path_other", "empty") or kind.startswith("scheme_"):
             return None, "external"
         if kind.startswith("shortcode_glossary"):
             t = self.glossary_ids.get(val.lower())

@@ -202,3 +202,24 @@ def test_g0_g1_build_from_a_data_folder(make_config, tmp_path, no_tiktoken, caps
     assert ("intro.md#intro/start", "guide/setup.md#setup/install") in {
         (e["source"], e["target"]) for e in edges if e["edge_type"] == "REFERENCES"
     }
+
+
+def test_a_crash_while_writing_leaves_no_manifest(tmp_path, no_tiktoken, monkeypatch):
+    import depgraph.shared.ingest as ingest
+
+    (tmp_path / "d" / "docs").mkdir(parents=True)
+    (tmp_path / "d" / "docs" / "a.md").write_text("# A\n\ntext\n", encoding="utf-8")
+    out = tmp_path / "corpus"
+    run_ingest(tmp_path / "d", out)
+    assert (out / "manifest.json").exists()
+    real = ingest.write_jsonl_ordered
+
+    def crash_on_edges(path, rows):
+        if path.name == "edges.jsonl":
+            raise KeyboardInterrupt
+        return real(path, rows)
+
+    monkeypatch.setattr(ingest, "write_jsonl_ordered", crash_on_edges)
+    with pytest.raises(KeyboardInterrupt):
+        run_ingest(tmp_path / "d", out)
+    assert not (out / "manifest.json").exists()  # units.jsonl is new, edges.jsonl old: no stage may read them

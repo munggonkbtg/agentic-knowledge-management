@@ -99,7 +99,8 @@ def criterion_stats(pairs: list[Pair], doc_of: dict[str, str], rules: dict[str, 
 
 def cosine_histogram(values: np.ndarray, step: float) -> dict[str, int]:
     edges = np.round(np.arange(-1.0, 1.0 + step / 2, step), 4)
-    counts, _ = np.histogram(values, bins=edges)
+    # clip: a duplicate pair can come out at 1.0000000000000002, past the last bin
+    counts, _ = np.histogram(np.clip(values, -1.0, 1.0), bins=edges)
     return {f"[{lo:.2f},{hi:.2f})": int(c) for lo, hi, c in zip(edges[:-1], edges[1:], counts, strict=True) if c}
 
 

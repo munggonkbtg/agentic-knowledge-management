@@ -21,7 +21,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from depgraph.core.config import Config
+from depgraph.core.config import Config, repo_root
 from depgraph.core.errors import CheckFailed, SetupError
 from depgraph.core.layout import RunLayout
 from depgraph.shared.common import load_nodes, record_stage, stats_header, write_stage_stats
@@ -187,7 +187,7 @@ def _batch_size_and_credentials(cfg: Config) -> tuple[int, str, tuple[str, str]]
     lo, hi = BATCH_SIZE_RANGE
     if not lo <= size <= hi:
         raise SetupError(f"STOP: neo4j.batch_size {size} outside {lo}-{hi}")
-    creds = load_credentials(cfg.config_file.parent.parent / ".env")
+    creds = load_credentials(repo_root(cfg.config_file) / ".env")
     if isinstance(creds, list):
         raise SetupError(f"STOP: {', '.join(creds)} not set in .env (see .env.example)")
     uri, auth = creds

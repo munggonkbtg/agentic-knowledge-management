@@ -180,3 +180,10 @@ def test_page_title_is_heading_not_whole_page():
     nodes = {"d": {"heading_path": ["Pod Lifecycle"], "text": "Pod Lifecycle\n\n" + "very long page " * 500}}
     assert page_title(nodes, "d") == "Pod Lifecycle"
     assert page_title({}, "missing.md") == "missing.md"
+
+
+def test_quote_found_through_underscore_emphasis_and_link_markup():
+    assert quote_found("uses the foo flag here", "It uses the _foo_ flag here.")
+    assert quote_found("see the Pod docs for details", "see the [Pod docs](pods.md) for details")
+    assert quote_found("set restart_policy to Never", "Always set `restart_policy` to Never.")
+    assert not quote_found("set restartpolicy to Never", "Always set restart_policy to Never.")

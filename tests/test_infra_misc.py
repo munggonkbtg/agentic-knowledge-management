@@ -30,6 +30,8 @@ def test_load_section_embeddings(tmp_path):
     RunLayout(tmp_path).embedding_ids.write_text(json.dumps({"node_ids": ["a#1", "b#1"]}), encoding="utf-8")
     row, emb = load_section_embeddings(RunLayout(tmp_path))
     assert row == {"a#1": 0, "b#1": 1}
+    with pytest.raises(DepgraphError, match="run g2 again"):
+        load_section_embeddings(RunLayout(tmp_path), ["a#1", "c#1"])
     assert emb[row["a#1"]] @ emb[row["b#1"]] == 0.0 and np.allclose(np.linalg.norm(emb, axis=1), 1.0)
 
 
@@ -94,3 +96,11 @@ def test_logging_setup_is_idempotent_and_scoped():
     ours = [h for h in log.handlers if h.get_name() == cli._LOG_HANDLER]
     assert len(ours) == 1 and not log.propagate and log.level == logging.INFO
     assert logging.getLogger("httpx").level in (logging.NOTSET, logging.WARNING)  # library logs untouched
+
+
+def test_medians_interpolate_and_the_cosine_histogram_keeps_duplicates():
+    from depgraph.g2_related import cosine_histogram
+    from depgraph.shared.common import timing_stats
+
+    assert timing_stats([1.0, 2.0, 3.0, 10.0])["seconds_per_call_median"] == 2.5  # not the upper middle, 3.0
+    assert sum(cosine_histogram(np.array([0.5, 1.0000000000000002]), 0.05).values()) == 2

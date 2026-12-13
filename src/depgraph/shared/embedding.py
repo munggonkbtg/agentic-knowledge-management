@@ -16,6 +16,7 @@ import hashlib
 import json
 import sqlite3
 import time
+from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -40,13 +41,19 @@ def cosine_matrix(emb: np.ndarray) -> np.ndarray:
     return x @ x.T
 
 
-def load_section_embeddings(layout: RunLayout) -> tuple[dict[str, int], np.ndarray]:
-    """G2's section embeddings: (row index by node_id, unit-length float64 matrix). Stops if G2 has not run."""
+def load_section_embeddings(layout: RunLayout, section_ids: Iterable[str] = ()) -> tuple[dict[str, int], np.ndarray]:
+    """G2's section embeddings: (row index by node_id, unit-length float64 matrix). Stops if G2 has not run, or has
+    no vector for one of `section_ids` (G1 ran again since).
+    shortcut: a section whose text changed but whose id did not keeps its old vector; G2's fingerprint would catch it"""
     emb_path, ids_path = layout.embeddings, layout.embedding_ids
     if not (emb_path.exists() and ids_path.exists()):
         raise DepgraphError("STOP: embeddings.npy not found; run g2 first")
     node_ids = json.loads(ids_path.read_text(encoding="utf-8"))["node_ids"]
-    return {nid: i for i, nid in enumerate(node_ids)}, normalise_rows(np.load(emb_path))
+    row = {nid: i for i, nid in enumerate(node_ids)}
+    missing = sorted(set(section_ids) - set(row))
+    if missing:
+        raise DepgraphError(f"STOP: {len(missing)} sections have no G2 vector (e.g. {missing[0]}); run g2 again")
+    return row, normalise_rows(np.load(emb_path))
 
 
 CACHE_FILE = "embeddings.sqlite"

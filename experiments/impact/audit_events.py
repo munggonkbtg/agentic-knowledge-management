@@ -26,13 +26,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from depgraph.shared.files import read_jsonl
+
 STRUCTURAL = ("document", "section")
 _WS = re.compile(r"\s+")
-
-
-def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    with path.open(encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
 
 
 def norm(text: str) -> str:

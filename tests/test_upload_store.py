@@ -25,7 +25,7 @@ from depgraph_upload.store import (
     restore_file,
     restore_files,
 )
-from depgraph_upload.versions import VersionChange, add_versions, init, read_records
+from depgraph_upload.versions import VersionChange, add_versions, init
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 NOW = "2026-12-09T03:40:00+00:00"
@@ -250,7 +250,7 @@ def test_init_then_add_versions(kb: KBPaths, tmp_path: Path):
     corpus = tmp_path / "corpus"
     run_ingest(kb.dataset_root, corpus)
     assert init(kb, corpus, NOW) == 3
-    records = read_records(kb.versions)
+    records = load_version_records(kb.versions)
     assert {r.doc_id for r in records} == {"README.md", "guide/deploy.md", "guide/setup.md"}
     assert all(r.order == 1 and r.is_current and r.upload_as == "initial" for r in records)
     with pytest.raises(UploadRejected, match="already has versions"):
@@ -299,5 +299,5 @@ def test_update_without_history_path_is_refused(kb: KBPaths, tmp_path: Path):
         detected_as="existing_knowledge_update",
     )  # fmt: skip
     with pytest.raises(UploadRejected, match="history path"):
-        add_versions(read_records(kb.versions), [change], "j", NOW)
+        add_versions(load_version_records(kb.versions), [change], "j", NOW)
     assert json.loads(kb.versions.read_text(encoding="utf-8").splitlines()[0])["order"] == 1

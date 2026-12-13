@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from depgraph.core.config import Config
+from depgraph.core.config import Config, repo_root
 from depgraph.shared.llm import (
     ERROR_TEXT_CHARS,
     LLMError,
@@ -113,7 +113,7 @@ def check_tokenizer(cfg: Config) -> dict[str, Any]:
 
 
 def check_neo4j(cfg: Config) -> dict[str, Any]:
-    creds = load_credentials(cfg.config_file.parent.parent / ".env")
+    creds = load_credentials(repo_root(cfg.config_file) / ".env")
     if isinstance(creds, list):
         return {"ok": None, "status": "not checked: NEO4J_* not set in .env"}
     uri, auth = creds

@@ -66,6 +66,9 @@ def test_capabilities_and_kb_reads(api):  # type: ignore[no-untyped-def]
     versions = client.get("/api/kb/versions", params={"doc_path": SETUP}).json()
     assert [(v["order"], v["upload_as"]) for v in versions] == [(1, "initial")]
     assert client.get("/api/kb/versions", params={"doc_path": "nope.md"}).status_code == 404
+    (svc.cfg.corpus_dir / "manifest.json").unlink()  # as while an upload's G0 rewrites the corpus
+    assert client.get("/api/kb/tree").json() == tree
+    assert client.get("/api/kb/versions", params={"doc_path": SETUP}).json() == versions
 
 
 def test_upload_through_the_api(api):  # type: ignore[no-untyped-def]
