@@ -5,7 +5,7 @@ seeds: the base method's n best sections. From each seed the expansion walks up 
 after h hops scores `seed score * decay**h` (best path wins), and keeps its own base score when that is higher.
 
 Base scores are min-max normalised over the candidates first (an unscored candidate counts as 0), so seeds score
-at most 1 and the same `decay` means the same for BM25, e5 and RRF, whose raw scales differ.
+at most 1 and the same `decay` means the same for BM25, embed and RRF, whose raw scales differ.
 
 `dest_graph_method` also seeds from the destination page's own sections, when the document replaces a page of the
 knowledge base: pages that link to, depend on or resemble the replaced page are reached directly (plan section 8,

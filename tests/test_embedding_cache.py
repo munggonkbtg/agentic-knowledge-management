@@ -1,6 +1,6 @@
 """The embedding cache (upload plan phase 7): `embed_texts` reads and writes vectors in cache/embeddings.sqlite.
 
-e5 itself is replaced by a deterministic fake encoder that counts what it is asked to encode."""
+The model itself is replaced by a deterministic fake encoder that counts what it is asked to encode."""
 
 from __future__ import annotations
 
@@ -66,10 +66,11 @@ def test_repeated_texts_are_encoded_once(cfg: Config, enc: FakeEncoder, tmp_path
 @pytest.mark.parametrize(
     "change",
     [
-        {"model": "intfloat/multilingual-e5-base"},
+        {"model": "Qwen/Qwen3-Embedding-0.6B"},
         {"revision": "0000000000000000000000000000000000000000"},
         {"prefix": "passage: "},
         {"max_tokens": 256},
+        {"dtype": "float32"},
     ],
 )
 def test_another_model_revision_prefix_or_length_does_not_reuse(

@@ -49,7 +49,7 @@ from depgraph.g4_depends_cross import (
 from depgraph.g4_depends_cross import to_edge as cross_edge
 from depgraph.shared.common import load_nodes, sections_of
 from depgraph.shared.depends import PROMPT_NAME, Judgement, judge, page_title, window_pairs
-from depgraph.shared.embedding import CACHE_FILE, cache_key, embed_texts, normalise_rows
+from depgraph.shared.embedding import CACHE_FILE, VECTOR_KEYS, cache_key, check_same_model, embed_texts, normalise_rows
 from depgraph.shared.files import read_jsonl, write_json, write_jsonl
 from depgraph.shared.llm import LLMClient, load_prompt
 from depgraph.shared.schemas import Edge
@@ -153,7 +153,9 @@ def _section_vectors(
     cfg: Config, base: RunLayout, sections: list[dict], change: Change, cost: Cost
 ) -> tuple[list[str], np.ndarray]:
     """Unit-length float64 vectors in node_id order: base rows for unchanged sections, the cache for changed ones."""
-    base_ids = json.loads(base.embedding_ids.read_text(encoding="utf-8"))["node_ids"]
+    ids_doc = json.loads(base.embedding_ids.read_text(encoding="utf-8"))
+    check_same_model(ids_doc, cfg.embedding)  # base rows and freshly encoded rows are stacked below
+    base_ids = ids_doc["node_ids"]
     base_row = {n: i for i, n in enumerate(base_ids)}
     base_vecs = np.load(base.embeddings)
     todo = [s for s in sections if s["node_id"] in change.changed]
@@ -333,7 +335,14 @@ def run_local_update(
 
     out.root.mkdir(parents=True, exist_ok=True)
     np.save(out.embeddings, vecs.astype(np.float32))
-    write_json(out.embedding_ids, {"node_ids": sorted(row, key=row.__getitem__), "normalized": True})
+    write_json(
+        out.embedding_ids,
+        {
+            **{k: getattr(cfg.embedding, k) for k in VECTOR_KEYS},
+            "node_ids": sorted(row, key=row.__getitem__),
+            "normalized": True,
+        },
+    )
     files = {
         out.rel(out.nodes): write_jsonl(out.nodes, list(nodes.values()), None, "node_id"),
         out.rel(out.edges_related): write_jsonl(out.edges_related, related, Edge, "edge_id"),

@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from depgraph.g2_related import (
+    _fingerprint,
     criterion_stats,
     neighbour_ranks,
     review_bands,
@@ -75,7 +76,7 @@ def test_related_edge_schema_requires_undirected_sorted():
         target="s3",
         cross_document=False,
         directed=False,
-        method="e5_cosine_topk",
+        method="embedding_cosine_topk",
         run_id="r",
         attrs={"cosine": 0.99},
     )
@@ -87,7 +88,7 @@ def test_related_edge_schema_requires_undirected_sorted():
             target="s1",
             cross_document=False,
             directed=False,
-            method="e5_cosine_topk",
+            method="embedding_cosine_topk",
             run_id="r",
             attrs={},
         )
@@ -115,3 +116,12 @@ def test_bands_disjoint_and_sampling_deterministic():
     assert all(len(v) == 20 for v in by_band.values())
     assert all(r["rank_source"] <= 5 for r in by_band["rank 1-5"])
     assert all(6 <= r["rank_source"] <= 10 for r in by_band["rank 6-10"])
+
+
+def test_fingerprint_changes_with_every_vector_setting(make_config):
+    """G2 reuses embeddings.npy only on an equal fingerprint, so each setting that changes the vectors must be in it."""
+    sections = [{"node_id": "a#1", "content_hash": "h"}]
+    base = _fingerprint(make_config(), sections)
+    for change in ({"dtype": "float32"}, {"model": "x/y"}, {"revision": "r"}, {"prefix": "p"}, {"max_tokens": 1024}):
+        assert _fingerprint(make_config(embedding=change), sections) != base, change
+    assert _fingerprint(make_config(embedding={"batch_size": 64}), sections) == base  # does not change vectors

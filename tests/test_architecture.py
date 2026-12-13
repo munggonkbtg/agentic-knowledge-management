@@ -5,7 +5,7 @@
 - core/ (config, errors, layout) is the foundation: it imports only core/. errors imports nothing; layout nothing.
 - shared/ (what the stages share) never imports a stage or the CLI.
 - A stage never imports another stage; only the CLI imports a stage.
-- shared/ingest/ uses only core/, shared/files and itself: it knows nothing about the graph stages, LLM or e5.
+- shared/ingest/ uses only core/, shared/files and itself: it knows nothing about the stages, LLM or embedding model.
 - files, schemas and the markdown parser do not import the run config.
 Imports inside functions count too.
 """

@@ -156,7 +156,7 @@ def test_g3_stop_rule_is_checked_when_there_are_fewer_pairs(make_config, llm_ser
 
 @pytest.fixture
 def g4_inputs(run_cfg: Config, monkeypatch: pytest.MonkeyPatch) -> Config:
-    """G2's section embeddings and fake e5 term vectors (equal terms -> cosine 1, different terms -> 0)."""
+    """G2's section embeddings and fake term vectors (equal terms -> cosine 1, different terms -> 0)."""
     ids = sorted(TEXTS)
     np.save(run_cfg.layout.embeddings, np.eye(len(ids), dtype=np.float32))
     run_cfg.layout.embedding_ids.write_text(json.dumps({"node_ids": ids}), encoding="utf-8")

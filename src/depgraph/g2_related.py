@@ -1,4 +1,4 @@
-"""G2: embed every Section with e5 and build RELATED edges.
+"""G2: embed every Section with the embedding model and build RELATED edges.
 
 Input:  output/<run_id>/nodes.jsonl (from G1).
 Output: output/<run_id>/embeddings.npy        float32 [n_sections, dim], L2-normalised, rows in node_id order
@@ -148,6 +148,7 @@ def _fingerprint(cfg: Config, sections: list[dict]) -> str:
         "version": G2_VERSION,
         "model": cfg.embedding.model,
         "revision": cfg.embedding.revision,
+        "dtype": cfg.embedding.dtype,
         "prefix": cfg.embedding.prefix,
         "max_tokens": cfg.embedding.max_tokens,
         "sections": [(s["node_id"], s["content_hash"]) for s in sections],
@@ -199,7 +200,7 @@ def _write_sample(path: Path, rows: list[dict], nodes: dict[str, dict]) -> None:
 
 
 def _embeddings(cfg: Config, sections: list[dict], fp: str, force: bool) -> tuple[np.ndarray, dict[str, Any]]:
-    """Section vectors: reused from embeddings.npy when embeddings_ids.json has the same fingerprint, else e5."""
+    """Section vectors: reused from embeddings.npy when embeddings_ids.json has the same fingerprint, else the model."""
     emb_path, ids_path = cfg.layout.embeddings, cfg.layout.embedding_ids
     if (
         not force
@@ -216,6 +217,7 @@ def _embeddings(cfg: Config, sections: list[dict], fp: str, force: bool) -> tupl
             "fingerprint": fp,
             "model": cfg.embedding.model,
             "revision": cfg.embedding.revision,
+            "dtype": cfg.embedding.dtype,
             "prefix": cfg.embedding.prefix,
             "max_tokens": cfg.embedding.max_tokens,
             "normalized": True,
@@ -233,7 +235,7 @@ def _related_edge(p: dict[str, Any], doc_of: dict[str, str], run_id: str) -> Edg
         target=p["target"],
         cross_document=doc_of[p["source"]] != doc_of[p["target"]],
         directed=False,
-        method="e5_cosine_topk",
+        method="embedding_cosine_topk",
         run_id=run_id,
         attrs={
             "cosine": p["cosine"],

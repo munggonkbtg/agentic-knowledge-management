@@ -1,4 +1,4 @@
-"""experiments/impact: e5 query pieces and scores, RRF, graph expansion (directions, seeds, decay), edge loading,
+"""experiments/impact: embedding query pieces and scores, RRF, graph expansion (directions, seeds, decay), edge loading,
 memo and report, on hand-made data. Fake vectors only: no model, no Neo4j."""
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 
 from depgraph.core.layout import RunLayout
 from depgraph.shared.related import criteria
-from impact.embedding import E5Scores, encode_queries, fit, heading_parts, split_query
+from impact.embedding import EmbeddingScores, encode_queries, fit, heading_parts, split_query
 from impact.fusion import rrf, rrf_method
 from impact.graph import dest_graph_method, graph_method, impact_adjacency, load_edges, normalise, propagate
 from impact.harness import memo, summarise_groups
@@ -23,7 +23,7 @@ def words(text: str) -> int:
     return len(text.split())
 
 
-# ---------------------------------------------------------------- e5
+# ---------------------------------------------------------------- embed
 
 
 def test_heading_parts_ignore_headings_in_code_fences() -> None:
@@ -37,12 +37,12 @@ def test_fit_cuts_at_the_coarsest_separator_and_packs() -> None:
     assert fit("a b c", words, 5) == ["a b c"]
     assert fit("a b\n\nc d\n\ne f", words, 4) == ["a b\n\nc d", "e f"]
     assert fit("a b c d e", words, 2) == ["a b", "c d", "e"]  # no paragraph or line: cut at spaces
-    assert fit("longword", lambda t: 99, 2) == ["longword"]  # nothing to cut: e5 truncates
+    assert fit("longword", lambda t: 99, 2) == ["longword"]  # nothing to cut: the model truncates
     pieces = split_query("# H\n" + " ".join(["w"] * 9), words, 4)
     assert all(words(p) <= 4 for p in pieces) and " ".join(pieces).split() == ["#", "H", *["w"] * 9]
 
 
-def test_e5_scores_take_the_best_piece_and_embed_once() -> None:
+def test_embedding_scores_take_the_best_piece_and_embed_once() -> None:
     vec = {"# A\nalpha": [1.0, 0.0], "# B\nbeta": [0.0, 1.0], "gamma": [1.0, 1.0]}
     calls: list[list[str]] = []
 
@@ -56,7 +56,7 @@ def test_e5_scores_take_the_best_piece_and_embed_once() -> None:
     assert np.allclose(np.linalg.norm(enc["gamma"], axis=1), 1.0)
     rows = {"s1": 0, "s2": 1, "s3": 2}
     matrix = np.array([[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]])
-    method = E5Scores(rows, matrix, enc)
+    method = EmbeddingScores(rows, matrix, enc)
     got = method("# A\nalpha\n# B\nbeta", ["s1", "s2", "s3", "unknown"])
     assert got == pytest.approx({"s1": 1.0, "s2": 1.0, "s3": 0.0})  # s3: best of -1 (A) and 0 (B)
     assert method("", ["s1"]) == {}

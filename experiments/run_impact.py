@@ -4,14 +4,14 @@
     uv run python experiments/run_impact.py --corpus output/impact-corpus \
         --dataset ../kms-dataset/kubernetes --split dev --out experiments/impact/results/<date>
 
-    # every method, on a base run built with G0-G2 (config/exp_impact.yaml): corpus, e5 vectors and edges from it
+    # every method, on a base run built with G0-G2 (config/exp_impact.yaml): corpus, section vectors and edges from it
     uv run python experiments/run_impact.py --config config/exp_impact.yaml --split dev \
         --out experiments/impact/results/<date>
 
     # report.md from a results folder
     uv run python experiments/run_impact.py report --results experiments/impact/results/<date>
 
-Methods (`--methods`): bm25; e5 (G2's section vectors, the query cut into pieces, best piece wins); rrf (BM25 + e5,
+Methods (`--methods`): bm25; embed (G2's section vectors, query cut into pieces, best piece wins); rrf (BM25 + embed,
 `--rrf-k`); graph (each `--graph-base` expanded over each edge set of impact.graph.EDGE_SETS, for every value of
 `--seeds`, `--hops` and `--decay`: give several values to tune on dev); dest (as graph, plus the destination page's
 sections as seeds at each `--dest-weight`, combined by each `--combine`; `--seeds 0` = destination seeds only).
@@ -36,8 +36,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # experiments/ is not 
 from impact.bm25 import BM25  # noqa: E402
 from impact.harness import KnowledgeBase, Method, evaluate, load_cases, memo, summarise_groups  # noqa: E402
 
-ALL_METHODS = ("bm25", "e5", "rrf", "graph", "dest")
-NEED_CONFIG = {"e5", "rrf", "graph", "dest"}
+ALL_METHODS = ("bm25", "embed", "rrf", "graph", "dest")
+NEED_CONFIG = {"embed", "rrf", "graph", "dest"}
 
 
 def _floats(text: str) -> list[float]:
@@ -73,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--queries", type=_names, default=["full", "diff"])
     ap.add_argument("--rrf-k", type=int, default=60)
-    ap.add_argument("--graph-base", type=_names, default=["bm25", "e5", "rrf"], help="base methods to expand")
+    ap.add_argument("--graph-base", type=_names, default=["bm25", "embed", "rrf"], help="base methods to expand")
     ap.add_argument("--edge-sets", type=_names, help="names from impact.graph.EDGE_SETS; default: all")
     ap.add_argument("--seeds", type=_ints, default=[10], help="seeds per query (comma list = grid)")
     ap.add_argument("--hops", type=_ints, default=[1, 2])
@@ -103,13 +103,13 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     from depgraph.core.config import load_config
     from depgraph.shared.embedding import embed_texts, embedding_token_count, load_section_embeddings
     from depgraph.shared.related import criteria
-    from impact.embedding import E5Scores, encode_queries
+    from impact.embedding import EmbeddingScores, encode_queries
     from impact.fusion import rrf_method
     from impact.graph import EDGE_SETS, dest_graph_method, graph_method, impact_adjacency, load_edges
 
     cfg = load_config(a.config)
     t0 = time.perf_counter()
-    row_of, matrix = load_section_embeddings(cfg.layout, kb.doc_of)
+    row_of, matrix = load_section_embeddings(cfg.layout, kb.doc_of, cfg.embedding)
     embed_info: dict[str, Any] = {}
 
     def embed(texts: list[str]) -> Any:
@@ -120,17 +120,18 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     encoded = encode_queries(
         queries, lambda t: embedding_token_count(cfg.embedding, t), cfg.embedding.max_tokens, embed
     )
-    info["e5"] = {
+    info["embed"] = {
         "model": cfg.embedding.model,
         "revision": cfg.embedding.revision,
+        "dtype": cfg.embedding.dtype,
         "max_tokens": cfg.embedding.max_tokens,
         "query_pieces": sum(v.shape[0] for v in encoded.values()),
         "seconds": round(time.perf_counter() - t0, 1),
         **{k: v for k, v in embed_info.items() if k in ("texts", "cached", "embedded", "device", "encode_seconds")},
     }
-    base["e5"] = memo(E5Scores(row_of, matrix, encoded))
-    base["rrf"] = memo(rrf_method([base["bm25"], base["e5"]], a.rrf_k))
-    out = {m: base[m] for m in ("bm25", "e5", "rrf") if m in wanted}
+    base["embed"] = memo(EmbeddingScores(row_of, matrix, encoded))
+    base["rrf"] = memo(rrf_method([base["bm25"], base["embed"]], a.rrf_k))
+    out = {m: base[m] for m in ("bm25", "embed", "rrf") if m in wanted}
     if not {"graph", "dest"} & set(wanted):
         return out, info
 

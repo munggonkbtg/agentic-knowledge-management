@@ -109,7 +109,7 @@ def _add_stage_parsers(sub: argparse._SubParsersAction) -> None:
     g0.add_argument("--no-env", action="store_true", help="skip LLM server / tokenizer / Neo4j checks")
     g1 = sub.add_parser("g1", help="structural nodes and edges (CONTAINS, REFERENCES)")
     g1.add_argument("--force", action="store_true", help="rebuild even if outputs match the inputs")
-    g2 = sub.add_parser("g2", help="e5 embeddings and RELATED edges")
+    g2 = sub.add_parser("g2", help="section embeddings and RELATED edges")
     g2.add_argument("--force", action="store_true", help="re-embed even if embeddings match the nodes")
     g3 = sub.add_parser("g3", help="DEPENDS within documents (LLM, cached)")
     g4 = sub.add_parser("g4", help="DEPENDS across documents: def-use, candidates, counterfactual (LLM, cached)")

@@ -1,5 +1,5 @@
 """Reciprocal rank fusion (Cormack et al. 2009): sum over methods of 1 / (k + rank). The strongest baseline here
-that uses no graph is RRF of BM25 and e5 (k = 60, the paper's value, not tuned).
+that uses no graph is RRF of BM25 and embed (k = 60, the paper's value, not tuned).
 
 A candidate a method does not rank adds nothing for that method.
 """

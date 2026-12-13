@@ -10,8 +10,8 @@ walking the graph find them better than methods that use no graph? Not installed
 | `audit_events.py` | Checks the event data before any method runs; `Event`, `load_events`, `section_of` |
 | `harness.py` | One interface for every method (`Method`), the two queries (`full`, `diff`), ranking, scores, summary, `memo` |
 | `bm25.py` | BM25 over sections, no extra dependency |
-| `embedding.py` | e5 top-k: G2's section vectors, the query cut into heading / token-budget pieces, best piece wins |
-| `fusion.py` | Reciprocal rank fusion (`rrf`, k = 60): BM25 + e5, the strongest baseline without a graph |
+| `embedding.py` | Embedding top-k (method `embed`): G2's section vectors, the query cut into heading / token-budget pieces, best piece wins |
+| `fusion.py` | Reciprocal rank fusion (`rrf`, k = 60): BM25 + embed, the strongest baseline without a graph |
 | `graph.py` | Graph expansion from a base method's top n seeds over REFERENCES / RELATED / DEPENDS; `dest`: also from the destination page's sections, `max` or `sum` |
 | `report.py` | `report.md` from a results folder |
 | `../run_impact.py` | Command line (`run`, `report`) |
@@ -41,7 +41,7 @@ uv run python experiments/run_impact.py report --results experiments/impact/resu
 
 `--corpus <folder>` instead of `--config` runs BM25 alone on any corpus (`depgraph ingest` output). Graph settings
 take comma lists, and every combination is run (a grid for tuning on dev):
-`--graph-base bm25,e5,rrf --edge-sets REFERENCES,RELATED --seeds 5,10,20 --hops 1,2 --decay 0.3,0.5,0.7`.
+`--graph-base bm25,embed,rrf --edge-sets REFERENCES,RELATED --seeds 5,10,20 --hops 1,2 --decay 0.3,0.5,0.7`.
 `--methods dest` adds the destination page's sections as seeds (`--dest-weight`, `--combine max,sum`, `--seeds 0` for
 destination seeds only). DEPENDS edge sets are skipped until G3 / G4 (LLM) have written their files.
 

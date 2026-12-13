@@ -3,12 +3,12 @@
 1. def-use extraction: the LLM reads each section once -> what it defines / uses without defining.
 2. Two indexes (defined terms, used terms).
 3. Matching: a section that uses term X <-> sections in OTHER documents that define X, by exact match after
-   normalisation and by e5 similarity of the terms (cosine >= depends.term_match_min_cosine).
+   normalisation and by embedding similarity of the terms (cosine >= depends.term_match_min_cosine).
 4. Keep depends.candidates_per_section best definers per section.
 5. Counterfactual test only in the direction user -> definer, with the same code evidence check as G3.
 
-Memory: e5 is freed before the LLM runs again. The LLM server is not asked to unload (decision 59): if it shares the
-GPU with e5, stop it during the term embeddings or set embedding.device to cpu.
+Memory: the embedding model is freed before the LLM runs again. The LLM server is not asked to unload (decision 59):
+if it shares the GPU with the embedding model, stop it during the term embeddings or set EMBEDDING_DEVICE=cpu.
 
 Outputs (output/<run_id>/): def_use.jsonl, candidates.jsonl, edges_depends_cross.jsonl, depends_cross_unsure.jsonl,
 depends_cross_judgements.jsonl, stats/g4_depends_cross.json, runs/<run_id>/stats_g4.json.
@@ -115,7 +115,7 @@ def extract_def_use(
     return rows, stopped, stats
 
 
-# ---------------------------------------------------------------- step 3: term similarity with e5
+# ---------------------------------------------------------------- step 3: term similarity with the embedding model
 
 
 def term_similarity(cfg: Config, used: list[str], defined: list[str]) -> tuple[dict, dict[str, Any]]:
@@ -191,14 +191,14 @@ def _finish(cfg: Config, stats: dict[str, Any], t_start: float, code: int | None
 def _candidate_phase(
     cfg: Config, def_use: dict[str, dict], doc_of: dict[str, str], n_sections: int
 ) -> tuple[list[Candidate], dict[str, Any]]:
-    """Steps 2-4: term indexes, matching (e5 on terms), capped candidates. Writes candidates.jsonl.
+    """Steps 2-4: term indexes, matching (embeddings of terms), capped candidates. Writes candidates.jsonl.
 
     Returns the candidates and the stats keys term_matching, index, candidates (in that order)."""
     stats: dict[str, Any] = {}
     used, defined = unique_terms(def_use, "uses"), unique_terms(def_use, "defines")
     near, stats["term_matching"] = term_similarity(cfg, used, defined)
     # section embeddings from G2 break ties between equally scored definers (plan: G4 input embeddings.npy)
-    row, emb = load_section_embeddings(cfg.layout, doc_of)
+    row, emb = load_section_embeddings(cfg.layout, doc_of, cfg.embedding)
     candidates = match_candidates(
         def_use, doc_of, near, cfg.depends.candidates_per_section, section_cosine=lambda a, b: emb[row[a]] @ emb[row[b]]
     )
@@ -305,7 +305,7 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
         stats["stopped"] = stopped
         return _finish(cfg, stats, t_start, 3)
 
-    # 2-4. indexes, matching, candidates (e5 on terms)
+    # 2-4. indexes, matching, candidates (embeddings of terms)
     candidates, candidate_stats = _candidate_phase(cfg, {r["node_id"]: r for r in du_rows}, doc_of, len(sections))
     stats.update(candidate_stats)
     if candidates_only:
@@ -387,7 +387,7 @@ class Candidate:
     defined_term: str  # the term as the defining section wrote it
     match: str  # exact | embedding
     score: float
-    section_cosine: float = 0.0  # e5 cosine of the two sections; breaks ties between equal term scores
+    section_cosine: float = 0.0  # embedding cosine of the two sections; breaks ties between equal term scores
 
     def record(self) -> dict:
         return {
@@ -423,7 +423,7 @@ def match_candidates(
 
     `similar` maps a normalised used term to [(normalised defined term, cosine)] found by embedding
     (exact matches need not be listed). Per (user, definer) the best-scoring term is kept; then each user
-    section keeps its `per_section` best definers: term score desc, exact before embedding, then the e5 cosine
+    section keeps its `per_section` best definers: term score desc, exact before embedding, then the embedding cosine
     of the two sections desc (`section_cosine(user, definer)`), then node_id. Without the section cosine, ties
     among exact matches (all 1.0) would be decided by node_id, i.e. by alphabetical page path.
     """

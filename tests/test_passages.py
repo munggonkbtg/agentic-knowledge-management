@@ -200,7 +200,7 @@ def test_short_tail_measured_on_its_own_text():
     """min_tokens counts the tail's own text, not the model prefix and special tokens every passage carries."""
     from depgraph.shared.passages import pack_section
 
-    def with_overhead(text: str) -> int:  # like e5: "passage: " prefix plus special tokens
+    def with_overhead(text: str) -> int:  # like a real model: prefix plus special tokens
         return words(text) + 5
 
     blocks = [para(1, 14), para(2, 3)]  # 19 and 8 tokens with overhead; 22 together, over target 20

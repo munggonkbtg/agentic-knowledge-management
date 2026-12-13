@@ -1,15 +1,16 @@
 """Load a YAML config. Every tunable value lives in config/*.yaml, never in code.
 
-The LLM endpoint is the one exception that may differ per machine without a config edit: LLM_BASE_URL and LLM_MODEL
-(from the repo's `.env`, else the shell) override the yaml `llm` section (decisions 57, 59). LLM_API_KEY is read
-the same way but never enters the Config, so it is never dumped into runs/ (decision 58).
+Values that differ per machine may be set without a config edit: LLM_BASE_URL and LLM_MODEL (from the repo's `.env`,
+else the shell) override the yaml `llm` section (decisions 57, 59), and EMBEDDING_DEVICE / EMBEDDING_DTYPE /
+EMBEDDING_BATCH_SIZE the `embedding` section. LLM_API_KEY is read the same way but never enters the Config, so it is
+never dumped into runs/ (decision 58).
 """
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from dotenv import dotenv_values
@@ -24,6 +25,12 @@ LLM_ENV_KEYS = {
     "LLM_BASE_URL": "base_url",
     "LLM_MODEL": "model",
     "LLM_API_KEY_HEADER": "api_key_header",
+}
+# the same for the embedding model, so the run machine's GPU needs no config edit
+EMBEDDING_ENV_KEYS = {
+    "EMBEDDING_DEVICE": "device",
+    "EMBEDDING_DTYPE": "dtype",
+    "EMBEDDING_BATCH_SIZE": "batch_size",
 }
 LLM_KEY_VAR = "LLM_API_KEY"  # secret: read on demand by llm_api_key(), never stored in Config
 
@@ -62,10 +69,17 @@ class LLMConfig(_Section):
 class EmbeddingConfig(_Section):
     model: str
     revision: str | None = None
-    prefix: str = "query: "
-    device: str
+    prefix: str = ""
+    device: str | None = None  # None: sentence-transformers picks cuda, then mps, then cpu
+    dtype: Literal["auto", "bfloat16", "float16", "float32"] = "auto"  # weights; the 8B model needs bf16 / fp16
     max_tokens: int = 512
     batch_size: int = 8
+
+    @field_validator("device")
+    @classmethod
+    def _auto_device(cls, v: str | None) -> str | None:
+        # an environment variable is always text: EMBEDDING_DEVICE=auto / null must not reach torch as a device name
+        return None if v is None or v.strip().lower() in ("", "auto", "null", "none") else v.strip()
 
 
 class DatasetConfig(_Section):
@@ -147,7 +161,7 @@ class Config(_Section):
     upload: UploadConfig = UploadConfig()
     paths: PathsConfig
     config_file: Path
-    env_overrides: list[str] = []  # names of the LLM_* variables that replaced yaml values (never their values)
+    env_overrides: list[str] = []  # names of the LLM_* / EMBEDDING_* variables used (never their values)
 
     # ---- derived locations -------------------------------------------------
     @property
@@ -224,7 +238,11 @@ def load_config(path: str | Path | None = None) -> Config:
     if not isinstance(raw.setdefault("llm", {}), dict):
         raise SetupError(f"STOP: config {cfg_path.name} is invalid (llm: must be a mapping)")
     raw["config_file"] = cfg_path
+    if not isinstance(raw.get("embedding", {}), dict):
+        raise SetupError(f"STOP: config {cfg_path.name} is invalid (embedding: must be a mapping)")
     raw["env_overrides"] = apply_llm_env(raw["llm"], root / ".env")
+    if "embedding" in raw:  # a missing section is reported by the validation below
+        raw["env_overrides"] += apply_llm_env(raw["embedding"], root / ".env", EMBEDDING_ENV_KEYS)
     try:
         return Config.model_validate(raw)
     except ValidationError as e:
@@ -232,14 +250,14 @@ def load_config(path: str | Path | None = None) -> Config:
         raise SetupError(f"STOP: config {cfg_path.name} is invalid ({problems})") from e
 
 
-def apply_llm_env(llm: dict[str, Any], env_file: Path) -> list[str]:
-    """Override `llm` keys from LLM_* variables (`.env` first, then the shell); returns the names used."""
+def apply_llm_env(section: dict[str, Any], env_file: Path, keys: dict[str, str] = LLM_ENV_KEYS) -> list[str]:
+    """Override `section` keys from the variables in `keys` (`.env` first, then the shell); returns the names used."""
     from_file = dotenv_values(env_file) if env_file.is_file() else {}
     used = []
-    for name, key in LLM_ENV_KEYS.items():
+    for name, key in keys.items():
         value = (from_file.get(name) or os.environ.get(name) or "").strip()
         if value:
-            llm[key] = value
+            section[key] = value
             used.append(name)
     return used
 

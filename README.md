@@ -18,6 +18,35 @@ cd agentic-knowledge-management
 uv sync --extra embed      # torch + sentence-transformers (needed from G2 on)
 ```
 
+### Run machine requirements
+
+Development and running can be different machines: nothing in the code or configs names a machine, a drive or an
+absolute path (relative paths in a config resolve against this repo). G0, G1, G3 and G5 need no GPU. G2 and G4 run
+the embedding model, `Qwen/Qwen3-Embedding-8B` (decision 85), in-process:
+
+| | requirement |
+| --- | --- |
+| Python | 3.11+, [uv](https://docs.astral.sh/uv/); `uv sync --extra embed` (add `--extra viz` for the local viewer) |
+| GPU | NVIDIA, 20 GB VRAM or more for bf16 weights plus activations (24 GB recommended); driver for CUDA 12.6 (the torch wheel on Linux / Windows comes from the cu126 index). Apple silicon (MPS) with 32 GB+ unified memory works, slower. CPU only works with 32 GB+ RAM, hours instead of minutes |
+| RAM | 32 GB (weights are loaded through RAM) |
+| Disk | ~16 GB for the weights in the Hugging Face cache, plus `cache/embeddings.sqlite` (16 KB per distinct text, 4096 float32) |
+| Network | huggingface.co on the first run, or a pre-filled cache (below) |
+| Libraries | `transformers>=4.56`, `sentence-transformers>=3.0`, `torch>=2.6` (pinned in `uv.lock`) |
+
+Machine-specific settings, from the repo's `.env` (else the shell), no config edit needed:
+
+| variable | config key | values |
+| --- | --- | --- |
+| `EMBEDDING_DEVICE` | `embedding.device` | unset or `auto` = auto (cuda, mps, cpu); `cuda`, `cuda:1`, `mps`, `cpu` |
+| `EMBEDDING_DTYPE` | `embedding.dtype` | `bfloat16` (configs), `float16` (GPUs without bf16, e.g. pre-Ampere), `float32`, `auto` |
+| `EMBEDDING_BATCH_SIZE` | `embedding.batch_size` | lower it on an out-of-memory error |
+| `HF_HOME` | (Hugging Face) | where weights are cached, e.g. a large data disk |
+| `HF_HUB_OFFLINE=1` | (Hugging Face) | no network: download first with `uv run hf download Qwen/Qwen3-Embedding-8B --revision <embedding.revision>` |
+
+The dtype is part of the embedding cache key, so switching it re-encodes. `related.thresholds` and
+`depends.term_match_min_cosine` were set for the previous model (e5) and are to be recalibrated from G2's cosine
+histogram on the run machine (decision 85); the loaded RELATED criterion `top_k:5` does not depend on them.
+
 ### Configure
 
 1. Pick a run config in `config/` and pass it with `--config` (or set `DEPGRAPH_CONFIG`):
@@ -42,8 +71,9 @@ uv sync --extra embed      # torch + sentence-transformers (needed from G2 on)
    NEO4J_PASSWORD=...
    ```
 
-   `LLM_BASE_URL` / `LLM_MODEL` override `llm.base_url` / `llm.model` from the config. The server's context length
-   must be at least 8192.
+   `LLM_BASE_URL` / `LLM_MODEL` override `llm.base_url` / `llm.model` from the config, and `EMBEDDING_DEVICE` /
+   `EMBEDDING_DTYPE` / `EMBEDDING_BATCH_SIZE` the `embedding` section (see Run machine requirements). The server's
+   context length must be at least 8192.
 
    If G5 stops with `cannot reach NEO4J_URI` on a network whose proxy blocks Bolt (port 7687), use the same host
    with `https://` (`NEO4J_URI=https://<id>.databases.neo4j.io`): G0 and G5 then use Neo4j's HTTP Query API on
@@ -109,8 +139,8 @@ Global options: `--verbose` (debug log: one line per LLM call, each file written
 
 Each stage prints a JSON summary on stdout and progress on stderr. Stages are resumable: G1/G2 skip work when their
 outputs match their inputs, and every LLM answer is cached in `cache/llm.sqlite`, so a re-run never repeats a call.
-Every e5 vector (G2 sections, G4 terms) is cached in `cache/embeddings.sqlite`, keyed by model, revision, prefix,
-max_tokens and the text: after an upload only new or changed sections are encoded, and G2 / G4 report `cached` and
+Every embedding (G2 sections, G4 terms) is cached in `cache/embeddings.sqlite`, keyed by model, revision, dtype,
+prefix, max_tokens and the text: after an upload only new or changed sections are encoded, and G2 / G4 report `cached` and
 `embedded` counts in their stats.
 
 | exit code | meaning |
@@ -147,13 +177,13 @@ Every stage reads the previous stages' files from `output/<run_id>/` and writes 
 | --- | --- | --- | --- |
 | **G0** corpus | ingests the raw markdown (read-only), counts sections and tokens, checks LLM / tokenizer / Neo4j | `dataset.root` (`docs/**/*.md`, `dataset.yaml`) | `corpus/documents.jsonl`, `units.jsonl`, `edges.jsonl` |
 | **G1** structure | Document / Section nodes of the scope; `CONTAINS`; links lifted to section-level `REFERENCES`; holdout links removed | `corpus/`, optional `dataset.holdout` | `nodes.jsonl`, `edges_structural.jsonl`, `edges_out_of_scope.jsonl` |
-| **G2** RELATED | embeds every section with e5; keeps pairs by cosine threshold or top-k neighbours | `nodes.jsonl` | `embeddings.npy`, `embeddings_ids.json`, `edges_related.jsonl`, `review/related_sample.csv` |
+| **G2** RELATED | embeds every section (Qwen3-Embedding-8B); keeps pairs by cosine threshold or top-k neighbours | `nodes.jsonl` | `embeddings.npy`, `embeddings_ids.json`, `edges_related.jsonl`, `review/related_sample.csv` |
 | **G3** DEPENDS within | asks the LLM, for nearby sections of one document (`depends.window`), whether A depends on B (both directions); keeps an edge only if the answer is yes and both quotes are found in the texts | `nodes.jsonl` | `edges_depends_within.jsonl`, `depends_within_judgements.jsonl`, `depends_within_unsure.jsonl` |
-| **G4** DEPENDS across | LLM extracts terms each section defines / uses; matches users to definers in other documents (exact + e5); asks the LLM about each candidate (user → definer), same quote check as G3 | `nodes.jsonl`, `embeddings.npy` | `def_use.jsonl`, `candidates.jsonl`, `edges_depends_cross.jsonl`, `depends_cross_judgements.jsonl` |
+| **G4** DEPENDS across | LLM extracts terms each section defines / uses; matches users to definers in other documents (exact + embedding cosine); asks the LLM about each candidate (user → definer), same quote check as G3 | `nodes.jsonl`, `embeddings.npy` | `def_use.jsonl`, `candidates.jsonl`, `edges_depends_cross.jsonl`, `depends_cross_judgements.jsonl` |
 | **G5** Neo4j | deletes this `run_id`'s graph, loads nodes and edges in batches (RELATED filtered by `related.load_criterion`), reads counts back and runs checks | all node / edge files, `.env` credentials | Neo4j graph, `stats/g5_neo4j.json` |
 
 Notes:
-- G2 and G4 load e5 on the GPU; if the LLM server shares that GPU, stop it for those steps or set
-  `embedding.device: cpu`.
+- G2 and G4 load the embedding model on the GPU (~16 GB in bf16); if the LLM server shares that GPU, stop it for
+  those steps or set `EMBEDDING_DEVICE=cpu`.
 - G3 and G4 stop (exit 3) when parse failures or missing evidence exceed `depends.stop_max_rate` after the first
   `depends.stop_check_calls` calls.

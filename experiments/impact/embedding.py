@@ -1,8 +1,8 @@
-"""e5 top-k: a dense-retrieval baseline that uses no graph (in the spirit of ERASE's embedding retrieval).
+"""Embedding top-k: a dense-retrieval baseline that uses no graph (in the spirit of ERASE's embedding retrieval).
 
 Section vectors are G2's (`embeddings.npy` + `embeddings_ids.json` of the base run), so a section is embedded the
 same way as for RELATED. The query document is cut into pieces along its markdown headings; a piece longer than
-`embedding.max_tokens` (prefix and special tokens counted, as e5 sees it) is cut again at blank lines, then at line
+`embedding.max_tokens` (prefix and special tokens counted, as the model sees) is cut again at blank lines, then at line
 ends, then at spaces. A section's score is its best cosine with any piece: one changed paragraph in a long document
 then still finds the sections about it.
 
@@ -44,7 +44,7 @@ def heading_parts(text: str) -> list[str]:
 
 def fit(text: str, count: TokenCount, budget: int) -> list[str]:
     """`text` as pieces of at most `budget` tokens, cut at the coarsest separator that has more than one piece.
-    A single word over the budget stays one piece (e5 truncates it)."""
+    A single word over the budget stays one piece (the model truncates it)."""
     if count(text) <= budget:
         return [text]
     for sep in ("\n\n", "\n", " "):
@@ -88,7 +88,7 @@ def encode_queries(queries: Iterable[str], count: TokenCount, budget: int, embed
     return {q: vecs[[row[p] for p in ps]] if ps else np.zeros((0, vecs.shape[1])) for q, ps in pieces.items()}
 
 
-class E5Scores:
+class EmbeddingScores:
     """The method: cosine of every candidate section with its nearest query piece.
 
     `row_of` / `matrix`: G2's section vectors (`load_section_embeddings`, rows unit length); `queries`: the output

@@ -530,6 +530,23 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     diff recall@10 0.739; the fixed graph method 0.744, paired +0.005 (-0.013..+0.024), not a difference. The dev gain
     did not replicate; on this data the pre-upload graph does not beat RRF(BM25, e5). `test` is not used to tune.
 
+## Embedding model (2026-12-14)
+
+85. **Qwen/Qwen3-Embedding-8B replaces intfloat/multilingual-e5-large** (user, 2026-12-14). Pinned to HF commit
+    `1d8ad4c`. Run in-process with sentence-transformers as before (last-token pooling from the model's own
+    config), 4096-dim vectors, `max_tokens` kept at 512 so G1 passages stay comparable (the model takes 32k).
+    Prefix: the model is instruction-aware; G2 (section to section) and G4 (term to term) are symmetric, so one
+    instruction goes on both sides: `Instruct: Given a documentation passage, retrieve passages about the same
+    topic\nQuery: `. Development and running are separate machines, and the 8B model does not fit the dev GPU
+    (6 GB), so nothing assumes the machine: `embedding.device` defaults to auto (`null`), `embedding.dtype` is new
+    (configs: `bfloat16`, ~16 GB of weights), and `EMBEDDING_DEVICE` / `EMBEDDING_DTYPE` / `EMBEDDING_BATCH_SIZE`
+    override them like `LLM_*` (README, Run machine requirements). dtype joins the embedding cache key; model and
+    revision were already in the cache key and the G1 / G2 fingerprints, so old e5 vectors are never reused.
+    The RELATED edge `method` is now `embedding_cosine_topk`; the impact method `e5` is now `embed` (old result
+    folders keep the old name). `sentencepiece` (e5's XLM-R tokenizer) is dropped; `transformers>=4.56`.
+    Open: `related.thresholds` and `depends.term_match_min_cosine` were calibrated on e5 cosines (0.72-1.0); they
+    are kept until G2's histogram on the run machine gives Qwen3 values. Impact numbers in #84 are e5 numbers.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

@@ -1,11 +1,13 @@
-"""e5 section / term embeddings (sentence-transformers), the cosine helpers built on them and e5 token counts.
+"""Section / term embeddings (sentence-transformers, `embedding.model`: Qwen/Qwen3-Embedding-8B, decision 85), the
+cosine helpers built on them and the embedding model's token counts.
 
 torch and sentence-transformers are the optional `embed` extra: they are imported only inside `embed_texts`, so
 every other stage runs without them. The model is loaded per call and freed afterwards (decision #31: the LLM and
-e5 never hold the GPU at the same time).
+the embedding model never hold the GPU at the same time). Device and dtype come from config / EMBEDDING_* variables,
+so the same code runs on any machine.
 
 Every vector is cached in `<paths.cache>/embeddings.sqlite` (upload plan phase 7), keyed by sha256 of the model,
-revision, prefix, max_tokens and the text: an unchanged section or term is never encoded again, and a call whose
+revision, dtype, prefix, max_tokens and the text: an unchanged section or term is never encoded again, and a call whose
 texts are all cached does not load the model at all. The device and batch size are not in the key; vectors from a
 different device or batch can differ from a fresh encode in the last float32 digits only.
 """
@@ -41,14 +43,34 @@ def cosine_matrix(emb: np.ndarray) -> np.ndarray:
     return x @ x.T
 
 
-def load_section_embeddings(layout: RunLayout, section_ids: Iterable[str] = ()) -> tuple[dict[str, int], np.ndarray]:
-    """G2's section embeddings: (row index by node_id, unit-length float64 matrix). Stops if G2 has not run, or has
-    no vector for one of `section_ids` (G1 ran again since).
+# what defines a vector besides its text: stored in embeddings_ids.json, compared before stored and fresh vectors mix
+VECTOR_KEYS = ("model", "revision", "dtype", "prefix", "max_tokens")
+
+
+def check_same_model(ids_doc: dict[str, Any], emb: EmbeddingConfig) -> None:
+    """Stop when embeddings_ids.json was written for another model, revision, dtype, prefix or max_tokens: its
+    vectors and freshly encoded ones would not be comparable. A file without `model` (no record) is accepted."""
+    if "model" not in ids_doc:
+        return
+    differ = [k for k in VECTOR_KEYS if ids_doc.get(k) != getattr(emb, k)]
+    if differ:
+        diff = "; ".join(f"{k} {ids_doc.get(k)!r} there, {getattr(emb, k)!r} in the config" for k in differ)
+        raise DepgraphError(f"STOP: embeddings.npy was built with other model settings ({diff}); run g2 again")
+
+
+def load_section_embeddings(
+    layout: RunLayout, section_ids: Iterable[str] = (), emb: EmbeddingConfig | None = None
+) -> tuple[dict[str, int], np.ndarray]:
+    """G2's section embeddings: (row index by node_id, unit-length float64 matrix). Stops if G2 has not run, has
+    no vector for one of `section_ids` (G1 ran again since) or, given `emb`, was built with another model setting.
     shortcut: a section whose text changed but whose id did not keeps its old vector; G2's fingerprint would catch it"""
     emb_path, ids_path = layout.embeddings, layout.embedding_ids
     if not (emb_path.exists() and ids_path.exists()):
         raise DepgraphError("STOP: embeddings.npy not found; run g2 first")
-    node_ids = json.loads(ids_path.read_text(encoding="utf-8"))["node_ids"]
+    ids_doc = json.loads(ids_path.read_text(encoding="utf-8"))
+    if emb is not None:
+        check_same_model(ids_doc, emb)
+    node_ids = ids_doc["node_ids"]
     row = {nid: i for i, nid in enumerate(node_ids)}
     missing = sorted(set(section_ids) - set(row))
     if missing:
@@ -61,8 +83,8 @@ CACHE_SCHEMA = "CREATE TABLE IF NOT EXISTS vectors (key TEXT PRIMARY KEY, dim IN
 
 
 def cache_key(emb: EmbeddingConfig, text: str) -> str:
-    """sha256 over everything that defines the vector: model, revision, prefix, max_tokens and the text."""
-    payload = json.dumps([emb.model, emb.revision, emb.prefix, emb.max_tokens, text], ensure_ascii=False)
+    """sha256 over everything that defines the vector: model, revision, dtype, prefix, max_tokens and the text."""
+    payload = json.dumps([emb.model, emb.revision, emb.dtype, emb.prefix, emb.max_tokens, text], ensure_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -79,7 +101,7 @@ def _cache_get(db: sqlite3.Connection, keys: list[str]) -> dict[str, np.ndarray]
 
 
 def embed_texts(cfg: Config, texts: list[str], cache_dir: Path | None = None) -> tuple[np.ndarray, dict[str, Any]]:
-    """Vectors of `texts` (prefix added, L2-normalised, float32), from the cache where it has them, else from e5.
+    """Vectors of `texts` (prefix added, L2-normalised, float32), from the cache where it has them, else from the model.
 
     Returns (one row per text, info): info has `texts`, `cached`, `embedded`, `encode_seconds` and, when the model
     was loaded, its device and timings. `cache_dir` defaults to `paths.cache`."""
@@ -109,16 +131,16 @@ def embed_texts(cfg: Config, texts: list[str], cache_dir: Path | None = None) ->
 
 
 def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
-    """Encode `texts` with the configured e5 model and free it afterwards.
+    """Encode `texts` with the configured embedding model and free it afterwards.
 
-    `embedding.device` is passed through unchanged (cuda / mps / cpu); only CUDA needs its cache emptied."""
+    `embedding.device` is passed through unchanged (cuda / mps / cpu, None = auto); only CUDA empties its cache."""
     import torch
     from sentence_transformers import SentenceTransformer
 
     emb = cfg.embedding
     t0 = time.perf_counter()
-    model = SentenceTransformer(emb.model, revision=emb.revision, device=emb.device)
-    model.max_seq_length = emb.max_tokens  # model card: inputs are truncated at 512 tokens
+    model = SentenceTransformer(emb.model, revision=emb.revision, device=emb.device, model_kwargs={"dtype": emb.dtype})
+    model.max_seq_length = emb.max_tokens  # longer inputs are truncated
     load_s = time.perf_counter() - t0
     t1 = time.perf_counter()
     vecs = model.encode(
@@ -135,9 +157,10 @@ def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
         "encode_seconds": round(encode_s, 2),
         "max_seq_length": model.max_seq_length,
         "dim": int(vecs.shape[1]),
+        "dtype": str(next(model.parameters()).dtype),
         "torch": torch.__version__,
     }
-    on_cuda = emb.device.startswith("cuda") and torch.cuda.is_available()
+    on_cuda = model.device.type == "cuda"
     if on_cuda:
         info["gpu_peak_mem_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
     del model  # free GPU memory before anything else runs

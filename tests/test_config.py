@@ -68,6 +68,23 @@ def test_dotenv_overrides_the_yaml_llm_section(make_config, tmp_path: Path):
     assert "10.8.0.5" not in str(cfg.env_overrides)  # only names are recorded
 
 
+def test_embedding_env_overrides_device_dtype_and_batch(make_config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    (tmp_path / ".env").write_text("EMBEDDING_DEVICE=cuda:1\nEMBEDDING_DTYPE=float16\n", encoding="utf-8")
+    monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "32")
+    cfg = make_config()
+    assert (cfg.embedding.device, cfg.embedding.dtype, cfg.embedding.batch_size) == ("cuda:1", "float16", 32)
+    assert cfg.env_overrides == ["EMBEDDING_DEVICE", "EMBEDDING_DTYPE", "EMBEDDING_BATCH_SIZE"]
+
+
+def test_embedding_device_defaults_to_auto(make_config, monkeypatch: pytest.MonkeyPatch):
+    cfg = make_config(embedding={"device": None})
+    assert cfg.embedding.device is None and cfg.embedding.dtype == "auto"
+    for text in ("auto", "null", " Auto "):  # what someone writes in .env for "pick it yourself"
+        monkeypatch.setenv("EMBEDDING_DEVICE", text)
+        assert make_config().embedding.device is None
+    assert make_config(embedding={"device": "auto"}).embedding.device is None
+
+
 def test_shell_environment_is_used_when_dotenv_lacks_the_key(make_config, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("LLM_BASE_URL", "http://llm.vpn.invalid:8000/v1")
     cfg = make_config()

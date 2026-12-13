@@ -11,7 +11,7 @@ import httpx
 import pytest
 import yaml
 
-from depgraph.core.config import LLM_ENV_KEYS, LLM_KEY_VAR, Config, load_config
+from depgraph.core.config import EMBEDDING_ENV_KEYS, LLM_ENV_KEYS, LLM_KEY_VAR, Config, load_config
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -26,7 +26,7 @@ BASE_CONFIG: dict[str, Any] = {
         "top_k": 20,
         "max_tokens": 256,
     },
-    "embedding": {"model": "intfloat/multilingual-e5-large", "device": "cpu"},
+    "embedding": {"model": "Qwen/Qwen3-Embedding-8B", "device": "cpu"},
     "dataset": {"root": "dataset"},
     "scope": {"include": ["concepts/**"]},
     "related": {"thresholds": [0.9], "top_k": [5], "load_criterion": "top_k:5"},
@@ -51,7 +51,7 @@ def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
 @pytest.fixture(autouse=True)
 def _no_llm_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """A shell LLM_BASE_URL etc. must not leak into tests (tmp repos have no .env unless a test writes one)."""
-    for name in [*LLM_ENV_KEYS, LLM_KEY_VAR]:
+    for name in [*LLM_ENV_KEYS, *EMBEDDING_ENV_KEYS, LLM_KEY_VAR]:
         monkeypatch.delenv(name, raising=False)
 
 

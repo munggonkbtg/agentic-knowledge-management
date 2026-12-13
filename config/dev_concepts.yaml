@@ -19,12 +19,14 @@ llm:
   timeout_s: 600
 
 embedding:
-  model: intfloat/multilingual-e5-large
-  revision: 3d7cfbdacd47fdda877c5cd8a79fbcc4f2a574f3   # HF main on 2026-12-01
-  prefix: "query: "                     # model card: symmetric tasks use "query: "
-  device: cuda
-  max_tokens: 512
-  batch_size: 8
+  model: Qwen/Qwen3-Embedding-8B
+  revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af   # HF main on 2026-12-14
+  # model card: instruction-aware; sections and terms are compared with each other, so the same instruction on both sides
+  prefix: "Instruct: Given a documentation passage, retrieve passages about the same topic\nQuery: "
+  device: null                          # null = auto (cuda, mps, cpu); EMBEDDING_DEVICE overrides
+  dtype: bfloat16                       # 8B weights ~16 GB in bf16; EMBEDDING_DTYPE overrides
+  max_tokens: 512                       # kept for comparable G1 passages; the model accepts up to 32768
+  batch_size: 8                         # EMBEDDING_BATCH_SIZE overrides
 
 dataset:
   root: ../kms-dataset/kubernetes     # raw markdown folder (docs/ + dataset.yaml); read-only; relative to this repo
@@ -35,7 +37,7 @@ scope:
   limit_docs: null
 
 related:
-  # e5 cosines cluster at 0.72-1.0 (median 0.85 on concepts/), so 0.70-0.85 linked almost every pair.
+  # TODO(decision 85): calibrated for e5 (cosines 0.72-1.0); recalibrate from G2's Qwen3 cosine histogram.
   # Researcher decision 2026-12-01: per-section top-k neighbours plus high fixed cutoffs.
   thresholds: [0.90, 0.92, 0.94, 0.96]   # cosine cutoffs
   top_k: [5, 10]                         # nearest neighbours per section (by cosine, ties by node_id)
@@ -47,7 +49,7 @@ depends:
   window: 5
   candidates_per_section: 5
   max_terms: 10                          # def-use: at most this many terms per list
-  term_match_min_cosine: 0.90            # e5 cosine between a used and a defined term for a near match
+  term_match_min_cosine: 0.90            # term cosine for a near match; TODO recalibrate (decision 85)
   # stop rule from the plan: after the first N calls, stop if parse failures or missing evidence exceed the rate
   stop_check_calls: 100
   stop_max_rate: 0.10

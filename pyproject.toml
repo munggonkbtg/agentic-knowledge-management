@@ -9,9 +9,8 @@ dependencies = [
     "httpx>=0.27",
     "python-dotenv>=1.0",
     "neo4j>=5.20",
-    "transformers>=4.44",
-    "tokenizers>=0.19",
-    "sentencepiece>=0.2",
+    "transformers>=4.56",  # Qwen3 architecture (>=4.51) and the `dtype` load argument (>=4.56)
+    "tokenizers>=0.21",
     "numpy>=1.26",
     "markdown-it-py>=4.3,<5",
     "tiktoken>=0.14,<0.15",
@@ -21,10 +20,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# heavy: only needed for G2 / G4 embedding. Install with `uv sync --extra embed`.
+# heavy: only needed for G2 / G4 embedding. Install with `uv sync --extra embed`. Target-machine requirements for
+# Qwen3-Embedding-8B (GPU, disk, HF_HOME): README "Run machine requirements".
 embed = [
     "torch>=2.6",
-    "sentence-transformers>=3.0",
+    "sentence-transformers>=3.0",  # >=2.7 for Qwen3-Embedding's last-token pooling
 ]
 # local server for the graph viewer (`depgraph-viz`). Install with `uv sync --extra viz`.
 viz = [
