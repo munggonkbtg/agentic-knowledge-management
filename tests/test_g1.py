@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from depgraph.g1_structural import build_structural, page_section, to_section, validate_graph
@@ -20,6 +22,17 @@ MASK = {
 }
 
 
+def words(text: str) -> int:
+    return len(text.split())
+
+
+def word_offsets(text: str) -> list[tuple[int, int]]:
+    return [(m.start(), m.end()) for m in re.finditer(r"\S+", text)]
+
+
+NO_LIMIT = (words, words, 10**6)  # count_tokens, count_embed, max_tokens for build_structural
+
+
 def unit(uid, doc, utype, parent, order, text="text"):
     return {
         "unit_id": uid,
@@ -30,7 +43,6 @@ def unit(uid, doc, utype, parent, order, text="text"):
         "heading_path": [uid],
         "text": text,
         "content_hash": "h",
-        "n_tokens": len(text.split()),
     }
 
 
@@ -86,9 +98,7 @@ def dataset_edges():
 
 
 def build(scope=(A, B)):
-    return build_structural(
-        corpus(), dataset_edges(), [MASK], list(scope), "test-run", needs_truncation=lambda text: False
-    )
+    return build_structural(corpus(), dataset_edges(), [MASK], list(scope), "test-run", *NO_LIMIT)
 
 
 def by_pair(res, etype="REFERENCES"):
@@ -139,7 +149,7 @@ def test_unmasked_sibling_link_to_the_masked_url_is_dropped_too():
     held-out pair A#x/y -> B#second must not come back through the sibling's dataset edge."""
     sib = {**ref("sib", A + "#x/y#p2", B + "#second"), "evidence": {"raw_link": MASK["raw_link"]}}
     other = {**ref("other", A + "#_intro#p1", B + "#second"), "evidence": {"raw_link": MASK["raw_link"]}}
-    res = build_structural(corpus(), [*dataset_edges(), sib, other], [MASK], [A, B], "r", lambda text: False)
+    res = build_structural(corpus(), [*dataset_edges(), sib, other], [MASK], [A, B], "r", *NO_LIMIT)
     assert res.counts["references_masked_sibling_removed"] == 1
     assert (A + "#x/y", B + "#second") not in by_pair(res)
     # a section that is not an ancestor of the masked link keeps its own link to the same URL
@@ -164,7 +174,7 @@ def test_masked_link_removed_from_text_of_source_and_ancestors():
 
 
 def test_validate_graph_catches_masked_link_in_text():
-    res = build_structural(corpus(), dataset_edges(), [], [A, B], "t", needs_truncation=lambda text: False)
+    res = build_structural(corpus(), dataset_edges(), [], [A, B], "t", *NO_LIMIT)
     assert validate_graph(res.nodes, res.edges, [MASK])["masked_links_in_text"] == ["masked"]
 
 
@@ -236,10 +246,11 @@ def passage_layer(target=256, units=None):
 
     units = units or passage_corpus()
     edges = [contains(D, D + "#_intro"), contains(D, D + "#s"), contains(D, D + "#empty")]
-    res = build_structural(units, edges, [PMASK], [D], "r", needs_truncation=lambda text: False)
-    words = lambda t: len(t.split())  # noqa: E731
+    res = build_structural(units, edges, [PMASK], [D], "r", *NO_LIMIT)
     cfg = PassageConfig(target_tokens=target, max_tokens=max(target, 8), min_tokens=0, heading_prefix=False)
-    passages, p_edges = build_passage_layer(units, res.nodes, [PMASK], words, words, cfg, max(target, 8), "r")
+    passages, p_edges = build_passage_layer(
+        units, res.nodes, [PMASK], words, words, word_offsets, cfg, max(target, 8), "r"
+    )
     return units, res.nodes, passages, p_edges
 
 
@@ -313,3 +324,17 @@ def test_blockless_intro_with_page_title_text_has_no_passage():
     stray = passages[0].model_copy(update={"node_id": D + "#_intro#psg1", "parent_id": D + "#_intro", "order": 1})
     checks = validate_passages(units, nodes, [*passages, stray], p_edges, [PMASK], 256)
     assert D + "#_intro" in checks["sections_text_not_covered_by_passages"]
+
+
+def test_section_token_counts_and_truncation_at_the_limit():
+    """n_tokens: the masked text alone; n_tokens_embed: what the model sees (here +1 for a fake prefix); a Section is
+    flagged only above max_tokens; a Document has no n_tokens_embed (decision 86)."""
+    embed = lambda t: words(t) + 1  # noqa: E731
+    sec = corpus()[A + "#_intro"]  # "text": 1 word, so n_tokens_embed = 2
+    for limit, flagged in ((1, True), (2, False), (3, False)):
+        nodes = {
+            n.node_id: n for n in build_structural(corpus(), dataset_edges(), [], [A], "r", words, embed, limit).nodes
+        }
+        n = nodes[sec["unit_id"]]
+        assert (n.n_tokens, n.n_tokens_embed, n.truncated_for_embedding) == (1, 2, flagged), limit
+        assert nodes[A].n_tokens_embed is None and not nodes[A].truncated_for_embedding

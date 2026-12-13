@@ -61,7 +61,7 @@ def dialect(front_matter=None):
 
 
 def _parse():
-    return parse_document("content/en/docs/pods.md", DOC, "sha0", words, dialect())
+    return parse_document("content/en/docs/pods.md", DOC, "sha0", dialect())
 
 
 def test_split_front_matter():
@@ -95,7 +95,7 @@ def test_shortcode_handling_and_note_merge():
 
 
 def test_duplicate_headings_get_suffixes():
-    _, units = parse_document("d.md", "# A\n\nx\n\n# A\n\ny\n", None, words, dialect())
+    _, units = parse_document("d.md", "# A\n\nx\n\n# A\n\ny\n", None, dialect())
     secs = [u for u in units if u["unit_type"] == "section"]
     assert [s["unit_id"] for s in secs] == ["d.md#a", "d.md#a~2"]
     assert [s["anchor"] for s in secs] == ["a", "a-1"]
@@ -174,7 +174,7 @@ def test_build_edges_contains_references_anchor():
     a = "---\ntitle: A\n---\n\nSee [b](/docs/b/#two) and [ext](https://x.org/).\n"
     b = "---\ntitle: B\n---\n\n## Two\n\ntext\n"
     d = dialect({a_id: {"title": "A"}, b_id: {"title": "B"}})
-    units = parse_document(a_id, a, None, words, d)[1] + parse_document(b_id, b, None, words, d)[1]
+    units = parse_document(a_id, a, None, d)[1] + parse_document(b_id, b, None, d)[1]
     edges, unresolved, stats = build_edges({a_id: a, b_id: b}, units, d)
     refs = [e for e in edges if e["edge_type"] == "REFERENCES"]
     assert [(e["source"], e["target"]) for e in refs] == [(a_id + "#_intro#p1", b_id + "#two")]
@@ -189,7 +189,7 @@ def test_anchors_with_thai_marks_and_percent_encoded_links_resolve():
     a = "---\ntitle: A\n---\n\nSee [b](/docs/b/#การติดตั้ง) and [c](/docs/b/#café).\n"
     b = "---\ntitle: B\n---\n\n## การติดตั้ง\n\ntext\n\n## Café\n\ntext\n"
     d = dialect({a_id: {"title": "A"}, b_id: {"title": "B"}})
-    units = parse_document(a_id, a, None, words, d)[1] + parse_document(b_id, b, None, words, d)[1]
+    units = parse_document(a_id, a, None, d)[1] + parse_document(b_id, b, None, d)[1]
     edges, unresolved, _ = build_edges({a_id: a, b_id: b}, units, d)
     refs = [e for e in edges if e["edge_type"] == "REFERENCES"]
     assert len(refs) == 2 and all(e["evidence"]["anchor_resolved"] for e in refs), refs
@@ -204,7 +204,7 @@ def test_link_in_heading_keeps_its_anchor_and_html_links_in_code_are_not_edges()
     )
     b = "---\ntitle: B\n---\n\n## Install [Helm](https://helm.sh)\n\ntext\n"
     d = dialect({a_id: {"title": "A"}, b_id: {"title": "B"}})
-    units = parse_document(a_id, a, None, words, d)[1] + parse_document(b_id, b, None, words, d)[1]
+    units = parse_document(a_id, a, None, d)[1] + parse_document(b_id, b, None, d)[1]
     edges, unresolved, _ = build_edges({a_id: a, b_id: b}, units, d)
     refs = [e for e in edges if e["edge_type"] == "REFERENCES"]
     assert len(refs) == 1 and refs[0]["evidence"]["anchor_resolved"] is True, refs

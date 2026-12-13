@@ -170,7 +170,9 @@ def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- token counting
-# Token counting with the embedding model's own tokenizer (tokenizer files only, no model weights).
+# The embedding model's own tokenizer is the only token count in the project (decision 86): tokenizer files only, no
+# model weights. A literal special-token string in content (e.g. "<|endoftext|>") counts as that special token, as the
+# model sees it.
 
 
 @lru_cache(maxsize=2)
@@ -180,7 +182,18 @@ def _tokenizer(model: str, revision: str | None) -> Any:  # transformers ships n
     return AutoTokenizer.from_pretrained(model, revision=revision)
 
 
-def embedding_token_count(emb: EmbeddingConfig, text: str) -> int:
-    """Tokens the embedding model sees (prefix + text + special tokens), before truncation."""
+def embedding_token_count(emb: EmbeddingConfig, text: str, raw: bool = False) -> int:
+    """Tokens the embedding model sees (prefix + text + special tokens), before truncation: `n_tokens_embed`.
+    `raw`: the text alone, no prefix and no special tokens: `n_tokens`."""
     tok = _tokenizer(emb.model, emb.revision)
+    if raw:
+        return len(tok(text, add_special_tokens=False, truncation=False)["input_ids"])
     return len(tok(emb.prefix + text, add_special_tokens=True, truncation=False)["input_ids"])
+
+
+def embedding_token_offsets(emb: EmbeddingConfig, text: str) -> list[tuple[int, int]]:
+    """(start, end) character offsets of each token of `text` alone; a character split over several byte-level
+    tokens gives overlapping offsets, so callers cut only at token starts."""
+    tok = _tokenizer(emb.model, emb.revision)
+    enc = tok(text, add_special_tokens=False, truncation=False, return_offsets_mapping=True)
+    return [(int(a), int(b)) for a, b in enc["offset_mapping"]]

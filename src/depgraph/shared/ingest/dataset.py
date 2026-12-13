@@ -77,7 +77,7 @@ class DatasetSpec(_Spec):
     site_dir: str = "_site"
     id_prefix: str = ""  # doc_id = id_prefix + path relative to docs/ (keeps ids stable across moves)
     dialect: DialectName = "commonmark"
-    tokenizer: str = "o200k_base"  # tiktoken encoding for units.n_tokens
+    tokenizer: str | None = None  # obsolete (tiktoken encoding before decision 86); ignored, kms-dataset still sets it
     source: SourceInfo = SourceInfo()
     scope: ScopeRules = ScopeRules()
     hugo: HugoOptions = HugoOptions()

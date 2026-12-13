@@ -8,7 +8,6 @@ license: CC-BY-4.0
 domain: Kubernetes
 id_prefix: content/en/docs/     # document id = id_prefix + path under docs/ (the ids of v0.2 and its labels)
 dialect: hugo
-tokenizer: o200k_base
 source:
   repo: https://github.com/kubernetes/website.git
   sha: 40728c2fbabd5facf6dae3028cb9aca0ed37e211

@@ -73,6 +73,7 @@ def test_run_g2_writes_embeddings_edges_sample_and_stats(g2_cfg: Config, embed_c
     assert edges and all(e["source"] < e["target"] and e["directed"] is False for e in edges)
     assert stats["files"]["edges_related.jsonl"] == len(edges)
     assert stats["sections"] == 5 and stats["sections_truncated_for_embedding"] == 1 and stats["pairs_total"] == 10
+    assert stats["truncated_sections"] == [["d1#c", None]]  # named, not just counted (fixture has no n_tokens_embed)
     assert stats["kept_rule"] == "cosine >= 0.90 or top_k <= 2"
     assert set(stats["criteria"]) == {"cosine:0.90", "cosine:0.95", "top_k:1", "top_k:2", "mutual_top_k:1",
                                       "mutual_top_k:2"}  # fmt: skip

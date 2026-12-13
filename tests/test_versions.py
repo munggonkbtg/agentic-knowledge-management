@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from conftest import fake_tokenizer
 from depgraph.cli import main
 from depgraph.core.errors import SetupError
 from depgraph.shared.files import read_jsonl, sha256_file
@@ -128,14 +129,9 @@ def test_checks_catch_missing_or_extra_edges():
 # ---------------------------------------------------------------- G1 on a real corpus
 
 
-def words(text: str) -> int:
-    return len(text.split())
-
-
 @pytest.fixture(autouse=True)
 def no_tokenizers(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("depgraph.shared.ingest.token_counter", lambda encoding: words)
-    monkeypatch.setattr("depgraph.shared.embedding.embedding_token_count", lambda emb, text: words(text))
+    fake_tokenizer(monkeypatch)
 
 
 G1_FILES = ("nodes.jsonl", "edges_structural.jsonl", "passages.jsonl", "edges_passage.jsonl")

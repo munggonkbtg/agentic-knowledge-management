@@ -15,11 +15,6 @@ from depgraph_upload.store import KBPaths, UploadRejected, check_content, docs_s
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 
 
-@pytest.fixture(autouse=True)
-def no_tokenizer(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("depgraph.shared.ingest.token_counter", lambda enc: lambda text: len(text.split()))
-
-
 def make_kb(tmp_path: Path, fixture: str) -> tuple[KBPaths, Path]:
     root = tmp_path / "ds"
     shutil.copytree(FIXTURES / fixture, root)

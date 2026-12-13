@@ -3,8 +3,9 @@
 Section vectors are G2's (`embeddings.npy` + `embeddings_ids.json` of the base run), so a section is embedded the
 same way as for RELATED. The query document is cut into pieces along its markdown headings; a piece longer than
 `embedding.max_tokens` (prefix and special tokens counted, as the model sees) is cut again at blank lines, then at line
-ends, then at spaces. A section's score is its best cosine with any piece: one changed paragraph in a long document
-then still finds the sections about it.
+ends, then at spaces, then into token windows (text without spaces, e.g. Thai; `passages.token_windows`), so
+no piece is truncated by the model. A section's score is its best cosine with any piece: one changed paragraph in a
+long document then still finds the sections about it.
 
 All queries are embedded in ONE call (`encode_queries`), because `embed_texts` loads the model per call; vectors
 come from the shared cache (`<paths.cache>/embeddings.sqlite`) where it has them.
@@ -17,7 +18,10 @@ from collections.abc import Callable, Iterable, Sequence
 
 import numpy as np
 
+from depgraph.shared.passages import token_windows
+
 TokenCount = Callable[[str], int]
+Offsets = Callable[[str], list[tuple[int, int]]]  # token offsets of a text (`embedding_token_offsets`)
 Embed = Callable[[list[str]], np.ndarray]  # texts -> one row per text
 
 _HEADING = re.compile(r"^#{1,6}\s")
@@ -42,24 +46,24 @@ def heading_parts(text: str) -> list[str]:
     return parts
 
 
-def fit(text: str, count: TokenCount, budget: int) -> list[str]:
-    """`text` as pieces of at most `budget` tokens, cut at the coarsest separator that has more than one piece.
-    A single word over the budget stays one piece (the model truncates it)."""
+def fit(text: str, count: TokenCount, budget: int, offsets: Offsets) -> list[str]:
+    """`text` as pieces of at most `budget` tokens, cut at the coarsest separator that has more than one piece;
+    a single word over the budget is cut into token windows."""
     if count(text) <= budget:
         return [text]
     for sep in ("\n\n", "\n", " "):
         pieces = [p.strip() for p in text.split(sep) if p.strip()]
         if len(pieces) > 1:
-            return _pack(pieces, sep, count, budget)
-    return [text]
+            return _pack(pieces, sep, count, budget, offsets)
+    return token_windows(text, offsets(text), lambda t: count(t) <= budget)
 
 
-def _pack(pieces: Sequence[str], sep: str, count: TokenCount, budget: int) -> list[str]:
+def _pack(pieces: Sequence[str], sep: str, count: TokenCount, budget: int, offsets: Offsets) -> list[str]:
     """Greedy: consecutive pieces joined with `sep` while the join fits."""
     out: list[str] = []
     cur = ""
     for piece in pieces:
-        for q in fit(piece, count, budget):
+        for q in fit(piece, count, budget, offsets):
             joined = q if not cur else cur + sep + q
             if cur and count(joined) > budget:
                 out.append(cur)
@@ -71,14 +75,16 @@ def _pack(pieces: Sequence[str], sep: str, count: TokenCount, budget: int) -> li
     return out
 
 
-def split_query(text: str, count: TokenCount, budget: int) -> list[str]:
-    return [p for part in heading_parts(text) for p in fit(part, count, budget)]
+def split_query(text: str, count: TokenCount, budget: int, offsets: Offsets) -> list[str]:
+    return [p for part in heading_parts(text) for p in fit(part, count, budget, offsets)]
 
 
-def encode_queries(queries: Iterable[str], count: TokenCount, budget: int, embed: Embed) -> dict[str, np.ndarray]:
+def encode_queries(
+    queries: Iterable[str], count: TokenCount, budget: int, embed: Embed, offsets: Offsets
+) -> dict[str, np.ndarray]:
     """{query: unit-length matrix, one row per piece}; one `embed` call for every piece of every distinct query.
     A query with no text gets a 0-row matrix."""
-    pieces = {q: split_query(q, count, budget) for q in dict.fromkeys(queries)}
+    pieces = {q: split_query(q, count, budget, offsets) for q in dict.fromkeys(queries)}
     flat = list(dict.fromkeys(p for ps in pieces.values() for p in ps))
     if not flat:
         return {q: np.zeros((0, 0)) for q in pieces}

@@ -30,16 +30,11 @@ def tree_hash(root: Path) -> str:
     return h.hexdigest()
 
 
-@pytest.fixture
-def no_tiktoken(monkeypatch):
-    monkeypatch.setattr("depgraph.shared.ingest.token_counter", lambda encoding: words)
-
-
 def refs(edges):
     return {(e["source"], e["target"]) for e in edges if e["edge_type"] == "REFERENCES"}
 
 
-def test_hugo_fixture(tmp_path, no_tiktoken):
+def test_hugo_fixture(tmp_path):
     src = tmp_path / "ds"
     shutil.copytree(FIXTURES / "mini-hugo", src)
     before = tree_hash(src)
@@ -72,7 +67,7 @@ def test_hugo_fixture(tmp_path, no_tiktoken):
 def test_commonmark_fixture_needs_no_spec():
     src = open_source(FIXTURES / "mini-commonmark")
     assert src.spec.name == "mini-commonmark" and src.spec_sha256 is None
-    docs, units, edges, det = build_corpus(src, words)
+    docs, units, edges, det = build_corpus(src)
     assert [d["doc_id"] for d in docs] == ["README.md", "guide/deploy.md", "guide/setup.md"]
     assert refs(edges) == {
         ("README.md#handbook#p1", "guide/setup.md"),
@@ -88,9 +83,7 @@ def test_crlf_gives_the_same_corpus(tmp_path):
     for name, nl in (("lf", b"\n"), ("crlf", b"\r\n")):
         (tmp_path / name / "docs").mkdir(parents=True)
         (tmp_path / name / "docs" / "a.md").write_bytes(nl.join([b"# A", b"", b"text", b"", b"## B", b"", b"x", b""]))
-    assert (
-        build_corpus(open_source(tmp_path / "lf"), words)[:3] == build_corpus(open_source(tmp_path / "crlf"), words)[:3]
-    )
+    assert build_corpus(open_source(tmp_path / "lf"))[:3] == build_corpus(open_source(tmp_path / "crlf"))[:3]
 
 
 def test_spec_errors(tmp_path):
@@ -133,7 +126,7 @@ def test_spec_errors(tmp_path):
         ),
     ],
 )
-def test_cli_setup_problems_stop_with_exit_2(tmp_path, no_tiktoken, capsys, setup, message):
+def test_cli_setup_problems_stop_with_exit_2(tmp_path, capsys, setup, message):
     root = tmp_path / "ds"
     root.mkdir()
     setup(root)
@@ -148,12 +141,12 @@ def test_bom_does_not_hide_front_matter(tmp_path):
     (tmp_path / "docs" / "a.md").write_bytes(
         b"\xef\xbb\xbf---\r\ntitle: BOM Page\r\n---\r\n\r\n# Heading\r\n\r\ntext\r\n"
     )
-    docs, units, _, _ = build_corpus(open_source(tmp_path), words)
+    docs, units, _, _ = build_corpus(open_source(tmp_path))
     assert docs[0]["title"] == "BOM Page" and docs[0]["front_matter"] == {"title": "BOM Page"}
     assert [u["unit_id"] for u in units if u["unit_type"] == "section"] == ["a.md#heading"]
 
 
-def test_ingest_cli_writes_the_same_corpus(tmp_path, no_tiktoken):
+def test_ingest_cli_writes_the_same_corpus(tmp_path):
     run_ingest(FIXTURES / "mini-hugo", tmp_path / "a")
     assert main(["ingest", "--dataset", str(FIXTURES / "mini-hugo"), "--out", str(tmp_path / "b")]) == 0
     for name in ("documents.jsonl", "units.jsonl", "edges.jsonl"):
@@ -166,7 +159,7 @@ def test_missing_dataset_folder_is_named(tmp_path, capsys):
     assert err.startswith("STOP: dataset ") and "data" in err and "does not exist" in err
 
 
-def test_unreadable_file_stops_without_traceback(tmp_path, no_tiktoken, capsys, monkeypatch):
+def test_unreadable_file_stops_without_traceback(tmp_path, capsys, monkeypatch):
     root = tmp_path / "ds"
     (root / "docs").mkdir(parents=True)
     (root / "docs" / "a.md").write_text("# A\n", encoding="utf-8")
@@ -185,7 +178,7 @@ def test_unreadable_file_stops_without_traceback(tmp_path, no_tiktoken, capsys, 
     assert not (tmp_path / "out").exists()
 
 
-def test_g0_g1_build_from_a_data_folder(make_config, tmp_path, no_tiktoken, capsys):
+def test_g0_g1_build_from_a_data_folder(make_config, tmp_path, capsys):
     """The documented path: markdown dropped into <repo>/data/docs/, then g0 and g1 with dataset.root: data."""
     docs = tmp_path / "data" / "docs"
     (docs / "guide").mkdir(parents=True)
@@ -204,7 +197,7 @@ def test_g0_g1_build_from_a_data_folder(make_config, tmp_path, no_tiktoken, caps
     }
 
 
-def test_a_crash_while_writing_leaves_no_manifest(tmp_path, no_tiktoken, monkeypatch):
+def test_a_crash_while_writing_leaves_no_manifest(tmp_path, monkeypatch):
     import depgraph.shared.ingest as ingest
 
     (tmp_path / "d" / "docs").mkdir(parents=True)

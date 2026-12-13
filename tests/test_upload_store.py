@@ -31,11 +31,6 @@ FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 NOW = "2026-12-09T03:40:00+00:00"
 
 
-@pytest.fixture(autouse=True)
-def no_tokenizer(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("depgraph.shared.ingest.token_counter", lambda enc: lambda text: len(text.split()))
-
-
 @pytest.fixture
 def kb(tmp_path: Path) -> KBPaths:
     root = tmp_path / "ds"

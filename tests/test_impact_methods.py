@@ -23,6 +23,10 @@ def words(text: str) -> int:
     return len(text.split())
 
 
+def chars(text: str) -> list[tuple[int, int]]:  # one token per character
+    return [(i, i + 1) for i in range(len(text))]
+
+
 # ---------------------------------------------------------------- embed
 
 
@@ -34,11 +38,14 @@ def test_heading_parts_ignore_headings_in_code_fences() -> None:
 
 
 def test_fit_cuts_at_the_coarsest_separator_and_packs() -> None:
-    assert fit("a b c", words, 5) == ["a b c"]
-    assert fit("a b\n\nc d\n\ne f", words, 4) == ["a b\n\nc d", "e f"]
-    assert fit("a b c d e", words, 2) == ["a b", "c d", "e"]  # no paragraph or line: cut at spaces
-    assert fit("longword", lambda t: 99, 2) == ["longword"]  # nothing to cut: the model truncates
-    pieces = split_query("# H\n" + " ".join(["w"] * 9), words, 4)
+    assert fit("a b c", words, 5, chars) == ["a b c"]
+    assert fit("a b\n\nc d\n\ne f", words, 4, chars) == ["a b\n\nc d", "e f"]
+    assert fit("a b c d e", words, 2, chars) == ["a b", "c d", "e"]  # no paragraph or line: cut at spaces
+    # no whitespace (a long Thai run, a URL): token windows within the budget, nothing lost, nothing truncated
+    thai = "หน่วยที่เล็กที่สุด" * 3
+    got = fit(thai, len, 7, chars)
+    assert "".join(got) == thai and all(len(p) <= 7 for p in got) and len(got) > 1
+    pieces = split_query("# H\n" + " ".join(["w"] * 9), words, 4, chars)
     assert all(words(p) <= 4 for p in pieces) and " ".join(pieces).split() == ["#", "H", *["w"] * 9]
 
 
@@ -50,7 +57,7 @@ def test_embedding_scores_take_the_best_piece_and_embed_once() -> None:
         calls.append(texts)
         return np.array([vec[t] for t in texts])
 
-    enc = encode_queries(["# A\nalpha\n# B\nbeta", "gamma", "gamma", ""], words, 50, embed)
+    enc = encode_queries(["# A\nalpha\n# B\nbeta", "gamma", "gamma", ""], words, 50, embed, chars)
     assert len(calls) == 1 and sorted(calls[0]) == sorted(vec)
     assert enc["# A\nalpha\n# B\nbeta"].shape == (2, 2) and enc[""].shape[0] == 0
     assert np.allclose(np.linalg.norm(enc["gamma"], axis=1), 1.0)

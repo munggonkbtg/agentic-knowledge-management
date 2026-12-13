@@ -2,7 +2,8 @@
 
 Input: `<dataset>/docs/**` (+ optional `dataset.yaml`, `<site_dir>/` files), read-only.
 Output (`out_dir`, normally output/<run_id>/corpus/):
-- documents.jsonl, units.jsonl, edges.jsonl: same records, ids and order as kms-dataset v0.2 Phase 3/4;
+- documents.jsonl, units.jsonl, edges.jsonl: same records, ids and order as kms-dataset v0.2 Phase 3/4, without
+  `n_tokens` (counted by G1 with the embedding tokenizer, decision 86);
 - unresolved_links.jsonl, excluded.jsonl: what did not become an edge / a document, and why;
 - manifest.json: sha256 of every input file and of dataset.yaml, the spec, the ingest version;
 - stats.json: counts.
@@ -15,7 +16,6 @@ import hashlib
 import json
 import time
 from collections import Counter
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -25,19 +25,12 @@ from depgraph.shared.ingest.dataset import Source, open_source, scope_reason
 from depgraph.shared.ingest.dialects import SiteData, build_dialect, site_files_needed
 from depgraph.shared.ingest.markdown import build_edges, parse_document, split_front_matter
 
-INGEST_VERSION = "ingest-v1"  # bump when parsing or link rules change; part of manifest.json
+INGEST_VERSION = "ingest-v2"  # bump when parsing or link rules change; part of manifest.json (v2: no n_tokens)
 CORPUS_FILES = ("documents.jsonl", "units.jsonl", "edges.jsonl")
 
 
-def token_counter(encoding: str) -> Callable[[str], int]:
-    import tiktoken  # imported lazily: loads the encoding file
-
-    enc = tiktoken.get_encoding(encoding)
-    return lambda text: len(enc.encode(text, disallowed_special=()))
-
-
 def build_corpus(
-    src: Source, count: Callable[[str], int]
+    src: Source,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     """(documents, units, edges, details) for a dataset. Pure apart from reading `src`."""
     spec = src.spec
@@ -64,7 +57,7 @@ def build_corpus(
     docs: list[dict[str, Any]] = []
     units: list[dict[str, Any]] = []
     for d in sorted(included):
-        doc, us = parse_document(d, texts[d], spec.source.sha, count, dialect, render_stats)
+        doc, us = parse_document(d, texts[d], spec.source.sha, dialect, render_stats)
         docs.append(doc)
         units.extend(us)
     edges, unresolved, link_stats = build_edges({d: texts[d] for d in included}, units, dialect)
@@ -112,9 +105,8 @@ def run_ingest(dataset_root: Path, out_dir: Path) -> dict[str, Any]:
             f"STOP: dataset {src.root}: no .md files under {src.docs} ({len(src.files)} other files); "
             "add markdown files there"
         )
-    count = token_counter(src.spec.tokenizer)
     try:
-        docs, units, edges, det = build_corpus(src, count)
+        docs, units, edges, det = build_corpus(src)
     except OSError as e:  # a file listed by _open that cannot be read now
         raise IngestError(f"STOP: dataset {src.root}: {_cannot_read(e)}") from None
     if not docs:

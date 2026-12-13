@@ -27,6 +27,31 @@ from depgraph.shared.ingest.corpus import load_corpus
 SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections (#39)
 
 
+def token_stats(cfg: Config, texts: list[str]) -> dict[str, Any]:
+    """Section sizes with the embedding tokenizer (decision 86): `n_tokens` the text alone, `n_tokens_embed` what G2
+    encodes; only the latter is compared with `embedding.max_tokens`."""
+    from depgraph.shared.embedding import embedding_token_count
+
+    raw = [embedding_token_count(cfg.embedding, t, raw=True) for t in texts]
+    emb = [embedding_token_count(cfg.embedding, t) for t in texts]
+    return {
+        "model": cfg.embedding.model,
+        "n_tokens": {
+            "quantiles": quantiles(raw),
+            "histogram": histogram(raw),
+            f"n_under_{SHORT_SECTION_TOKENS}": sum(t < SHORT_SECTION_TOKENS for t in raw),
+            "total": sum(raw),
+        },
+        "n_tokens_embed": {
+            "quantiles": quantiles(emb),
+            "histogram": histogram(emb),
+            f"n_over_{cfg.embedding.max_tokens}": sum(t > cfg.embedding.max_tokens for t in emb),
+        },
+        "note": "before held-out links are masked (G1 counts the masked text and flags truncation); "
+        f"n_tokens_embed includes the prefix {cfg.embedding.prefix!r} and special tokens",
+    }
+
+
 def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
     from depgraph.shared.ingest import run_ingest
 
@@ -36,7 +61,6 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
         (u for u in corpus.units.values() if u["unit_type"] == "section" and u["doc_id"] in corpus.scope_doc_set),
         key=lambda u: u["unit_id"],
     )
-    toks = [u["n_tokens"] for u in sections]
     by_doc: dict[str, int] = defaultdict(int)
     for u in sections:
         by_doc[u["doc_id"]] += 1
@@ -55,14 +79,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
         "sections": {
             "n_sections": len(sections),
             "per_document": quantiles(sizes),
-            "tokens_o200k": {
-                "quantiles": quantiles(toks),
-                "histogram": histogram(toks),
-                f"n_over_{cfg.embedding.max_tokens}": sum(t > cfg.embedding.max_tokens for t in toks),
-                f"n_under_{SHORT_SECTION_TOKENS}": sum(t < SHORT_SECTION_TOKENS for t in toks),
-                "total": sum(toks),
-                "note": "corpus n_tokens (tiktoken, dataset.yaml tokenizer; o200k_base by default)",
-            },
+            "tokens": None,  # filled below when the embedding tokenizer loads; never estimated
         },
         "pair_counts": {
             "g3_window": cfg.depends.window,
@@ -75,16 +92,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
     if check_env:
         tok = check_tokenizer(cfg)
         if tok["ok"]:
-            from depgraph.shared.embedding import embedding_token_count
-
-            emb = [embedding_token_count(cfg.embedding, u["text"]) for u in sections]
-            stats["sections"]["tokens_embedding"] = {
-                "model": cfg.embedding.model,
-                "quantiles": quantiles(emb),
-                "histogram": histogram(emb),
-                f"n_over_{cfg.embedding.max_tokens}": sum(t > cfg.embedding.max_tokens for t in emb),
-                "note": f"embedding tokenizer, incl. prefix {cfg.embedding.prefix!r} and special tokens",
-            }
+            stats["sections"]["tokens"] = token_stats(cfg, [u["text"] for u in sections])
         stats["environment"] = {"llm": check_llm(cfg), "embedding_tokenizer": tok, "neo4j": check_neo4j(cfg)}
 
     write_json(cfg.layout.stats("g0_corpus"), stats)

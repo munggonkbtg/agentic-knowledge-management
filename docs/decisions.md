@@ -24,6 +24,7 @@ Each item says who decided it. Anything not listed follows the plan as written.
    and G3-G5 also copy theirs to `runs/<run_id>/stats_g<N>.json`)*.
 10. `truncated_for_embedding` uses the embedding model's tokenizer (multilingual-e5-large), counted with the
     `query: ` prefix and special tokens. The dataset's `n_tokens` is tiktoken `o200k_base`, so G0 reports both counts.
+    *(Superseded by #86: one tokenizer, the embedding model's, for every count.)*
     The final e5 prefix is fixed in G2 after reading the model card.
 11. Dev subset = `content/en/docs/concepts/workloads/pods/` (6 pages, chosen by sorted `doc_id`).
     Links from the subset to other `concepts/` pages go to `edges_out_of_scope.jsonl` in the dev run.
@@ -170,7 +171,7 @@ Each item says who decided it. Anything not listed follows the plan as written.
     `graph.apply_masks` states that experiments must build from the masked view. From `g1-v2`, G1 applies
     `core/masking.py`, the same rule as kms-dataset's `_remove_link` (the link becomes its anchor text, in the source
     unit and every ancestor), recomputes `content_hash` for changed text and keeps the dataset's `n_tokens` (counted
-    on the unmasked text). A new G1 check, `masked_links_in_text`, stops the run if a masked URL is still in a
+    on the unmasked text; *since #86 G1 counts the masked text itself*). A new G1 check, `masked_links_in_text`, stops the run if a masked URL is still in a
     node's text. Checked on the real data: 0 left in every config; the masked source-unit text equals
     `link_masks.jsonl` `masked_text` for all 388 masks. Effect: every run made before this fix has to be redone from
     G1 (177 node texts change on `concepts/`, 11 on `dev-pods-01`); G2 re-embeds, G3/G4 make new LLM calls only for
@@ -192,7 +193,7 @@ Each item says who decided it. Anything not listed follows the plan as written.
     `static/_redirects`), i18n strings from T0, the URL index built from every markdown file under `docs/`
     including out-of-scope ones. Dropped: the `static_generated` link class (it only split unresolved links into
     two counters; edges are the same). New dependencies: `markdown-it-py` (was already locked at 4.3.0 through
-    another package, same as kms-dataset) and `tiktoken` 0.14.0 (`n_tokens`, `o200k_base`). G0/G1 still read
+    another package, same as kms-dataset) and `tiktoken` 0.14.0 (`n_tokens`, `o200k_base`; *removed by #86*). G0/G1 still read
     kms-dataset's processed files; switching them to the ingest output is phase 2. Two changes for datasets other
     than K8s (found by running the CLI): a leading UTF-8 BOM is dropped when a file is read (it hid `---` front
     matter, so the title was lost and the front matter became a section; K8s T0 has no BOM file, parity holds), and
@@ -546,6 +547,33 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     folders keep the old name). `sentencepiece` (e5's XLM-R tokenizer) is dropped; `transformers>=4.56`.
     Open: `related.thresholds` and `depends.term_match_min_cosine` were calibrated on e5 cosines (0.72-1.0); they
     are kept until G2's histogram on the run machine gives Qwen3 values. Impact numbers in #84 are e5 numbers.
+
+## Token counting (2026-12-14)
+
+86. **One tokenizer: the embedding model's; tiktoken removed** (user, 2026-12-14, "Option B"). Before, `n_tokens`
+    was tiktoken `o200k_base` on the unmasked text (ingest, copied by G1), while truncation and passage budgets used
+    the embedding tokenizer, and G0 compared the tiktoken count with `embedding.max_tokens`. Now:
+    - Ingest writes no token counts (`ingest-v2`): it stays tokenizer-free, so `depgraph ingest` and the upload
+      preview need no model. kms-dataset parity (decisions 52, 54) is now "every field except `n_tokens`"; the
+      golden fixtures were regenerated and checked equal apart from that key. `dataset.yaml: tokenizer` is accepted
+      and ignored (kms-dataset still sets it).
+    - G1 (`g1-v8`) counts the masked text it stores with the embedding tokenizer (tokenizer files only, the cached
+      `embedding._tokenizer`): `n_tokens` = the text alone, no special tokens (Document, Section, Passage);
+      `n_tokens_embed` = what the model is given, `embedding.prefix` + text (+ heading path for passages) + special
+      tokens (Section, Passage; None for Document). `truncated_for_embedding` = `n_tokens_embed > max_tokens`.
+    - G0 reports one `tokens` block from the embedding tokenizer, before masking (a stage may not import G1's
+      masking); only `n_tokens_embed` is compared with `max_tokens`. Without the tokenizer (`--no-env`) it reports
+      `tokens: null`. `n_under_20` (decision 39) now counts Qwen tokens.
+    - Truncation is reported, never silent: G1 counts the flagged sections, G2 (`g2-v3`) lists
+      them (`truncated_sections`, with `n_tokens_embed`) and logs a warning. `max_tokens` (512) and section-level embedding are unchanged.
+    - Splitting (`passage-v3`): structure first (lead-in groups, list items, table / code lines, sentences incl.
+      `。！？`), then whitespace, then token windows at the tokenizer's token starts that keep graphemes whole
+      (combining marks, ZWJ sequences, skin tones, Thai SARA AM and leading vowels), longest window that fits by
+      binary search. Character splitting is gone, and every cut keeps the original characters (whitespace was
+      replaced by one space before). The impact experiment's query splitter falls back to the same token windows,
+      so no query piece is truncated. No Thai word segmenter (PyThaiNLP): token boundaries were enough.
+    - A literal special-token string in content (`<|endoftext|>`) counts as that special token, which is what the
+      model sees. LLM token usage stays as the server reports it; there is no LLM tokenizer.
 
 ## Observations to carry forward
 

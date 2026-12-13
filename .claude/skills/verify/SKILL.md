@@ -16,7 +16,10 @@ scratch folder with `--out` where the command has it.
 - Full K8s T0: `uv run depgraph ingest --dataset ../kms-dataset/kubernetes --out <tmp>`. Expected: 419
   documents, 19,433 units, 21,321 edges, 698 unresolved links (links to pages outside the 419). To compare with
   v0.2: `git -C ../kms-dataset show legacy/kmsdata:data/processed/k8s/documents.jsonl` plus `units`/`edges` from a
-  v0.2 build, then compare the three files byte for byte (`cmp`); `tests/test_golden_k8s.py` does this for 13 pages.
+  v0.2 build, drop `n_tokens` from the v0.2 records (ingest-v2 writes none, decision 86), then compare record by
+  record; `tests/test_golden_k8s.py` does this for 13 pages.
+- Token counts: G1 counts with the embedding tokenizer only (no weights). G0 `sections.tokens` needs the tokenizer
+  (`g0` without `--no-env`); G1 `nodes.sections_truncated_for_embedding` counts what G2 truncates; G2 `truncated_sections` lists it.
 - Read-only check: hash the dataset folder before and after ingest.
 
 ## G0/G1 from the dataset folder

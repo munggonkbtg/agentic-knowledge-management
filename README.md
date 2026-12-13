@@ -183,6 +183,10 @@ Every stage reads the previous stages' files from `output/<run_id>/` and writes 
 | **G5** Neo4j | deletes this `run_id`'s graph, loads nodes and edges in batches (RELATED filtered by `related.load_criterion`), reads counts back and runs checks | all node / edge files, `.env` credentials | Neo4j graph, `stats/g5_neo4j.json` |
 
 Notes:
+- Every token count uses the embedding model's tokenizer (tokenizer files only, no weights; decision 86):
+  `n_tokens` is a text alone, `n_tokens_embed` what the model is given (instruction prefix, heading path for
+  passages, special tokens). Ingest counts nothing; G1 counts the masked text. Sections longer than
+  `embedding.max_tokens` are counted in G1 stats and listed in G2 stats (`truncated_sections`), with a warning.
 - G2 and G4 load the embedding model on the GPU (~16 GB in bf16); if the LLM server shares that GPU, stop it for
   those steps or set `EMBEDDING_DEVICE=cpu`.
 - G3 and G4 stop (exit 3) when parse failures or missing evidence exceed `depends.stop_max_rate` after the first

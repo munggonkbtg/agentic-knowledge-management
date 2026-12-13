@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
@@ -16,6 +18,8 @@ from depgraph.shared.passages import (
     embed_input,
     passage_edges,
     section_body,
+    split_block,
+    token_windows,
 )
 
 GOLDEN = Path(__file__).parent / "fixtures" / "golden" / "k8s" / "units.jsonl"
@@ -24,6 +28,15 @@ SEC = {"node_id": "d.md#s", "doc_id": "d.md", "heading_path": ["Doc", "S"]}
 
 def words(text: str) -> int:
     return len(text.split())
+
+
+def word_offsets(text: str) -> list[tuple[int, int]]:
+    return [(m.start(), m.end()) for m in re.finditer(r"\S+", text)]
+
+
+def char_offsets(text: str) -> list[tuple[int, int]]:
+    """One token per character: like the Qwen tokenizer on Thai, tokens may start on a combining mark."""
+    return [(i, i + 1) for i in range(len(text))]
 
 
 def block(k: int, utype: str, text: str) -> dict:
@@ -38,7 +51,7 @@ def run(blocks, target=20, max_tokens=30, min_tokens=0, heading_prefix=False):
     cfg = PassageConfig(
         target_tokens=target, max_tokens=max_tokens, min_tokens=min_tokens, heading_prefix=heading_prefix
     )
-    return build_passages(SEC, blocks, words, words, cfg, max_tokens, "r")
+    return build_passages(SEC, blocks, words, words, word_offsets, cfg, max_tokens, "r")
 
 
 def test_short_section_gives_one_passage_and_empty_section_none():
@@ -150,7 +163,7 @@ def test_coverage_on_golden_fixture(target):
     for s, blocks in sections:
         sec = {"node_id": s["unit_id"], "doc_id": s["doc_id"], "heading_path": s["heading_path"]}
         cfg = PassageConfig(target_tokens=target, max_tokens=max(target, 64))
-        ps = build_passages(sec, blocks, words, words, cfg, max(target, 64), "r")
+        ps = build_passages(sec, blocks, words, words, word_offsets, cfg, max(target, 64), "r")
         assert coverage_ok(s["text"], s["heading_level"], ps), s["unit_id"]
         assert all(p.n_tokens_embed <= max(target, 64) for p in ps)
         assert bool(ps) == bool(blocks)
@@ -161,7 +174,7 @@ def test_coverage_on_ingested_fixture_datasets(dataset):
     from depgraph.shared.ingest import build_corpus
     from depgraph.shared.ingest.dataset import open_source
 
-    _, units, _, _ = build_corpus(open_source(Path(__file__).parent / "fixtures" / "datasets" / dataset), words)
+    _, units, _, _ = build_corpus(open_source(Path(__file__).parent / "fixtures" / "datasets" / dataset))
     kids = defaultdict(list)
     for u in units:
         if u["unit_type"] not in ("document", "section"):
@@ -171,7 +184,7 @@ def test_coverage_on_ingested_fixture_datasets(dataset):
     for s in sections:
         sec = {"node_id": s["unit_id"], "doc_id": s["doc_id"], "heading_path": s["heading_path"]}
         ps = build_passages(
-            sec, kids[s["unit_id"]], words, words, PassageConfig(target_tokens=8, max_tokens=16), 16, "r"
+            sec, kids[s["unit_id"]], words, words, word_offsets, PassageConfig(target_tokens=8, max_tokens=16), 16, "r"
         )
         assert coverage_ok(s["text"], s["heading_level"], ps), s["unit_id"]
 
@@ -205,6 +218,65 @@ def test_short_tail_measured_on_its_own_text():
 
     blocks = [para(1, 14), para(2, 3)]  # 19 and 8 tokens with overhead; 22 together, over target 20
     cfg = PassageConfig(target_tokens=20, max_tokens=40, min_tokens=4, heading_prefix=False)
-    assert len(pack_section(["S"], blocks, with_overhead, cfg, 40)) == 1  # tail text 3 < 4: merged
+    assert len(pack_section(["S"], blocks, with_overhead, word_offsets, cfg, 40)) == 1  # tail text 3 < 4: merged
     cfg3 = cfg.model_copy(update={"min_tokens": 3})
-    assert len(pack_section(["S"], blocks, with_overhead, cfg3, 40)) == 2  # 3 is not under 3: kept apart
+    assert len(pack_section(["S"], blocks, with_overhead, word_offsets, cfg3, 40)) == 2  # 3 is not under 3: kept apart
+
+
+# ---------------------------------------------------------------- multilingual splitting (passage-v3, decision 86)
+
+THAI = "พ็อดเป็นหน่วยที่เล็กที่สุดที่สร้างและจัดการได้ใน Kubernetes "  # tone marks, SARA AM, leading vowels
+
+
+def rejoined(pieces) -> str:
+    return "".join((p.join if i else "") + p.text for i, p in enumerate(pieces))
+
+
+def bad_start(chunk: str) -> bool:
+    return unicodedata.category(chunk[0]).startswith("M") or chunk[0] in "\u200d\u0e33"
+
+
+@pytest.mark.parametrize(
+    "utype, text",
+    [
+        ("paragraph", "  First sentence here.  Second one\nruns on.\tThird!  "),  # odd whitespace is kept
+        ("list", "- a b c\n  more of a\n- d e f\n1) g h"),
+        ("code_block", "x = 1\n\n\ny = 2\nz = 3"),
+        ("paragraph", THAI * 4),
+        ("paragraph", "日本語の文。二つ目の文！三つ目？" * 3),
+    ],
+)
+def test_split_block_rejoins_byte_for_byte(utype, text):
+    fits = lambda t: len(t) <= 12  # noqa: E731 - characters as tokens
+    pieces = split_block({"unit_id": "b", "unit_type": utype, "text": text}, fits, fits, char_offsets)
+    assert len(pieces) > 1 and rejoined(pieces) == text
+    assert all(len(p.text) <= 12 for p in pieces)
+
+
+def test_thai_without_spaces_cuts_only_between_graphemes():
+    text = THAI.replace(" ", "") * 10
+    windows = token_windows(text, char_offsets(text), lambda t: len(t) <= 9)
+    assert "".join(windows) == text and all(len(w) <= 9 for w in windows)
+    assert not any(bad_start(w) for w in windows)
+    assert not any("\u0e40" <= w[-1] <= "\u0e44" for w in windows)  # never cut right after a leading vowel
+
+
+def test_mixed_thai_english_passages_fit_and_cover_the_text():
+    text = ("Pods run containers. " + THAI.replace(" ", "") + " and more English words. ") * 6
+    blk = block(1, "paragraph", text.strip())
+    cfg = PassageConfig(target_tokens=30, max_tokens=40, min_tokens=0, heading_prefix=True)
+    ps = build_passages(SEC, [blk], len, len, char_offsets, cfg, 40, "r")
+    assert len(ps) > 1 and all(p.n_tokens_embed <= 40 for p in ps)
+    assert coverage_ok("## S\n\n" + blk["text"], 2, ps)
+
+
+def test_emoji_sequences_and_overlong_tokens_stay_whole():
+    family = "\U0001f469\u200d\U0001f469\u200d\U0001f467"  # one grapheme, five code points
+    flag = "\U0001f1f9\U0001f1ed"  # TH: two regional indicators
+    text = (family + "\U0001f44d\U0001f3fd" + flag) * 4  # thumbs up + skin tone, then a flag
+    windows = token_windows(text, char_offsets(text), lambda t: len(t) <= 6)
+    assert "".join(windows) == text
+    assert all(w.count("\U0001f1f9") == w.count("\U0001f1ed") for w in windows)  # no flag cut in half
+    assert not any(w[0] == "\u200d" or "\U0001f3fb" <= w[0] <= "\U0001f3ff" or w[-1] == "\u200d" for w in windows)
+    # one token larger than the budget: kept whole (reported by G1's over-limit check), never dropped
+    assert token_windows("abcdef", [(0, 6)], lambda t: len(t) <= 2) == ["abcdef"]

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import json
+import logging
 import random
 from collections import Counter
 from pathlib import Path
@@ -32,7 +33,9 @@ from depgraph.shared.files import sha256_text, write_json, write_jsonl
 from depgraph.shared.related import Pair, Rule, check_load_criterion, criteria, min_rank
 from depgraph.shared.schemas import Edge, edge_id
 
-G2_VERSION = "g2-v2"
+log = logging.getLogger("depgraph")
+
+G2_VERSION = "g2-v3"  # v3: stats name the sections cut off at embedding.max_tokens
 COSINE_DECIMALS = 6
 
 
@@ -265,6 +268,14 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     ids = [s["node_id"] for s in sections]
     fp = _fingerprint(cfg, sections)
     vecs, embed_info = _embeddings(cfg, sections, fp, force)
+    truncated = [[s["node_id"], s.get("n_tokens_embed")] for s in sections if s["truncated_for_embedding"]]
+    if truncated:
+        log.warning(
+            "G2: %d sections are longer than embedding.max_tokens=%d; their ends are not embedded "
+            "(stats: truncated_sections)",
+            len(truncated),
+            cfg.embedding.max_tokens,
+        )
 
     sims = cosine_matrix(vecs)
     upper = sims[np.triu_indices(len(ids), k=1)]
@@ -291,7 +302,8 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
             **embed_info,
         },
         "sections": len(ids),
-        "sections_truncated_for_embedding": sum(bool(s["truncated_for_embedding"]) for s in sections),
+        "sections_truncated_for_embedding": len(truncated),
+        "truncated_sections": truncated,  # (node_id, n_tokens_embed): the encoder drops tokens past max_tokens
         "pairs_total": int(upper.size),
         "cosine_all_pairs": _cosine_summary(upper, rel.histogram_step),
         "kept_rule": f"cosine >= {min(rel.thresholds):.2f} or top_k <= {max(rel.top_k)}",

@@ -26,8 +26,10 @@ class Node(BaseModel):
     # content_hash and n_tokens still describe the masked page, so a changed page is still detected
     text: str | None
     content_hash: str
-    n_tokens: int = Field(ge=0)
-    truncated_for_embedding: bool
+    n_tokens: int = Field(ge=0)  # embedding tokenizer, the (masked) text alone, no special tokens (decision 86)
+    # Section: tokens G2 encodes (embedding.prefix + text + special tokens). Document: None, never embedded
+    n_tokens_embed: int | None = Field(default=None, ge=0)
+    truncated_for_embedding: bool  # Section: n_tokens_embed > embedding.max_tokens
     parent_id: str | None = None
     run_id: str
 
@@ -35,6 +37,8 @@ class Node(BaseModel):
     def _text_by_type(self) -> Node:
         if (self.text is None) != (self.node_type == "Document"):
             raise ValueError("a Document node stores no text; a Section node must")
+        if (self.n_tokens_embed is None) != (self.node_type == "Document"):
+            raise ValueError("a Section node has n_tokens_embed; a Document node has none")
         return self
 
 
@@ -54,7 +58,7 @@ class Passage(BaseModel):
     order: int = Field(ge=1)
     text: str
     content_hash: str
-    n_tokens: int = Field(ge=0)  # dataset tokenizer (tiktoken), on `text`
+    n_tokens: int = Field(ge=0)  # embedding tokenizer, `text` alone, no special tokens (decision 86)
     n_tokens_embed: int = Field(ge=0)  # what the embedding model sees: prefix, heading path, special tokens
     unit_ids: list[str] = Field(min_length=1)
     split_block: bool

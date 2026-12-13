@@ -306,8 +306,6 @@ BLOCK_TYPE = {
 }
 TYPE_LETTER = {"paragraph": "p", "list": "l", "code_block": "c", "table": "t"}
 
-TokenCount = Callable[[str], int]
-
 
 @dataclass
 class _Block:
@@ -342,7 +340,6 @@ def _unit(
     order: int,
     text: str,
     raw: str,
-    count: TokenCount,
     parent: str | None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -355,7 +352,6 @@ def _unit(
         "text": text,
         "raw_text": raw,
         "content_hash": sha256_text(text),
-        "n_tokens": count(text),
         "parent_id": parent,
     }
     if extra:
@@ -367,11 +363,11 @@ def parse_document(
     doc_id: str,
     text: str,
     snapshot_sha: str | None,
-    count: TokenCount,
     dialect: Dialect,
     stats: Counter[str] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """(document record, units in order). `count` gives n_tokens; `stats` collects dialect counters."""
+    """(document record, units in order). `stats` collects dialect counters. No token counts: G1 counts the text it
+    stores with the embedding tokenizer (decision 86)."""
 
     def norm(raw: str, is_code: bool = False, st: Counter[str] | None = None) -> str:
         return clean(dialect.render(raw, st), is_code)
@@ -404,7 +400,7 @@ def parse_document(
     units: list[dict[str, Any]] = []
     doc_text = norm(body, st=stats) or title
     order = 0
-    units.append(_unit(doc_id, doc_id, "document", [title], order, doc_text, body, count, parent=None))
+    units.append(_unit(doc_id, doc_id, "document", [title], order, doc_text, body, parent=None))
     stack: list[tuple[int, str, list[str]]] = []  # (level, unit_id, heading_path)
     used_paths: Counter[str] = Counter()
     used_anchors: Counter[str] = Counter()
@@ -440,7 +436,6 @@ def parse_document(
                 order,
                 sec_text,
                 raw,
-                count,
                 parent=parent,
                 extra={"heading_level": level, "anchor": anchor},
             )
@@ -480,7 +475,6 @@ def parse_document(
                     order,
                     norm(raw_b, is_code=(kind == "code_block"), st=stats),
                     raw_b,
-                    count,
                     parent=sec_id,
                 )
             )
@@ -492,6 +486,5 @@ def parse_document(
         "front_matter": _jsonable(fm),
         "content_hash": sha256_text(doc_text),
         "n_units": len(units),
-        "n_tokens": units[0]["n_tokens"],
     }
     return doc, units

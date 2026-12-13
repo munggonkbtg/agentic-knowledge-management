@@ -101,7 +101,12 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
         return {"bm25": base["bm25"]}, info
 
     from depgraph.core.config import load_config
-    from depgraph.shared.embedding import embed_texts, embedding_token_count, load_section_embeddings
+    from depgraph.shared.embedding import (
+        embed_texts,
+        embedding_token_count,
+        embedding_token_offsets,
+        load_section_embeddings,
+    )
     from depgraph.shared.related import criteria
     from impact.embedding import EmbeddingScores, encode_queries
     from impact.fusion import rrf_method
@@ -118,7 +123,11 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
         return vecs
 
     encoded = encode_queries(
-        queries, lambda t: embedding_token_count(cfg.embedding, t), cfg.embedding.max_tokens, embed
+        queries,
+        lambda t: embedding_token_count(cfg.embedding, t),
+        cfg.embedding.max_tokens,
+        embed,
+        lambda t: embedding_token_offsets(cfg.embedding, t),
     )
     info["embed"] = {
         "model": cfg.embedding.model,

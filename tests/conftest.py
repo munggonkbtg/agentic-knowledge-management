@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -126,3 +127,14 @@ def chat_answer(
             "total_tokens": prompt_tokens + completion_tokens,
         },
     }
+
+
+def fake_tokenizer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stand-in for the embedding tokenizer (no download): a token is a word, and its offsets the word's span."""
+    monkeypatch.setattr(
+        "depgraph.shared.embedding.embedding_token_count", lambda emb, text, raw=False: len(text.split())
+    )
+    monkeypatch.setattr(
+        "depgraph.shared.embedding.embedding_token_offsets",
+        lambda emb, text: [(m.start(), m.end()) for m in re.finditer(r"\S+", text)],
+    )

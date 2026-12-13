@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from conftest import fake_tokenizer
 from depgraph.cli import main as depgraph_main
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
@@ -35,9 +36,7 @@ NEW_PAGE = "# Scaling\n\nRead [setup](setup.md) before scaling.\n"
 
 @pytest.fixture(autouse=True)
 def no_tokenizers(monkeypatch: pytest.MonkeyPatch) -> None:
-    words: Callable[[str], int] = lambda text: len(text.split())  # noqa: E731
-    monkeypatch.setattr("depgraph.shared.ingest.token_counter", lambda enc: words)
-    monkeypatch.setattr("depgraph.shared.embedding.embedding_token_count", lambda emb, text: words(text))
+    fake_tokenizer(monkeypatch)
 
 
 class FakeRunner:

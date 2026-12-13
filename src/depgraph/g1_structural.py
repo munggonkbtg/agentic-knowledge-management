@@ -8,8 +8,9 @@ and (when `passage.enabled`) passages.jsonl, edges_passage.jsonl, and (when the 
 
 - Nodes: units of type document and section whose doc is in scope. Masked links are removed from their text
   first (the link becomes its anchor text, in the source unit and every ancestor; decision 51), so the hidden
-  URL reaches neither the embeddings, the LLM nor Neo4j. `content_hash` is recomputed for changed text;
-  `n_tokens` stays the dataset's count of the unmasked text.
+  URL reaches neither the embeddings, the LLM nor Neo4j. `content_hash` is recomputed for changed text. Token
+  counts come from the embedding tokenizer on that masked text (decision 86): `n_tokens` the text alone,
+  `n_tokens_embed` (Sections) what G2 encodes, prefix and special tokens included.
 - CONTAINS: dataset edges document -> section and section -> section only.
 - REFERENCES: masked links removed first (by dataset edge_id); source and target lifted to the enclosing
   section; a link to a whole page points at the page's `_intro` section (first section by order if none);
@@ -48,7 +49,7 @@ from depgraph.shared.versions import (
 # bump when the logic changes; part of the resume fingerprint
 # (v2: masked links out of text; v3: Passage nodes; v4: Document nodes without text; v5: passage masking and
 # coverage fixes; v6: sibling links of masked URLs dropped, passage-v2; v7: Version nodes)
-G1_VERSION = "g1-v7"
+G1_VERSION = "g1-v8"  # v8: n_tokens / n_tokens_embed from the embedding tokenizer (#86)
 STRUCTURAL = ("document", "section")
 INTRO_SUFFIX = "#_intro"
 
@@ -101,8 +102,12 @@ def build_structural(
     masks: list[dict],
     scope_docs: list[str],
     run_id: str,
-    needs_truncation: Callable[[str], bool],
+    count_tokens: Callable[[str], int],
+    count_embed: Callable[[str], int],
+    max_tokens: int,
 ) -> G1Result:
+    """`count_tokens`: tokens of a text alone; `count_embed`: tokens the embedding model sees for it; a Section over
+    `max_tokens` is flagged `truncated_for_embedding`."""
     scope = set(scope_docs)
     masked_ids = {m["edge_id"] for m in masks}
     c: Counter[str] = Counter()
@@ -111,7 +116,7 @@ def build_structural(
         if u["unit_type"] == "section":
             sections_by_doc[u["doc_id"]].append(u)
 
-    nodes = _build_nodes(units, masks, scope, run_id, needs_truncation, c)
+    nodes = _build_nodes(units, masks, scope, run_id, count_tokens, count_embed, max_tokens, c)
     node_ids = {n.node_id for n in nodes}
     out_edges = _build_contains(units, edges, node_ids, run_id, c)
     siblings = masked_sibling_edge_ids(units, edges, masks) - masked_ids
@@ -126,7 +131,9 @@ def _build_nodes(
     masks: list[dict],
     scope: set[str],
     run_id: str,
-    needs_truncation: Callable[[str], bool],
+    count_tokens: Callable[[str], int],
+    count_embed: Callable[[str], int],
+    max_tokens: int,
     c: Counter[str],
 ) -> list[Node]:
     """Document and Section nodes of the in-scope documents; masked links are removed from the text first."""
@@ -141,6 +148,8 @@ def _build_nodes(
         text = masked.get(u["unit_id"], u["text"])
         changed = u["unit_id"] in masked
         c["nodes_text_masked"] += changed
+        is_section = u["unit_type"] == "section"
+        n_embed = count_embed(text) if is_section else None
         nodes.append(
             Node(
                 node_id=u["unit_id"],
@@ -150,8 +159,9 @@ def _build_nodes(
                 order=u["order"],
                 text=None if u["unit_type"] == "document" else text,  # decision 73: no page text
                 content_hash=sha256_text(text) if changed else u["content_hash"],
-                n_tokens=u["n_tokens"],
-                truncated_for_embedding=needs_truncation(text) if u["unit_type"] == "section" else False,
+                n_tokens=count_tokens(text),
+                n_tokens_embed=n_embed,
+                truncated_for_embedding=n_embed is not None and n_embed > max_tokens,
                 parent_id=u.get("parent_id"),
                 run_id=run_id,
             )
@@ -353,6 +363,7 @@ def build_passage_layer(
     masks: list[dict],
     count_embed: Callable[[str], int],
     count_tokens: Callable[[str], int],
+    offsets: Callable[[str], list[tuple[int, int]]],
     pcfg: PassageConfig,
     max_tokens: int,
     run_id: str,
@@ -365,7 +376,7 @@ def build_passage_layer(
     passages: list[Passage] = []
     for n in sections:
         sec = {"node_id": n.node_id, "doc_id": n.doc_id, "heading_path": n.heading_path}
-        passages += build_passages(sec, blocks[n.node_id], count_embed, count_tokens, pcfg, max_tokens, run_id)
+        passages += build_passages(sec, blocks[n.node_id], count_embed, count_tokens, offsets, pcfg, max_tokens, run_id)
     return passages, passage_edges(passages, run_id)
 
 
@@ -551,25 +562,35 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
             return old
 
     corpus = load_corpus(cfg)
-    from depgraph.shared.embedding import embedding_token_count
+    from depgraph.shared.embedding import embedding_token_count, embedding_token_offsets
 
-    def needs_truncation(text: str) -> bool:
-        return embedding_token_count(cfg.embedding, text) > cfg.embedding.max_tokens
+    def count_tokens(text: str) -> int:
+        return embedding_token_count(cfg.embedding, text, raw=True)
 
-    res = build_structural(corpus.units, corpus.edges, corpus.masks, corpus.scope_docs, cfg.run_id, needs_truncation)
+    def count_embed(text: str) -> int:
+        return embedding_token_count(cfg.embedding, text)
+
+    res = build_structural(
+        corpus.units,
+        corpus.edges,
+        corpus.masks,
+        corpus.scope_docs,
+        cfg.run_id,
+        count_tokens,
+        count_embed,
+        cfg.embedding.max_tokens,
+    )
     checks = validate_graph(res.nodes, res.edges, corpus.masks)
     passages: list[Passage] = []
     p_edges: list[Edge] = []
     if cfg.passage.enabled:
-        from depgraph.shared.ingest import token_counter
-
-        tokenizer = read_manifest(cfg)["dataset"]["spec"].get("tokenizer", "o200k_base")
         passages, p_edges = build_passage_layer(
             corpus.units,
             res.nodes,
             corpus.masks,
-            lambda text: embedding_token_count(cfg.embedding, text),
-            token_counter(tokenizer),
+            count_embed,
+            count_tokens,
+            lambda text: embedding_token_offsets(cfg.embedding, text),
             cfg.passage,
             cfg.passage_max_tokens,
             cfg.run_id,
