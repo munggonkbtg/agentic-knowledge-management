@@ -574,6 +574,22 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
       so no query piece is truncated. No Thai word segmenter (PyThaiNLP): token boundaries were enough.
     - A literal special-token string in content (`<|endoftext|>`) counts as that special token, which is what the
       model sees. LLM token usage stays as the server reports it; there is no LLM tokenizer.
+    - `n_tokens` in runs built before `g1-v8` (and in Neo4j loads of those runs) is tiktoken `o200k_base`; it is not
+      comparable with the embedding-tokenizer counts of later runs.
+87. **`embedding.max_tokens` 512 -> 4096: sections are embedded whole** (user, 2026-12-14). Measured with the
+    embedding tokenizer (`n_tokens_embed`, prefix and special tokens included) on the K8s knowledge base (4,158
+    sections): p50 149, p90 510, p99 1,447, p99.5 2,025, max 8,959; over 512: 411 sections (10 %), over 2,048: 20,
+    over 4,096: 3, over 8,192: 1. `data/` (69 pods sections): max 1,115. 4096 is the smallest power of two that leaves
+    only a handful truncated (still listed in G2's `truncated_sections`); the model takes 32k, the model card's
+    examples use 8192. sentence-transformers sorts texts by length, so only the long sections' batches cost more;
+    `EMBEDDING_BATCH_SIZE` is the lever on out-of-memory. Changed in `run`, `data`, `dev*` configs only:
+    `exp_impact.yaml` and `exp_upload_modes.yaml` keep 512 so their recorded results (#84) can be rerun as they were.
+    `passage.max_tokens: 512` is now set explicitly, because the passage cap falls back to `embedding.max_tokens`:
+    passages stay as before. Model settings are in the G1 / G2 fingerprints, the embedding cache key and G4's
+    `load_section_embeddings` check, so G1, G2, G4 and G5 rebuild and no 512-token vector is reused. Open, as in
+    #85: `related.thresholds` and `depends.term_match_min_cosine` were calibrated on e5 cosines and should be
+    rechecked on the first full G2 run. Also: a tokenizer that cannot load (offline, no cache) now stops with a
+    `STOP:` setup error (exit 2) instead of a traceback.
 
 ## Observations to carry forward
 

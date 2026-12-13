@@ -105,3 +105,23 @@ def test_a_damaged_row_is_encoded_again(cfg: Config, enc: FakeEncoder, tmp_path:
     db.close()
     _, info = embed_texts(cfg, ["q"], tmp_path)
     assert info["embedded"] == 1 and len(enc.calls) == 2
+
+
+def test_a_tokenizer_that_cannot_load_stops_with_a_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Offline without a cached tokenizer: a STOP setup error (exit code 2), not a traceback (decision 87)."""
+    transformers = pytest.importorskip("transformers")
+    from depgraph.core.errors import SetupError
+
+    def offline(*args: Any, **kwargs: Any) -> None:
+        raise OSError("We couldn't connect to 'https://huggingface.co'\nmore detail")
+
+    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", offline)
+    embedding._tokenizer.cache_clear()
+    try:
+        with pytest.raises(
+            SetupError, match=r"^STOP: cannot load the x/y@r tokenizer \(OSError: We couldn't connect"
+        ) as e:
+            embedding._tokenizer("x/y", "r")
+        assert isinstance(e.value.__cause__, OSError)  # kept for --debug
+    finally:
+        embedding._tokenizer.cache_clear()

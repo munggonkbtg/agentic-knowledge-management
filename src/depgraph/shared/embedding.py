@@ -26,7 +26,7 @@ from typing import Any
 import numpy as np
 
 from depgraph.core.config import Config, EmbeddingConfig
-from depgraph.core.errors import DepgraphError
+from depgraph.core.errors import DepgraphError, SetupError
 from depgraph.core.layout import RunLayout
 
 
@@ -179,7 +179,14 @@ def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
 def _tokenizer(model: str, revision: str | None) -> Any:  # transformers ships no type information
     from transformers import AutoTokenizer  # imported lazily: slow import
 
-    return AutoTokenizer.from_pretrained(model, revision=revision)
+    try:
+        return AutoTokenizer.from_pretrained(model, revision=revision)
+    except (OSError, ValueError) as e:  # offline without a cached copy, unknown model or revision
+        first_line = str(e).partition("\n")[0]
+        raise SetupError(
+            f"STOP: cannot load the {model}@{revision} tokenizer ({type(e).__name__}: {first_line}); "
+            "connect once to download it (~11 MB) or set HF_HOME to a cache that has it"
+        ) from e
 
 
 def embedding_token_count(emb: EmbeddingConfig, text: str, raw: bool = False) -> int:

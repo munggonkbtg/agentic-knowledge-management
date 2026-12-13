@@ -39,7 +39,7 @@ Machine-specific settings, from the repo's `.env` (else the shell), no config ed
 | --- | --- | --- |
 | `EMBEDDING_DEVICE` | `embedding.device` | unset or `auto` = auto (cuda, mps, cpu); `cuda`, `cuda:1`, `mps`, `cpu` |
 | `EMBEDDING_DTYPE` | `embedding.dtype` | `bfloat16` (configs), `float16` (GPUs without bf16, e.g. pre-Ampere), `float32`, `auto` |
-| `EMBEDDING_BATCH_SIZE` | `embedding.batch_size` | lower it on an out-of-memory error |
+| `EMBEDDING_BATCH_SIZE` | `embedding.batch_size` | lower it on an out-of-memory error; sections up to `embedding.max_tokens` (4096, decision 87) make the longest batches the largest |
 | `HF_HOME` | (Hugging Face) | where weights are cached, e.g. a large data disk |
 | `HF_HUB_OFFLINE=1` | (Hugging Face) | no network: download first with `uv run hf download Qwen/Qwen3-Embedding-8B --revision <embedding.revision>` |
 
@@ -186,7 +186,8 @@ Notes:
 - Every token count uses the embedding model's tokenizer (tokenizer files only, no weights; decision 86):
   `n_tokens` is a text alone, `n_tokens_embed` what the model is given (instruction prefix, heading path for
   passages, special tokens). Ingest counts nothing; G1 counts the masked text. Sections longer than
-  `embedding.max_tokens` are counted in G1 stats and listed in G2 stats (`truncated_sections`), with a warning.
+  `embedding.max_tokens` are counted in G1 stats and listed in G2 stats (`truncated_sections`), with a warning. Without the tokenizer (offline, no cache) G0 reports `tokens: null` and G1 stops with a `STOP:` message.
+  `n_tokens` of runs before `g1-v8` is tiktoken `o200k_base`: do not compare it with newer runs.
 - G2 and G4 load the embedding model on the GPU (~16 GB in bf16); if the LLM server shares that GPU, stop it for
   those steps or set `EMBEDDING_DEVICE=cpu`.
 - G3 and G4 stop (exit 3) when parse failures or missing evidence exceed `depends.stop_max_rate` after the first
