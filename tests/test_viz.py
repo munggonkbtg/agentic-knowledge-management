@@ -320,3 +320,43 @@ def test_passage_title_carries_its_order() -> None:
     assert n.title == "psg3 · Using Pods" and n.label == "Passage"
     v = to_node({"node_id": DOC + "@v0002", "node_type": "Version", "heading_path": ["Pods"], "order": 2})
     assert v.title == "v2 · Pods" and v.label == "Version" and v.preview == ""
+
+
+# ---------------------------------------------------------------- transport (db.py)
+
+
+def test_viewer_uses_the_http_query_api_for_an_https_uri(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """An https:// NEO4J_URI goes through depgraph.shared.neo4j_http (database from the URI), not the official
+    driver's preview HTTP mode, which needs aiohttp and cannot resolve the home database."""
+    import httpx
+
+    from depgraph.shared.neo4j_http import HttpDriver
+    from depgraph_viz.db import Database, open_driver
+
+    env = tmp_path / ".env"
+    env.write_text("NEO4J_URI=https://abc.databases.neo4j.io/db/graphs\nNEO4J_USERNAME=u\nNEO4J_PASSWORD=p\n")
+    drv = open_driver(env)
+    assert isinstance(drv, HttpDriver) and drv.endpoint == "https://abc.databases.neo4j.io/db/graphs/query/v2"
+    drv.close()
+
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = __import__("json").loads(request.content)
+        seen.append(body)
+        if "BAD" in body["statement"]:
+            return httpx.Response(400, json={"errors": [{"code": "Neo.ClientError.Statement.SyntaxError"}]})
+        if "DOWN" in body["statement"]:
+            return httpx.Response(401, json={})
+        return httpx.Response(202, json={"data": {"fields": ["run_id", "nodes"], "values": [["r1", 3]]}})
+
+    http = HttpDriver("https://abc.databases.neo4j.io", ("u", "p"), transport=httpx.MockTransport(handler))
+    db = Database(http, database="ignored")
+    assert "DEPGRAPH_VIZ_DATABASE is ignored" in caplog.text
+    assert db.read("MATCH (n) RETURN 1", run_id="r1") == [{"run_id": "r1", "nodes": 3}]
+    assert seen[0]["parameters"] == {"run_id": "r1"}
+    with pytest.raises(QueryFailed):
+        db.read("BAD")
+    with pytest.raises(DatabaseUnavailable):
+        db.read("DOWN")
+    db.close()

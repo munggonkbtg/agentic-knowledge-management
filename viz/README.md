@@ -99,7 +99,7 @@ Neo4j credentials come from the repository's `.env`, the same keys G5 uses (see 
 | `DEPGRAPH_VIZ_HOST` | `127.0.0.1` | bind address |
 | `DEPGRAPH_VIZ_PORT` | `8765` | port (8000 is the LLM server's in `config/*.yaml`) |
 | `DEPGRAPH_VIZ_ENV_FILE` | `.env` | file with the Neo4j credentials |
-| `DEPGRAPH_VIZ_DATABASE` | server default | Neo4j database name |
+| `DEPGRAPH_VIZ_DATABASE` | server default | Neo4j database name (Bolt only; with an `https://` NEO4J_URI the database comes from the URI, `/db/<name>`) |
 | `DEPGRAPH_VIZ_STATIC_DIR` | `web/dist` | built frontend |
 | `DEPGRAPH_VIZ_OVERVIEW_LIMIT` | `300` | node cap of the overview |
 | `DEPGRAPH_VIZ_MAX_NODES` | `2000` | largest `limit` any request may ask for |

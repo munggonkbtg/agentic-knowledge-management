@@ -22,7 +22,7 @@ embedding:
   model: intfloat/multilingual-e5-large
   revision: 3d7cfbdacd47fdda877c5cd8a79fbcc4f2a574f3   # HF main on 2026-12-01
   prefix: "query: "                     # model card: symmetric tasks use "query: "
-  device: cuda
+  device: cpu                          # no GPU on this machine (2026-12-11)
   max_tokens: 512
   batch_size: 8
 
