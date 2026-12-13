@@ -1,0 +1,250 @@
+"""Command line for the impact-finding baselines (experiments/impact/, docs/impact_eval_plan.md, decision 84).
+
+    # BM25 only, on any corpus folder (units.jsonl from `depgraph ingest` or a run's corpus/)
+    uv run python experiments/run_impact.py --corpus output/impact-corpus \
+        --dataset ../kms-dataset/kubernetes --split dev --out experiments/impact/results/<date>
+
+    # every method, on a base run built with G0-G2 (config/exp_impact.yaml): corpus, e5 vectors and edges from it
+    uv run python experiments/run_impact.py --config config/exp_impact.yaml --split dev \
+        --out experiments/impact/results/<date>
+
+    # report.md from a results folder
+    uv run python experiments/run_impact.py report --results experiments/impact/results/<date>
+
+Methods (`--methods`): bm25; e5 (G2's section vectors, the query cut into pieces, best piece wins); rrf (BM25 + e5,
+`--rrf-k`); graph (each `--graph-base` expanded over each edge set of impact.graph.EDGE_SETS, for every value of
+`--seeds`, `--hops` and `--decay`: give several values to tune on dev); dest (as graph, plus the destination page's
+sections as seeds at each `--dest-weight`, combined by each `--combine`; `--seeds 0` = destination seeds only).
+Every method but bm25 needs `--config`.
+
+Writes `<out>/rows.jsonl` (one row per method, query and scorable event) and `<out>/summary.json`.
+Use the dev split to choose methods and settings. Do not run test until the researcher says so.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # experiments/ is not an installed package
+
+from impact.bm25 import BM25  # noqa: E402
+from impact.harness import KnowledgeBase, Method, evaluate, load_cases, memo, summarise_groups  # noqa: E402
+
+ALL_METHODS = ("bm25", "e5", "rrf", "graph", "dest")
+NEED_CONFIG = {"e5", "rrf", "graph", "dest"}
+
+
+def _floats(text: str) -> list[float]:
+    return [float(x) for x in text.split(",") if x.strip()]
+
+
+def _ints(text: str) -> list[int]:
+    return [int(x) for x in text.split(",") if x.strip()]
+
+
+def _names(text: str) -> list[str]:
+    return [x.strip() for x in text.split(",") if x.strip()]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="run_impact")
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--corpus", type=Path, help="folder with units.jsonl (BM25 only)")
+    src.add_argument("--config", type=Path, help="base run config: corpus, embeddings and edges from its output")
+    ap.add_argument(
+        "--dataset",
+        type=Path,
+        help="dataset folder (docs/, eval/incoming_documents/); default with --config: dataset.root",
+    )
+    ap.add_argument("--split", default="dev")
+    ap.add_argument("--kb-prefix", default="kubernetes/docs/", help="prefix of document_path_in_kb")
+    ap.add_argument("--id-prefix", default="content/en/docs/", help="dataset.yaml id_prefix")
+    ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument(
+        "--methods",
+        type=_names,
+        help=f"comma list of {','.join(ALL_METHODS)}; default: bm25 with --corpus, all with --config",
+    )
+    ap.add_argument("--queries", type=_names, default=["full", "diff"])
+    ap.add_argument("--rrf-k", type=int, default=60)
+    ap.add_argument("--graph-base", type=_names, default=["bm25", "e5", "rrf"], help="base methods to expand")
+    ap.add_argument("--edge-sets", type=_names, help="names from impact.graph.EDGE_SETS; default: all")
+    ap.add_argument("--seeds", type=_ints, default=[10], help="seeds per query (comma list = grid)")
+    ap.add_argument("--hops", type=_ints, default=[1, 2])
+    ap.add_argument("--decay", type=_floats, default=[0.5])
+    ap.add_argument("--dest-weight", type=_floats, default=[1.0], help="seed score of destination sections (dest)")
+    ap.add_argument("--combine", type=_names, default=["max"], help="max or sum (dest)")
+    ap.add_argument("--only", type=_names, help="exact method names to keep (settings fixed before a test run)")
+    ap.add_argument("--related-criterion", help="RELATED rule (default: related.load_criterion of the config)")
+    ap.add_argument("--out", type=Path)
+    return ap
+
+
+def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) -> tuple[dict[str, Method], dict]:
+    """Methods by name, and what was used to build them (written into summary.json)."""
+    wanted = a.methods or (list(ALL_METHODS) if a.config else ["bm25"])
+    unknown = set(wanted) - set(ALL_METHODS)
+    if unknown:
+        raise SystemExit(f"unknown methods {sorted(unknown)}; choose from {ALL_METHODS}")
+    if not a.config and NEED_CONFIG & set(wanted):
+        raise SystemExit(f"{sorted(NEED_CONFIG & set(wanted))} need --config (a base run with G2)")
+    info: dict[str, Any] = {}
+    index = BM25(kb.text)
+    base: dict[str, Method] = {"bm25": memo(lambda query, _candidates: index.scores(query))}
+    if not NEED_CONFIG & set(wanted):
+        return {"bm25": base["bm25"]}, info
+
+    from depgraph.core.config import load_config
+    from depgraph.shared.embedding import embed_texts, embedding_token_count, load_section_embeddings
+    from depgraph.shared.related import criteria
+    from impact.embedding import E5Scores, encode_queries
+    from impact.fusion import rrf_method
+    from impact.graph import EDGE_SETS, dest_graph_method, graph_method, impact_adjacency, load_edges
+
+    cfg = load_config(a.config)
+    t0 = time.perf_counter()
+    row_of, matrix = load_section_embeddings(cfg.layout)
+    missing = sorted(set(kb.doc_of) - set(row_of))
+    if missing:
+        raise SystemExit(f"{len(missing)} corpus sections have no G2 vector (e.g. {missing[0]}): rerun g1 and g2")
+    embed_info: dict[str, Any] = {}
+
+    def embed(texts: list[str]) -> Any:
+        vecs, got = embed_texts(cfg, texts)
+        embed_info.update(got)
+        return vecs
+
+    encoded = encode_queries(
+        queries, lambda t: embedding_token_count(cfg.embedding, t), cfg.embedding.max_tokens, embed
+    )
+    info["e5"] = {
+        "model": cfg.embedding.model,
+        "revision": cfg.embedding.revision,
+        "max_tokens": cfg.embedding.max_tokens,
+        "query_pieces": sum(v.shape[0] for v in encoded.values()),
+        "seconds": round(time.perf_counter() - t0, 1),
+        **{k: v for k, v in embed_info.items() if k in ("texts", "cached", "embedded", "device", "encode_seconds")},
+    }
+    base["e5"] = memo(E5Scores(row_of, matrix, encoded))
+    base["rrf"] = memo(rrf_method([base["bm25"], base["e5"]], a.rrf_k))
+    out = {m: base[m] for m in ("bm25", "e5", "rrf") if m in wanted}
+    if not {"graph", "dest"} & set(wanted):
+        return out, info
+
+    rule_name = a.related_criterion or cfg.related.load_criterion
+    rules = criteria(cfg.related.thresholds, cfg.related.top_k)
+    if rule_name not in rules:
+        raise SystemExit(f"RELATED criterion {rule_name!r} is not one of {sorted(rules)}")
+    by_kind, edge_info = load_edges(cfg.layout, rules[rule_name])
+    sets = a.edge_sets or list(EDGE_SETS)
+    skipped = [s for s in sets if not all(by_kind[k] for k in EDGE_SETS[s])]
+    info["graph"] = {
+        "related_criterion": rule_name,
+        **edge_info,
+        "edge_sets_skipped_no_edges": skipped,
+        "seeds": a.seeds,
+        "hops": a.hops,
+        "decay": a.decay,
+        "normalisation": "min-max over candidates",
+        **({"dest_weight": a.dest_weight, "combine": a.combine} if "dest" in wanted else {}),
+    }
+    for set_name in (s for s in sets if s not in skipped):
+        adj = impact_adjacency((e for k in EDGE_SETS[set_name] for e in by_kind[k]), EDGE_SETS[set_name])
+        for b in a.graph_base:
+            for n in a.seeds:
+                for h in a.hops:
+                    for d in a.decay:
+                        if "graph" in wanted and n > 0:
+                            out[f"{b}+{set_name}/n{n}/h{h}/d{d}"] = graph_method(base[b], adj, n, h, d)
+                        if "dest" not in wanted:
+                            continue
+                        for w in a.dest_weight:
+                            for c in a.combine:
+                                out[f"{b}+dest:{set_name}/n{n}/h{h}/d{d}/w{w}/{c}"] = dest_graph_method(
+                                    base[b], adj, kb.doc_of, n, h, d, w, c
+                                )
+    return out, info
+
+
+def run(argv: Sequence[str]) -> int:
+    a = build_parser().parse_args(argv)
+    dataset, corpus = a.dataset, a.corpus
+    if a.config:
+        from depgraph.core.config import load_config
+
+        cfg = load_config(a.config)
+        corpus, dataset = cfg.layout.corpus, dataset or cfg.dataset.root
+    if dataset is None:
+        raise SystemExit("--dataset is required with --corpus")
+    kb, cases = load_cases(
+        corpus, dataset / "eval" / "incoming_documents", a.split, dataset / "docs", a.kb_prefix, a.id_prefix
+    )
+    scorable = [c for c in cases if c.gold]
+    methods, info = build_methods(a, kb, [c.queries[q] for c in scorable for q in a.queries])
+    if a.only:
+        missing = [m for m in a.only if m not in methods]
+        if missing:
+            raise SystemExit(f"--only names not built by these settings: {missing}")
+        methods = {m: methods[m] for m in a.only}
+
+    rows, summary, seconds = [], {}, {}
+    for name, method in methods.items():
+        for query in a.queries:
+            t0 = time.perf_counter()
+            got = evaluate(cases, method, query, kb.doc_of)
+            seconds[f"{name}/{query}"] = round(time.perf_counter() - t0, 2)
+            rows += [{"method": name, "query": query, **r} for r in got]
+            summary[f"{name}/{query}"] = summarise_groups(got, a.seed)
+    report = {
+        "split": a.split,
+        "corpus": str(corpus),
+        "sections": len(kb.doc_of),
+        "events": len(cases),
+        "scorable_events": len(scorable),
+        "events_with_a_diff_query": sum(c.queries["diff"] != c.queries["full"] for c in cases),
+        "methods": info,
+        "seconds": seconds,
+        "summary": summary,
+    }
+    if a.out:
+        a.out.mkdir(parents=True, exist_ok=True)
+        with (a.out / "rows.jsonl").open("w", encoding="utf-8", newline="\n") as f:
+            for r in rows:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        (a.out / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    brief = {k: {m: v["all"].get(m) for m in ("recall@10", "recall@50", "reciprocal_rank")} for k, v in summary.items()}
+    print(json.dumps(brief, indent=1))
+    return 0
+
+
+def report(argv: Sequence[str]) -> int:
+    from impact.report import write_report
+
+    ap = argparse.ArgumentParser(prog="run_impact report")
+    ap.add_argument("--results", type=Path, required=True, help="folder with summary.json and rows.jsonl")
+    ap.add_argument("--worst", type=int, default=10, help="events listed per method")
+    ap.add_argument("--worst-query", default="diff", help="query kind whose misses are listed")
+    a = ap.parse_args(argv)
+    path = write_report(a.results, a.worst, a.worst_query)
+    print(path)
+    return 0
+
+
+COMMANDS: dict[str, Callable[[Sequence[str]], int]] = {"run": run, "report": report}
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] in COMMANDS:
+        return COMMANDS[args[0]](args[1:])
+    return run(args)  # no command: run (the form the plan's commands use)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

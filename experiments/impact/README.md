@@ -1,0 +1,51 @@
+# impact: finding the sections an incoming document affects
+
+Code for [`docs/impact_eval_plan.md`](../../docs/impact_eval_plan.md) (decision 84). The question: given a new
+document and the knowledge base before the upload, which sections of OTHER documents must be flagged, and does
+walking the graph find them better than methods that use no graph? Not installed; nothing in `src/` imports it
+(`tests/test_architecture.py`).
+
+| File | What |
+|---|---|
+| `audit_events.py` | Checks the event data before any method runs; `Event`, `load_events`, `section_of` |
+| `harness.py` | One interface for every method (`Method`), the two queries (`full`, `diff`), ranking, scores, summary, `memo` |
+| `bm25.py` | BM25 over sections, no extra dependency |
+| `embedding.py` | e5 top-k: G2's section vectors, the query cut into heading / token-budget pieces, best piece wins |
+| `fusion.py` | Reciprocal rank fusion (`rrf`, k = 60): BM25 + e5, the strongest baseline without a graph |
+| `graph.py` | Graph expansion from a base method's top n seeds over REFERENCES / RELATED / DEPENDS; `dest`: also from the destination page's sections, `max` or `sum` |
+| `report.py` | `report.md` from a results folder |
+| `../run_impact.py` | Command line (`run`, `report`) |
+
+## Data and rules
+
+- Events: `../kms-dataset/kubernetes/eval/incoming_documents/` (read only). Labels are `must_flag_units` lifted to
+  sections; sections of the destination page are never candidates. Events without labels (additive) are counted,
+  not scored.
+- The whole knowledge base (419 pages, 4,158 sections), not only `concepts/`.
+- **Only the `dev` split** is used to choose methods and settings. `test` was run once (2026-12-11) with settings
+  fixed beforehand (`--only`, plan section 10); a new test run needs settings chosen on dev and fixed first.
+
+## Running it
+
+The base run is `config/exp_impact.yaml` (`exp-impact-01`: scope `**`, no holdout, passages off; see the comments
+there). G2 needs the `embed` extra. `uv sync --extra embed` alone removes the `viz` extra, so sync both:
+
+```powershell
+uv sync --extra embed --extra viz
+uv run depgraph --config config/exp_impact.yaml g0 --no-env
+uv run depgraph --config config/exp_impact.yaml g1
+uv run depgraph --config config/exp_impact.yaml g2
+uv run python experiments/run_impact.py --config config/exp_impact.yaml --split dev --out experiments/impact/results/<date>
+uv run python experiments/run_impact.py report --results experiments/impact/results/<date>
+```
+
+`--corpus <folder>` instead of `--config` runs BM25 alone on any corpus (`depgraph ingest` output). Graph settings
+take comma lists, and every combination is run (a grid for tuning on dev):
+`--graph-base bm25,e5,rrf --edge-sets REFERENCES,RELATED --seeds 5,10,20 --hops 1,2 --decay 0.3,0.5,0.7`.
+`--methods dest` adds the destination page's sections as seeds (`--dest-weight`, `--combine max,sum`, `--seeds 0` for
+destination seeds only). DEPENDS edge sets are skipped until G3 / G4 (LLM) have written their files.
+
+`rows.jsonl` is git-ignored (`*.jsonl`); `summary.json` and `report.md` of a results folder are kept.
+
+Tests: `tests/test_impact_audit.py`, `tests/test_impact_harness.py`, `tests/test_impact_methods.py` (fake vectors,
+no model, no Neo4j).

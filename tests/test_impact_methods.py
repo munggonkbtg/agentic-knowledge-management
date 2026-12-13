@@ -1,0 +1,227 @@
+"""experiments/impact: e5 query pieces and scores, RRF, graph expansion (directions, seeds, decay), edge loading,
+memo and report, on hand-made data. Fake vectors only: no model, no Neo4j."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from depgraph.core.layout import RunLayout
+from depgraph.shared.related import criteria
+from impact.embedding import E5Scores, encode_queries, fit, heading_parts, split_query
+from impact.fusion import rrf, rrf_method
+from impact.graph import dest_graph_method, graph_method, impact_adjacency, load_edges, normalise, propagate
+from impact.harness import memo, summarise_groups
+from impact.report import render
+
+
+def words(text: str) -> int:
+    return len(text.split())
+
+
+# ---------------------------------------------------------------- e5
+
+
+def test_heading_parts_ignore_headings_in_code_fences() -> None:
+    text = "intro\n# A\none\n```\n# not a heading\n```\n## B\ntwo\n"
+    assert heading_parts(text) == ["intro", "# A\none\n```\n# not a heading\n```", "## B\ntwo"]
+    assert heading_parts("# only\n") == ["# only"]
+    assert heading_parts("  \n") == []
+
+
+def test_fit_cuts_at_the_coarsest_separator_and_packs() -> None:
+    assert fit("a b c", words, 5) == ["a b c"]
+    assert fit("a b\n\nc d\n\ne f", words, 4) == ["a b\n\nc d", "e f"]
+    assert fit("a b c d e", words, 2) == ["a b", "c d", "e"]  # no paragraph or line: cut at spaces
+    assert fit("longword", lambda t: 99, 2) == ["longword"]  # nothing to cut: e5 truncates
+    pieces = split_query("# H\n" + " ".join(["w"] * 9), words, 4)
+    assert all(words(p) <= 4 for p in pieces) and " ".join(pieces).split() == ["#", "H", *["w"] * 9]
+
+
+def test_e5_scores_take_the_best_piece_and_embed_once() -> None:
+    vec = {"# A\nalpha": [1.0, 0.0], "# B\nbeta": [0.0, 1.0], "gamma": [1.0, 1.0]}
+    calls: list[list[str]] = []
+
+    def embed(texts: list[str]) -> np.ndarray:
+        calls.append(texts)
+        return np.array([vec[t] for t in texts])
+
+    enc = encode_queries(["# A\nalpha\n# B\nbeta", "gamma", "gamma", ""], words, 50, embed)
+    assert len(calls) == 1 and sorted(calls[0]) == sorted(vec)
+    assert enc["# A\nalpha\n# B\nbeta"].shape == (2, 2) and enc[""].shape[0] == 0
+    assert np.allclose(np.linalg.norm(enc["gamma"], axis=1), 1.0)
+    rows = {"s1": 0, "s2": 1, "s3": 2}
+    matrix = np.array([[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]])
+    method = E5Scores(rows, matrix, enc)
+    got = method("# A\nalpha\n# B\nbeta", ["s1", "s2", "s3", "unknown"])
+    assert got == pytest.approx({"s1": 1.0, "s2": 1.0, "s3": 0.0})  # s3: best of -1 (A) and 0 (B)
+    assert method("", ["s1"]) == {}
+    with pytest.raises(KeyError):
+        method("never encoded", ["s1"])
+
+
+# ---------------------------------------------------------------- fusion and memo
+
+
+def test_rrf() -> None:
+    got = rrf([["a", "b"], ["b", "c"]], k=1)
+    assert got == pytest.approx({"a": 1 / 2, "b": 1 / 3 + 1 / 2, "c": 1 / 3})
+    m1 = lambda q, c: {"a": 2.0, "b": 1.0}  # noqa: E731
+    m2 = lambda q, c: {"b": 5.0, "zz": 9.0}  # noqa: E731  (zz is not a candidate: not ranked)
+    assert rrf_method([m1, m2], k=1)("q", ["a", "b"]) == pytest.approx({"a": 1 / 2, "b": 1 / 3 + 1 / 2})
+
+
+def test_memo_calls_the_method_once_per_query_and_candidates() -> None:
+    calls = []
+
+    def method(q: str, c: Any) -> dict[str, float]:
+        calls.append(q)
+        return {"a": 1.0}
+
+    m = memo(method)
+    assert m("q", ["a"]) == m("q", ("a",)) == {"a": 1.0}
+    m("q", ["a", "b"])
+    assert calls == ["q", "q"]
+
+
+# ---------------------------------------------------------------- graph
+
+
+def _edge(kind: str, a: str, b: str, **attrs: Any) -> dict[str, Any]:
+    return {"edge_type": kind, "source": a, "target": b, "attrs": attrs}
+
+
+def test_impact_adjacency_walks_references_and_depends_backwards_and_related_both_ways() -> None:
+    edges = [
+        _edge("REFERENCES", "linker", "page"),  # linker links to page: page changes -> linker
+        _edge("DEPENDS", "user", "page"),  # user depends on page: page changes -> user
+        _edge("RELATED", "page", "twin"),
+        _edge("CONTAINS", "doc", "page"),
+        _edge("REFERENCES", "page", "page"),
+    ]
+    adj = impact_adjacency(edges, ("REFERENCES", "DEPENDS", "RELATED"))
+    assert adj["page"] == {"linker", "user", "twin"}
+    assert adj["twin"] == {"page"}
+    assert "linker" not in adj and "user" not in adj  # never forwards
+    assert impact_adjacency(edges, ("REFERENCES",)) == {"page": frozenset({"linker"})}
+
+
+def test_normalise() -> None:
+    assert normalise({"a": 3.0, "b": 1.0}, ["a", "b", "c"]) == {"a": 1.0, "b": 1 / 3}  # c unscored = 0
+    assert normalise({"a": 2.0, "b": 2.0}, ["a", "b"]) == {"a": 1.0, "b": 1.0}
+    assert normalise({"x": 5.0}, []) == {}
+
+
+def test_propagate_seeds_hops_decay_and_own_score() -> None:
+    adj = {"s1": frozenset({"n1"}), "n1": frozenset({"n2"}), "s2": frozenset({"n1", "low"})}
+    base = {"s1": 4.0, "s2": 2.0, "low": 1.0}
+    cands = ["s1", "s2", "low", "n1", "n2", "z"]  # z: min, unscored
+    one = propagate(base, cands, adj, seeds=1, hops=1, decay=0.5)
+    assert one == pytest.approx({"s1": 1.0, "s2": 0.5, "low": 0.25, "n1": 0.5})  # only s1 seeds
+    two = propagate(base, cands, adj, seeds=2, hops=2, decay=0.5)
+    assert two["n1"] == pytest.approx(0.5)  # best path: from s1
+    assert two["n2"] == pytest.approx(0.25)  # s1 -> n1 -> n2
+    assert two["low"] == pytest.approx(0.25)  # own 0.25 vs 0.5 * 0.5 from s2: equal, kept
+    assert propagate(base, cands, adj, seeds=2, hops=0, decay=0.5) == normalise(base, cands)
+    method = graph_method(lambda q, c: base, adj, 1, 1, 0.5)
+    assert method("q", cands) == one
+
+
+def test_propagate_extra_seeds_and_sum() -> None:
+    adj = {"dest#1": frozenset({"linker"}), "s1": frozenset({"n1"})}
+    base = {"s1": 4.0, "linker": 1.0, "n1": 2.0}
+    cands = ["s1", "linker", "n1", "z"]
+    got = propagate(base, cands, adj, seeds=0, hops=1, decay=0.8, extra_seeds={"dest#1": 1.0})
+    assert got == pytest.approx({"s1": 1.0, "linker": 0.8, "n1": 0.5})  # only dest seeds; linker raised
+    summed = propagate(base, cands, adj, seeds=1, hops=1, decay=0.8, extra_seeds={"dest#1": 1.0}, combine="sum")
+    assert summed == pytest.approx({"s1": 1.0, "linker": 0.25 + 0.8, "n1": 0.5 + 0.8})
+    with pytest.raises(ValueError):
+        propagate(base, cands, adj, 1, 1, 0.5, combine="mean")
+
+
+def test_dest_seeds_are_the_sections_that_are_not_candidates() -> None:
+    adj = impact_adjacency([_edge("REFERENCES", "other#a", "dest#1")], ("REFERENCES",))
+    sections = ["dest#1", "dest#2", "other#a", "other#b"]
+    base = lambda q, c: {"other#b": 1.0}  # noqa: E731
+    method = dest_graph_method(base, adj, sections, seeds=0, hops=1, decay=0.5, weight=1.0, combine="max")
+    assert method("q", ["other#a", "other#b"]) == {"other#b": 1.0, "other#a": 0.5}  # links to the replaced page
+    assert method("q", sections) == {"other#b": 1.0}  # a new page: no destination sections, base unchanged
+
+
+def test_load_edges_filters_related_and_skips_missing_depends(tmp_path: Path) -> None:
+    lay = RunLayout(tmp_path)
+
+    def write(path: Path, rows: list[dict[str, Any]]) -> None:
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    write(lay.edges_structural, [_edge("CONTAINS", "d", "a"), _edge("REFERENCES", "a", "b")])
+    write(
+        lay.edges_related,
+        [
+            _edge("RELATED", "a", "c", cosine=0.8, rank_source=3, rank_target=None),
+            _edge("RELATED", "a", "d", cosine=0.8, rank_source=9, rank_target=None),
+        ],
+    )
+    rule = criteria([0.95], [5])["top_k:5"]
+    by_kind, info = load_edges(lay, rule)
+    assert [e["target"] for e in by_kind["RELATED"]] == ["c"]
+    assert info["edges"] == {"REFERENCES": 1, "RELATED": 1, "DEPENDS": 0}
+    assert info["files"]["edges_depends_within.jsonl"] is None
+    write(lay.edges_depends_cross, [_edge("DEPENDS", "x", "b")])
+    assert len(load_edges(lay, rule)[0]["DEPENDS"]) == 1
+    lay.edges_related.unlink()
+    with pytest.raises(FileNotFoundError):
+        load_edges(lay, rule)
+
+
+# ---------------------------------------------------------------- report
+
+
+def _row(method: str, event: str, recall: float) -> dict[str, Any]:
+    r: dict[str, Any] = {
+        "method": method,
+        "query": "diff",
+        "event_id": event,
+        "source": "synthetic",
+        "upload_as": "new_knowledge",
+        "classification": "conflicting",
+        "label_quality": "gold",
+        "gold_sections": 2,
+        "gold_docs": 1,
+        "ranked": 5,
+        "reciprocal_rank": recall,
+        "rank_all_found": None,
+        "top": ["x#1", "x#2", "x#3"],
+        "gold_ranks": {"g#1": 1 if recall else None, "g#2": None},
+        "fact": "A is B [B -> C]",
+    }
+    for k in (5, 10, 20, 50):
+        r |= {f"recall@{k}": recall, f"precision@{k}": recall / k, f"doc_recall@{k}": recall}
+    return r
+
+
+def test_report_lists_tables_and_the_worst_events() -> None:
+    rows = [_row("bm25", "e1", 0.5), _row("bm25", "e2", 0.0), _row("bm25+RELATED/n10/h1/d0.5", "e1", 1.0)]
+    summary = {
+        f"{m}/diff": summarise_groups([r for r in rows if r["method"] == m])
+        for m in ("bm25", "bm25+RELATED/n10/h1/d0.5")
+    }
+    report = {
+        "split": "dev",
+        "sections": 9,
+        "events": 3,
+        "scorable_events": 2,
+        "events_with_a_diff_query": 1,
+        "methods": {},
+        "summary": summary,
+    }
+    text = render(report, rows, worst=1, query="diff")
+    assert "| bm25/diff | 2 | 0.250 (" in text
+    assert "### bm25 / diff" in text and "### bm25+RELATED/n10/h1/d0.5 / diff" in text
+    worst = text.split("### bm25 / diff")[1].split("###")[0]
+    assert "**e2**" in worst and "**e1**" not in worst  # worst=1: only the lowest recall
+    assert "fact: A is B [B -> C]" in worst and "`g#1` (rank none)" in worst

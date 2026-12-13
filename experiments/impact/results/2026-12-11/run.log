@@ -1,0 +1,219 @@
+[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (682 > 512). Running this sequence through the model will result in indexing errors
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]Loading weights:   3%|3         | 12/391 [00:00<00:03, 112.36it/s]Loading weights:   6%|6         | 24/391 [00:00<00:04, 83.44it/s] Loading weights:  12%|#1        | 45/391 [00:00<00:03, 110.05it/s]Loading weights:  15%|#4        | 57/391 [00:00<00:03, 98.56it/s] Loading weights:  17%|#7        | 68/391 [00:00<00:03, 88.76it/s]Loading weights:  21%|##        | 81/391 [00:00<00:03, 95.69it/s]Loading weights:  23%|##3       | 91/391 [00:01<00:03, 79.70it/s]Loading weights:  26%|##5       | 100/391 [00:01<00:04, 67.40it/s]Loading weights:  28%|##7       | 108/391 [00:01<00:05, 54.48it/s]Loading weights:  32%|###2      | 127/391 [00:01<00:03, 78.94it/s]Loading weights:  35%|###5      | 137/391 [00:01<00:03, 82.04it/s]Loading weights: 100%|##########| 391/391 [00:01<00:00, 230.52it/s]
+{
+ "bm25/full": {
+  "recall@10": 0.509,
+  "recall@50": 0.8019,
+  "reciprocal_rank": 0.5025
+ },
+ "bm25/diff": {
+  "recall@10": 0.6111,
+  "recall@50": 0.8714,
+  "reciprocal_rank": 0.5908
+ },
+ "e5/full": {
+  "recall@10": 0.4466,
+  "recall@50": 0.68,
+  "reciprocal_rank": 0.4022
+ },
+ "e5/diff": {
+  "recall@10": 0.5273,
+  "recall@50": 0.7231,
+  "reciprocal_rank": 0.4572
+ },
+ "rrf/full": {
+  "recall@10": 0.6035,
+  "recall@50": 0.848,
+  "reciprocal_rank": 0.5273
+ },
+ "rrf/diff": {
+  "recall@10": 0.6407,
+  "recall@50": 0.9175,
+  "reciprocal_rank": 0.6053
+ },
+ "bm25+REFERENCES/n10/h1/d0.5/full": {
+  "recall@10": 0.509,
+  "recall@50": 0.8019,
+  "reciprocal_rank": 0.5025
+ },
+ "bm25+REFERENCES/n10/h1/d0.5/diff": {
+  "recall@10": 0.6111,
+  "recall@50": 0.8714,
+  "reciprocal_rank": 0.5908
+ },
+ "bm25+REFERENCES/n10/h2/d0.5/full": {
+  "recall@10": 0.509,
+  "recall@50": 0.8019,
+  "reciprocal_rank": 0.5025
+ },
+ "bm25+REFERENCES/n10/h2/d0.5/diff": {
+  "recall@10": 0.6111,
+  "recall@50": 0.8714,
+  "reciprocal_rank": 0.5908
+ },
+ "e5+REFERENCES/n10/h1/d0.5/full": {
+  "recall@10": 0.4466,
+  "recall@50": 0.68,
+  "reciprocal_rank": 0.4022
+ },
+ "e5+REFERENCES/n10/h1/d0.5/diff": {
+  "recall@10": 0.5273,
+  "recall@50": 0.7231,
+  "reciprocal_rank": 0.4572
+ },
+ "e5+REFERENCES/n10/h2/d0.5/full": {
+  "recall@10": 0.4466,
+  "recall@50": 0.68,
+  "reciprocal_rank": 0.4022
+ },
+ "e5+REFERENCES/n10/h2/d0.5/diff": {
+  "recall@10": 0.5273,
+  "recall@50": 0.7231,
+  "reciprocal_rank": 0.4572
+ },
+ "rrf+REFERENCES/n10/h1/d0.5/full": {
+  "recall@10": 0.6035,
+  "recall@50": 0.8552,
+  "reciprocal_rank": 0.5274
+ },
+ "rrf+REFERENCES/n10/h1/d0.5/diff": {
+  "recall@10": 0.6407,
+  "recall@50": 0.9139,
+  "reciprocal_rank": 0.6053
+ },
+ "rrf+REFERENCES/n10/h2/d0.5/full": {
+  "recall@10": 0.6035,
+  "recall@50": 0.8552,
+  "reciprocal_rank": 0.5274
+ },
+ "rrf+REFERENCES/n10/h2/d0.5/diff": {
+  "recall@10": 0.6407,
+  "recall@50": 0.9139,
+  "reciprocal_rank": 0.6053
+ },
+ "bm25+RELATED/n10/h1/d0.5/full": {
+  "recall@10": 0.509,
+  "recall@50": 0.8055,
+  "reciprocal_rank": 0.5025
+ },
+ "bm25+RELATED/n10/h1/d0.5/diff": {
+  "recall@10": 0.6111,
+  "recall@50": 0.8642,
+  "reciprocal_rank": 0.5908
+ },
+ "bm25+RELATED/n10/h2/d0.5/full": {
+  "recall@10": 0.509,
+  "recall@50": 0.8055,
+  "reciprocal_rank": 0.5025
+ },
+ "bm25+RELATED/n10/h2/d0.5/diff": {
+  "recall@10": 0.6111,
+  "recall@50": 0.8642,
+  "reciprocal_rank": 0.5908
+ },
+ "e5+RELATED/n10/h1/d0.5/full": {
+  "recall@10": 0.4466,
+  "recall@50": 0.68,
+  "reciprocal_rank": 0.4022
+ },
+ "e5+RELATED/n10/h1/d0.5/diff": {
+  "recall@10": 0.5273,
+  "recall@50": 0.7231,
+  "reciprocal_rank": 0.4572
+ },
+ "e5+RELATED/n10/h2/d0.5/full": {
+  "recall@10": 0.4466,
+  "recall@50": 0.68,
+  "reciprocal_rank": 0.4022
+ },
+ "e5+RELATED/n10/h2/d0.5/diff": {
+  "recall@10": 0.5273,
+  "recall@50": 0.7231,
+  "reciprocal_rank": 0.4572
+ },
+ "rrf+RELATED/n10/h1/d0.5/full": {
+  "recall@10": 0.6035,
+  "recall@50": 0.8422,
+  "reciprocal_rank": 0.5273
+ },
+ "rrf+RELATED/n10/h1/d0.5/diff": {
+  "recall@10": 0.6407,
+  "recall@50": 0.9112,
+  "reciprocal_rank": 0.6053
+ },
+ "rrf+RELATED/n10/h2/d0.5/full": {
+  "recall@10": 0.6035,
+  "recall@50": 0.8422,
+  "reciprocal_rank": 0.5273
+ },
+ "rrf+RELATED/n10/h2/d0.5/diff": {
+  "recall@10": 0.6407,
+  "recall@50": 0.9112,
+  "reciprocal_rank": 0.6053
+ },
+ "bm25+REFERENCES+RELATED/n10/h1/d0.5/full": {
+  "recall@10": 0.509,
+  "recall@50": 0.8055,
+  "reciprocal_rank": 0.5025
+ },
+ "bm25+REFERENCES+RELATED/n10/h1/d0.5/diff": {
+  "recall@10": 0.6111,
+  "recall@50": 0.8642,
+  "reciprocal_rank": 0.5908
+ },
+ "bm25+REFERENCES+RELATED/n10/h2/d0.5/full": {
+  "recall@10": 0.509,
+  "recall@50": 0.8055,
+  "reciprocal_rank": 0.5025
+ },
+ "bm25+REFERENCES+RELATED/n10/h2/d0.5/diff": {
+  "recall@10": 0.6111,
+  "recall@50": 0.8642,
+  "reciprocal_rank": 0.5908
+ },
+ "e5+REFERENCES+RELATED/n10/h1/d0.5/full": {
+  "recall@10": 0.4466,
+  "recall@50": 0.68,
+  "reciprocal_rank": 0.4022
+ },
+ "e5+REFERENCES+RELATED/n10/h1/d0.5/diff": {
+  "recall@10": 0.5273,
+  "recall@50": 0.7231,
+  "reciprocal_rank": 0.4572
+ },
+ "e5+REFERENCES+RELATED/n10/h2/d0.5/full": {
+  "recall@10": 0.4466,
+  "recall@50": 0.68,
+  "reciprocal_rank": 0.4022
+ },
+ "e5+REFERENCES+RELATED/n10/h2/d0.5/diff": {
+  "recall@10": 0.5273,
+  "recall@50": 0.7231,
+  "reciprocal_rank": 0.4572
+ },
+ "rrf+REFERENCES+RELATED/n10/h1/d0.5/full": {
+  "recall@10": 0.6035,
+  "recall@50": 0.8422,
+  "reciprocal_rank": 0.5273
+ },
+ "rrf+REFERENCES+RELATED/n10/h1/d0.5/diff": {
+  "recall@10": 0.6407,
+  "recall@50": 0.9112,
+  "reciprocal_rank": 0.6053
+ },
+ "rrf+REFERENCES+RELATED/n10/h2/d0.5/full": {
+  "recall@10": 0.6035,
+  "recall@50": 0.8422,
+  "reciprocal_rank": 0.5273
+ },
+ "rrf+REFERENCES+RELATED/n10/h2/d0.5/diff": {
+  "recall@10": 0.6407,
+  "recall@50": 0.9112,
+  "reciprocal_rank": 0.6053
+ }
+}
+
+real	15m39.701s
+user	0m0.000s
+sys	0m0.061s

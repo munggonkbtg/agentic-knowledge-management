@@ -503,6 +503,33 @@ open question in its section 8 (2026-12-09).
     The base is `concepts/**` as in `run-concepts-01`: 28 dev events (20 new, 8 updates). Which machine runs it is
     decided before the run.
 
+## Impact finding (2026-12-11)
+
+Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
+
+84. **How impact finding is measured** (designer, 2026-12-11; to be confirmed by the researcher, plan section 6).
+    Task: an incoming document and the knowledge base before the upload -> sections of OTHER documents, ranked.
+    Labels: `must_flag_units` lifted to their sections; sections of the destination page are never candidates;
+    events without labels (32 additive, 5 git on dev) are counted, not scored. The whole knowledge base (419 pages,
+    4,158 sections), not `concepts/`, because most labels of `concepts/` events lie outside it. Scores per event:
+    recall@k, precision@k, doc_recall@k (k = 5, 10, 20, 50), reciprocal rank; means over events with a 95 %
+    bootstrap interval (seed 13), split into all, human-checked and event type. Only `dev` chooses methods and
+    settings; `test` is not run until the researcher says so. Base run `exp-impact-01`
+    (`config/exp_impact.yaml`): scope `**`, no holdout, passages off (4 sections of `tasks/` fail G1's passage
+    coverage check on Hugo shortcodes; passages are not used here, and the fix is a stage change left for later).
+    Methods: BM25; e5 with G2's section vectors and the query cut into heading / 512-token pieces (best piece);
+    RRF of the two (k = 60); graph expansion from a base method's top n over REFERENCES (walked backwards), RELATED
+    (`top_k:5`, both ways) and DEPENDS (backwards, once G3 / G4 exist), base scores min-max normalised over the
+    candidates so `decay` means the same for every base.
+    First dev result (2026-12-11, `impact_eval_plan.md` section 8): RRF / diff recall@10 0.641 is the strongest
+    baseline; no graph variant on the pre-upload graph beats it (best equal; high decay with RELATED hurts).
+    Seeding also from the destination page (researcher's choice, 2026-12-11; method `dest`, plan section 9) and a
+    `sum` combination next to the plan's `max`: best dev recall@10 0.667 (rrf + RELATED, 5 seeds, 2 hops, sum),
+    +0.026 paired over rrf; chosen from 288 settings on dev, so to be confirmed on test with the settings fixed first.
+    Test run (researcher's go-ahead, 2026-12-11; settings fixed in plan section 10 before the run, run once): rrf /
+    diff recall@10 0.739; the fixed graph method 0.744, paired +0.005 (-0.013..+0.024), not a difference. The dev gain
+    did not replicate; on this data the pre-upload graph does not beat RRF(BM25, e5). `test` is not used to tune.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

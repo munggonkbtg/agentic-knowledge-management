@@ -1,0 +1,228 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+C:\Users\Natthaphong.pim\Desktop\master\agentic-knowledge-management\.venv\Lib\site-packages\huggingface_hub\file_download.py:150: UserWarning: `huggingface_hub` cache-system uses symlinks by default to efficiently store duplicated files but your machine does not support them in C:\Users\Natthaphong.pim\.cache\huggingface\hub\models--intfloat--multilingual-e5-large. Caching files will still work but in a degraded version that might require more space on your disk. This warning can be disabled by setting the `HF_HUB_DISABLE_SYMLINKS_WARNING` environment variable. For more details, see https://huggingface.co/docs/huggingface_hub/how-to-cache#limitations.
+To support symlinks on Windows, you either need to activate Developer Mode or to run Python as an administrator. In order to activate developer mode, see this article: https://docs.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development
+  warnings.warn(message)
+C:\Users\Natthaphong.pim\Desktop\master\agentic-knowledge-management\.venv\Lib\site-packages\huggingface_hub\file_download.py:150: UserWarning: `huggingface_hub` cache-system uses symlinks by default to efficiently store duplicated files but your machine does not support them in C:\Users\Natthaphong.pim\.cache\huggingface\hub. Caching files will still work but in a degraded version that might require more space on your disk. This warning can be disabled by setting the `HF_HUB_DISABLE_SYMLINKS_WARNING` environment variable. For more details, see https://huggingface.co/docs/huggingface_hub/how-to-cache#limitations.
+To support symlinks on Windows, you either need to activate Developer Mode or to run Python as an administrator. In order to activate developer mode, see this article: https://docs.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development
+  warnings.warn(message)
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]Loading weights:   4%|▍         | 17/391 [00:00<00:02, 155.79it/s]Loading weights:   8%|▊         | 33/391 [00:00<00:04, 83.18it/s] Loading weights:  11%|█▏        | 44/391 [00:00<00:03, 87.98it/s]Loading weights:  14%|█▍        | 54/391 [00:00<00:05, 61.74it/s]Loading weights:  16%|█▌        | 62/391 [00:00<00:05, 61.86it/s]Loading weights:  18%|█▊        | 70/391 [00:01<00:05, 59.99it/s]Loading weights:  20%|██        | 79/391 [00:01<00:04, 63.62it/s]Loading weights:  22%|██▏       | 86/391 [00:01<00:06, 47.13it/s]Loading weights:  24%|██▎       | 92/391 [00:01<00:07, 40.80it/s]Loading weights:  25%|██▌       | 99/391 [00:01<00:06, 42.50it/s]Loading weights: 100%|██████████| 391/391 [00:01<00:00, 215.43it/s]
+{
+  "stage": "G2",
+  "run_id": "exp-impact-01",
+  "created_at": "2026-12-11T05:08:27+00:00",
+  "fingerprint": "55442076272d6b8ef96ad196c9c362062c60739285268d8d3163c6b329b9177f",
+  "measured": "all values are counted from the data; nothing is estimated",
+  "embedding": {
+    "model": "intfloat/multilingual-e5-large",
+    "revision": "3d7cfbdacd47fdda877c5cd8a79fbcc4f2a574f3",
+    "prefix": "query: ",
+    "max_tokens": 512,
+    "device": "cpu",
+    "load_seconds": 541.76,
+    "encode_seconds": 4223.45,
+    "max_seq_length": 512,
+    "dim": 1024,
+    "torch": "2.14.1+cu126",
+    "texts": 4158,
+    "cached": 0,
+    "embedded": 4158
+  },
+  "sections": 4158,
+  "sections_truncated_for_embedding": 513,
+  "pairs_total": 8642403,
+  "cosine_all_pairs": {
+    "quantiles": {
+      "min": 0.6832,
+      "p10": 0.7989,
+      "p25": 0.8225,
+      "p50": 0.8471,
+      "p75": 0.8696,
+      "p90": 0.8866,
+      "p99": 0.9113,
+      "max": 1.0
+    },
+    "mean": 0.8449,
+    "histogram": {
+      "[0.65,0.70)": 29,
+      "[0.70,0.75)": 26501,
+      "[0.75,0.80)": 882699,
+      "[0.80,0.85)": 3702320,
+      "[0.85,0.90)": 3745802,
+      "[0.90,0.95)": 280848,
+      "[0.95,1.00)": 4012
+    },
+    "pairs_at_or_above_0.99": 1700
+  },
+  "kept_rule": "cosine >= 0.90 or top_k <= 10",
+  "criteria": {
+    "cosine:0.90": {
+      "edges": 285052,
+      "cross_document": 272816,
+      "within_document": 12236,
+      "edges_per_node_mean": 137.11,
+      "degree": {
+        "n": 4158,
+        "min": 0,
+        "p10": 1.0,
+        "p25": 7.0,
+        "p50": 44.0,
+        "p75": 189.0,
+        "p90": 434.3,
+        "p99": 874.4,
+        "max": 1161,
+        "mean": 137.1
+      },
+      "nodes_without_edge": 244
+    },
+    "cosine:0.92": {
+      "edges": 33948,
+      "cross_document": 28478,
+      "within_document": 5470,
+      "edges_per_node_mean": 16.329,
+      "degree": {
+        "n": 4158,
+        "min": 0,
+        "p10": 0.0,
+        "p25": 1.0,
+        "p50": 5.0,
+        "p75": 18.0,
+        "p90": 48.0,
+        "p99": 141.4,
+        "max": 248,
+        "mean": 16.3
+      },
+      "nodes_without_edge": 780
+    },
+    "cosine:0.94": {
+      "edges": 6924,
+      "cross_document": 4982,
+      "within_document": 1942,
+      "edges_per_node_mean": 3.33,
+      "degree": {
+        "n": 4158,
+        "min": 0,
+        "p10": 0.0,
+        "p25": 0.0,
+        "p50": 1.0,
+        "p75": 2.0,
+        "p90": 7.0,
+        "p99": 66.0,
+        "max": 67,
+        "mean": 3.3
+      },
+      "nodes_without_edge": 1937
+    },
+    "cosine:0.96": {
+      "edges": 3179,
+      "cross_document": 2409,
+      "within_document": 770,
+      "edges_per_node_mean": 1.529,
+      "degree": {
+        "n": 4158,
+        "min": 0,
+        "p10": 0.0,
+        "p25": 0.0,
+        "p50": 0.0,
+        "p75": 0.0,
+        "p90": 2.0,
+        "p99": 58.0,
+        "max": 60,
+        "mean": 1.5
+      },
+      "nodes_without_edge": 3188
+    },
+    "top_k:5": {
+      "edges": 15996,
+      "cross_document": 10751,
+      "within_document": 5245,
+      "edges_per_node_mean": 7.694,
+      "degree": {
+        "n": 4158,
+        "min": 5,
+        "p10": 5.0,
+        "p25": 5.0,
+        "p50": 6.0,
+        "p75": 9.0,
+        "p90": 12.0,
+        "p99": 22.0,
+        "max": 53,
+        "mean": 7.7
+      },
+      "nodes_without_edge": 0
+    },
+    "mutual_top_k:5": {
+      "edges": 4794,
+      "cross_document": 2570,
+      "within_document": 2224,
+      "edges_per_node_mean": 2.306,
+      "degree": {
+        "n": 4158,
+        "min": 0,
+        "p10": 0.0,
+        "p25": 1.0,
+        "p50": 2.0,
+        "p75": 4.0,
+        "p90": 5.0,
+        "p99": 5.0,
+        "max": 5,
+        "mean": 2.3
+      },
+      "nodes_without_edge": 699
+    },
+    "top_k:10": {
+      "edges": 32230,
+      "cross_document": 24161,
+      "within_document": 8069,
+      "edges_per_node_mean": 15.503,
+      "degree": {
+        "n": 4158,
+        "min": 10,
+        "p10": 10.0,
+        "p25": 11.0,
+        "p50": 13.0,
+        "p75": 17.0,
+        "p90": 24.0,
+        "p99": 48.0,
+        "max": 81,
+        "mean": 15.5
+      },
+      "nodes_without_edge": 0
+    },
+    "mutual_top_k:10": {
+      "edges": 9350,
+      "cross_document": 5636,
+      "within_document": 3714,
+      "edges_per_node_mean": 4.497,
+      "degree": {
+        "n": 4158,
+        "min": 0,
+        "p10": 1.0,
+        "p25": 2.0,
+        "p50": 4.0,
+        "p75": 7.0,
+        "p90": 9.0,
+        "p99": 10.0,
+        "max": 10,
+        "mean": 4.5
+      },
+      "nodes_without_edge": 301
+    }
+  },
+  "files": {
+    "edges_related.jsonl": 292421,
+    "review/related_sample.csv": 120
+  },
+  "sample_per_band": {
+    "cosine [0.90,0.92)": 20,
+    "cosine [0.92,0.94)": 20,
+    "cosine [0.94,0.96)": 20,
+    "cosine [0.96,1.00]": 20,
+    "rank 1-5": 20,
+    "rank 6-10": 20
+  },
+  "load_criterion": "top_k:5"
+}
+
+real	83m5.754s
+user	0m0.078s
+sys	0m0.124s
