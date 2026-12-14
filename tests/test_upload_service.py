@@ -200,13 +200,6 @@ def test_lock_held_by_another_live_job_refuses_to_run(env):  # type: ignore[no-u
     assert svc.retry(job_id).status == "succeeded"
 
 
-def test_a_lock_of_a_dead_process_is_taken_over(env):  # type: ignore[no-untyped-def]
-    svc, _ = env
-    job_id = upload(svc, TWO_FILES)
-    svc.kb.lock.write_text(json.dumps({"job_id": "x", "pid": 999_999_999, "created_at": "?"}), encoding="utf-8")
-    assert svc.run(job_id).status == "succeeded"
-
-
 def test_crash_during_commit_is_undone_on_restart_and_retried(env):  # type: ignore[no-untyped-def]
     svc, runner = env
     before = fingerprint(svc)

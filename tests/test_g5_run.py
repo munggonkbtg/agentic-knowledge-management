@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -340,16 +341,6 @@ def test_run_g5_over_the_http_query_api(cfg: Config, graph: Graph, monkeypatch: 
     assert statements[0] == "RETURN 1 AS n" and neo4j_store.INDEX in statements
 
 
-def test_run_g5_blank_evidence_fails_the_checks_with_code_3(cfg: Config, graph: Graph):
-    write_run(cfg, depends_evidence=" ")
-    with pytest.raises(CheckFailed) as e:
-        run_g5(cfg)
-    assert e.value.exit_code == 3
-    assert str(e.value) == f"STOP: Neo4j checks failed; see {cfg.out_dir / 'stats' / 'g5_neo4j.json'}"
-    written = json.loads((cfg.out_dir / "stats" / "g5_neo4j.json").read_text(encoding="utf-8"))
-    assert written["checks"]["depends_without_evidence"] == 1 and written["checks"]["passed"] is False
-
-
 @pytest.mark.parametrize(("exc", "phrase"), [("AuthError", "Unauthorized"), ("ServiceUnavailable", "cannot reach")])
 def test_run_g5_connection_problems_are_setup_errors(cfg: Config, graph: Graph, monkeypatch, exc: str, phrase: str):
     import neo4j.exceptions
@@ -366,7 +357,6 @@ def test_run_g5_batch_size_outside_range_stops(make_config, graph: Graph):
     write_run(cfg)
     with pytest.raises(SetupError, match="batch_size 50 outside 500-1000"):
         run_g5(cfg)
-    assert g5_neo4j.BATCH_SIZE_RANGE == (500, 1000)
 
 
 def test_a_query_without_a_row_is_a_setup_error():
@@ -411,15 +401,6 @@ def test_run_g5_loads_passages_and_counts_contains_by_target(cfg: Config, graph:
     assert stats["checks"]["sections_without_one_parent"] == 0  # passages do not count as section parents
 
 
-def test_run_g5_next_passage_across_sections_fails(cfg: Config, graph: Graph):
-    write_run(cfg)
-    write_passages(cfg, next_edges=[("d1#a#psg2", "d1#b#psg1")])
-    with pytest.raises(CheckFailed):
-        run_g5(cfg)
-    written = json.loads((cfg.out_dir / "stats" / "g5_neo4j.json").read_text(encoding="utf-8"))
-    assert written["checks"]["next_passage_across_sections"] == 1
-
-
 def write_versions(cfg: Config, current: tuple[bool, bool] = (False, True), chain: bool = True) -> None:
     """Two versions of d1 and one of d2, with HAS_VERSION and (when `chain`) SUPERSEDES d1@v0002 -> d1@v0001."""
     vs = [("d1", 1, current[0]), ("d1", 2, current[1]), ("d2", 1, True)]
@@ -448,17 +429,41 @@ def test_run_g5_loads_versions_and_checks_them(cfg: Config, graph: Graph):
     assert stats["counts"]["contains_by_target"] == {"Section": {"file": 4, "neo4j": 4}}  # HAS_VERSION is apart
 
 
+def _blank_evidence(cfg: Config) -> None:
+    write_run(cfg, depends_evidence=" ")
+
+
+def _next_passage_across_sections(cfg: Config) -> None:
+    write_run(cfg)
+    write_passages(cfg, next_edges=[("d1#a#psg2", "d1#b#psg1")])
+
+
+def _two_current_versions(cfg: Config) -> None:
+    write_run(cfg)
+    write_versions(cfg, current=(True, True))
+
+
+def _no_supersedes_chain(cfg: Config) -> None:
+    write_run(cfg)
+    write_versions(cfg, chain=False)
+
+
 @pytest.mark.parametrize(
-    ("kw", "check"),
+    ("writer", "check"),
     [
-        ({"current": (True, True)}, "documents_without_one_current_version"),
-        ({"chain": False}, "supersedes_not_a_chain"),
+        (_blank_evidence, "depends_without_evidence"),
+        (_next_passage_across_sections, "next_passage_across_sections"),
+        (_two_current_versions, "documents_without_one_current_version"),
+        (_no_supersedes_chain, "supersedes_not_a_chain"),
     ],
 )
-def test_run_g5_broken_version_layer_fails(cfg: Config, graph: Graph, kw: dict[str, Any], check: str):
-    write_run(cfg)
-    write_versions(cfg, **kw)
-    with pytest.raises(CheckFailed):
+def test_run_g5_failing_check_stops_with_code_3(
+    cfg: Config, graph: Graph, writer: Callable[[Config], None], check: str
+):
+    writer(cfg)
+    with pytest.raises(CheckFailed) as e:
         run_g5(cfg)
+    assert e.value.exit_code == 3
+    assert str(e.value) == f"STOP: Neo4j checks failed; see {cfg.out_dir / 'stats' / 'g5_neo4j.json'}"
     written = json.loads((cfg.out_dir / "stats" / "g5_neo4j.json").read_text(encoding="utf-8"))
-    assert written["checks"][check] == 1
+    assert written["checks"][check] == 1 and written["checks"]["passed"] is False

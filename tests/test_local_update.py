@@ -16,10 +16,11 @@ from typing import Any
 import httpx
 import numpy as np
 import pytest
+import yaml
 
-from conftest import chat_answer
+from conftest import BASE_CONFIG, _merge, chat_answer, isolate
 from depgraph import g2_related, g4_depends_cross
-from depgraph.core.config import Config
+from depgraph.core.config import Config, load_config
 from depgraph.core.errors import StopRuleError
 from depgraph.g2_related import run_g2
 from depgraph.g3_depends_within import run_g3
@@ -137,23 +138,46 @@ def _ids(path: Path) -> set[str]:
     return {e["edge_id"] for e in read_jsonl(path)}
 
 
-@pytest.fixture
-def world(make_config: Callable[..., Config], monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    """Runs the base corpus through A; returns event(sections) -> (cfg, A layout, B stats, B folder, server)."""
-    cfg = make_config(
-        related={"thresholds": [0.9], "top_k": [2], "load_criterion": "top_k:2"},
-        depends={"window": 2, "candidates_per_section": 2, "stop_check_calls": 4, "stop_max_rate": 0.25},
-    )
-    for mod in (g2_related, g4_depends_cross, local_update):
-        monkeypatch.setattr(mod, "embed_texts", fake_embed)
-    server = FakeServer()
-    monkeypatch.setattr(llm.httpx, "Client", lambda timeout, headers: server)
+OVERRIDES: dict[str, Any] = {
+    "related": {"thresholds": [0.9], "top_k": [2], "load_criterion": "top_k:2"},
+    "depends": {"window": 2, "candidates_per_section": 2, "stop_check_calls": 4, "stop_max_rate": 0.25},
+}
 
-    write_jsonl(cfg.layout.nodes, _nodes({k: k for k in SECTIONS}), None, "node_id")
-    _run_a(cfg)
-    base_dir, base_cache = tmp_path / "base", tmp_path / "base_cache"
-    shutil.copytree(cfg.out_dir, base_dir)
-    shutil.copytree(cfg.paths.cache, base_cache)
+
+def _fake_world(mp: pytest.MonkeyPatch) -> FakeServer:
+    for mod in (g2_related, g4_depends_cross, local_update):
+        mp.setattr(mod, "embed_texts", fake_embed)
+    server = FakeServer()
+    mp.setattr(llm.httpx, "Client", lambda timeout, headers: server)
+    return server
+
+
+@pytest.fixture(scope="module")
+def base_run(tmp_path_factory: pytest.TempPathFactory) -> Config:
+    """The base corpus through A, once per module; read-only for the tests (they copy its output and cache)."""
+    root = tmp_path_factory.mktemp("base")
+    path = root / "config" / "test.yaml"
+    path.parent.mkdir()
+    path.write_text(yaml.safe_dump(_merge(BASE_CONFIG, OVERRIDES), sort_keys=False), encoding="utf-8")
+    with pytest.MonkeyPatch.context() as mp:
+        isolate(mp)
+        _fake_world(mp)
+        cfg = load_config(path)
+        write_jsonl(cfg.layout.nodes, _nodes({k: k for k in SECTIONS}), None, "node_id")
+        _run_a(cfg)
+    return cfg
+
+
+@pytest.fixture
+def world(base_run: Config, make_config: Callable[..., Config], monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """A copy of the base run; returns event(sections) -> (cfg, base folder, B stats, B folder, server)."""
+    cfg = make_config(**OVERRIDES)
+    server = _fake_world(monkeypatch)
+    for src, dst in ((base_run.out_dir, cfg.out_dir), (base_run.paths.cache, cfg.paths.cache)):
+        shutil.copytree(src, dst)
+    if base_run.paths.runs.exists():
+        shutil.copytree(base_run.paths.runs, cfg.paths.runs)
+    base_dir, base_cache = base_run.out_dir, base_run.paths.cache  # run_local_update only reads these
 
     def event(sections: dict[str, str]) -> tuple[Config, Any, dict[str, Any], Path, FakeServer]:
         write_jsonl(cfg.layout.nodes, _nodes(sections), None, "node_id")
@@ -168,6 +192,7 @@ def world(make_config: Callable[..., Config], monkeypatch: pytest.MonkeyPatch, t
 
 
 def test_new_document_with_no_shared_terms(world):
+    """The new d4 shares no term with the base: DEPENDS match A, and RELATED differs only where old lists are frozen."""
     sections = {k: k for k in SECTIONS} | {"d4#a": "d4#a", "d4#b": "d4#b"}
     cfg, base_dir, stats, out, _ = world(sections)
     lay = cfg.layout
@@ -185,18 +210,15 @@ def test_new_document_with_no_shared_terms(world):
     assert cost["g4_counterfactual"] == {"requests": 0, "not_in_base_cache": 0}
     assert stats["cost"]["embedding"]["g2_sections"]["texts"] == 2
 
-
-def test_related_differs_only_where_old_lists_are_frozen(world):
-    sections = {k: k for k in SECTIONS} | {"d4#a": "d4#a", "d4#b": "d4#b"}
-    cfg, base_dir, _, out, _ = world(sections)
+    # RELATED: B keeps the frozen lists of unchanged sections; a changed section's own top-k is the same in both
     changed = {"d4#a", "d4#b"}
-    a = {e["edge_id"]: e for e in read_jsonl(cfg.layout.edges_related)}
+    a = {e["edge_id"]: e for e in read_jsonl(lay.edges_related)}
     b = {e["edge_id"]: e for e in read_jsonl(out / "edges_related.jsonl")}
     base = _ids(base_dir / "edges_related.jsonl")
     assert set(b) - set(a), "the scenario should show a pair A's new top-k dropped and B kept"
     for eid in set(b) - set(a):  # kept from the base run although A's new top-k dropped it
         assert eid in base and not ({b[eid]["source"], b[eid]["target"]} & changed)
-    for eid, e in a.items():  # a changed section's own top-k is the same in both modes
+    for eid, e in a.items():
         for end, rank in ((e["source"], e["attrs"]["rank_source"]), (e["target"], e["attrs"]["rank_target"])):
             if end in changed and rank is not None:
                 assert eid in b

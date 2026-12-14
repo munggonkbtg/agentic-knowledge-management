@@ -4,6 +4,7 @@ OpenAI-compatible wire format (decision 59) and the errors shown when the server
 from __future__ import annotations
 
 import json
+import re
 from string import Template
 
 import httpx
@@ -11,7 +12,6 @@ import pytest
 
 from conftest import ScriptedHTTP, chat_answer
 from depgraph.core.config import Config
-from depgraph.core.errors import SetupError
 from depgraph.shared import llm
 from depgraph.shared.files import sha256_text
 from depgraph.shared.llm import LLMClient, LLMError, Prompt
@@ -32,30 +32,19 @@ def client(cfg: Config):
         yield c
 
 
-def test_answer_is_parsed_cached_and_not_asked_again(client: LLMClient):
-    client.http = ScriptedHTTP(chat_answer('{"depends": "no"}', reasoning="hmm"))  # type: ignore[assignment]
-    first = client.call(PROBE, q="x")
-    assert first.parsed == {"depends": "no"} and not first.cache_hit
-    assert first.thinking == "hmm" and first.prompt_tokens == 120 and first.done_reason == "stop"
-    second = client.call(PROBE, q="x")  # the script is empty: a second HTTP call would fail the test
-    assert second.cache_hit and second.parsed == first.parsed and second.key == first.key
-
-
-def test_thinking_sends_reasoning_effort(make_config):
+def test_thinking_effort_is_sent_and_in_the_cache_key(make_config):
     cfg = make_config(llm={"thinking": True, "reasoning_effort": "low"})
     with LLMClient(cfg) as c:
         assert c._request(PROBE, "u")["think"] == "low"
+        c.http = ScriptedHTTP(chat_answer("{}"))  # type: ignore[assignment]
+        c.call(PROBE, q="x")
+        body = c.http.posts[0][1]  # type: ignore[attr-defined]
+    assert body["chat_template_kwargs"] == {"enable_thinking": True} and body["reasoning_effort"] == "low"
 
 
 def test_cache_key_marks_the_api_and_has_no_context_length(client: LLMClient):
     req = client._request(PROBE, "u")
     assert req["api"] == "openai" and "num_ctx" not in req["options"]
-
-
-@pytest.mark.parametrize("removed", [{"api": "openai"}, {"num_ctx": 8192}])
-def test_removed_ollama_keys_are_rejected(make_config, removed: dict):
-    with pytest.raises(SetupError, match="Extra inputs are not permitted"):
-        make_config(llm=removed)
 
 
 def test_cache_key_is_stable(client: LLMClient):
@@ -77,20 +66,21 @@ def test_server_errors_and_transport_errors_are_retried(client: LLMClient, sleep
     assert sleeps == [backoff * 1, backoff * 2]
 
 
-def test_gives_up_after_max_attempts_without_a_final_sleep(client: LLMClient, sleeps: list[float]):
-    attempts = client.cfg.llm.max_attempts
-    client.http = ScriptedHTTP(*([500] * attempts))  # type: ignore[assignment]
-    with pytest.raises(LLMError, match=f"after {attempts} attempts"):
-        client.call(PROBE, q="x")
-    assert len(sleeps) == attempts - 1
-    assert client.db.execute("SELECT count(*) FROM calls").fetchone()[0] == 0  # errors are not cached
+def test_gives_up_after_the_configured_attempts_without_a_final_sleep(make_config, sleeps: list[float]):
+    with LLMClient(make_config(llm={"max_attempts": 4, "retry_backoff_s": 1.5})) as c:
+        c.http = ScriptedHTTP(*([500] * 4))  # type: ignore[assignment]
+        with pytest.raises(LLMError, match="after 4 attempts"):
+            c.call(PROBE, q="x")
+        assert c.db.execute("SELECT count(*) FROM calls").fetchone()[0] == 0  # errors are not cached
+    assert sleeps == [1.5, 3.0, 4.5]  # k * retry_backoff_s after attempt k, none after the last
 
 
-def test_client_errors_are_not_retried(client: LLMClient, sleeps: list[float]):
+def test_unknown_model_is_not_retried_and_points_to_llm_model(client: LLMClient, sleeps: list[float]):
     client.http = ScriptedHTTP(404)  # type: ignore[assignment]
-    with pytest.raises(LLMError, match="HTTP 404"):
+    with pytest.raises(LLMError) as e:
         client.call(PROBE, q="x")
-    assert sleeps == []
+    assert "HTTP 404" in str(e.value) and re.search("'test-model:q4'.*LLM_MODEL", str(e.value))
+    assert sleeps == []  # a client error is not retried
 
 
 @pytest.mark.parametrize("body", [{"done": True}, "not json at all", [1, 2]])
@@ -106,14 +96,6 @@ def test_unparseable_answer_is_cached_as_parse_failure(client: LLMClient):
     assert client.call(PROBE, q="x").parsed is None
     again = client.call(PROBE, q="x")  # reproduced from the cache, not asked again
     assert again.cache_hit and again.parsed is None
-
-
-def test_retries_and_backoff_come_from_the_config(make_config, sleeps: list[float]):
-    with LLMClient(make_config(llm={"max_attempts": 2, "retry_backoff_s": 1.5})) as c:
-        c.http = ScriptedHTTP(500, 500)  # type: ignore[assignment]
-        with pytest.raises(LLMError, match="after 2 attempts"):
-            c.call(PROBE, q="x")
-    assert sleeps == [1.5]
 
 
 def test_connect_timeout_is_separate_from_the_generation_timeout(make_config):
@@ -136,12 +118,6 @@ def test_read_timeout_says_the_server_is_slow_not_unreachable(client: LLMClient,
     with pytest.raises(LLMError, match=r"no answer from the LLM at .* within timeout_s=600s \(1 attempt,"):
         client.call(PROBE, q="x")
     assert sleeps == []  # not retried: the server may still be working on the first request
-
-
-def test_unknown_model_points_to_llm_model(client: LLMClient, sleeps: list[float]):
-    client.http = ScriptedHTTP(404)  # type: ignore[assignment]
-    with pytest.raises(LLMError, match="'test-model:q4'.*LLM_MODEL"):
-        client.call(PROBE, q="x")
 
 
 # ---------------------------------------------------------------- wire format
@@ -176,21 +152,13 @@ def test_openai_request_goes_to_chat_completions_with_mapped_sampling(oai: LLMCl
     assert "revision" not in body and "prompt_version" not in body  # cache-key fields are never sent
 
 
-def test_openai_thinking_with_effort(make_config):
-    cfg = make_config(llm={"thinking": True, "reasoning_effort": "low"})
-    with LLMClient(cfg) as c:
-        c.http = ScriptedHTTP(chat_answer("{}"))  # type: ignore[assignment]
-        c.call(PROBE, q="x")
-        body = c.http.posts[0][1]  # type: ignore[attr-defined]
-    assert body["chat_template_kwargs"] == {"enable_thinking": True} and body["reasoning_effort"] == "low"
-
-
 def test_openai_answer_is_parsed_and_cached(oai: LLMClient):
     oai.http = ScriptedHTTP(chat_answer('<think>x</think>{"depends": "yes"}', reasoning="r"))  # type: ignore[assignment]
     res = oai.call(PROBE, q="x")
-    assert res.parsed == {"depends": "yes"} and res.thinking == "r"
+    assert res.parsed == {"depends": "yes"} and res.thinking == "r" and not res.cache_hit
     assert (res.prompt_tokens, res.completion_tokens, res.done_reason) == (120, 30, "stop")
-    assert oai.call(PROBE, q="x").cache_hit
+    again = oai.call(PROBE, q="x")  # the script is empty: a second HTTP call would fail the test
+    assert again.cache_hit and again.parsed == res.parsed and again.key == res.key
 
 
 @pytest.mark.parametrize("body", [{"choices": []}, {"message": {"content": "{}"}}, {"choices": [{"text": "{}"}]}])

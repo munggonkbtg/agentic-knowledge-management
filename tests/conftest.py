@@ -49,11 +49,20 @@ def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-@pytest.fixture(autouse=True)
-def _no_llm_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A shell LLM_BASE_URL etc. must not leak into tests (tmp repos have no .env unless a test writes one)."""
+def isolate(mp: pytest.MonkeyPatch, git: bool = False) -> None:
+    """The guards every test runs under; module-scoped fixtures call this themselves (autouse does not reach them).
+
+    A shell LLM_BASE_URL etc. must not leak in (tmp repos have no .env unless a test writes one), and record_stage's
+    6 git subprocesses per stage (~0.35 s on Windows) are stubbed unless `git`."""
     for name in [*LLM_ENV_KEYS, *EMBEDDING_ENV_KEYS, LLM_KEY_VAR]:
-        monkeypatch.delenv(name, raising=False)
+        mp.delenv(name, raising=False)
+    if not git:
+        mp.setattr("depgraph.shared.common.git_info", lambda repo: {"commit": None, "tag": None, "dirty": None})
+
+
+@pytest.fixture(autouse=True)
+def _isolated(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    isolate(monkeypatch, git=request.node.get_closest_marker("real_git") is not None)
 
 
 @pytest.fixture

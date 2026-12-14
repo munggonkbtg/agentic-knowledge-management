@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from depgraph.core.errors import DepgraphError, SetupError, StopRuleError
+from depgraph.core.errors import DepgraphError, SetupError
 from depgraph.shared.common import (
     PROGRESS_EVERY,
     load_nodes,
@@ -55,12 +55,6 @@ def test_stop_check_at_covers_steps_with_fewer_calls(cfg):  # conftest: stop_che
     assert stop_check_at(10, cfg) == 4
     assert stop_check_at(2, cfg) == 2  # decision 60: checked after the last call instead of never
     assert stop_check_at(0, cfg) == 0
-
-
-def test_stop_rule_is_a_system_exit_with_the_code():
-    with pytest.raises(DepgraphError) as e:
-        raise StopRuleError("STOP: x", 4)
-    assert e.value.exit_code == 4 and str(e.value) == "STOP: x"
 
 
 def test_progress_lines(caplog: pytest.LogCaptureFixture):

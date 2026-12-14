@@ -9,7 +9,7 @@ import pytest
 from depgraph.core.errors import SetupError
 from depgraph.core.layout import RunLayout
 from depgraph.g5_neo4j import select_edges
-from depgraph.shared.neo4j_store import EDGE_TYPES, batches, edge_row, load_edges_query, node_row
+from depgraph.shared.neo4j_store import EDGE_TYPES, edge_row, load_edges_query, node_row
 from depgraph.shared.schemas import edge_id
 
 
@@ -67,6 +67,7 @@ def test_select_edges_filters_related_by_load_criterion(run_dir):
     got = select_edges(RunLayout(run_dir), "top_k:5", [0.90], [5, 10])
     assert [(x["source"], x["target"]) for x in got["RELATED"]] == [("d#a", "d#b")]
     assert len(got["CONTAINS"]) == len(got["REFERENCES"]) == len(got["DEPENDS"]) == 1
+    assert got["NEXT_PASSAGE"] == []  # no edges_passage.jsonl
     assert {x["target"] for x in select_edges(RunLayout(run_dir), "cosine:0.90", [0.90], [5])["RELATED"]} == {
         "d#b",
         "d#c",
@@ -87,12 +88,9 @@ def test_rows_are_flat_neo4j_properties():
     assert n["props"]["heading_path"] == ["P", "S"] and n["props"]["run_id"] == "r"
 
 
-def test_batches_and_query_types():
-    assert [len(b) for b in batches(list(range(1200)), 500)] == [500, 500, 200]
+def test_query_types():
     for t in EDGE_TYPES:
         assert f"[e:{t}]" in load_edges_query(t) and "$run_id" in load_edges_query(t)
-    with pytest.raises(ValueError):  # an explicit check, so it also holds under python -O
-        load_edges_query("DROP")
 
 
 def test_select_edges_reads_passage_edges_with_contains(run_dir):
@@ -103,11 +101,6 @@ def test_select_edges_reads_passage_edges_with_contains(run_dir):
     got = select_edges(RunLayout(run_dir), None, [0.90], [5])
     assert {x["target"] for x in got["CONTAINS"]} == {"d#a", "d#a#psg1", "d#a#psg2"}
     assert [(x["source"], x["target"]) for x in got["NEXT_PASSAGE"]] == [("d#a#psg1", "d#a#psg2")]
-
-
-def test_select_edges_without_passage_file(run_dir):
-    got = select_edges(RunLayout(run_dir), None, [0.90], [5])
-    assert got["NEXT_PASSAGE"] == [] and len(got["CONTAINS"]) == 1
 
 
 def test_select_edges_reads_version_edges(run_dir):

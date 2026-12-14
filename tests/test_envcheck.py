@@ -19,13 +19,14 @@ def no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(llm.time, "sleep", lambda s: None)
 
 
-def install(monkeypatch: pytest.MonkeyPatch, models: Any, *chat: Any) -> list[str]:
-    """models: the models-list response (dict, int status or exception); chat: scripted chat responses."""
-    gets: list[str] = []
+def install(monkeypatch: pytest.MonkeyPatch, models: Any, *chat: Any) -> list[tuple[str, dict[str, str]]]:
+    """models: the models-list response (dict, int status or exception); chat: scripted chat responses.
+
+    Returns the (url, headers) of every models GET, filled in as the check runs."""
+    gets: list[tuple[str, dict[str, str]]] = []
 
     def fake_get(url: str, timeout: Any, headers: dict[str, str]) -> httpx.Response:
-        gets.append(url)
-        sent_headers.append(headers)
+        gets.append((url, headers))
         if isinstance(models, Exception):
             raise models
         if isinstance(models, int):
@@ -36,9 +37,6 @@ def install(monkeypatch: pytest.MonkeyPatch, models: Any, *chat: Any) -> list[st
     scripted = ScriptedHTTP(*chat)
     monkeypatch.setattr(envcheck.httpx, "Client", lambda timeout, headers: _Ctx(scripted))
     return gets
-
-
-sent_headers: list[dict[str, str]] = []  # headers of every models GET, across tests
 
 
 class _Ctx:
@@ -58,7 +56,7 @@ def test_ok(cfg: Config, monkeypatch: pytest.MonkeyPatch):
     res = check_llm(cfg)
     assert res["ok"] and res["models_listed"] == ["test-model:q4"] and res["smoke_call"]["content"] == "OK"
     assert res["smoke_call"]["completion_tokens"] == 12 and "api" not in res
-    assert gets == ["http://llm.invalid:8000/v1/models"]
+    assert [url for url, _ in gets] == ["http://llm.invalid:8000/v1/models"]
 
 
 def test_vpn_down_gives_a_clear_error(cfg: Config, monkeypatch: pytest.MonkeyPatch):
@@ -120,9 +118,9 @@ def test_cli_stage_with_unreachable_llm_exits_2_without_traceback(
 def test_api_key_header_is_sent_and_not_reported(make_config, tmp_path, monkeypatch: pytest.MonkeyPatch):
     (tmp_path / ".env").write_text("LLM_API_KEY=sk-test-123\nLLM_API_KEY_HEADER=x-bf-vk\n", encoding="utf-8")
     cfg = make_config()
-    install(monkeypatch, {"data": [{"id": "test-model:q4"}]}, chat_answer("OK"))
+    gets = install(monkeypatch, {"data": [{"id": "test-model:q4"}]}, chat_answer("OK"))
     res = check_llm(cfg)
-    assert res["ok"] and sent_headers[-1] == {"x-bf-vk": "sk-test-123"}
+    assert res["ok"] and gets[-1][1] == {"x-bf-vk": "sk-test-123"}
     assert res["auth"] == "LLM_API_KEY in header x-bf-vk" and "sk-test-123" not in str(res)
 
 

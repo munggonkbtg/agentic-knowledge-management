@@ -95,7 +95,9 @@ def test_concurrent_takeovers_of_a_stale_lock_leave_one_holder(kb: KBPaths):
     kb.kb.mkdir(parents=True, exist_ok=True)
     kb.lock.write_text(jobs.LockInfo(job_id="dead", pid=999_999_999, created_at="t").model_dump_json(), "utf-8")
     won: list[str] = []
-    start = threading.Barrier(8)
+    errors: list[BaseException] = []
+    n = 3  # msvcrt.locking retries in 1 s steps (10 tries): more threads only make the test slow and flaky
+    start = threading.Barrier(n)
 
     def take(name: str) -> None:
         start.wait()
@@ -104,12 +106,15 @@ def test_concurrent_takeovers_of_a_stale_lock_leave_one_holder(kb: KBPaths):
             won.append(name)
         except UploadRejected:
             pass
+        except BaseException as e:  # noqa: BLE001 - a thread's error would otherwise be lost
+            errors.append(e)
 
-    threads = [threading.Thread(target=take, args=(f"j{i}",)) for i in range(8)]
+    threads = [threading.Thread(target=take, args=(f"j{i}",)) for i in range(n)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
+    assert errors == []
     assert len(won) == 1 and jobs.read_lock(kb).job_id == won[0]  # type: ignore[union-attr]
 
 

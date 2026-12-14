@@ -6,7 +6,15 @@ import re
 
 import pytest
 
-from depgraph.g1_structural import build_structural, page_section, to_section, validate_graph
+from depgraph.core.config import PassageConfig
+from depgraph.g1_structural import (
+    build_passage_layer,
+    build_structural,
+    page_section,
+    to_section,
+    validate_graph,
+    validate_passages,
+)
 from depgraph.shared.files import sha256_text
 from depgraph.shared.schemas import Edge, edge_id
 
@@ -241,9 +249,6 @@ def passage_corpus():
 
 
 def passage_layer(target=256, units=None):
-    from depgraph.core.config import PassageConfig
-    from depgraph.g1_structural import build_passage_layer
-
     units = units or passage_corpus()
     edges = [contains(D, D + "#_intro"), contains(D, D + "#s"), contains(D, D + "#empty")]
     res = build_structural(units, edges, [PMASK], [D], "r", *NO_LIMIT)
@@ -255,8 +260,6 @@ def passage_layer(target=256, units=None):
 
 
 def test_passages_built_from_masked_blocks_and_checks_pass():
-    from depgraph.g1_structural import validate_passages
-
     units, nodes, passages, p_edges = passage_layer()
     by_id = {p.node_id: p for p in passages}
     assert sorted(by_id) == [D + "#_intro#psg1", D + "#s#psg1"]  # no passage for a section without blocks
@@ -268,8 +271,6 @@ def test_passages_built_from_masked_blocks_and_checks_pass():
 
 
 def test_next_passage_chain_within_section():
-    from depgraph.g1_structural import validate_passages
-
     units, nodes, passages, p_edges = passage_layer(target=3)
     s_passages = [p for p in passages if p.parent_id == D + "#s"]
     assert len(s_passages) == 2
@@ -279,8 +280,6 @@ def test_next_passage_chain_within_section():
 
 
 def test_validate_passages_catches_broken_layer():
-    from depgraph.g1_structural import validate_passages
-
     units, nodes, passages, p_edges = passage_layer(target=3)
     no_next = [e for e in p_edges if e.edge_type != "NEXT_PASSAGE"]
     assert validate_passages(units, nodes, passages, no_next, [PMASK], 8)["next_passage_not_one_chain_per_section"]
@@ -297,8 +296,6 @@ def test_validate_passages_catches_broken_layer():
 
 def test_sibling_block_linking_the_masked_url_loses_the_link_too():
     """The Section text loses every copy of a masked URL, so a sibling block's passage must lose it as well."""
-    from depgraph.g1_structural import validate_passages
-
     units = passage_corpus()
     units[D + "#s"]["text"] = "## S\n\n- see [b](/x/)\n\nmore [again](/x/) here"
     units[D + "#s#p2"]["text"] = "more [again](/x/) here"
@@ -313,8 +310,6 @@ def test_sibling_block_linking_the_masked_url_loses_the_link_too():
 
 def test_blockless_intro_with_page_title_text_has_no_passage():
     """An `_index.md` page with no body: ingest gives its _intro section the page title as text, and no blocks."""
-    from depgraph.g1_structural import validate_passages
-
     units = passage_corpus()
     units[D + "#_intro"]["text"] = "Page Title"
     del units[D + "#_intro#p1"]

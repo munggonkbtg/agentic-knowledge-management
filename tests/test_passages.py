@@ -147,8 +147,8 @@ def test_section_body():
     assert section_body("## Title\n---\n\nbody", 2) == "---\n\nbody"  # after an ATX heading, --- is a rule
 
 
-def _golden_sections():
-    units = [json.loads(line) for line in GOLDEN.read_text(encoding="utf-8").splitlines() if line.strip()]
+def sections_with_blocks(units: list[dict]) -> list[tuple[dict, list[dict]]]:
+    """(section unit, its own blocks) for every section of an ingested corpus, in unit order."""
     kids = defaultdict(list)
     for u in units:
         if u["unit_type"] not in ("document", "section"):
@@ -158,7 +158,8 @@ def _golden_sections():
 
 @pytest.mark.parametrize("target", [32, 256])
 def test_coverage_on_golden_fixture(target):
-    sections = _golden_sections()
+    units = [json.loads(line) for line in GOLDEN.read_text(encoding="utf-8").splitlines() if line.strip()]
+    sections = sections_with_blocks(units)
     assert sections
     for s, blocks in sections:
         sec = {"node_id": s["unit_id"], "doc_id": s["doc_id"], "heading_path": s["heading_path"]}
@@ -175,16 +176,12 @@ def test_coverage_on_ingested_fixture_datasets(dataset):
     from depgraph.shared.ingest.dataset import open_source
 
     _, units, _, _ = build_corpus(open_source(Path(__file__).parent / "fixtures" / "datasets" / dataset))
-    kids = defaultdict(list)
-    for u in units:
-        if u["unit_type"] not in ("document", "section"):
-            kids[u["parent_id"]].append(u)
-    sections = [u for u in units if u["unit_type"] == "section"]
+    sections = sections_with_blocks(units)
     assert sections
-    for s in sections:
+    for s, blocks in sections:
         sec = {"node_id": s["unit_id"], "doc_id": s["doc_id"], "heading_path": s["heading_path"]}
         ps = build_passages(
-            sec, kids[s["unit_id"]], words, words, word_offsets, PassageConfig(target_tokens=8, max_tokens=16), 16, "r"
+            sec, blocks, words, words, word_offsets, PassageConfig(target_tokens=8, max_tokens=16), 16, "r"
         )
         assert coverage_ok(s["text"], s["heading_level"], ps), s["unit_id"]
 

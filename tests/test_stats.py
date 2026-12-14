@@ -53,6 +53,7 @@ def test_timing_stats():
         "seconds_per_call_mean": 2.0,
         "seconds_per_call_median": 2.0,
     }
+    assert timing_stats([1.0, 2.0, 3.0, 10.0])["seconds_per_call_median"] == 2.5  # not the upper middle, 3.0
     assert timing_stats([])["seconds_per_call_mean"] is None
 
 

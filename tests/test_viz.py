@@ -6,20 +6,24 @@ through FastAPI's TestClient with that repository injected (no driver is opened)
 
 from __future__ import annotations
 
+import json
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from depgraph.shared.neo4j_http import HttpDriver  # noqa: E402
 from depgraph_viz import queries as q  # noqa: E402
-from depgraph_viz.app import create_app  # noqa: E402
-from depgraph_viz.db import DatabaseUnavailable, QueryFailed  # noqa: E402
-from depgraph_viz.repository import GraphRepository  # noqa: E402
+from depgraph_viz.app import CSP, create_app  # noqa: E402
+from depgraph_viz.db import Database, DatabaseUnavailable, QueryFailed, open_driver  # noqa: E402
+from depgraph_viz.repository import GraphRepository, NotFound  # noqa: E402
 from depgraph_viz.serialize import degree, props, to_edge, to_node  # noqa: E402
 from depgraph_viz.settings import Settings  # noqa: E402
 
@@ -68,7 +72,7 @@ class FakeReader:
         return next(p for qq, p in self.calls if qq == query)
 
 
-SETTINGS = Settings(static_dir=__import__("pathlib").Path("does-not-exist"))
+SETTINGS = Settings(static_dir=Path("does-not-exist"))
 
 
 def repo(answers: dict[str, Any]) -> tuple[GraphRepository, FakeReader]:
@@ -171,8 +175,6 @@ def test_neighbours_marks_truncation_and_dedupes() -> None:
 
 
 def test_node_and_dependents_not_found() -> None:
-    from depgraph_viz.repository import NotFound
-
     r, _ = repo({})
     with pytest.raises(NotFound):
         r.node(RUN, "nope")
@@ -197,8 +199,6 @@ def test_dependents_collects_both_hops() -> None:
 
 
 def test_schema_unknown_run() -> None:
-    from depgraph_viz.repository import NotFound
-
     r, _ = repo({q.SCHEMA_LABELS: []})
     with pytest.raises(NotFound):
         r.schema("missing")
@@ -279,10 +279,6 @@ def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_vercel_config_matches_app() -> None:
     """vercel.json repeats the app's CSP for CDN-served files."""
-    import json
-
-    from depgraph_viz.app import CSP
-
     cfg = json.loads((REPO / "vercel.json").read_text(encoding="utf-8"))
     headers = {h["key"]: h["value"] for rule in cfg["headers"] for h in rule["headers"]}
     assert headers["Content-Security-Policy"] == CSP
@@ -290,8 +286,6 @@ def test_vercel_config_matches_app() -> None:
 
 def test_viewer_runtime_is_in_base_dependencies() -> None:
     """Vercel installs only the base dependencies from uv.lock (decision 66), so FastAPI must be one of them."""
-    import tomllib
-
     deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     names = {re.split(r"[<>=!~\[ ]", d, maxsplit=1)[0] for d in deps}
     assert {"fastapi", "neo4j", "pydantic", "python-dotenv"} <= names
@@ -314,8 +308,6 @@ def test_api_neighbours_passes_labels() -> None:
 
 
 def test_passage_title_carries_its_order() -> None:
-    from depgraph_viz.serialize import to_node
-
     n = to_node({"node_id": SEC + "#psg3", "node_type": "Passage", "heading_path": ["Pods", "Using Pods"], "order": 3})
     assert n.title == "psg3 · Using Pods" and n.label == "Passage"
     v = to_node({"node_id": DOC + "@v0002", "node_type": "Version", "heading_path": ["Pods"], "order": 2})
@@ -328,11 +320,6 @@ def test_passage_title_carries_its_order() -> None:
 def test_viewer_uses_the_http_query_api_for_an_https_uri(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """An https:// NEO4J_URI goes through depgraph.shared.neo4j_http (database from the URI), not the official
     driver's preview HTTP mode, which needs aiohttp and cannot resolve the home database."""
-    import httpx
-
-    from depgraph.shared.neo4j_http import HttpDriver
-    from depgraph_viz.db import Database, open_driver
-
     env = tmp_path / ".env"
     env.write_text("NEO4J_URI=https://abc.databases.neo4j.io/db/graphs\nNEO4J_USERNAME=u\nNEO4J_PASSWORD=p\n")
     drv = open_driver(env)
@@ -342,7 +329,7 @@ def test_viewer_uses_the_http_query_api_for_an_https_uri(tmp_path: Path, caplog:
     seen: list[dict[str, Any]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        body = __import__("json").loads(request.content)
+        body = json.loads(request.content)
         seen.append(body)
         if "BAD" in body["statement"]:
             return httpx.Response(400, json={"errors": [{"code": "Neo.ClientError.Statement.SyntaxError"}]})

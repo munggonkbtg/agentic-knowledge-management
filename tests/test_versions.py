@@ -11,6 +11,7 @@ import pytest
 
 from conftest import fake_tokenizer
 from depgraph.cli import main
+from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
 from depgraph.shared.files import read_jsonl, sha256_file
 from depgraph.shared.schemas import Edge, Node, Version, VersionRecord
@@ -137,14 +138,22 @@ def no_tokenizers(monkeypatch: pytest.MonkeyPatch) -> None:
 G1_FILES = ("nodes.jsonl", "edges_structural.jsonl", "passages.jsonl", "edges_passage.jsonl")
 
 
-def test_g1_without_versions_is_unchanged_and_with_two_versions_passes(make_config, tmp_path: Path):
+@pytest.fixture
+def mini_hugo(make_config, tmp_path: Path) -> tuple[Config, Path, Path, list[str]]:
+    """A copy of mini-hugo after g0 and g1, its versions file not written yet: (cfg, dataset, versions file, args)."""
     dataset = tmp_path / "ds"
     shutil.copytree(FIXTURES / "mini-hugo", dataset)
     versions_file = tmp_path / "kb" / "versions.jsonl"
+    versions_file.parent.mkdir()
     cfg = make_config(dataset={"root": str(dataset), "versions": str(versions_file)})
     args = ["--config", str(tmp_path / "config" / "test.yaml")]
     assert main([*args, "g0", "--no-env"]) == 0
     assert main([*args, "g1"]) == 0
+    return cfg, dataset, versions_file, args
+
+
+def test_g1_without_versions_is_unchanged_and_with_two_versions_passes(mini_hugo):
+    cfg, dataset, versions_file, args = mini_hugo
     before = {f: (cfg.out_dir / f).read_bytes() for f in G1_FILES}
     assert not cfg.layout.versions.exists() and not cfg.layout.edges_version.exists()
     stats = json.loads(cfg.layout.stats("g1_structural").read_text(encoding="utf-8"))
@@ -154,7 +163,6 @@ def test_g1_without_versions_is_unchanged_and_with_two_versions_passes(make_conf
     rows = [record(d["doc_id"], 1, d["doc_id"] != W, sha256_file(dataset / "docs" / d["doc_id"].removeprefix(PREFIX)))
             for d in docs]  # fmt: skip
     rows.append(record(W, 2, True, sha256_file(dataset / "docs" / "concepts" / "widgets.md")))
-    versions_file.parent.mkdir(parents=True)
     versions_file.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
     assert main([*args, "g1"]) == 0  # the versions file is part of G1's fingerprint, so G1 runs again
@@ -178,14 +186,8 @@ def test_g1_without_versions_is_unchanged_and_with_two_versions_passes(make_conf
     assert not cfg.layout.versions.exists() and not cfg.layout.edges_version.exists()
 
 
-def test_g1_stops_when_the_current_version_is_not_the_file_in_docs(make_config, tmp_path: Path, capsys):
-    dataset = tmp_path / "ds"
-    shutil.copytree(FIXTURES / "mini-hugo", dataset)
-    versions_file = tmp_path / "versions.jsonl"
-    cfg = make_config(dataset={"root": str(dataset), "versions": str(versions_file)})
-    args = ["--config", str(tmp_path / "config" / "test.yaml")]
-    assert main([*args, "g0", "--no-env"]) == 0
-    assert main([*args, "g1"]) == 0
+def test_g1_stops_when_the_current_version_is_not_the_file_in_docs(mini_hugo, capsys):
+    cfg, _, versions_file, args = mini_hugo
     docs = [n["doc_id"] for n in read_jsonl(cfg.layout.nodes) if n["node_type"] == "Document"]
     versions_file.write_text("".join(json.dumps(record(d, 1, True, "stale")) + "\n" for d in docs), encoding="utf-8")
     assert main([*args, "g1"]) == 3

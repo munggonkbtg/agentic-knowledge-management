@@ -52,10 +52,6 @@ kind: Pod
 """
 
 
-def words(text: str) -> int:
-    return len(text.split())
-
-
 def dialect(front_matter=None):
     return build_dialect(SiteData(SPEC, front_matter or {}, {"i18n/en.toml": I18N_TOML}))
 
@@ -103,10 +99,6 @@ def test_duplicate_headings_get_suffixes():
 
 def test_escaped_shortcode_kept_literally():
     assert hd.render_shortcodes("{{</* note */>}}", {}, OPTS) == "{{< note >}}"
-
-
-def test_parse_is_deterministic():
-    assert _parse() == _parse()
 
 
 def test_shortcodes():
@@ -169,15 +161,22 @@ def test_url_index_aliases_and_redirect_rules():
     assert exact == {"/docs/x/": "/docs/y/"} and splat == [("/docs/old/", "/docs/new/")]
 
 
+A_ID, B_ID = "content/en/docs/a.md", "content/en/docs/b.md"
+
+
+def _link(a: str, b: str) -> tuple[list[dict], list[dict], list[dict], dict]:
+    """Parse pages a and b (as A_ID, B_ID) and build their edges: (edges, REFERENCES edges, unresolved, stats)."""
+    d = dialect({A_ID: {"title": "A"}, B_ID: {"title": "B"}})
+    units = parse_document(A_ID, a, None, d)[1] + parse_document(B_ID, b, None, d)[1]
+    edges, unresolved, stats = build_edges({A_ID: a, B_ID: b}, units, d)
+    return edges, [e for e in edges if e["edge_type"] == "REFERENCES"], unresolved, stats
+
+
 def test_build_edges_contains_references_anchor():
-    a_id, b_id = "content/en/docs/a.md", "content/en/docs/b.md"
     a = "---\ntitle: A\n---\n\nSee [b](/docs/b/#two) and [ext](https://x.org/).\n"
     b = "---\ntitle: B\n---\n\n## Two\n\ntext\n"
-    d = dialect({a_id: {"title": "A"}, b_id: {"title": "B"}})
-    units = parse_document(a_id, a, None, d)[1] + parse_document(b_id, b, None, d)[1]
-    edges, unresolved, stats = build_edges({a_id: a, b_id: b}, units, d)
-    refs = [e for e in edges if e["edge_type"] == "REFERENCES"]
-    assert [(e["source"], e["target"]) for e in refs] == [(a_id + "#_intro#p1", b_id + "#two")]
+    edges, refs, unresolved, stats = _link(a, b)
+    assert [(e["source"], e["target"]) for e in refs] == [(A_ID + "#_intro#p1", B_ID + "#two")]
     assert refs[0]["edge_id"] == corpus_edge_id(refs[0]["source"], refs[0]["target"], "REFERENCES")
     assert refs[0]["evidence"]["anchor_resolved"] is True and refs[0]["cross_document"] is True
     assert stats["method:external"] == 1 and not unresolved
@@ -185,28 +184,20 @@ def test_build_edges_contains_references_anchor():
 
 
 def test_anchors_with_thai_marks_and_percent_encoded_links_resolve():
-    a_id, b_id = "content/en/docs/a.md", "content/en/docs/b.md"
     a = "---\ntitle: A\n---\n\nSee [b](/docs/b/#การติดตั้ง) and [c](/docs/b/#café).\n"
     b = "---\ntitle: B\n---\n\n## การติดตั้ง\n\ntext\n\n## Café\n\ntext\n"
-    d = dialect({a_id: {"title": "A"}, b_id: {"title": "B"}})
-    units = parse_document(a_id, a, None, d)[1] + parse_document(b_id, b, None, d)[1]
-    edges, unresolved, _ = build_edges({a_id: a, b_id: b}, units, d)
-    refs = [e for e in edges if e["edge_type"] == "REFERENCES"]
+    _, refs, unresolved, _ = _link(a, b)
     assert len(refs) == 2 and all(e["evidence"]["anchor_resolved"] for e in refs), refs
     assert not unresolved
 
 
 def test_link_in_heading_keeps_its_anchor_and_html_links_in_code_are_not_edges():
-    a_id, b_id = "content/en/docs/a.md", "content/en/docs/b.md"
     a = (
         "---\ntitle: A\n---\n\nSee [b](/docs/b/#install-helm).\n\n"
         '```html\n<a href="/docs/b/">old</a>\n```\n\nInline `<a href="/docs/b/">x</a>` too.\n'
     )
     b = "---\ntitle: B\n---\n\n## Install [Helm](https://helm.sh)\n\ntext\n"
-    d = dialect({a_id: {"title": "A"}, b_id: {"title": "B"}})
-    units = parse_document(a_id, a, None, d)[1] + parse_document(b_id, b, None, d)[1]
-    edges, unresolved, _ = build_edges({a_id: a, b_id: b}, units, d)
-    refs = [e for e in edges if e["edge_type"] == "REFERENCES"]
+    _, refs, unresolved, _ = _link(a, b)
     assert len(refs) == 1 and refs[0]["evidence"]["anchor_resolved"] is True, refs
     assert not unresolved
 

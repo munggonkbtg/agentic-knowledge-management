@@ -7,6 +7,7 @@ import pytest
 
 from depgraph.g2_related import (
     _fingerprint,
+    cosine_histogram,
     criterion_stats,
     neighbour_ranks,
     review_bands,
@@ -66,6 +67,10 @@ def test_criterion_stats_counts_isolated_nodes():
     st = criterion_stats(pairs, doc_of, criteria([0.99], [1]))
     assert st["cosine:0.99"]["edges"] == 1 and st["cosine:0.99"]["nodes_without_edge"] == 2
     assert st["cosine:0.99"]["within_document"] == 1
+
+
+def test_cosine_histogram_keeps_values_above_one():
+    assert sum(cosine_histogram(np.array([0.5, 1.0000000000000002]), 0.05).values()) == 2
 
 
 def test_related_edge_schema_requires_undirected_sorted():

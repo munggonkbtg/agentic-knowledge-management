@@ -53,6 +53,7 @@ packages = ["src/depgraph", "src/depgraph_viz", "src/depgraph_upload"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["real_git: run record_stage's git subprocesses instead of the conftest stub"]
 pythonpath = ["experiments"]  # experiments/upload_modes (decision 83) and experiments/impact (decision 84)
 
 [tool.coverage.run]

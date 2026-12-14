@@ -7,9 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from conftest import chat_answer
-from depgraph.core.config import load_config
-from depgraph.shared.depends import failure_rates, judge, quote_found, window_pairs
+from conftest import ScriptedHTTP, chat_answer
+from depgraph.shared.depends import failure_rates, judge, page_title, quote_found, window_pairs
 from depgraph.shared.llm import LLMClient, load_prompt, parse_json_object, strip_thinking
 
 REPO = Path(__file__).resolve().parent.parent
@@ -23,31 +22,35 @@ TEXT = (
 
 
 @pytest.mark.parametrize(
-    "quote",
+    ("quote", "text"),
     [
-        "The restartPolicy field applies to all containers in the Pod",  # markup dropped by the model
-        "The `restartPolicy` field applies to **all containers** in the Pod.",
-        '"applies to all containers in the Pod."',  # quote marks, trailing period
-        "...field applies to all containers...",  # ellipses at the ends
-        "in the Pod. Values: Always",  # crosses a line break
+        ("The restartPolicy field applies to all containers in the Pod", TEXT),  # markup dropped by the model
+        ("The `restartPolicy` field applies to **all containers** in the Pod.", TEXT),
+        ('"applies to all containers in the Pod."', TEXT),  # quote marks, trailing period
+        ("...field applies to all containers...", TEXT),  # ellipses at the ends
+        ("in the Pod. Values: Always", TEXT),  # crosses a line break
+        ("uses the foo flag here", "It uses the _foo_ flag here."),  # underscore emphasis
+        ("see the Pod docs for details", "see the [Pod docs](pods.md) for details"),  # link markup
+        ("set restart_policy to Never", "Always set `restart_policy` to Never."),  # code span around a snake_case name
     ],
 )
-def test_quote_found_tolerates_markup_whitespace_and_trim(quote):
-    assert quote_found(quote, TEXT)
+def test_quote_found_tolerates_markup_whitespace_and_trim(quote, text):
+    assert quote_found(quote, text)
 
 
 @pytest.mark.parametrize(
-    "quote",
+    ("quote", "text"),
     [
-        "The restartPolicy field applies to every container in the Pod",  # a word changed
-        "the restartpolicy field applies",  # case changed
-        "Pod",  # too short
-        "",
-        None,
+        ("The restartPolicy field applies to every container in the Pod", TEXT),  # a word changed
+        ("the restartpolicy field applies", TEXT),  # case changed
+        ("Pod", TEXT),  # too short
+        ("", TEXT),
+        (None, TEXT),
+        ("set restartpolicy to Never", "Always set restart_policy to Never."),  # an underscore in a name is not markup
     ],
 )
-def test_quote_not_found_when_changed_short_or_missing(quote):
-    assert not quote_found(quote, TEXT)
+def test_quote_not_found_when_changed_short_or_missing(quote, text):
+    assert not quote_found(quote, text)
 
 
 # ---------------------------------------------------------------- parsing
@@ -82,27 +85,6 @@ def test_window_pairs_both_directions_within_window_only():
 # ---------------------------------------------------------------- judgement + cache with a fake server
 
 
-class FakeHTTP:
-    def __init__(self, answer: dict | str):
-        self.answer, self.calls = answer, 0
-
-    def post(self, url, json):  # noqa: A002 - mirrors httpx signature
-        self.calls += 1
-        content = self.answer if isinstance(self.answer, str) else __import__("json").dumps(self.answer)
-
-        class R:
-            status_code = 200
-            text = ""
-
-            def json(self_inner):
-                return chat_answer(content, reasoning="t", prompt_tokens=100, completion_tokens=20)
-
-        return R()
-
-    def close(self):
-        pass
-
-
 NODES = {
     "d": {"node_id": "d", "node_type": "Document", "doc_id": "d", "heading_path": ["Pods"], "text": "Pods"},
     "d#a": {
@@ -117,16 +99,15 @@ NODES = {
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    cfg = load_config(REPO / "config" / "dev.yaml")
-    cfg.paths.cache = tmp_path
+def client(cfg):
     c = LLMClient(cfg)
     yield c
     c.close()
 
 
 def run(client, answer):
-    client.http = FakeHTTP(answer)
+    content = answer if isinstance(answer, str) else json.dumps(answer)
+    client.http = ScriptedHTTP(chat_answer(content, reasoning="t", prompt_tokens=100, completion_tokens=20))
     prompt = load_prompt(REPO / "prompts", "depends_counterfactual_v1")
     return judge(client, prompt, NODES, "d#a", "d#b"), client.http
 
@@ -139,9 +120,9 @@ def test_yes_with_found_quotes_is_edge_and_cached(client):
         "evidence_b": "applies to all containers in the Pod",
     }
     j, http = run(client, ans)
-    assert j.outcome == "edge" and not j.cache_hit and http.calls == 1
+    assert j.outcome == "edge" and not j.cache_hit and len(http.posts) == 1
     j2, http2 = run(client, {"depends": "no"})  # same prompt -> served from cache, server not called
-    assert j2.cache_hit and j2.outcome == "edge" and http2.calls == 0
+    assert j2.cache_hit and j2.outcome == "edge" and not http2.posts
 
 
 def test_yes_with_invented_quote_is_not_edge(client):
@@ -171,19 +152,10 @@ def test_prompt_has_no_unfilled_placeholders():
     text = p.user.substitute(
         title_a="t", heading_a="h", text_a="x", title_b="t", heading_b="h", text_b="y", matched_term_block=""
     )
-    assert "${" not in text and json.loads('{"depends": "no"}')
+    assert "${" not in text
 
 
 def test_page_title_is_heading_not_whole_page():
-    from depgraph.shared.depends import page_title
-
     nodes = {"d": {"heading_path": ["Pod Lifecycle"], "text": "Pod Lifecycle\n\n" + "very long page " * 500}}
     assert page_title(nodes, "d") == "Pod Lifecycle"
     assert page_title({}, "missing.md") == "missing.md"
-
-
-def test_quote_found_through_underscore_emphasis_and_link_markup():
-    assert quote_found("uses the foo flag here", "It uses the _foo_ flag here.")
-    assert quote_found("see the Pod docs for details", "see the [Pod docs](pods.md) for details")
-    assert quote_found("set restart_policy to Never", "Always set `restart_policy` to Never.")
-    assert not quote_found("set restartpolicy to Never", "Always set restart_policy to Never.")

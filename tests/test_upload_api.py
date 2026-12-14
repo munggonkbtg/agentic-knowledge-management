@@ -15,7 +15,6 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from depgraph_upload.service import UploadService  # noqa: E402
 from depgraph_viz.app import create_app  # noqa: E402
 from depgraph_viz.settings import Settings  # noqa: E402
 from test_upload_service import (  # noqa: E402, F401 - env and no_tokenizers are fixtures
@@ -137,20 +136,7 @@ def test_limits_are_checked_while_the_body_streams(api):  # type: ignore[no-unty
             yield b"x" * (1024 * 1024)
 
     r = client.put(f"{UPLOAD}/{job_id}/files/f1", params={"filename": "big.md"}, content=chunks())
-    assert r.status_code == 413 and not list(Path(".").glob("never"))
-
-
-def test_neo4j_down_gives_503(env, tmp_path: Path):  # type: ignore[no-untyped-def]
-    svc, runner = env
-    down = UploadService(svc.cfg, run_stage=runner, neo4j_check=lambda c: {"ok": False, "error": "x"},
-                         llm_check=lambda c: {"ok": False, "error": "no LLM"})  # fmt: skip
-    app = create_app(Settings(static_dir=tmp_path / "none"), repository=NoGraph(), upload_service=down)  # type: ignore[arg-type]
-    with TestClient(app, base_url=BASE) as client:
-        job_id = draft(client, {"a.md": ("# A\n", "new_knowledge")})
-        client.post(f"{UPLOAD}/{job_id}/plan")
-        assert client.post(f"{UPLOAD}/{job_id}/commit").status_code == 503
-        r = client.post("/api/kb/depends")
-        assert r.status_code == 503 and "no LLM" in r.json()["detail"]
+    assert r.status_code == 413
 
 
 def test_depends_round_and_decision(api):  # type: ignore[no-untyped-def]
@@ -177,34 +163,18 @@ def test_a_second_job_is_refused_while_one_runs(api):  # type: ignore[no-untyped
     runner.effects = {"g2": lambda: gate.wait(10)}
     first = draft(client, {"guide/scale.md": (NEW_PAGE, "new_knowledge")})
     client.post(f"{UPLOAD}/{first}/plan")
-    assert client.post(f"{UPLOAD}/{first}/commit").status_code == 202
-    try:
-        r = client.post("/api/kb/depends")
-        assert r.status_code == 409
-        assert client.post(f"{UPLOAD}/{first}/rollback").status_code == 409
-    finally:
-        gate.set()
-    worker.wait()
-    assert client.get(f"{UPLOAD}/{first}").json()["status"] == "succeeded"
-
-
-def test_a_refused_commit_leaves_its_job_planned(api):  # type: ignore[no-untyped-def]
-    client, svc, runner, worker = api
-    import threading
-
-    gate = threading.Event()
-    runner.effects = {"g2": lambda: gate.wait(10)}
-    first = draft(client, {"guide/scale.md": (NEW_PAGE, "new_knowledge")})
-    client.post(f"{UPLOAD}/{first}/plan")
     second = draft(client, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
     client.post(f"{UPLOAD}/{second}/plan")
     assert client.post(f"{UPLOAD}/{first}/commit").status_code == 202
     try:
+        assert client.post("/api/kb/depends").status_code == 409
+        assert client.post(f"{UPLOAD}/{first}/rollback").status_code == 409
         assert client.post(f"{UPLOAD}/{second}/commit").status_code == 409
         assert client.get(f"{UPLOAD}/{second}").json()["status"] == "planned"  # not queued with nobody to run it
     finally:
         gate.set()
     worker.wait()
+    assert client.get(f"{UPLOAD}/{first}").json()["status"] == "succeeded"
 
 
 @pytest.mark.parametrize(

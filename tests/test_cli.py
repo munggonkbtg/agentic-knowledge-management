@@ -47,19 +47,9 @@ def write_nodes(cfg: Config) -> None:
 # ---------------------------------------------------------------- setup problems -> exit 2
 
 
-def test_g0_missing_dataset_folder_exits_2(cfg: Config, capsys):
-    code, _, err = run(cfg_args(cfg, "g0", "--no-env"), capsys)
-    assert code == 2 and err.startswith("STOP: dataset") and "docs/" in err
-
-
 def test_g1_without_corpus_exits_2(cfg: Config, capsys):
     code, _, err = run(cfg_args(cfg, "g1"), capsys)
     assert code == 2 and "no corpus" in err and "run g0 first" in err
-
-
-def test_ingest_missing_folder_exits_2(tmp_path: Path, capsys):
-    code, _, err = run(["ingest", "--dataset", str(tmp_path / "nope"), "--out", str(tmp_path / "o")], capsys)
-    assert code == 2 and err.startswith("STOP: dataset")
 
 
 def test_g5_without_nodes_exits_2(cfg: Config, capsys):
@@ -94,19 +84,21 @@ def test_no_config_stops(capsys, monkeypatch: pytest.MonkeyPatch):
 # ---------------------------------------------------------------- stop rules and checks -> exit 3 / 4
 
 
-@pytest.mark.parametrize(("stage", "module", "func", "exit_code", "phrase"), [
-    ("g3", "g3_depends_within", "run_g3", 3, "parse failures or missing evidence"),
-    ("g4", "g4_depends_cross", "run_g4", 3, "parse failures or missing evidence"),
-    ("g4", "g4_depends_cross", "run_g4", 4, "post-G4 checkpoint"),
+@pytest.mark.parametrize(("stage", "module", "func", "error", "exit_code", "phrase"), [
+    ("g4", "g4_depends_cross", "run_g4", "StopRuleError", 3, "parse failures or missing evidence"),
+    ("g4", "g4_depends_cross", "run_g4", "StopRuleError", 4, "post-G4 checkpoint"),
+    ("g5", "g5_neo4j", "run_g5", "CheckFailed", 3, "Neo4j checks failed"),
 ])  # fmt: skip
-def test_stop_rules_map_to_exit_codes(
-    cfg: Config, capsys, monkeypatch: pytest.MonkeyPatch, stage, module, func, exit_code, phrase
+def test_stop_rules_and_failed_checks_map_to_exit_codes(
+    cfg: Config, capsys, monkeypatch: pytest.MonkeyPatch, stage, module, func, error, exit_code, phrase
 ):
     import importlib
 
-    from depgraph.core.errors import StopRuleError
+    from depgraph.core.errors import CheckFailed, StopRuleError
 
     def stop(*a: Any, **k: Any) -> dict:
+        if error == "CheckFailed":
+            raise CheckFailed(f"STOP: {phrase}; see x")
         raise StopRuleError(f"STOP: {phrase}; see x", exit_code)
 
     monkeypatch.setattr(importlib.import_module(f"depgraph.{module}"), func, stop)
@@ -114,37 +106,17 @@ def test_stop_rules_map_to_exit_codes(
     assert code == exit_code and err.startswith("STOP: ") and phrase in err
 
 
-def test_g5_failed_checks_exit_3(cfg: Config, capsys, monkeypatch: pytest.MonkeyPatch):
-    from depgraph import g5_neo4j
-    from depgraph.core.errors import CheckFailed
-
-    def fail(_: Config) -> dict:
-        raise CheckFailed("STOP: Neo4j checks failed; see x")
-
-    monkeypatch.setattr(g5_neo4j, "run_g5", fail)
-    code, _, err = run(cfg_args(cfg, "g5"), capsys)
-    assert code == 3 and "Neo4j checks failed" in err
-
-
 # ---------------------------------------------------------------- success paths
 
 
-def test_long_summary_is_printed_whole(cfg: Config, capsys, monkeypatch):
-    """D2 / decision 60: no cut at 6000 characters, so stdout is always valid JSON."""
+def test_successful_stage_prints_the_whole_json_summary_without_environment(cfg: Config, capsys, monkeypatch):
+    """D2 / decision 60: no cut at 6000 characters, so stdout is always valid JSON; `environment` is left out."""
     from depgraph import g3_depends_within
 
     big = {"stage": "G3", "rows": ["x" * 100] * 200}
-    monkeypatch.setattr(g3_depends_within, "run_g3", lambda _: big)
+    monkeypatch.setattr(g3_depends_within, "run_g3", lambda _: {**big, "environment": {"x": 1}})
     code, out, _ = run(cfg_args(cfg, "g3"), capsys)
     assert code == 0 and len(out) > 6000 and json.loads(out) == big
-
-
-def test_successful_stage_prints_json_summary_without_environment(cfg: Config, capsys, monkeypatch):
-    from depgraph import g3_depends_within
-
-    monkeypatch.setattr(g3_depends_within, "run_g3", lambda _: {"stage": "G3", "edges": 2, "environment": {"x": 1}})
-    code, out, _ = run(cfg_args(cfg, "g3"), capsys)
-    assert code == 0 and json.loads(out) == {"stage": "G3", "edges": 2}
 
 
 def test_misspelled_config_key_is_a_setup_error(make_config, capsys):

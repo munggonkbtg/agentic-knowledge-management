@@ -49,15 +49,15 @@ def staged(tmp_path: Path, name: str, data: bytes) -> tuple[Path, str]:
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("guide.md", "guide.md"), ("C:\\Users\\me\\notes.md", "notes.md"), ("a/b/คู่มือ.md", "คู่มือ.md")],
+    [
+        ("guide.md", "guide.md"),
+        ("C:\\Users\\me\\notes.md", "notes.md"),
+        ("a/b/คู่มือ.md", "คู่มือ.md"),
+        ("cafe\u0301.md", "caf\u00e9.md"),  # NFC: a decomposed name equals the composed one
+    ],
 )
 def test_file_names_keep_only_the_base_name(name: str, expected: str):
     assert normalize_filename(name) == expected
-
-
-def test_nfc_normalisation_makes_equal_names_equal():
-    decomposed = "cafe\u0301.md"
-    assert normalize_filename(decomposed) == "caf\u00e9.md"
 
 
 @pytest.mark.parametrize(
@@ -103,19 +103,24 @@ def test_good_dest_path():
 # ---------------------------------------------------------------- content
 
 
-def test_content_checks():
+def test_good_content():
     ok = check_content("\ufeff# Title\n\nสวัสดี\n".encode(), 1000)
     assert ok.size > 0 and len(ok.sha256) == 64 and ok.sensitive == {}
+
+
+@pytest.mark.parametrize(
+    ("data", "limit", "status"),
+    [
+        (b"# t\n" * 100, 50, 413),  # too large
+        ("# t\n".encode("utf-16"), 1000, 415),  # not UTF-8
+        (b"# a\x00b", 1000, 415),  # a NUL byte
+        (b"  \n", 1000, 422),  # blank
+    ],
+)
+def test_bad_content_is_refused(data: bytes, limit: int, status: int):
     with pytest.raises(UploadRejected) as e:
-        check_content(b"# t\n" * 100, 50)
-    assert e.value.status == 413
-    with pytest.raises(UploadRejected) as e:
-        check_content("# t\n".encode("utf-16"), 1000)
-    assert e.value.status == 415
-    with pytest.raises(UploadRejected):
-        check_content(b"# a\x00b", 1000)
-    with pytest.raises(UploadRejected):
-        check_content(b"  \n", 1000)
+        check_content(data, limit)
+    assert e.value.status == status
 
 
 def test_sensitive_patterns_are_counted_not_returned():

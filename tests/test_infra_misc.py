@@ -78,6 +78,7 @@ def test_select_docs_by_glob_sorted_and_limited():
 # ---------------------------------------------------------------- run records
 
 
+@pytest.mark.real_git
 def test_record_stage_merges_stages(cfg):
     record_stage(cfg, "g1", {"edges": 3})
     path = record_stage(cfg, "g2", {"files": 1})
@@ -105,11 +106,6 @@ def test_unknown_stage_is_a_usage_error():
     assert e.value.code == 2
 
 
-def test_g3_without_g1_output_stops(cfg, capsys):
-    assert cli.main(["--config", str(cfg.config_file), "g3"]) == 2
-    assert "run g1 first" in capsys.readouterr().err
-
-
 def test_logging_setup_is_idempotent_and_scoped():
     cli._setup_logging()
     cli._setup_logging()
@@ -117,11 +113,3 @@ def test_logging_setup_is_idempotent_and_scoped():
     ours = [h for h in log.handlers if h.get_name() == cli._LOG_HANDLER]
     assert len(ours) == 1 and not log.propagate and log.level == logging.INFO
     assert logging.getLogger("httpx").level in (logging.NOTSET, logging.WARNING)  # library logs untouched
-
-
-def test_medians_interpolate_and_the_cosine_histogram_keeps_duplicates():
-    from depgraph.g2_related import cosine_histogram
-    from depgraph.shared.common import timing_stats
-
-    assert timing_stats([1.0, 2.0, 3.0, 10.0])["seconds_per_call_median"] == 2.5  # not the upper middle, 3.0
-    assert sum(cosine_histogram(np.array([0.5, 1.0000000000000002]), 0.05).values()) == 2

@@ -9,17 +9,17 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import httpx
 import numpy as np
 import pytest
+import yaml
 
-from conftest import chat_answer
+from conftest import BASE_CONFIG, _merge, chat_answer, fake_tokenizer, isolate
 from depgraph import g2_related, g4_depends_cross
-from depgraph.core.config import Config
+from depgraph.core.config import Config, load_config
 from depgraph.shared import llm
 from depgraph.shared.files import read_jsonl
 from upload_modes import local_update
@@ -103,13 +103,15 @@ def stage(config_file: Path, name: str, args: list[str]) -> int:
     return 0 if name == "g5" else in_process_stage(config_file, name, args)
 
 
-@pytest.fixture
-def setup(make_config: Callable[..., Config], tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    source = tmp_path / "source"
+@pytest.fixture(scope="module")
+def world(tmp_path_factory: pytest.TempPathFactory):
+    """The source pages, the incoming events and the config, once per module (no stage has run yet)."""
+    root = tmp_path_factory.mktemp("experiment")
+    source = root / "source"
     for rel, text in DOCS.items():
         (source / "docs" / rel).parent.mkdir(parents=True, exist_ok=True)
         (source / "docs" / rel).write_text(text, encoding="utf-8")
-    incoming = tmp_path / "incoming"
+    incoming = root / "incoming"
     incoming.mkdir()
     with (incoming / "index.jsonl").open("w", encoding="utf-8") as idx:
         for eid, kind, dest, text in EVENTS:
@@ -122,41 +124,58 @@ def setup(make_config: Callable[..., Config], tmp_path: Path, monkeypatch: pytes
             row = {"event_id": eid, "upload_as": kind, "split": "dev", "expected_classification": None,
                    "label_quality": "test", "folder": f"incoming_documents/{kind}/synthetic/{eid}"}  # fmt: skip
             idx.write(json.dumps(row) + "\n")
-    cfg = make_config(
-        dataset={"root": "work/dataset", "versions": "work/dataset/_kb/versions.jsonl"},
-        upload={"enabled": True},
-        related={"thresholds": [0.9], "top_k": [2], "load_criterion": "top_k:2"},
-        paths={"output": "work/output", "runs": "work/runs", "cache": "work/cache"},
+    raw = _merge(
+        BASE_CONFIG,
+        {
+            "dataset": {"root": "work/dataset", "versions": "work/dataset/_kb/versions.jsonl"},
+            "upload": {"enabled": True},
+            "related": {"thresholds": [0.9], "top_k": [2], "load_criterion": "top_k:2"},
+            "paths": {"output": "work/output", "runs": "work/runs", "cache": "work/cache"},
+        },
     )
-    for mod in (g2_related, g4_depends_cross, local_update):
-        monkeypatch.setattr(mod, "embed_texts", fake_embed)
-    server = FakeServer()
-    monkeypatch.setattr(llm.httpx, "Client", lambda timeout, headers: server)
-    base = prepare(cfg, source, stage)
-    runner = Runner(cfg, stage, {"neo4j_check": lambda c: {"ok": True}, "llm_check": lambda c: {"ok": True}})
-    return cfg, runner, incoming, base, server, tmp_path
+    config_file = root / "config" / "test.yaml"
+    config_file.parent.mkdir()
+    config_file.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    return root, source, incoming, config_file
 
 
-def test_select_events_keeps_the_run_scope(setup):
-    cfg, _, incoming, *_ = setup
-    events = select_events(incoming, "dev", cfg.scope.include)
+@pytest.fixture(scope="module")
+def setup(world):
+    """The base built once: Runner.run restores it before and after every run, so the run tests can share it."""
+    _, source, incoming, config_file = world
+    with pytest.MonkeyPatch.context() as mp:
+        isolate(mp)
+        fake_tokenizer(mp)  # loading the real embedding tokenizer takes ~30 s
+        cfg = load_config(config_file)
+        for mod in (g2_related, g4_depends_cross, local_update):
+            mp.setattr(mod, "embed_texts", fake_embed)
+        server = FakeServer()
+        mp.setattr(llm.httpx, "Client", lambda timeout, headers: server)
+        base = prepare(cfg, source, stage)
+        runner = Runner(cfg, stage, {"neo4j_check": lambda c: {"ok": True}, "llm_check": lambda c: {"ok": True}})
+        yield cfg, runner, incoming, base, server
+
+
+def test_select_events_keeps_the_run_scope(world):
+    _, _, incoming, _ = world
+    events = select_events(incoming, "dev", BASE_CONFIG["scope"]["include"])
     assert [e.event_id for e in events] == ["ev1", "ev2", "ev3"]  # ev4 is outside concepts/**
     assert [e.event_id for e in cumulative_sequence(events)] == ["ev1", "ev2"]  # ev3 rewrites ev1's page
     assert events[0].dest_path == "concepts/kubelet.md" and events[1].upload_as == "existing_knowledge_update"
 
 
 def test_prepare_builds_the_base_and_snapshot(setup):
-    cfg, runner, _, base, server, _ = setup
+    _, runner, _, base, server = setup
     assert (runner.work.base / "dataset" / "docs" / "concepts" / "pods.md").exists()
     assert (runner.work.base / "cache" / "llm.sqlite").exists() and server.chats > 0
     assert base["sections"] == 8 and base["llm"]["g3"]["calls"] > 0  # concepts/** only: 3 pages, 8 sections
 
 
-def test_independent_events(setup):
-    cfg, runner, incoming, base, server, tmp_path = setup
+def test_independent_events(setup, tmp_path: Path):
+    cfg, runner, incoming, base, _ = setup
     events = select_events(incoming, "dev", cfg.scope.include)
-    rows = runner.run(events, "independent", tmp_path / "results")
-    assert [r["event_id"] for r in rows] == ["ev1", "ev2", "ev3"]
+    rows = runner.run(events, "independent", tmp_path / "results", stop_after=2)  # ev3 repeats ev1's path
+    assert [r["event_id"] for r in rows] == ["ev1", "ev2"]
     for r in rows:
         assert r["a_check"]["ok"], r["a_check"]  # criterion 7: A equals a continuous g0-g4 run
         assert r["rollback_ok"] is True
@@ -174,11 +193,11 @@ def test_independent_events(setup):
     # the working folder is back at the base after the run
     assert not (cfg.dataset.root / "docs" / "concepts" / "kubelet.md").exists()
     report = write_report(tmp_path / "results", base).read_text(encoding="utf-8")
-    assert "## Independent (3 events)" in report and "| depends_cross |" in report
+    assert "## Independent (2 events)" in report and "| depends_cross |" in report
 
 
-def test_cumulative_sequence_builds_on_b(setup):
-    cfg, runner, incoming, *_, tmp_path = setup
+def test_cumulative_sequence_builds_on_b(setup, tmp_path: Path):
+    cfg, runner, incoming, *_ = setup
     events = cumulative_sequence(select_events(incoming, "dev", cfg.scope.include))
     rows = runner.run(events, "cumulative", tmp_path / "results")
     assert [r["step"] for r in rows] == [1, 2] and all("rollback_ok" not in r for r in rows)

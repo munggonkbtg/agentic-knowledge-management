@@ -31,9 +31,16 @@ def test_relative_paths_resolve_against_the_repo_root(cfg, tmp_path: Path):
 
 @pytest.mark.parametrize(
     "override",
-    [{"run_idd": "typo"}, {"llm": {"temprature": 0.1}}, {"depends": {"windw": 3}}, {"paths": {"outptu": "x"}}],
+    [
+        {"run_idd": "typo"},
+        {"llm": {"temprature": 0.1}},
+        {"depends": {"windw": 3}},
+        {"paths": {"outptu": "x"}},
+        {"llm": {"api": "openai"}},  # Ollama keys removed in decision 59
+        {"llm": {"num_ctx": 8192}},
+    ],
 )
-def test_misspelled_keys_are_rejected(make_config, override: dict):
+def test_misspelled_and_removed_keys_are_rejected(make_config, override: dict):
     with pytest.raises(SetupError, match="Extra inputs are not permitted"):
         make_config(**override)
 

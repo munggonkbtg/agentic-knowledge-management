@@ -18,10 +18,6 @@ from depgraph.shared.ingest.dataset import open_source
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 
 
-def words(text: str) -> int:
-    return len(text.split())
-
-
 def tree_hash(root: Path) -> str:
     h = hashlib.sha256()
     for p in sorted(root.rglob("*")):

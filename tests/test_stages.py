@@ -127,27 +127,22 @@ def test_g3_keeps_yes_with_found_quotes_and_resumes_from_cache(run_cfg: Config, 
     assert run_g3(run_cfg)["cache_hits"] == 4 and again.chats == []
 
 
-def test_g3_stop_rule_exits_3(run_cfg: Config, llm_server):
-    llm_server(lambda a, b: "garbage")  # every answer is a parse error
-    with pytest.raises(StopRuleError) as e:
-        run_g3(run_cfg)
-    assert e.value.exit_code == 3
-    assert str(e.value) == "STOP: parse failures or missing evidence over the limit in the first calls; see " + str(
-        run_cfg.out_dir / "stats" / "g3_depends_within.json"
+@pytest.mark.parametrize("stop_check_calls", [4, 10])
+def test_g3_stop_rule_exits_3(make_config, llm_server, stop_check_calls: int):
+    """Decision 60: with 4 pairs and stop_check_calls 10 the rule is still checked after the 4th call (was never)."""
+    cfg = make_config(
+        depends={"window": 2, "candidates_per_section": 3, "stop_check_calls": stop_check_calls, "stop_max_rate": 0.25}
     )
-    stats = json.loads((run_cfg.out_dir / "stats" / "g3_depends_within.json").read_text(encoding="utf-8"))
-    assert stats["stop_rule"]["stopped"]["parse_error_rate"] == 1.0
-
-
-def test_g3_stop_rule_is_checked_when_there_are_fewer_pairs(make_config, llm_server):
-    """Decision 60: 4 pairs but stop_check_calls 10 -> the rule is checked after the 4th call (was never checked)."""
-    cfg = make_config(depends={"window": 2, "candidates_per_section": 3, "stop_check_calls": 10, "stop_max_rate": 0.25})
     write_jsonl(cfg.out_dir / "nodes.jsonl", _nodes(), None, "node_id")
-    llm_server(lambda a, b: "garbage")
+    llm_server(lambda a, b: "garbage")  # every answer is a parse error
     with pytest.raises(StopRuleError) as e:
         run_g3(cfg)
     assert e.value.exit_code == 3
+    assert str(e.value) == "STOP: parse failures or missing evidence over the limit in the first calls; see " + str(
+        cfg.out_dir / "stats" / "g3_depends_within.json"
+    )
     stats = json.loads((cfg.out_dir / "stats" / "g3_depends_within.json").read_text(encoding="utf-8"))
+    assert stats["stop_rule"]["stopped"]["parse_error_rate"] == 1.0
     assert stats["stop_rule"]["checked_after"] == 4 and stats["stop_rule"]["stopped"]["after_calls"] == 4
 
 
