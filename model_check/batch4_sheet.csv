@@ -71,7 +71,7 @@ spec:
       release: ""stable""
     matchExpressions:
       - {key: environment, operator: In, values: [dev]}
-```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุวิธีนับ PVC ต่อ namespace แล้ว การนับไม่ต้องใช้โครงสร้าง spec ใน B
 mc-112,Managing Resources for Containers,Managing Resources for Containers > Troubleshooting > My Pods are pending with event message failedScheduling,"### My Pods are pending with event message failedScheduling
 
 If the scheduler cannot find any node where a Pod can fit, the Pod remains
@@ -182,7 +182,7 @@ extender.
     }
   ]
 }
-```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A สอนตรวจ CPU และหน่วยความจำบน Node ส่วน B ว่าด้วยทรัพยากรที่ไม่ได้ผูกกับ Node
 mc-113,Deployments,Deployments > Scaling a Deployment > Proportional scaling,"### Proportional scaling
 
 RollingUpdate Deployments support running multiple versions of an application at the same time. When you
@@ -271,7 +271,7 @@ creating a new ReplicaSet.
 * Selector updates changes the existing value in a selector key -- result in the same behavior as additions.
 * Selector removals removes an existing key from the Deployment selector -- do not require any changes in the
 Pod template labels. Existing ReplicaSets are not orphaned, and a new ReplicaSet is not created, but note that the
-removed label still exists in any existing Pods and ReplicaSets.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+removed label still exists in any existing Pods and ReplicaSets.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A แจกแจงวิธีแบ่ง replica ระหว่าง rollout โดยไม่ได้เปลี่ยน selector ตามกรณีใน B
 mc-114,Assigning Pods to Nodes,Assigning Pods to Nodes > Affinity and anti-affinity > Inter-pod affinity and anti-affinity,"### Inter-pod affinity and anti-affinity
 
 Inter-pod affinity and anti-affinity allow you to constrain which nodes your pod is eligible to be scheduled *based on
@@ -314,13 +314,13 @@ To make use of that label prefix for node isolation:
 
 1. Ensure you are using the Node authorizer and have _enabled_ the NodeRestriction admission plugin.
 2. Add labels under the `node-restriction.kubernetes.io/` prefix to your Node objects, and use those labels in your node selectors.
-For example, `example.com.node-restriction.kubernetes.io/fips=true` or `example.com.node-restriction.kubernetes.io/pci-dss=true`.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+For example, `example.com.node-restriction.kubernetes.io/fips=true` or `example.com.node-restriction.kubernetes.io/pci-dss=true`.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ใช้ label ของ Pod และ topologyKey เพื่อจัดวาง Pod ส่วน B ป้องกัน kubelet แก้ label ของ Node
 mc-115,Secrets,Secrets > Immutable Secrets > Using imagePullSecrets > Manually specifying an imagePullSecret,"#### Manually specifying an imagePullSecret
 
 You can learn how to specify `ImagePullSecrets` from the container images documentation.",Secrets,Secrets > Using Secrets > Using Secrets as environment variables > Environment variables are not updated after a secret update,"#### Environment variables are not updated after a secret update
 
 If a container already consumes a Secret in an environment variable, a Secret update will not be seen by the container unless it is restarted.
-There are third party solutions for triggering restarts when secrets change.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+There are third party solutions for triggering restarts when secrets change.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ชี้ไปที่วิธีระบุ imagePullSecret แต่ B กล่าวถึงการอัปเดต Secret ที่ใช้ผ่านตัวแปรสภาพแวดล้อม
 mc-116,Pod Security Standards,Pod Security Standards > FAQ > What's the difference between a security policy and a security context?,"### What's the difference between a security policy and a security context?
 
 [Security Contexts](/docs/tasks/configure-pod-container/security-context/) configure Pods and
@@ -336,7 +336,7 @@ developed in the Kubernetes ecosystem, such as [OPA
 Gatekeeper](https://github.com/open-policy-agent/gatekeeper).",Pod Security Policies,Pod Security Policies,"[[feature-state state=""beta""]]
 
 Pod Security Policies enable fine-grained authorization of pod creation and
-updates.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+updates.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายความต่างระหว่างการตั้งค่าตอนรันกับการบังคับใช้นโยบายไว้แล้ว
 mc-117,TTL Controller for Finished Resources,TTL Controller for Finished Resources > TTL Controller,"## TTL Controller
 
 The TTL controller only supports Jobs for now. A cluster operator can use this feature to clean
@@ -369,7 +369,7 @@ Finished Jobs are usually no longer needed in the system. Keeping them around in
 the system will put pressure on the API server. If the Jobs are managed directly
 by a higher level controller, such as
 [CronJobs](/docs/concepts/workloads/controllers/cron-jobs/), the Jobs can be
-cleaned up by CronJobs based on the specified capacity-based cleanup policy.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+cleaned up by CronJobs based on the specified capacity-based cleanup policy.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายการลบ Job ตามเวลาที่ผ่านไปครบแล้ว B กล่าวถึงการลบตามจำนวนที่ CronJob เก็บไว้
 mc-118,Ingress,Ingress > Prerequisites,"## Prerequisites
 
 You must have an Ingress controller to satisfy an Ingress. Only creating an Ingress resource has no effect.
@@ -408,7 +408,7 @@ An Ingress may be configured to give Services externally-reachable URLs, load ba
 
 An Ingress does not expose arbitrary ports or protocols. Exposing services other than HTTP and HTTPS to the internet typically
 uses a service of type [Service.Type=NodePort](/docs/concepts/services-networking/service/#nodeport) or
-[Service.Type=LoadBalancer](/docs/concepts/services-networking/service/#loadbalancer).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[Service.Type=LoadBalancer](/docs/concepts/services-networking/service/#loadbalancer).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A กำหนดให้มี controller แต่ไม่ได้บอกว่าต้องทำอะไร B อธิบายว่า controller ทำให้กฎส่งต่อ HTTP และ HTTPS ไปยัง Service มีผล
 mc-119,Cluster Networking,Cluster Networking > How to implement the Kubernetes networking model > L2 networks and linux bridging,"### L2 networks and linux bridging
 
 If you have a ""dumb"" L2 network, such as a simple switch in a ""bare-metal""
@@ -421,7 +421,7 @@ Follow the ""With Linux Bridge devices"" section of
 [this very nice tutorial](https://blog.oddbit.com/2014/08/11/four-ways-to-connect-a-docker/) from
 Lars Kellogg-Stedman.",Cluster Networking,Cluster Networking > How to implement the Kubernetes networking model > OVN4NFV-K8s-Plugin (OVN based CNI controller & plugin),"### OVN4NFV-K8s-Plugin (OVN based CNI controller & plugin)
 
-[OVN4NFV-K8S-Plugin](https://github.com/opnfv/ovn4nfv-k8s-plugin) is OVN based CNI controller plugin to provide cloud native based Service function chaining(SFC), Multiple OVN overlay networking, dynamic subnet creation, dynamic creation of virtual networks, VLAN Provider network, Direct provider network and pluggable with other Multi-network plugins, ideal for edge based cloud native workloads in Multi-cluster networking","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[OVN4NFV-K8S-Plugin](https://github.com/opnfv/ovn4nfv-k8s-plugin) is OVN based CNI controller plugin to provide cloud native based Service function chaining(SFC), Multiple OVN overlay networking, dynamic subnet creation, dynamic creation of virtual networks, VLAN Provider network, Direct provider network and pluggable with other Multi-network plugins, ideal for edge based cloud native workloads in Multi-cluster networking","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อ้างถึงวิธีตั้งค่า Linux Bridge แต่ B อธิบายปลั๊กอิน OVN4NFV
 mc-120,Jobs,Jobs > Clean up finished jobs automatically,"## Clean up finished jobs automatically
 
 Finished Jobs are usually no longer needed in the system. Keeping them around in
@@ -447,7 +447,7 @@ When creating the manifest for a CronJob resource, make sure the name you provid
 is a valid [DNS subdomain name](/docs/concepts/overview/working-with-objects/names#dns-subdomain-names).
 The name must be no longer than 52 characters. This is because the CronJob controller will automatically
 append 11 characters to the job name provided and there is a constraint that the
-maximum length of a Job name is no more than 63 characters.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+maximum length of a Job name is no more than 63 characters.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุบทบาทของ CronJob ในการล้าง Job แล้ว B อธิบายการสร้าง Job ตามเวลาโดยไม่ได้ให้กฎการล้าง
 mc-121,Nodes,Nodes > Node status > Conditions,"### Conditions {#condition}
 
 The `conditions` field describes the status of all `Running` nodes. Examples of conditions include:
@@ -506,7 +506,7 @@ onto nodes with matching taints.
 
 Taints and tolerations work together to ensure that pods are not scheduled
 onto inappropriate nodes. One or more taints are applied to a node; this
-marks that the node should not accept any pods that do not tolerate the taints.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+marks that the node should not accept any pods that do not tolerate the taints.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A บอกว่า scheduler พิจารณา taint ส่วน B อธิบายว่า taint กัน Pod ออกและ toleration ที่ตรงกันเพียงเปิดโอกาสให้ลง Node ได้
 mc-122,Custom Resources,Custom Resources > CustomResourceDefinitions,"## CustomResourceDefinitions
 
 The CustomResourceDefinition
@@ -531,7 +531,7 @@ This means the name must:
 - contain no more than 253 characters
 - contain only lowercase alphanumeric characters, '-' or '.'
 - start with an alphanumeric character
-- end with an alphanumeric character","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+- end with an alphanumeric character","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A บังคับให้ชื่อ CRD เป็น DNS subdomain ส่วน B ให้เกณฑ์ความยาว อักขระ และตำแหน่งต้นท้าย
 mc-123,Volume Snapshots,Volume Snapshots > VolumeSnapshots,"## VolumeSnapshots
 
 Each VolumeSnapshot contains a spec and a status.
@@ -565,7 +565,7 @@ spec:
     volumeSnapshotContentName: test-content
 ```",Volume Snapshot Classes,Volume Snapshot Classes,"This document describes the concept of VolumeSnapshotClass in Kubernetes. Familiarity
 with [volume snapshots](/docs/concepts/storage/volume-snapshots/) and
-[storage classes](/docs/concepts/storage/storage-classes) is suggested.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[storage classes](/docs/concepts/storage/storage-classes) is suggested.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A บอกวิธีเลือกคลาสและผลเมื่อไม่ระบุชื่อแล้ว B เพียงเกริ่นหัวข้อ VolumeSnapshotClass
 mc-124,Ingress,Ingress > Alternatives,"## Alternatives
 
 You can expose a Service in multiple ways that don't directly involve the Ingress resource:
@@ -586,7 +586,7 @@ readiness probes
 that allow you to achieve the same end result. Please review the controller
 specific documentation to see how they handle health checks (for example:
 [nginx](https://git.k8s.io/ingress-nginx/README.md), or
-[GCE](https://git.k8s.io/ingress-gce/README.md#health-checks)).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[GCE](https://git.k8s.io/ingress-gce/README.md#health-checks)).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุทางเลือกที่ไม่ใช้ Ingress ส่วน B อธิบายนโยบายกระจายโหลดของ Ingress controller
 mc-125,Extending Kubernetes,Extending Kubernetes > Infrastructure Extensions > Device Plugins,"### Device Plugins
 
 Device plugins allow a node to discover new Node resources (in addition to the
@@ -601,7 +601,7 @@ Instead of customizing the code for Kubernetes itself, vendors can implement a
 device plugin that you deploy either manually or as a daemonset.
 The targeted devices include GPUs, high-performance NICs, FPGAs, InfiniBand adapters,
 and other similar computing resources that may require vendor specific initialization
-and setup.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+and setup.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",unsure,A บอกว่าปลั๊กอินช่วยให้ Node พบทรัพยากรใหม่ แต่ไม่ชัดว่าต้องรู้กลไกประกาศฮาร์ดแวร์ต่อ kubelet ใน B ด้วยหรือไม่
 mc-126,What is Kubernetes?,What is Kubernetes? > Going back in time,"## Going back in time
 
 Let's take a look at why Kubernetes is so useful by going back in time.
@@ -633,7 +633,7 @@ Containers have become popular because they provide extra benefits, such as:
 * Resource utilization: high efficiency and density.",What is Kubernetes?,What is Kubernetes? > What's next,"## What's next
 
 * Take a look at the [Kubernetes Components](/docs/concepts/overview/components/)
-* Ready to Get Started?","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+* Ready to Get Started?","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายวิวัฒนาการจากเครื่องจริงสู่คอนเทนเนอร์ครบแล้ว B มีเพียงหัวข้ออ่านต่อ
 mc-127,Custom Resources,Custom Resources > Should I use a configMap or a custom resource?,"## Should I use a configMap or a custom resource?
 
 Use a ConfigMap if any of the following apply:
@@ -669,7 +669,7 @@ but the generic nature of the implementation means you have less flexibility tha
 
 Refer to the [custom controller example](https://github.com/kubernetes/sample-controller)
 for an example of how to register a new custom resource, work with instances of your new resource type,
-and use a controller to handle events.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+and use a controller to handle events.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A มีเกณฑ์เลือก ConfigMap หรือ custom resource ครบ ส่วน B ลงรายละเอียดวิธีสร้างผ่าน CRD
 mc-128,Extending your Kubernetes Cluster,Extending your Kubernetes Cluster > Extension Points,"## Extension Points
 
 This diagram shows the extension points in a Kubernetes system.
@@ -692,16 +692,16 @@ Consider adding a Custom Resource to Kubernetes if you want to define new contro
 
 Do not use a Custom Resource as data storage for application, user, or monitoring data.
 
-For more about Custom Resources, see the [Custom Resources concept guide](/docs/concepts/extend-kubernetes/api-extension/custom-resources/).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+For more about Custom Resources, see the [Custom Resources concept guide](/docs/concepts/extend-kubernetes/api-extension/custom-resources/).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A นิยาม Custom Resources และระบุจุดขยายระบบไว้แล้ว B เสริมกรณีที่เหมาะกับการใช้งาน
 mc-129,ReplicationController,ReplicationController > Alternatives to ReplicationController > ReplicaSet,"### ReplicaSet
 
 [`ReplicaSet`](/docs/concepts/workloads/controllers/replicaset/) is the next-generation ReplicationController that supports the new [set-based label selector](/docs/concepts/overview/working-with-objects/labels/#set-based-requirement).
 It's mainly used by [Deployment](/docs/concepts/workloads/controllers/deployment/) as a mechanism to orchestrate pod creation, deletion and updates.
 Note that we recommend using Deployments instead of directly using Replica Sets, unless you require custom update orchestration or don't require updates at all.",ReplicaSet,ReplicaSet,"A ReplicaSet's purpose is to maintain a stable set of replica Pods running at any given time. As such, it is often
-used to guarantee the availability of a specified number of identical Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+used to guarantee the availability of a specified number of identical Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",unsure,A ระบุว่า ReplicaSet สืบทอดจาก ReplicationController แต่ไม่ชัดว่าต้องอธิบายหน้าที่รักษาจำนวน Pod ใน B เพิ่มเพื่อให้เข้าใจคำแนะนำหรือไม่
 mc-130,Storage Classes,Storage Classes,"This document describes the concept of a StorageClass in Kubernetes. Familiarity
 with volumes and
-[persistent volumes](/docs/concepts/storage/persistent-volumes) is suggested.",Persistent Volumes,Persistent Volumes,This document describes the current state of _persistent volumes_ in Kubernetes. Familiarity with volumes is suggested.,"Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[persistent volumes](/docs/concepts/storage/persistent-volumes) is suggested.",Persistent Volumes,Persistent Volumes,This document describes the current state of _persistent volumes_ in Kubernetes. Familiarity with volumes is suggested.,"Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A แนะนำให้รู้จัก persistent volume แต่ B เป็นบทนำที่ไม่ได้ให้นิยามดังกล่าว
 mc-131,Service,Service > Virtual IP implementation,"## Virtual IP implementation {#the-gory-details-of-virtual-ips}
 
 The previous information should be sufficient for many people who just want to
@@ -740,14 +740,14 @@ There are other annotations for managing Cloud Load Balancers on TKE as shown be
         # When this annotation is set，the loadbalancers will only register nodes
         # with pod running on it, otherwise all nodes will be registered.
         service.kubernetes.io/local-svc-only-bind-node-with-pod: true
-```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,B แสดง annotation เฉพาะของ Tencent โดยไม่ได้อธิบายกลไก Virtual IP ที่ A เกริ่นไว้
 mc-132,ReplicationController,ReplicationController,"Note:
 A [`Deployment`](/docs/concepts/workloads/controllers/deployment/) that configures a [`ReplicaSet`](/docs/concepts/workloads/controllers/replicaset/) is now the recommended way to set up replication.
 
 A _ReplicationController_ ensures that a specified number of pod replicas are running at any one
 time. In other words, a ReplicationController makes sure that a pod or a homogeneous set of pods is
 always up and available.",ReplicaSet,ReplicaSet,"A ReplicaSet's purpose is to maintain a stable set of replica Pods running at any given time. As such, it is often
-used to guarantee the availability of a specified number of identical Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+used to guarantee the availability of a specified number of identical Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A นิยามหน้าที่ของ ReplicationController ครบแล้ว ReplicaSet ปรากฏในคำแนะนำทางเลือกเท่านั้น
 mc-133,Object Names and IDs,Object Names and IDs > What's next,"## What's next
 
 * Read about [labels](/docs/concepts/overview/working-with-objects/labels/) in Kubernetes.
@@ -760,7 +760,7 @@ This means the name must:
 - contain no more than 253 characters
 - contain only lowercase alphanumeric characters, '-' or '.'
 - start with an alphanumeric character
-- end with an alphanumeric character","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+- end with an alphanumeric character","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A แนะนำเอกสารเรื่อง label และชื่อ โดยไม่ได้กำหนดให้ตรวจชื่อตามกฎ DNS ใน B
 mc-134,ReplicaSet,ReplicaSet > Alternatives to ReplicaSet > ReplicationController,"### ReplicationController
 ReplicaSets are the successors to [_ReplicationControllers_](/docs/concepts/workloads/controllers/replicationcontroller/).
 The two serve the same purpose, and behave similarly, except that a ReplicationController does not support set-based
@@ -770,7 +770,7 @@ A [`Deployment`](/docs/concepts/workloads/controllers/deployment/) that configur
 
 A _ReplicationController_ ensures that a specified number of pod replicas are running at any one
 time. In other words, a ReplicationController makes sure that a pod or a homogeneous set of pods is
-always up and available.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+always up and available.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A บอกว่าทั้งสองมีจุดประสงค์เดียวกันแต่ไม่ได้ระบุว่าคืออะไร B ระบุว่าต้องรักษาจำนวน Pod ให้ตรงตามที่กำหนด
 mc-135,Ingress,Ingress > Ingress class,"## Ingress class
 
 Ingresses can be implemented by different controllers, often with different
@@ -793,7 +793,7 @@ equal to the suffix of the wildcard rule.
 | `*.foo.com` | `baz.bar.foo.com` | No match, wildcard only covers a single DNS label |
 | `*.foo.com` | `foo.com` | No match, wildcard only covers a single DNS label |
 
-[[codenew file=""service/networking/ingress-wildcard-host.yaml""]]","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[[codenew file=""service/networking/ingress-wildcard-host.yaml""]]","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายการอ้างอิง IngressClass และ controller ส่วน B เป็นกฎจับคู่ชื่อโฮสต์
 mc-136,Resource Quotas,Resource Quotas > Compute Resource Quota,"## Compute Resource Quota
 
 You can limit the total sum of [compute resources](/docs/concepts/configuration/manage-resources-containers/) that can be requested in a given namespace.
@@ -851,7 +851,7 @@ Examples of policies that could be created using namespaces and quotas are:
 In the case where the total capacity of the cluster is less than the sum of the quotas of the namespaces,
 there may be contention for resources. This is handled on a first-come-first-served basis.
 
-Neither contention nor changes to quota will affect already created resources.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+Neither contention nor changes to quota will affect already created resources.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุวิธีรวมยอด CPU และหน่วยความจำต่อ namespace แล้ว B เสริมขั้นตอนบังคับใช้และผลเมื่อเกินโควตา
 mc-137,ReplicationController,ReplicationController > Writing a ReplicationController Spec,"## Writing a ReplicationController Spec
 
 As with all other Kubernetes config, a ReplicationController needs `apiVersion`, `kind`, and `metadata` fields.
@@ -868,7 +868,7 @@ This means the name must:
 - contain no more than 253 characters
 - contain only lowercase alphanumeric characters, '-' or '.'
 - start with an alphanumeric character
-- end with an alphanumeric character","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+- end with an alphanumeric character","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A กำหนดชื่อ ReplicationController ให้เป็น DNS subdomain ส่วน B ระบุเพดาน 253 อักขระและรูปแบบชื่อที่ใช้ได้
 mc-138,Workloads,Workloads,"[[glossary_definition length=""short"" term_id=""workload""]]
 Whether your workload is a single component or several that work together, on Kubernetes you run
 it inside a set of [_pods_](/docs/concepts/workloads/pods).
@@ -919,7 +919,7 @@ of Kubernetes' core. For example, if you wanted to run a group of `Pods` for you
 stop work unless _all_ the Pods are available (perhaps for some high-throughput distributed task),
 then you can implement or install an extension that does provide that feature.",Custom Resources,Custom Resources,"*Custom resources* are extensions of the Kubernetes API. This page discusses when to add a custom
 resource to your Kubernetes cluster and when to use a standalone service. It describes the two
-methods for adding custom resources and how to choose between them.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+methods for adding custom resources and how to choose between them.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A บอกว่าใช้ CRD เพิ่ม workload แบบกำหนดเองได้แล้ว B ไม่ได้อธิบายขั้นตอนเพิ่ม workload
 mc-139,The Kubernetes API,The Kubernetes API > API Extension,"## API Extension
 
 The Kubernetes API can be extended in one of two ways:
@@ -929,7 +929,7 @@ The Kubernetes API can be extended in one of two ways:
 1. You can also extend the Kubernetes API by implementing an
    [aggregation layer](/docs/concepts/extend-kubernetes/api-extension/apiserver-aggregation/).",Custom Resources,Custom Resources,"*Custom resources* are extensions of the Kubernetes API. This page discusses when to add a custom
 resource to your Kubernetes cluster and when to use a standalone service. It describes the two
-methods for adding custom resources and how to choose between them.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+methods for adding custom resources and how to choose between them.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุบทบาทของ custom resources ในการขยาย API ชัดเจนแล้ว B เพียงแนะนำเนื้อหาที่จะกล่าวถึง
 mc-140,Pods,Pods > Privileged mode for containers,"## Privileged mode for containers
 
 Any container in a Pod can enable privileged mode, using the `privileged` flag on the security context of the container spec. This is useful for containers that want to use operating system administrative capabilities such as manipulating the network stack or accessing hardware devices.
@@ -944,7 +944,7 @@ in the Pod can access the shared volumes, allowing those containers to
 share data. Volumes also allow persistent data in a Pod to survive
 in case one of the containers within needs to be restarted. See
 [Storage](/docs/concepts/storage/) for more information on how
-Kubernetes implements shared storage and makes it available to Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+Kubernetes implements shared storage and makes it available to Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายการเปิด privileged mode และสิทธิ์ที่ได้รับ ส่วน B กล่าวถึงการแชร์ข้อมูลผ่าน volume
 mc-141,Service,Service > Supported protocols > SCTP > Warnings > Support for multihomed SCTP associations,"##### Support for multihomed SCTP associations {#caveat-sctp-multihomed}
 
 Warning:
@@ -953,7 +953,7 @@ The support of multihomed SCTP associations requires that the CNI plugin can sup
 NAT for multihomed SCTP associations requires special logic in the corresponding kernel modules.",Service,Service > Supported protocols > UDP,"### UDP
 
 You can use UDP for most Services. For type=LoadBalancer Services, UDP support
-depends on the cloud provider offering this facility.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+depends on the cloud provider offering this facility.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุข้อกำหนดของ SCTP แบบหลายที่อยู่ ส่วน B ว่าด้วยการรองรับ UDP
 mc-142,Extending the Kubernetes API with the aggregation layer,Extending the Kubernetes API with the aggregation layer,"The aggregation layer allows Kubernetes to be extended with additional APIs, beyond what is offered by the core Kubernetes APIs.
 The additional APIs can either be ready-made solutions such as [service-catalog](/docs/concepts/extend-kubernetes/service-catalog/), or APIs that you develop yourself.
 
@@ -962,7 +962,7 @@ The aggregation layer is different from [Custom Resources](/docs/concepts/extend
 A service broker, as defined by the [Open service broker API spec](https://github.com/openservicebrokerapi/servicebroker/blob/v2.13/spec.md), is an endpoint for a set of managed services offered and maintained by a third-party, which could be a cloud provider such as AWS, GCP, or Azure.
 Some examples of managed services are Microsoft Azure Cloud Queue, Amazon Simple Queue Service, and Google Cloud Pub/Sub, but they can be any software offering that can be used by an application.
 
-Using Service Catalog, a cluster operator can browse the list of managed services offered by a service broker, provision an instance of a managed service, and bind with it to make it available to an application in the Kubernetes cluster.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+Using Service Catalog, a cluster operator can browse the list of managed services offered by a service broker, provision an instance of a managed service, and bind with it to make it available to an application in the Kubernetes cluster.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ยก Service Catalog เป็นตัวอย่าง API สำเร็จรูป การเข้าใจ aggregation layer ไม่ต้องรู้วิธีใช้ service broker
 mc-143,Extending your Kubernetes Cluster,Extending your Kubernetes Cluster > Extension Patterns,"## Extension Patterns
 
 Kubernetes is designed to be automated by writing client programs. Any
@@ -999,7 +999,7 @@ drivers. The FlexVolume driver binaries must be installed in a pre-defined volum
 plugin path on each node and in some cases the control plane nodes as well.
 
 Pods interact with FlexVolume drivers through the `flexvolume` in-tree volume plugin.
-For more details, see the [FlexVolume](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-storage/flexvolume.md) examples.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+For more details, see the [FlexVolume](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-storage/flexvolume.md) examples.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A นิยาม binary plugin แล้วและยก FlexVolume เป็นตัวอย่างเท่านั้น B เสริมตำแหน่งติดตั้งไดรเวอร์
 mc-144,API Priority and Fairness,API Priority and Fairness,"[[feature-state for_k8s_version=""v1.20"" state=""beta""]]
 
 Controlling the behavior of the Kubernetes API server in an overload situation
@@ -1031,7 +1031,7 @@ isolation by maintaining separate concurrency limits, so that requests assigned
 to different priority levels cannot starve each other. Within a priority level,
 a fair-queuing algorithm prevents requests from different _flows_ from starving
 each other, and allows for requests to be queued to prevent bursty traffic from
-causing failed requests when the average load is acceptably low.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+causing failed requests when the average load is acceptably low.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายการแยกคำขอและจัดคิวอย่างเป็นธรรมไว้แล้ว B ลงรายละเอียด FlowSchemas และขีดจำกัดแต่ละระดับ
 mc-145,Metrics For Kubernetes System Components,Metrics For Kubernetes System Components,"System component metrics can give a better look into what is happening inside them. Metrics are particularly useful for building dashboards and alerts.
 
 Kubernetes components emit metrics in [Prometheus format](https://prometheus.io/docs/instrumenting/exposition_formats/).
@@ -1064,7 +1064,7 @@ rules:
       - ""/metrics""
     verbs:
       - get
-```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายประโยชน์และรูปแบบข้อความของ metrics แล้ว B เสริมวิธีเข้าถึงและรวบรวมข้อมูล
 mc-146,Custom Resources,Custom Resources > Should I use a configMap or a custom resource?,"## Should I use a configMap or a custom resource?
 
 Use a ConfigMap if any of the following apply:
@@ -1094,7 +1094,7 @@ CRDs are easier to create than Aggregated APIs.
 | Do not require programming. Users can choose any language for a CRD controller. | Requires programming in Go and building binary and image. |
 | No additional service to run; CRDs are handled by API server. | An additional service to create and that could fail. |
 | No ongoing support once the CRD is created. Any bug fixes are picked up as part of normal Kubernetes Master upgrades. | May need to periodically pickup bug fixes from upstream and rebuild and update the Aggregated API server. |
-| No need to handle multiple versions of your API; for example, when you control the client for this resource, you can upgrade it in sync with the API. | You need to handle multiple versions of your API; for example, when developing an extension to share with the world. |","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+| No need to handle multiple versions of your API; for example, when you control the client for this resource, you can upgrade it in sync with the API. | You need to handle multiple versions of your API; for example, when developing an extension to share with the world. |","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A เปรียบเทียบ ConfigMap กับ custom resource ส่วน B เปรียบเทียบวิธีสร้าง custom resource สองแบบ
 mc-147,Storage Classes,Storage Classes > Parameters > Azure Disk > Azure Unmanaged Disk storage class,"#### Azure Unmanaged Disk storage class {#azure-unmanaged-disk-storage-class}
 
 ```yaml
@@ -1161,7 +1161,7 @@ parameters:
   console or the quobyte CLI. Default is ""BASE"".
 * `quobyteTenant`: use the specified tenant ID to create/delete the volume.
   This Quobyte tenant has to be already present in Quobyte.
-  Default is ""DEFAULT"".","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+  Default is ""DEFAULT"".","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ให้พารามิเตอร์ของ Azure Disk ครบแล้ว B ใช้พารามิเตอร์ของ Quobyte ซึ่งเป็นคนละระบบ
 mc-148,Extending your Kubernetes Cluster,Extending your Kubernetes Cluster > Extension Points,"## Extension Points
 
 This diagram shows the extension points in a Kubernetes system.
@@ -1206,7 +1206,7 @@ and by kubectl.
 Below is a diagram showing how the extension points interact with the
 Kubernetes control plane.
 
-<img src=""https://docs.google.com/drawings/d/e/2PACX-1vQBRWyXLVUlQPlp7BvxvV9S1mxyXSM6rAc_cbLANvKlu6kCCf-kGTporTMIeG5GZtUdxXz1xowN7RmL/pub?w=960&h=720"">","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+<img src=""https://docs.google.com/drawings/d/e/2PACX-1vQBRWyXLVUlQPlp7BvxvV9S1mxyXSM6rAc_cbLANvKlu6kCCf-kGTporTMIeG5GZtUdxXz1xowN7RmL/pub?w=960&h=720"">","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A แจกแจงจุดที่ขยายระบบได้พร้อมหน้าที่ ส่วน B จัดกลุ่มตามวิธีที่ส่วนขยายโต้ตอบกับ Kubernetes
 mc-149,Jobs,Jobs > Alternatives > Replication Controller,"### Replication Controller
 
 Jobs are complementary to [Replication Controllers](/docs/concepts/workloads/controllers/replicationcontroller/).
@@ -1220,7 +1220,7 @@ A [`Deployment`](/docs/concepts/workloads/controllers/deployment/) that configur
 
 A _ReplicationController_ ensures that a specified number of pod replicas are running at any one
 time. In other words, a ReplicationController makes sure that a pod or a homogeneous set of pods is
-always up and available.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+always up and available.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A แยก Job กับ ReplicationController ตามลักษณะการสิ้นสุดของ Pod ได้โดยไม่ต้องรู้กลไกรักษาจำนวน replica
 mc-150,Process ID Limits And Reservations,Process ID Limits And Reservations,"[[feature-state for_k8s_version=""v1.20"" state=""stable""]]
 
 Kubernetes allow you to limit the number of process IDs (PIDs) that a Pod can use.
@@ -1279,4 +1279,4 @@ information to decide which node to place the Pod on. When you specify a resourc
 for a Container, the kubelet enforces those limits so that the running container is not
 allowed to use more of that resource than the limit you set. The kubelet also reserves
 at least the _request_ amount of that system resource specifically for that container
-to use.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+to use.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุว่าตั้งเพดาน PID ที่ kubelet พร้อมตัวอย่างแล้ว B อธิบาย requests และ limits ของทรัพยากรที่ใช้เปรียบเทียบ
