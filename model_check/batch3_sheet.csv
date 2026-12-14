@@ -8,7 +8,7 @@ After a request is authorized, if it is a write operation, it also goes through 
 
 [Authentication](/docs/reference/access-authn-authz/authentication/) maps headers or certificates in all requests to a username for the client making the request.
 
-Kubernetes provides several built-in authentication methods, and an [Authentication webhook](/docs/reference/access-authn-authz/authentication/#webhook-token-authentication) method if those don't meet your needs.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+Kubernetes provides several built-in authentication methods, and an [Authentication webhook](/docs/reference/access-authn-authz/authentication/#webhook-token-authentication) method if those don't meet your needs.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายการตรวจคำขอเขียนหลังอนุญาตแล้ว ส่วน B อธิบายการระบุตัวผู้ส่งคำขอ
 mc-72,Pod Priority and Preemption,Pod Priority and Preemption > Troubleshooting > Pods are preempted unnecessarily,"### Pods are preempted unnecessarily
 
 Preemption removes existing Pods from a cluster under resource pressure to make
@@ -48,13 +48,13 @@ suitable Node or it might not. There is no guarantee that the pending Pod can be
 scheduled.
 
 Our recommended solution for this problem is to create inter-Pod affinity only
-towards equal or higher priority Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+towards equal or higher priority Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A บอกวิธีแก้ priority ที่สูงเกินไปครบแล้ว ส่วน B กล่าวถึงกรณีที่ affinity ทำให้ยึดทรัพยากรคืนไม่ได้
 mc-73,Extending the Kubernetes API with the aggregation layer,Extending the Kubernetes API with the aggregation layer,"The aggregation layer allows Kubernetes to be extended with additional APIs, beyond what is offered by the core Kubernetes APIs.
 The additional APIs can either be ready-made solutions such as [service-catalog](/docs/concepts/extend-kubernetes/service-catalog/), or APIs that you develop yourself.
 
 The aggregation layer is different from [Custom Resources](/docs/concepts/extend-kubernetes/api-extension/custom-resources/), which are a way to make the kube-apiserver recognise new kinds of object.",Custom Resources,Custom Resources,"*Custom resources* are extensions of the Kubernetes API. This page discusses when to add a custom
 resource to your Kubernetes cluster and when to use a standalone service. It describes the two
-methods for adding custom resources and how to choose between them.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+methods for adding custom resources and how to choose between them.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายเองว่า Custom Resources ทำให้ API server รู้จักวัตถุชนิดใหม่
 mc-74,Deployments,Deployments > Writing a Deployment Spec > Selector,"### Selector
 
 `.spec.selector` is a required field that specifies a [label selector](/docs/concepts/overview/working-with-objects/labels/)
@@ -84,7 +84,7 @@ is calculated from the percentage by rounding up. The default value is 25%.
 For example, when this value is set to 30%, the new ReplicaSet can be scaled up immediately when the
 rolling update starts, such that the total number of old and new Pods does not exceed 130% of desired
 Pods. Once old Pods have been killed, the new ReplicaSet can be scaled up further, ensuring that the
-total number of Pods running at any time during the update is at most 130% of desired Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+total number of Pods running at any time during the update is at most 130% of desired Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุกฎการจับคู่ selector ครบแล้ว ส่วน maxSurge ใช้จำกัดจำนวน Pod ระหว่างอัปเดต
 mc-75,Assigning Pods to Nodes,Assigning Pods to Nodes > Affinity and anti-affinity > Node affinity > Node affinity per scheduling profile,"#### Node affinity per scheduling profile
 
 [[feature-state for_k8s_version=""v1.20"" state=""beta""]]
@@ -138,7 +138,7 @@ To make use of that label prefix for node isolation:
 
 1. Ensure you are using the Node authorizer and have _enabled_ the NodeRestriction admission plugin.
 2. Add labels under the `node-restriction.kubernetes.io/` prefix to your Node objects, and use those labels in your node selectors.
-For example, `example.com.node-restriction.kubernetes.io/fips=true` or `example.com.node-restriction.kubernetes.io/pci-dss=true`.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+For example, `example.com.node-restriction.kubernetes.io/fips=true` or `example.com.node-restriction.kubernetes.io/pci-dss=true`.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A มีตัวอย่าง addedAffinity และเงื่อนไขการเลือก Node ครบ ส่วน B ว่าด้วยการป้องกันการแก้ label
 mc-76,Cluster Administration,Cluster Administration > Planning a cluster,"## Planning a cluster
 
 See the guides in [Setup](/docs/setup/) for examples of how to plan, set up, and configure Kubernetes clusters. The solutions listed in this article are called *distros*.
@@ -175,7 +175,7 @@ Dynamic port allocation brings a lot of complications to the system - every
 application has to take ports as flags, the API servers have to know how to
 insert dynamic port numbers into configuration blocks, services have to know
 how to find each other, etc. Rather than deal with this, Kubernetes takes a
-different approach.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+different approach.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ให้พิจารณาโมเดลเครือข่าย แต่ B เพียงแจกแจงปัญหาการสื่อสารโดยไม่ให้เกณฑ์เลือกโมเดล
 mc-77,ReplicaSet,ReplicaSet > Alternatives to ReplicaSet > Deployment (recommended),"### Deployment (recommended)
 
 [`Deployment`](/docs/concepts/workloads/controllers/deployment/) is an object which can own ReplicaSets and update
@@ -189,7 +189,7 @@ ReplicaSets.
 You describe a _desired state_ in a Deployment, and the Deployment controller changes the actual state to the desired state at a controlled rate. You can define Deployments to create new ReplicaSets, or to remove existing Deployments and adopt all their resources with new Deployments.
 
 Note:
-Do not manage ReplicaSets owned by a Deployment. Consider opening an issue in the main Kubernetes repository if your use case is not covered below.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+Do not manage ReplicaSets owned by a Deployment. Consider opening an issue in the main Kubernetes repository if your use case is not covered below.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายว่า Deployment จัดการ ReplicaSet และอัปเดต Pod แทนผู้ใช้ได้อย่างไรแล้ว
 mc-78,Extending your Kubernetes Cluster,Extending your Kubernetes Cluster > Configuration,"## Configuration
 
 *Configuration files* and *flags* are documented in the Reference section of the online documentation, under each binary:
@@ -211,7 +211,7 @@ The entities that a Pod can communicate with are identified through a combinatio
 
 When defining a pod- or namespace- based NetworkPolicy, you use a selector to specify what traffic is allowed to and from the Pod(s) that match the selector.
 
-Meanwhile, when IP based NetworkPolicies are created, we define policies based on IP blocks (CIDR ranges).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+Meanwhile, when IP based NetworkPolicies are created, we define policies based on IP blocks (CIDR ranges).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ยก NetworkPolicy เป็นตัวอย่าง API เท่านั้น เหตุผลที่แนะนำ API เข้าใจได้โดยไม่ต้องรู้กฎควบคุมการรับส่งข้อมูล
 mc-79,Persistent Volumes,Persistent Volumes > Lifecycle of a volume and claim > Reserving a PersistentVolume,"### Reserving a PersistentVolume
 
 The control plane can [bind PersistentVolumeClaims to matching PersistentVolumes](#binding) in the
@@ -253,7 +253,7 @@ spec:
 This is useful if you want to consume PersistentVolumes that have their `claimPolicy` set
 to `Retain`, including cases where you are reusing an existing PV.",Storage Classes,Storage Classes,"This document describes the concept of a StorageClass in Kubernetes. Familiarity
 with volumes and
-[persistent volumes](/docs/concepts/storage/persistent-volumes) is suggested.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[persistent volumes](/docs/concepts/storage/persistent-volumes) is suggested.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A แสดงวิธีจอง PV ด้วย claimRef แล้ว ส่วน B เป็นบทนำที่ไม่ได้ให้นิยาม StorageClass
 mc-80,CronJob,CronJob,"[[feature-state for_k8s_version=""v1.8"" state=""beta""]]
 
 A _CronJob_ creates Jobs on a repeating schedule.
@@ -280,7 +280,7 @@ This example CronJob manifest prints the current time and a hello message every 
 [[codenew file=""application/job/cronjob.yaml""]]
 
 ([Running Automated Tasks with a CronJob](/docs/tasks/job/automated-tasks-with-cron-jobs/)
-takes you through this example in more detail).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+takes you through this example in more detail).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุหลักการตั้งเวลา เขตเวลา และข้อจำกัดชื่อเอง ส่วน B ยกตัวอย่างงานที่รันทุกนาที
 mc-81,Managing Resources for Containers,Managing Resources for Containers > Local ephemeral storage,"## Local ephemeral storage
 
 [[feature-state for_k8s_version=""v1.10"" state=""beta""]]
@@ -334,7 +334,7 @@ memory limit.
 Note:
 If the `SizeMemoryBackedVolumes` [feature gate](/docs/reference/command-line-tools-reference/feature-gates/) is enabled,
 you can specify a size for memory backed volumes. If no size is specified, memory
-backed volumes are sized to 50% of the memory on a Linux host.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+backed volumes are sized to 50% of the memory on a Linux host.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A ใช้ emptyDir เป็นพื้นที่ชั่วคราว ส่วน B ระบุว่าข้อมูลอยู่ข้ามการล่มของคอนเทนเนอร์และถูกลบเมื่อเอา Pod ออกจาก Node
 mc-82,Pod Lifecycle,Pod Lifecycle,"This page describes the lifecycle of a Pod. Pods follow a defined lifecycle, starting
 in the `Pending` [phase](#pod-phase), moving through `Running` if at least one
 of its primary containers starts OK, and then through either the `Succeeded` or
@@ -368,7 +368,7 @@ To check the state of a Pod's containers, you can use
 `kubectl describe pod <name-of-pod>`. The output shows the state for each container
 within that Pod.
 
-Each state has a specific meaning:","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+Each state has a specific meaning:","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A กล่าวถึงสถานะคอนเทนเนอร์แต่แจกแจงเฉพาะเฟสของ Pod ส่วน B ระบุ Waiting กับ Running และ Terminated
 mc-83,Pods,Pods,"_Pods_ are the smallest deployable units of computing that you can create and manage in Kubernetes.
 
 A _Pod_ (as in a pod of whales or pea pod) is a group of one or more
@@ -388,7 +388,7 @@ before app containers in a Pod.
 Init containers can contain utilities or setup scripts not present in an app image.
 
 You can specify init containers in the Pod specification alongside the `containers`
-array (which describes app containers).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+array (which describes app containers).","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",unsure,A บอกว่า init container ทำงานช่วงเริ่ม Pod ส่วน B ระบุว่าทำงานก่อนแอป ไม่ชัดว่าต้องรู้ลำดับนี้เพื่อเข้าใจภาพรวม Pod หรือไม่
 mc-84,Ingress,Ingress > The Ingress resource > Examples > Multiple matches,"#### Multiple matches
 In some cases, multiple paths within an Ingress will match a request. In those
 cases precedence will be given first to the longest matching path. If two paths
@@ -405,7 +405,7 @@ equal to the suffix of the wildcard rule.
 | `*.foo.com` | `baz.bar.foo.com` | No match, wildcard only covers a single DNS label |
 | `*.foo.com` | `foo.com` | No match, wildcard only covers a single DNS label |
 
-[[codenew file=""service/networking/ingress-wildcard-host.yaml""]]","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[[codenew file=""service/networking/ingress-wildcard-host.yaml""]]","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A จัดลำดับ path ที่ตรงกันหลายรายการ ส่วน B อธิบายการจับคู่ชื่อโฮสต์
 mc-85,Garbage Collection,Garbage Collection > Known issues,"## Known issues
 
 Tracked at [#26120](https://github.com/kubernetes/kubernetes/issues/26120)",Garbage Collection,Garbage Collection > Controlling how the garbage collector deletes dependents,"## Controlling how the garbage collector deletes dependents
@@ -415,7 +415,7 @@ also deleted automatically. Deleting dependents automatically is called *cascadi
 deletion*. There are two modes of *cascading deletion*: *background* and *foreground*.
 
 If you delete an object without deleting its dependents
-automatically, the dependents are said to be *orphaned*.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+automatically, the dependents are said to be *orphaned*.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ชี้ไปที่ปัญหา #26120 แต่ B ไม่ได้อธิบายปัญหานั้น
 mc-86,Persistent Volumes,Persistent Volumes > Types of Persistent Volumes,"## Types of Persistent Volumes
 
 PersistentVolume types are implemented as plugins. Kubernetes currently supports the following plugins:
@@ -463,7 +463,7 @@ There are some restrictions when using an `awsElasticBlockStore` volume:
 
 * the nodes on which pods are running must be AWS EC2 instances
 * those instances need to be in the same region and availability zone as the EBS volume
-* EBS only supports a single EC2 instance mounting a volume","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+* EBS only supports a single EC2 instance mounting a volume","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุชื่อและประเภทของปลั๊กอิน EBS แล้ว เงื่อนไขการติดตั้ง volume ใน B อยู่นอกขอบเขตรายการ
 mc-87,Nodes,Nodes > Graceful Node Shutdown,"## Graceful Node Shutdown {#graceful-node-shutdown}
 
 [[feature-state for_k8s_version=""v1.20"" state=""alpha""]]
@@ -543,7 +543,7 @@ An example flow:
    The kubelet also cleans up a hidden `pause` container if that container runtime uses one.
 1. The kubelet triggers forcible removal of Pod object from the API server, by setting grace period
    to 0 (immediate deletion).
-1. The API server deletes the Pod's API object, which is then no longer visible from any client.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+1. The API server deletes the Pod's API object, which is then no longer visible from any client.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A อ้างถึงกระบวนการยุติ Pod ตามปกติ ส่วน B ให้ลำดับ preStop การส่ง TERM และการบังคับหยุดเมื่อหมดเวลา
 mc-88,Managing Resources for Containers,Managing Resources for Containers > Local ephemeral storage > Configurations for local ephemeral storage,"### Configurations for local ephemeral storage
 
 Kubernetes supports two ways to configure local ephemeral storage on a node:
@@ -637,7 +637,7 @@ only the contents of the latest log file will be available through
 the rotation and there are two files, one 10MB in size and one empty,
 `kubectl logs` will return an empty response.
 
-[cosConfigureHelper]: https://github.com/kubernetes/kubernetes/blob/[[param ""githubbranch""]]/cluster/gce/gci/configure-helper.sh","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[cosConfigureHelper]: https://github.com/kubernetes/kubernetes/blob/[[param ""githubbranch""]]/cluster/gce/gci/configure-helper.sh","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุตำแหน่งเก็บ log ในแต่ละรูปแบบครบแล้ว ส่วน B เสริมเรื่องการหมุนเวียนและอ่าน log
 mc-89,Extending your Kubernetes Cluster,Extending your Kubernetes Cluster > API Extensions > User-Defined Types,"### User-Defined Types
 
 Consider adding a Custom Resource to Kubernetes if you want to define new controllers, application configuration objects or other declarative APIs, and to manage them using Kubernetes tools, such as `kubectl`.
@@ -655,7 +655,7 @@ For more about Custom Resources, see the Custom Resources concept guide.",Extend
 
 Flags and configuration files may not always be changeable in a hosted Kubernetes service or a distribution with managed installation. When they are changeable, they are usually only changeable by the cluster administrator. Also, they are subject to change in future Kubernetes versions, and setting them may require restarting processes. For those reasons, they should be used only when there are no other options.
 
-*Built-in Policy APIs*, such as ResourceQuota, [PodSecurityPolicies](/docs/concepts/policy/pod-security-policy/), [NetworkPolicy](/docs/concepts/services-networking/network-policies/) and Role-based Access Control (RBAC), are built-in Kubernetes APIs. APIs are typically used with hosted Kubernetes services and with managed Kubernetes installations. They are declarative and use the same conventions as other Kubernetes resources like pods, so new cluster configuration can be repeatable and be managed the same way as applications. And, where they are stable, they enjoy a [defined support policy](/docs/reference/using-api/deprecation-policy/) like other Kubernetes APIs. For these reasons, they are preferred over *configuration files* and *flags* where suitable.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+*Built-in Policy APIs*, such as ResourceQuota, [PodSecurityPolicies](/docs/concepts/policy/pod-security-policy/), [NetworkPolicy](/docs/concepts/services-networking/network-policies/) and Role-based Access Control (RBAC), are built-in Kubernetes APIs. APIs are typically used with hosted Kubernetes services and with managed Kubernetes installations. They are declarative and use the same conventions as other Kubernetes resources like pods, so new cluster configuration can be repeatable and be managed the same way as applications. And, where they are stable, they enjoy a [defined support policy](/docs/reference/using-api/deprecation-policy/) like other Kubernetes APIs. For these reasons, they are preferred over *configuration files* and *flags* where suitable.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A บอกกรณีที่ควรใช้ Custom Resource ส่วน B เปรียบเทียบวิธีตั้งค่าคลัสเตอร์
 mc-90,Network Policies,Network Policies > Default policies > Default deny all ingress traffic,"### Default deny all ingress traffic
 
 You can create a ""default"" isolation policy for a namespace by creating a NetworkPolicy that selects all pods but does not allow any ingress traffic to those pods.
@@ -669,7 +669,7 @@ You can create a ""default"" egress isolation policy for a namespace by creating
 [[codenew file=""service/networking/network-policy-default-deny-egress.yaml""]]
 
 This ensures that even pods that aren't selected by any other NetworkPolicy will not be allowed egress traffic. This policy does not
-change the default ingress isolation behavior.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+change the default ingress isolation behavior.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายการปิดขาเข้าและผลต่อขาออกแล้ว ส่วน B เป็นนโยบายปิดขาออกแยกต่างหาก
 mc-91,Storage Capacity,Storage Capacity > Enabling storage capacity tracking,"## Enabling storage capacity tracking
 
 Storage capacity tracking is an *alpha feature* and only enabled when
@@ -714,7 +714,7 @@ another volume. Manual intervention is necessary to recover from this,
 for example by increasing capacity or deleting the volume that was
 already created. [Further
 work](https://github.com/kubernetes/enhancements/pull/1703) is needed
-to handle this automatically.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+to handle this automatically.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A บอกวิธีเปิดและตรวจสอบฟีเจอร์ครบ ส่วน B อธิบายข้อจำกัดขณะจัดสรร Pod
 mc-92,Volumes,Volumes > Types of Volumes > awsElasticBlockStore > AWS EBS CSI migration complete,"#### AWS EBS CSI migration complete
 
 [[feature-state for_k8s_version=""v1.17"" state=""alpha""]]
@@ -729,7 +729,7 @@ aws ec2 create-volume --availability-zone=eu-west-1a --size=10 --volume-type=gp2
 ```
 
 Make sure the zone matches the zone you brought up your cluster in. Check that the size and EBS volume
-type are suitable for your use.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+type are suitable for your use.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุ flag และไดรเวอร์ที่ต้องมีเพื่อปิดปลั๊กอินเดิม ส่วน B สอนสร้าง EBS volume
 mc-93,Deployments,Deployments > Writing a Deployment Spec,"## Writing a Deployment Spec
 
 As with all other Kubernetes configs, a Deployment needs `.apiVersion`, `.kind`, and `.metadata` fields.
@@ -748,7 +748,7 @@ This means the name must:
 - contain no more than 253 characters
 - contain only lowercase alphanumeric characters, '-' or '.'
 - start with an alphanumeric character
-- end with an alphanumeric character","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+- end with an alphanumeric character","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A กำหนดให้ชื่อ Deployment เป็น DNS subdomain ส่วน B ให้เพดาน 253 ตัวอักษรและกฎอักขระที่ใช้ได้
 mc-94,Volumes,Volumes > Types of Volumes > awsElasticBlockStore > AWS EBS CSI migration complete,"#### AWS EBS CSI migration complete
 
 [[feature-state for_k8s_version=""v1.17"" state=""alpha""]]
@@ -774,7 +774,7 @@ spec:
     awsElasticBlockStore:
       volumeID: ""<volume id>""
       fsType: ext4
-```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+```","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A บอกวิธีปิดปลั๊กอินเดิมแล้ว ส่วน B เป็นตัวอย่าง Pod ที่ใช้ EBS
 mc-95,Taints and Tolerations,Taints and Tolerations > Example Use Cases,"## Example Use Cases
 
 Taints and tolerations are a flexible way to steer pods *away* from nodes or evict
@@ -823,7 +823,7 @@ consume the non-Kubernetes-built-in resources.
 
 There are two steps required to use Extended Resources. First, the cluster
 operator must advertise an Extended Resource. Second, users must request the
-Extended Resource in Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+Extended Resource in Pods.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A ให้ใช้ชื่อ Extended Resource เป็น taint ส่วน B ระบุรูปแบบชื่อและขั้นตอนประกาศทรัพยากรก่อนที่ Pod จะขอใช้
 mc-96,Pod Lifecycle,Pod Lifecycle > Container states,"## Container states
 
 As well as the [phase](#pod-phase) of the Pod overall, Kubernetes tracks the state of
@@ -841,7 +841,7 @@ To check the state of a Pod's containers, you can use
 within that Pod.
 
 Each state has a specific meaning:",Container Lifecycle Hooks,Container Lifecycle Hooks,"This page describes how kubelet managed Containers can use the Container lifecycle hook framework
-to run code triggered by events during their management lifecycle.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+to run code triggered by events during their management lifecycle.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายหน้าที่ของ hook และระบุสถานะคอนเทนเนอร์ครบแล้ว B กล่าวซ้ำเรื่องการทำงานตามเหตุการณ์
 mc-97,Persistent Volumes,Persistent Volumes > Types of Persistent Volumes,"## Types of Persistent Volumes
 
 PersistentVolume types are implemented as plugins. Kubernetes currently supports the following plugins:
@@ -909,7 +909,7 @@ Note:
 Make sure you have an existing PortworxVolume with name `pxvol`
 before using it in the Pod.
 
-For more details, see the [Portworx volume](https://github.com/kubernetes/examples/tree/[[param ""githubbranch""]]/staging/volumes/portworx/README.md) examples.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+For more details, see the [Portworx volume](https://github.com/kubernetes/examples/tree/[[param ""githubbranch""]]/staging/volumes/portworx/README.md) examples.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุ Portworx ในรายชื่อปลั๊กอินแล้ว ส่วน B เสริมวิธีจัดสรรและใช้งาน volume
 mc-98,Deployments,Deployments > Writing a Deployment Spec > Pod Template,"### Pod Template
 
 The `.spec.template` and `.spec.selector` are the only required field of the `.spec`.
@@ -971,7 +971,7 @@ On Nodes, the kubelet does not
 directly observe or manage any of the details around pod templates and updates; those
 details are abstracted away. That abstraction and separation of concerns simplifies
 system semantics, and makes it feasible to extend the cluster's behavior without
-changing existing code.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+changing existing code.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A ระบุโครงสร้างของ template ส่วน B อธิบายหน้าที่ของฟิลด์นี้ว่า controller ใช้เป็นต้นแบบสร้าง Pod จริง
 mc-99,Volumes,Volumes > Types of Volumes > secret,"### secret
 
 A `secret` volume is used to pass sensitive information, such as passwords, to
@@ -997,7 +997,7 @@ See [Secrets design document](https://git.k8s.io/community/contributors/design-p
 A Secret is an object that contains a small amount of sensitive data such as
 a password, a token, or a key. Such information might otherwise be put in a
 Pod specification or in an image. Users can create Secrets and the system
-also creates some Secrets.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+also creates some Secrets.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A บอกว่า Secret เก็บข้อมูลอ่อนไหวและต้องสร้างก่อน mount แล้ว B ขยายความเรื่องชนิดข้อมูล
 mc-100,Volumes,Volumes > Types of Volumes > scaleIO (deprecated),"### scaleIO (deprecated) {#scaleio}
 
 ScaleIO is a software-based storage platform that uses existing hardware to
@@ -1049,12 +1049,12 @@ created before you can use it.
 
 Quobyte supports the Container Storage Interface.
 CSI is the recommended plugin to use Quobyte volumes inside Kubernetes. Quobyte's
-GitHub project has [instructions](https://github.com/quobyte/quobyte-csi#quobyte-csi) for deploying Quobyte using CSI, along with examples.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+GitHub project has [instructions](https://github.com/quobyte/quobyte-csi#quobyte-csi) for deploying Quobyte using CSI, along with examples.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายการใช้ ScaleIO ส่วน B เป็นวิธีใช้ Quobyte ซึ่งเป็นคนละปลั๊กอิน
 mc-101,Volume Snapshot Classes,Volume Snapshot Classes,"This document describes the concept of VolumeSnapshotClass in Kubernetes. Familiarity
 with [volume snapshots](/docs/concepts/storage/volume-snapshots/) and
 [storage classes](/docs/concepts/storage/storage-classes) is suggested.",Storage Classes,Storage Classes,"This document describes the concept of a StorageClass in Kubernetes. Familiarity
 with volumes and
-[persistent volumes](/docs/concepts/storage/persistent-volumes) is suggested.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[persistent volumes](/docs/concepts/storage/persistent-volumes) is suggested.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A แนะนำให้รู้จัก StorageClass แต่ B เป็นเพียงบทนำที่ไม่ได้อธิบายแนวคิดนี้
 mc-102,Device Plugins,Device Plugins > Device plugin deployment,"## Device plugin deployment
 
 You can deploy a device plugin as a DaemonSet, as a package for your node's operating system,
@@ -1081,7 +1081,7 @@ Here are some examples of device plugin implementations:
 * The [RDMA device plugin](https://github.com/hustcat/k8s-rdma-device-plugin)
 * The [Solarflare device plugin](https://github.com/vikaschoudhary16/sfc-device-plugin)
 * The [SR-IOV Network device plugin](https://github.com/intel/sriov-network-device-plugin)
-* The [Xilinx FPGA device plugins](https://github.com/Xilinx/FPGA_as_a_Service/tree/master/k8s-fpga-device-plugin) for Xilinx FPGA devices","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+* The [Xilinx FPGA device plugins](https://github.com/Xilinx/FPGA_as_a_Service/tree/master/k8s-fpga-device-plugin) for Xilinx FPGA devices","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ให้ข้อกำหนดการติดตั้ง device plugin ครบ ส่วน B เป็นรายชื่อตัวอย่างปลั๊กอิน
 mc-103,Pod Topology Spread Constraints,Pod Topology Spread Constraints > Spread Constraints for Pods > API,"### API
 
 The API field `pod.spec.topologySpreadConstraints` is defined as below:
@@ -1133,7 +1133,7 @@ Note:
 For some API types, such as ReplicaSets, the label selectors of two instances must not overlap within a namespace, or the controller can see that as conflicting instructions and fail to determine how many replicas should be present.
 
 Caution:
-For both equality-based and set-based conditions there is no logical _OR_ (`||`) operator. Ensure your filter statements are structured accordingly.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+For both equality-based and set-based conditions there is no logical _OR_ (`||`) operator. Ensure your filter statements are structured accordingly.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",yes,A ใช้ labelSelector กำหนดว่า Pod ใดถูกนับ ส่วน B ระบุว่าเมื่อมีหลายเงื่อนไขต้องตรงทุกข้อ
 mc-104,Kubernetes Object Management,Kubernetes Object Management > Imperative object configuration > Trade-offs,"### Trade-offs
 
 Advantages compared to imperative commands:
@@ -1163,7 +1163,7 @@ Disadvantages compared to declarative object configuration:
 - Managing Kubernetes Objects Using Kustomize (Declarative)
 - [Kubectl Command Reference](/docs/reference/generated/kubectl/kubectl-commands/)
 - [Kubectl Book](https://kubectl.docs.kubernetes.io)
-- [Kubernetes API Reference](/docs/reference/generated/kubernetes-api/[[param ""version""]]/)","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+- [Kubernetes API Reference](/docs/reference/generated/kubernetes-api/[[param ""version""]]/)","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A เปรียบเทียบข้อดีข้อเสียครบแล้ว ส่วน B มีเพียงรายการเอกสารอ่านต่อ
 mc-105,Pod Security Policies,Pod Security Policies > Policy Reference > Privilege Escalation,"### Privilege Escalation
 
 These options control the `allowPrivilegeEscalation` container option. This bool
@@ -1190,7 +1190,7 @@ By default a container is not allowed to access any devices on the host, but a
 ""privileged"" container is given access to all devices on the host. This allows
 the container nearly all the same access as processes running on the host.
 This is useful for containers that want to use linux capabilities like
-manipulating the network stack and accessing devices.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+manipulating the network stack and accessing devices.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายการจำกัดสิทธิ์ของโปรเซสลูก ส่วน B ว่าด้วยโหมด privileged ของคอนเทนเนอร์
 mc-106,Operator pattern,Operator pattern,"Operators are software extensions to Kubernetes that make use of
 [custom resources](/docs/concepts/extend-kubernetes/api-extension/custom-resources/)
 to manage applications and their components. Operators follow
@@ -1201,8 +1201,8 @@ Custom Resource Definition and its associated Controller to your cluster.
 The Controller will normally run outside of the
 control plane,
 much as you would run any containerized application.
-For example, you can run the controller in your cluster as a Deployment.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
-mc-107,Volume Snapshots,Volume Snapshots,"In Kubernetes, a _VolumeSnapshot_ represents a snapshot of a volume on a storage system. This document assumes that you are already familiar with Kubernetes [persistent volumes](/docs/concepts/storage/persistent-volumes/).",Persistent Volumes,Persistent Volumes,This document describes the current state of _persistent volumes_ in Kubernetes. Familiarity with volumes is suggested.,"Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+For example, you can run the controller in your cluster as a Deployment.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A นิยาม Operator และหลักการทำงานแล้ว ส่วน B เป็นขั้นตอนนำ Operator ไปติดตั้ง
+mc-107,Volume Snapshots,Volume Snapshots,"In Kubernetes, a _VolumeSnapshot_ represents a snapshot of a volume on a storage system. This document assumes that you are already familiar with Kubernetes [persistent volumes](/docs/concepts/storage/persistent-volumes/).",Persistent Volumes,Persistent Volumes,This document describes the current state of _persistent volumes_ in Kubernetes. Familiarity with volumes is suggested.,"Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A สมมติว่าผู้อ่านรู้จัก PV แต่ B เพียงเกริ่นหัวข้อโดยไม่ได้ให้นิยาม PV
 mc-108,Persistent Volumes,Persistent Volumes > Types of Persistent Volumes,"## Types of Persistent Volumes
 
 PersistentVolume types are implemented as plugins. Kubernetes currently supports the following plugins:
@@ -1246,7 +1246,7 @@ created before you can use it.
 
 Quobyte supports the Container Storage Interface.
 CSI is the recommended plugin to use Quobyte volumes inside Kubernetes. Quobyte's
-GitHub project has [instructions](https://github.com/quobyte/quobyte-csi#quobyte-csi) for deploying Quobyte using CSI, along with examples.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+GitHub project has [instructions](https://github.com/quobyte/quobyte-csi#quobyte-csi) for deploying Quobyte using CSI, along with examples.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A ระบุ Quobyte ในรายชื่อปลั๊กอินแล้ว ส่วน B เสริมข้อกำหนดการใช้งานและคำแนะนำเรื่อง CSI
 mc-109,Nodes,Nodes > Node status > Node controller,"### Node controller
 
 The node controller is a
@@ -1271,11 +1271,11 @@ ConditionUnknown and 5m after that to start evicting pods.) The node controller
 checks the state of each node every `--node-monitor-period` seconds.",Nodes,Nodes > Node status > Info,"### Info
 
 Describes general information about the node, such as kernel version, Kubernetes version (kubelet and kube-proxy version), Docker version (if used), and OS name.
-This information is gathered by Kubelet from the node.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+This information is gathered by Kubelet from the node.","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบายการตรวจสุขภาพ Node จาก heartbeat ส่วน B ระบุข้อมูลเวอร์ชันและระบบปฏิบัติการ
 mc-110,Cluster Networking,Cluster Networking > How to implement the Kubernetes networking model > NSX-T,"### NSX-T
 
 [VMware NSX-T](https://docs.vmware.com/en/VMware-NSX-T/index.html) is a network virtualization and security platform. NSX-T can provide network virtualization for a multi-cloud and multi-hypervisor environment and is focused on emerging application frameworks and architectures that have heterogeneous endpoints and technology stacks. In addition to vSphere hypervisors, these environments include other hypervisors such as KVM, containers, and bare metal.
 
 [NSX-T Container Plug-in (NCP)](https://docs.vmware.com/en/VMware-NSX-T/2.0/nsxt_20_ncp_kubernetes.pdf) provides integration between NSX-T and container orchestrators such as Kubernetes, as well as integration between NSX-T and container-based CaaS/PaaS platforms such as Pivotal Container Service (PKS) and OpenShift.",Cluster Networking,Cluster Networking > How to implement the Kubernetes networking model > OVN4NFV-K8s-Plugin (OVN based CNI controller & plugin),"### OVN4NFV-K8s-Plugin (OVN based CNI controller & plugin)
 
-[OVN4NFV-K8S-Plugin](https://github.com/opnfv/ovn4nfv-k8s-plugin) is OVN based CNI controller plugin to provide cloud native based Service function chaining(SFC), Multiple OVN overlay networking, dynamic subnet creation, dynamic creation of virtual networks, VLAN Provider network, Direct provider network and pluggable with other Multi-network plugins, ideal for edge based cloud native workloads in Multi-cluster networking","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",,
+[OVN4NFV-K8S-Plugin](https://github.com/opnfv/ovn4nfv-k8s-plugin) is OVN based CNI controller plugin to provide cloud native based Service function chaining(SFC), Multiple OVN overlay networking, dynamic subnet creation, dynamic creation of virtual networks, VLAN Provider network, Direct provider network and pluggable with other Multi-network plugins, ideal for edge based cloud native workloads in Multi-cluster networking","Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step that B explains?",no,A อธิบาย NSX-T และ NCP ส่วน B กล่าวถึงปลั๊กอินเครือข่ายอีกตัวหนึ่ง
