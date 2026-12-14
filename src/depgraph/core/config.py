@@ -134,6 +134,7 @@ class DependsConfig(_Section):
     term_match_min_cosine: float = 0.90
     min_tokens: int = Field(default=0, ge=0)  # G3 skips pairs with a shorter section, G4 the section (88, 89)
     min_term_idf: float = Field(default=0.0, ge=0.0)  # G4 never matches a term this common (decision 89)
+    prompt: str = "depends_counterfactual_v1"  # prompts/<name>.md the G3 / G4 judge uses (decision 93)
     stop_check_calls: int = 100
     stop_max_rate: float = 0.10
 

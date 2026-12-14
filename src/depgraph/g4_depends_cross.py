@@ -155,7 +155,7 @@ def term_similarity(cfg: Config, used: list[str], defined: list[str]) -> tuple[d
 # ---------------------------------------------------------------- stage
 
 
-def to_edge(j: Judgement, c: Candidate, run_id: str) -> Edge:
+def to_edge(j: Judgement, c: Candidate, run_id: str, prompt: str = PROMPT_NAME) -> Edge:
     return Edge(
         edge_id=edge_id("DEPENDS", j.source, j.target),
         edge_type="DEPENDS",
@@ -174,7 +174,7 @@ def to_edge(j: Judgement, c: Candidate, run_id: str) -> Edge:
             "match": c.match,
             "match_score": c.score,
             "llm_call_id": j.llm_call_id,
-            "prompt": PROMPT_NAME,
+            "prompt": prompt,
         },
     )
 
@@ -250,7 +250,7 @@ def _counterfactual_phase(
     """Step 5: one counterfactual judgement per candidate (user -> definer only), with the first-calls stop rule.
 
     Returns the judgements, the stop record (or None) and the prompt version."""
-    prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
+    prompt = load_prompt(cfg.paths.prompts, cfg.depends.prompt)
     js: list[Judgement] = []
     stopped: dict[str, Any] | None = None
     check_at = stop_check_at(len(candidates), cfg)
@@ -271,7 +271,9 @@ def _write_judgements(cfg: Config, js: list[Judgement], candidates: list[Candida
     """Edges, all judgements and the unsure ones to their files. Returns the edges."""
     lay = cfg.layout
     by_pair = {(c.source, c.target): c for c in candidates}
-    edges = [to_edge(j, by_pair[(j.source, j.target)], cfg.run_id) for j in js if j.outcome == "edge"]
+    edges = [
+        to_edge(j, by_pair[(j.source, j.target)], cfg.run_id, cfg.depends.prompt) for j in js if j.outcome == "edge"
+    ]
     write_jsonl(lay.edges_depends_cross, edges, Edge, "edge_id")
     judgements = [
         j.record() | {"pair_id": f"{j.source}=>{j.target}", "match": by_pair[(j.source, j.target)].match} for j in js

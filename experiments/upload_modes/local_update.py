@@ -48,7 +48,7 @@ from depgraph.g4_depends_cross import (
 )
 from depgraph.g4_depends_cross import to_edge as cross_edge
 from depgraph.shared.common import load_nodes, sections_of
-from depgraph.shared.depends import PROMPT_NAME, Judgement, judge, page_title, window_pairs
+from depgraph.shared.depends import Judgement, judge, page_title, window_pairs
 from depgraph.shared.embedding import CACHE_FILE, VECTOR_KEYS, cache_key, check_same_model, embed_texts, normalise_rows
 from depgraph.shared.files import read_jsonl, write_json, write_jsonl
 from depgraph.shared.llm import LLMClient, load_prompt
@@ -230,10 +230,10 @@ def within_local(
     ]
     secs = [s for s in sections_of(nodes) if s["doc_id"] in change.changed_docs]
     pairs = window_pairs(secs, cfg.depends.window)
-    prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
+    prompt = load_prompt(cfg.paths.prompts, cfg.depends.prompt)
     js: list[tuple[Judgement, int]] = [(judge(client, prompt, nodes, a, b), d) for a, b, d in pairs]
     cost.add_llm("g3", [j.llm_call_id for j, _ in js])
-    new = [within_edge(j, cfg.run_id, d) for j, d in js if j.outcome == "edge"]
+    new = [within_edge(j, cfg.run_id, d, cfg.depends.prompt) for j, d in js if j.outcome == "edge"]
     return _rebase(kept, cfg.run_id) + new, {"base_edges_kept": len(kept), "pairs_judged": len(pairs)}
 
 
@@ -290,7 +290,7 @@ def cross_local(
     candidates = sorted(frozen + fresh, key=lambda c: (c.source, c.target))
 
     # 5. counterfactual for new and re-judged candidates; the base edges of the rest
-    prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
+    prompt = load_prompt(cfg.paths.prompts, cfg.depends.prompt)
     asked = fresh + rejudge
     js = [judge(client, prompt, nodes, c.source, c.target, matched_term=c.matched_term) for c in asked]
     cost.add_llm("g4_counterfactual", [j.llm_call_id for j in js])
@@ -301,7 +301,9 @@ def cross_local(
         for e in read_jsonl(base.edges_depends_cross)
         if not ({e["source"], e["target"]} & change.touched) and (e["source"], e["target"]) not in asked_pairs
     ]
-    new = [cross_edge(j, by_pair[(j.source, j.target)], cfg.run_id) for j in js if j.outcome == "edge"]
+    new = [
+        cross_edge(j, by_pair[(j.source, j.target)], cfg.run_id, cfg.depends.prompt) for j in js if j.outcome == "edge"
+    ]
     info = {
         "def_use_stopped": stopped,
         "candidates_new": len(fresh),

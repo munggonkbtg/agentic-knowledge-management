@@ -44,7 +44,7 @@ from depgraph.shared.llm import LLMClient, load_prompt
 from depgraph.shared.schemas import Edge, edge_id
 
 
-def to_edge(j: Judgement, run_id: str, distance: int) -> Edge:
+def to_edge(j: Judgement, run_id: str, distance: int, prompt: str = PROMPT_NAME) -> Edge:
     return Edge(
         edge_id=edge_id("DEPENDS", j.source, j.target),
         edge_type="DEPENDS",
@@ -60,7 +60,7 @@ def to_edge(j: Judgement, run_id: str, distance: int) -> Edge:
             "reason": j.reason,
             "llm_call_id": j.llm_call_id,
             "window_distance": distance,
-            "prompt": PROMPT_NAME,
+            "prompt": prompt,
         },
     )
 
@@ -70,7 +70,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     nodes = load_nodes(cfg)
     sections = sections_of(nodes)
     pairs = window_pairs(sections, cfg.depends.window, cfg.depends.min_tokens)
-    prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
+    prompt = load_prompt(cfg.paths.prompts, cfg.depends.prompt)
 
     js: list[Judgement] = []
     dist: dict[tuple[str, str], int] = {}
@@ -88,7 +88,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
                 if stopped:
                     break
 
-    edges = [to_edge(j, cfg.run_id, dist[(j.source, j.target)]) for j in js if j.outcome == "edge"]
+    edges = [to_edge(j, cfg.run_id, dist[(j.source, j.target)], cfg.depends.prompt) for j in js if j.outcome == "edge"]
     unsure = [j.record() | {"window_distance": dist[(j.source, j.target)]} for j in js if j.outcome == "unsure"]
     judgements = [
         j.record() | {"window_distance": dist[(j.source, j.target)], "pair_id": f"{j.source}=>{j.target}"} for j in js

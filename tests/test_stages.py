@@ -127,6 +127,18 @@ def test_g3_keeps_yes_with_found_quotes_and_resumes_from_cache(run_cfg: Config, 
     assert run_g3(run_cfg)["cache_hits"] == 4 and again.chats == []
 
 
+def test_g3_uses_the_configured_prompt(make_config, llm_server):
+    """Decision 93: depends.prompt picks the prompt file; edges record its name."""
+    cfg = make_config(depends={"window": 2, "candidates_per_section": 3, "prompt": "depends_counterfactual_v3"})
+    write_jsonl(cfg.out_dir / "nodes.jsonl", _nodes(), None, "node_id")
+    fake = llm_server(lambda a, b: "yes" if (a, b) == ("d1#b", "d1#a") else "no")
+    stats = run_g3(cfg)
+    assert stats["prompt"].startswith("depends_counterfactual_v3@")
+    assert all("does not itself state the detail" in c["messages"][1]["content"] for c in fake.chats)
+    (edge,) = read_jsonl(cfg.out_dir / "edges_depends_within.jsonl")
+    assert edge["attrs"]["prompt"] == "depends_counterfactual_v3"
+
+
 @pytest.mark.parametrize("stop_check_calls", [4, 10])
 def test_g3_stop_rule_exits_3(make_config, llm_server, stop_check_calls: int):
     """Decision 60: with 4 pairs and stop_check_calls 10 the rule is still checked after the 4th call (was never)."""

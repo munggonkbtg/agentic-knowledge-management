@@ -668,6 +668,13 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     the topic's page without that detail; evidence_b must be the detail. Caution: v2 and v3 are written from these
     109 pairs, so their scores on them are optimistic; before G3 / G4 switch prompts, score the chosen version on
     a fresh labelled batch (`judge_check.py sheet`, batch 4).
+93. **`depends.prompt` and batch 4** (user, 2026-12-14). v3 on the 109 pairs, temperature 0: 9 of 13 yes found
+    (recall 0.69), 2 false yes (precision 0.82, interval 0.52-0.95), 1 unstable pair: the first variant to pass.
+    The 2 false yes are PersistentVolume plugin lists linking to each plugin's page; the 4 misses read "A states
+    what it relies on". G3 / G4 (and the upload experiment's local update) now load `depends.prompt` (default
+    `depends_counterfactual_v1`, so recorded runs and the LLM cache keys stay as they were) and write its name to
+    each edge's `prompt`. All configs keep v1: switch to v3 only when it also passes batch 4 = 40 new pairs from
+    `dev-concepts-01` (20 G3 window, 20 cross-document REFERENCES, seed 19) that no prompt was written from.
 
 ## Observations to carry forward
 
