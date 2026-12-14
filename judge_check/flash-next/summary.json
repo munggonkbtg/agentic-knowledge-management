@@ -10,6 +10,10 @@
   "fp": 0,
   "fn": 4,
   "precision": 1.0,
+  "precision_ci95": [
+    0.342,
+    1.0
+  ],
   "recall": 0.333,
   "unstable": 0,
   "outcomes": {
@@ -25,6 +29,10 @@
       "fp": 0,
       "fn": 3,
       "precision": 1.0,
+      "precision_ci95": [
+        0.342,
+        1.0
+      ],
       "recall": 0.4,
       "unstable": 0
     },
@@ -35,6 +43,7 @@
       "fp": 0,
       "fn": 1,
       "precision": null,
+      "precision_ci95": null,
       "recall": 0.0,
       "unstable": 0
     },
@@ -45,9 +54,10 @@
       "fp": 0,
       "fn": 0,
       "precision": null,
+      "precision_ci95": null,
       "recall": null,
       "unstable": 0
     }
   },
-  "pass": true
+  "pass": false
 }
