@@ -76,7 +76,9 @@ def test_run_scores_labelled_pairs_and_counts_unstable(cfg, tmp_path, monkeypatc
     jc.main(["--gold", str(tmp_path / "gold"), "run", "--config", "x", "--temperature", "0", "--out", str(out)])
     s = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert (s["pairs"], s["gold_yes"], s["tp"], s["fp"], s["fn"]) == (2, 1, 1, 0, 0)  # the unsure row is left out
-    assert s["precision"] == 1.0 and s["unstable"] == 1 and s["pass"] is True and s["temperature"] == 0
+    assert s["precision"] == 1.0 and s["unstable"] == 1 and s["temperature"] == 0
+    assert s["pass"] is False  # precision 1/1 is not enough judged yes to pass
+    assert s["precision_ci95"] == jc.wilson(1, 1)
     assert {c["seed"] for c in FakeClient.calls} == {cfg.seed, cfg.seed + 1}
     first = FakeClient.calls[0]
     assert first["heading_a"] == "Pod Lifecycle > Restart" and first["title_a"] == "Pod Lifecycle"
@@ -118,3 +120,9 @@ def test_sheet_writes_next_batch_without_known_pairs(cfg, tmp_path, monkeypatch)
     with (gold / "batch2_sheet.csv").open(encoding="utf-8-sig") as f:
         rows = list(csv.DictReader(f))
     assert len(rows) == 3 and all(r["label"] == "" for r in rows) and "group" not in rows[0]
+
+
+def test_wilson_interval():
+    assert jc.wilson(2, 2) == [0.342, 1.0]  # the flash-next run: 2 judged yes, both right
+    assert jc.wilson(8, 10) == [0.49, 0.943]
+    assert jc.wilson(0, 0) is None

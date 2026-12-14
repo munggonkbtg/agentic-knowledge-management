@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import random
 import sys
 from collections import Counter, defaultdict
@@ -34,6 +35,7 @@ from depgraph.shared.llm import LLMClient, load_prompt
 
 GOLD = Path(__file__).resolve().parent.parent / "model_check"
 COLUMNS = ["pair_id", "a_page", "a_heading", "a_text", "b_page", "b_heading", "b_text", "question", "label", "note"]
+MIN_PREDICTED_YES = 10  # fewer judged yes and precision says little: 2/2 has a 95 % interval of 0.34-1.0
 QUESTION = (
     "Does A depend on B? If a reader saw only A, without B, would they miss a definition, fact, value or step "
     "that B explains?"
@@ -74,6 +76,16 @@ def with_llm(cfg: Config, **changes: Any) -> Config:
     return cfg.model_copy(update={"llm": cfg.llm.model_copy(update=changes)}) if changes else cfg
 
 
+def wilson(k: int, n: int, z: float = 1.96) -> list[float] | None:
+    """95 % Wilson score interval of k successes in n trials."""
+    if not n:
+        return None
+    p, d = k / n, 1 + z * z / n
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    mid = (p + z * z / (2 * n)) / d
+    return [round(mid - half, 3), round(mid + half, 3)]
+
+
 def score(rows: list[dict[str, Any]], preds: list[list[bool]]) -> dict[str, Any]:
     """precision / recall of repeat 0, and how many pairs changed answer between repeats."""
     tp = sum(p[0] and r["label"] == "yes" for r, p in zip(rows, preds, strict=True))
@@ -86,6 +98,7 @@ def score(rows: list[dict[str, Any]], preds: list[list[bool]]) -> dict[str, Any]
         "fp": fp,
         "fn": fn,
         "precision": round(tp / (tp + fp), 3) if tp + fp else None,
+        "precision_ci95": wilson(tp, tp + fp),
         "recall": round(tp / (tp + fn), 3) if tp + fn else None,
         "unstable": sum(len(set(p)) > 1 for p in preds),
     }
@@ -126,7 +139,11 @@ def cmd_run(args: argparse.Namespace) -> None:
         "by_group": {g: score([r for r, _ in v], [p for _, p in v]) for g, v in sorted(by_group.items())},
         "pass": None,
     }
-    summary["pass"] = (summary["precision"] or 0) >= 0.6 and summary["unstable"] <= 2  # review plan step 3
+    summary["pass"] = (  # review plan step 3, with enough judged yes to trust the precision
+        summary["tp"] + summary["fp"] >= MIN_PREDICTED_YES
+        and (summary["precision"] or 0) >= 0.6
+        and summary["unstable"] <= 2
+    )
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "judgements.jsonl").write_text(
         "".join(json.dumps(x, ensure_ascii=False, sort_keys=True) + "\n" for x in out_rows), encoding="utf-8"
