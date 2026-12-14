@@ -637,6 +637,15 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     Default 0 / 0.0 keeps the `exp_*` configs as recorded. The upload experiment's local update (mode B) applies both
     G4 rules the same way, and stops if `related.min_tokens` or a `cross_top_k` load criterion is set, since its
     local RELATED rerank implements neither (#88).
+90. **Judge check as an experiment script** (user, 2026-12-14, review plan step 3). With candidates cleaned up (#89),
+    `data-01` still gets 2 cross-document DEPENDS from 53 candidates, judged by `Qwen3.8-Flash-Next`, a model never
+    scored against the labels (the 0.25 / 0.17 of `model_check/report.md` is Qwen3.5-4B). `experiments/judge_check.py`
+    replaces the model check removed by #61, outside `src/`: `run` calls the same `judge()` and prompt as G3 / G4 on
+    every labelled row of `model_check/*sheet.csv` (the rows carry both texts, so no corpus is needed), repeats with
+    seed, seed+1, ... (the seed is in the cache key, so a repeat is a fresh call), and reports precision, recall,
+    unstable pairs and pass = precision >= 0.6 and unstable <= 2. `sheet` writes the next batch to label:
+    batch 3 = 20 G3 window pairs + 20 cross-document REFERENCES pairs (sources that are "What's next" link lists left
+    out) from `dev-concepts-01` G1, seed 17, groups only in `pairs.jsonl` (#40). Labels come from people only.
 
 ## Observations to carry forward
 
