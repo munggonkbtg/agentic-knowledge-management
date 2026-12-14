@@ -13,7 +13,7 @@ llm:
   revision: null                         # Hugging Face commit hash, if known
   thinking: false
   reasoning_effort: null
-  temperature: 0.7                       # model-card values for thinking off
+  temperature: 0                         # G3/G4 judge as scored in judge_check (decision 94)
   top_p: 0.8
   top_k: 20
   max_tokens: 1024                       # server context length: set >= 8192 there (longest G3 pair ~4.4k tokens)
@@ -51,6 +51,9 @@ depends:
   candidates_per_section: 5
   max_terms: 10                          # def-use: at most this many terms per list
   term_match_min_cosine: 0.90            # term cosine for a near match; TODO recalibrate (decision 85)
+  min_tokens: 20                         # G3 skips pairs with a shorter section, G4 the section (88, 89)
+  min_term_idf: 0.25                     # G4 never matches a term in over ~78 % of the pages (decision 89)
+  prompt: depends_counterfactual_v3      # judged by its effect on impact recall, not by gold agreement (decision 94)
   # stop rule from the plan: after the first N calls, stop if parse failures or missing evidence exceed the rate
   stop_check_calls: 100
   stop_max_rate: 0.10

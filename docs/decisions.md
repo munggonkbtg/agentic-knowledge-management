@@ -675,6 +675,18 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     `depends_counterfactual_v1`, so recorded runs and the LLM cache keys stay as they were) and write its name to
     each edge's `prompt`. All configs keep v1: switch to v3 only when it also passes batch 4 = 40 new pairs from
     `dev-concepts-01` (20 G3 window, 20 cross-document REFERENCES, seed 19) that no prompt was written from.
+94. **Judge DEPENDS by impact recall, not by gold agreement** (user, 2026-12-14). v3 on batch 4 (38 labelled pairs no
+    prompt was written from): precision 0.40, recall 0.40 (2/5), 3 unstable pairs; all 147 pairs: precision 0.69
+    [0.44, 0.86], recall 0.61, 4 unstable, so no prompt passes. The disagreements sit on "A names X, B is X's page",
+    where the labels themselves differ (mc-132 no, mc-134 yes on near-mirror pairs), and the server answers
+    differently across seeds at temperature 0. Rather than more prompt rounds, each needing a fresh labelled batch,
+    the question decision 84 asks is answered directly: build DEPENDS on `exp-impact-01` with v3 and compare
+    `+DEPENDS` with REFERENCES+RELATED and RRF on the dev split (paired recall@10, interval must exclude 0); test only
+    when the researcher says so. `exp_impact.yaml`: llm.temperature 0, depends.min_tokens 20, min_term_idf 0.25,
+    prompt v3 (G0-G2 inputs unchanged). Size on this corpus (4,158 sections, 3,831 with >= 20 tokens): G3 window 5
+    = 24,436 calls; G4 = 3,831 def-use calls plus up to 5 judge calls per section; at the measured 1.44 s per
+    judge call and ~5 s per def-use call, roughly 15-25 hours, resumable from the LLM cache. Known risk (impact plan
+    section 2): the labels are sections that restate the same fact, not dependents, so DEPENDS may not help.
 
 ## Observations to carry forward
 
