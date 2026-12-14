@@ -13,11 +13,13 @@ LLM cache answers every unchanged pair. G4's exit code 4 (post-G4 checkpoint) st
 
 from __future__ import annotations
 
+import functools
 import json
 import shutil
+import threading
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
@@ -86,6 +88,20 @@ VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
 ROLLBACK_STEP = "rollback"  # job.step of a job whose rollback stopped half-way: only a new rollback finishes it
 
 
+F = TypeVar("F", bound=Callable[..., Any])
+
+
+def _serial(method: F) -> F:
+    """One job edit at a time in this process: each edit reads job.json and writes it back whole (API threads)."""
+
+    @functools.wraps(method)
+    def wrapper(self: UploadService, *args: Any, **kwargs: Any) -> Any:
+        with self._edits:
+            return method(self, *args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
+
+
 class StageFailed(Exception):
     """A step that failed; the job is already saved as failed."""
 
@@ -123,6 +139,7 @@ class UploadService:
         self._run_stage = run_stage
         self._neo4j_check = neo4j_check
         self._llm_check = llm_check
+        self._edits = threading.Lock()
         self.recovered = self.recover()
 
     # ---------------------------------------------------------------- reading
@@ -226,6 +243,7 @@ class UploadService:
 
     # ---------------------------------------------------------------- draft
 
+    @_serial
     def create(self) -> Job:
         require_idle(self.kb)
         now = now_utc()
@@ -244,6 +262,7 @@ class UploadService:
             raise UploadRejected(f"job {job_id} is {job.status}; files can change only before commit", status=409)
         return job
 
+    @_serial
     def add_file(self, job_id: str, filename: str, data: bytes, file_id: str | None = None) -> JobFile:
         job = self._editable(job_id)
         lim = self.cfg.upload
@@ -270,6 +289,7 @@ class UploadService:
         save_job(self.kb, job)
         return new
 
+    @_serial
     def update_file(
         self,
         job_id: str,
@@ -291,6 +311,7 @@ class UploadService:
         save_job(self.kb, job)
         return f
 
+    @_serial
     def remove_file(self, job_id: str, file_id: str) -> Job:
         job = self._editable(job_id)
         job.file(file_id)
@@ -301,6 +322,7 @@ class UploadService:
 
     # ---------------------------------------------------------------- plan and commit
 
+    @_serial
     def plan(self, job_id: str) -> Job:
         job = self._editable(job_id)
         if not load_version_records(self.kb.versions):
@@ -347,6 +369,12 @@ class UploadService:
         plan = PlanResult.model_validate(job.plan)
         if not plan.committable():
             raise UploadRejected("nothing to commit: every file is already in docs/ with the same bytes")
+        # org rule: no secrets or personal data in the graph (it reaches the LLM, Neo4j and the viewer)
+        flagged = {f.file_id: f for f in job.files if f.sensitive}
+        blocked = [f"{p.dest_path} ({', '.join(sorted(flagged[p.file_id].sensitive))})"
+                   for p in plan.committable() if p.file_id in flagged]  # fmt: skip
+        if blocked:
+            raise UploadRejected(f"remove secrets or personal data first: {'; '.join(blocked)}", status=422)
         if docs_sha256(self.kb.docs) != plan.docs_sha256:
             raise UploadRejected("docs/ changed since the plan; plan the job again", status=409)
         self._require_neo4j()
@@ -359,6 +387,7 @@ class UploadService:
         if neo.get("ok") is not True:
             raise UploadRejected(f"Neo4j is not reachable ({neo.get('error') or neo.get('status')})", status=503)
 
+    @_serial
     def create_depends(self) -> Job:
         """A queued DEPENDS-round job; refused (no job made) when the LLM server or Neo4j cannot be reached."""
         require_idle(self.kb)
@@ -654,6 +683,7 @@ class UploadService:
 
     # ---------------------------------------------------------------- cancel, rollback, recovery
 
+    @_serial
     def cancel(self, job_id: str) -> Job:
         job = self.job(job_id)
         if job.status not in ("draft", "planned", "queued"):

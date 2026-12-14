@@ -1,5 +1,5 @@
 /** Upload API (docs/upload_plan.md 4.8): types mirror src/depgraph_upload (jobs.py, plan.py); change both together. */
-import { ApiError, buildUrl } from "./client";
+import { ApiError, buildUrl, errorMessage, get, parse } from "./client";
 
 export type UploadAs = "new_knowledge" | "existing_knowledge_update";
 export type JobStatus =
@@ -133,25 +133,6 @@ export interface Job {
   committed: boolean;
 }
 
-async function parse<T>(res: Response): Promise<T> {
-  let body: unknown = null;
-  try {
-    body = await res.json();
-  } catch {
-    /* empty or not JSON */
-  }
-  if (!res.ok) {
-    const detail = (body as { detail?: unknown } | null)?.detail;
-    const msg = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d) => d?.msg ?? d).join("; ") : "";
-    throw new ApiError(res.status, msg || res.statusText || `HTTP ${res.status}`);
-  }
-  return body as T;
-}
-
-async function get<T>(path: string, params?: Record<string, string | number | undefined>): Promise<T> {
-  return parse<T>(await fetch(buildUrl(path, params), { headers: { Accept: "application/json" } }));
-}
-
 /** POST / PATCH / DELETE with an optional JSON body. */
 export async function send<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -186,8 +167,7 @@ export function putFile(
       }
       if (xhr.status >= 200 && xhr.status < 300) resolve(body as unknown as JobFile);
       else {
-        const detail = typeof body?.detail === "string" ? body.detail : `HTTP ${xhr.status}`;
-        reject(new ApiError(xhr.status, detail));
+        reject(new ApiError(xhr.status, errorMessage(body, `HTTP ${xhr.status}`)));
       }
     };
     xhr.onerror = () => reject(new ApiError(0, "the server could not be reached"));

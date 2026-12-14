@@ -18,6 +18,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import os
 import random
 from collections import Counter
 from pathlib import Path
@@ -44,13 +45,12 @@ COSINE_DECIMALS = 6
 
 def neighbour_ranks(ids: list[str], sims: np.ndarray, k: int) -> dict[tuple[int, int], int]:
     """{(i, j): rank of j among i's neighbours} for the k nearest; ties broken by node_id. Self excluded."""
-    order_key = np.array(ids)
+    id_rank = np.argsort(np.argsort(np.array(ids)))  # each id's place in sorted order: the tie-break
     out: dict[tuple[int, int], int] = {}
     for i in range(len(ids)):
-        others = [j for j in range(len(ids)) if j != i]
         # sort by cosine desc, then node_id asc: deterministic
-        others.sort(key=lambda j: (-round(float(sims[i, j]), COSINE_DECIMALS), order_key[j]))
-        for r, j in enumerate(others[:k], 1):
+        order = np.lexsort((id_rank, -np.round(sims[i], COSINE_DECIMALS)))
+        for r, j in enumerate(order[order != i][:k].tolist(), 1):
             out[(i, j)] = r
     return out
 
@@ -59,9 +59,7 @@ def select_pairs(ids: list[str], sims: np.ndarray, min_cosine: float, max_k: int
     """Pairs with cosine >= min_cosine or within max_k neighbours of either endpoint; source < target."""
     ranks = neighbour_ranks(ids, sims, max_k)
     keep: set[tuple[int, int]] = {(min(i, j), max(i, j)) for i, j in ranks}
-    iu, ju = np.triu_indices(len(ids), k=1)
-    hi = sims[iu, ju] >= min_cosine
-    keep |= set(zip(iu[hi].tolist(), ju[hi].tolist(), strict=True))
+    keep |= {(i, j) for i, j in np.argwhere(np.triu(sims >= min_cosine, k=1)).tolist()}  # no n*n index arrays
     out: list[Pair] = []
     for i, j in keep:
         a, b = (i, j) if ids[i] < ids[j] else (j, i)
@@ -213,7 +211,10 @@ def _embeddings(cfg: Config, sections: list[dict], fp: str, force: bool) -> tupl
     ):
         return np.load(emb_path), {"skipped": "embeddings already match nodes; use --force to re-embed"}
     vecs, embed_info = embed_texts(cfg, [s["text"] for s in sections])
-    np.save(emb_path, vecs)
+    tmp = emb_path.with_name(emb_path.name + ".tmp")  # an interrupted save must not leave a half file to skip to
+    with tmp.open("wb") as f:
+        np.save(f, vecs)
+    os.replace(tmp, emb_path)
     write_json(
         ids_path,
         {

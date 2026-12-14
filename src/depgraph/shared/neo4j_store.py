@@ -48,7 +48,7 @@ def load_credentials(env_file: Path) -> tuple[str, tuple[str, str]] | list[str]:
     return str(env["NEO4J_URI"]), (str(env["NEO4J_USERNAME"]), str(env["NEO4J_PASSWORD"]))
 
 
-def open_driver(uri: str, auth: tuple[str, str]) -> Any:
+def open_driver(uri: str, auth: tuple[str, str], **bolt_options: Any) -> Any:
     """A driver for `uri`: the HTTP Query API for http(s):// (decision 76), else the official Bolt driver.
 
     Both offer what G0 / G5 use: verify_connectivity, get_server_info, execute_query, session()."""
@@ -56,7 +56,7 @@ def open_driver(uri: str, auth: tuple[str, str]) -> Any:
         return HttpDriver(uri, auth)
     from neo4j import GraphDatabase
 
-    return GraphDatabase.driver(uri, auth=auth)
+    return GraphDatabase.driver(uri, auth=auth, **bolt_options)
 
 
 def server_version(drv: Any) -> dict[str, Any]:

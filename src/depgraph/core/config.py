@@ -54,7 +54,7 @@ class LLMConfig(_Section):
     max_tokens: int
     timeout_s: float = 600  # whole request, including generation
     connect_timeout_s: float = 10  # TCP connect only: an unreachable host (VPN down) fails fast
-    max_attempts: int = 3  # transport errors and HTTP 5xx are retried; 4xx is not
+    max_attempts: int = 3  # transport errors, HTTP 429 and 5xx are retried; other 4xx is not
     retry_backoff_s: float = 5  # pause after attempt k is k * retry_backoff_s
 
     @field_validator("base_url")
@@ -115,6 +115,15 @@ class RelatedConfig(_Section):
     load_criterion: str | None = None
     sample_per_band: int = 20
     histogram_step: float = 0.05
+
+    @field_validator("thresholds")
+    @classmethod
+    def _distinct_names(cls, v: list[float]) -> list[float]:
+        # criteria and band labels name a threshold with 2 decimals: 0.875 and 0.88 would both be cosine:0.88
+        names = [f"{t:.2f}" for t in v]
+        if len(set(names)) != len(names):
+            raise ValueError(f"thresholds {v} are not distinct at 2 decimals ({names})")
+        return v
 
 
 class DependsConfig(_Section):
@@ -230,10 +239,11 @@ def load_config(path: str | Path | None = None) -> Config:
 
     if isinstance(raw.get("paths"), dict):  # a missing or wrong `paths` is reported by the validation below
         for key, value in raw["paths"].items():
-            raw["paths"][key] = resolve(value)
+            if isinstance(value, str):  # anything else is reported by the validation below
+                raw["paths"][key] = resolve(value)
     if isinstance(raw.get("dataset"), dict):
         for key in ("root", "holdout", "versions"):
-            if raw["dataset"].get(key):
+            if isinstance(raw["dataset"].get(key), str) and raw["dataset"][key]:
                 raw["dataset"][key] = resolve(raw["dataset"][key])
     if not isinstance(raw.setdefault("llm", {}), dict):
         raise SetupError(f"STOP: config {cfg_path.name} is invalid (llm: must be a mapping)")

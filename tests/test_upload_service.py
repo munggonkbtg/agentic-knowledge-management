@@ -297,6 +297,27 @@ def test_neo4j_down_refuses_commit_with_503(env):  # type: ignore[no-untyped-def
     assert e.value.status == 503 and down.job(job.job_id).status == "planned"
 
 
+def test_a_file_with_secrets_or_personal_data_is_refused_at_commit(env):  # type: ignore[no-untyped-def]
+    svc, _ = env
+    job = svc.create()
+    f = svc.add_file(job.job_id, "x.md", b"# X\n\nkey AKIAABCDEFGHIJKLMNOP\n")
+    svc.update_file(job.job_id, f.file_id, upload_as="new_knowledge", dest_path="x.md")
+    svc.plan(job.job_id)
+    with pytest.raises(UploadRejected, match="aws_access_key") as e:
+        svc.commit(job.job_id)
+    assert e.value.status == 422 and svc.job(job.job_id).status == "planned"
+
+
+def test_files_added_at_once_from_several_threads_are_all_kept(env):  # type: ignore[no-untyped-def]
+    from concurrent.futures import ThreadPoolExecutor
+
+    svc, _ = env
+    job = svc.create()
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda i: svc.add_file(job.job_id, f"p{i}.md", f"# P{i}\n".encode(), file_id=f"f{i}"), range(8)))
+    assert sorted(f.file_id for f in svc.job(job.job_id).files) == sorted(f"f{i}" for i in range(8))
+
+
 def test_upload_off_in_config_is_refused(make_config):  # type: ignore[no-untyped-def]
     with pytest.raises(SetupError, match="upload is off"):
         UploadService(make_config())

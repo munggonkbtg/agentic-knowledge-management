@@ -132,8 +132,12 @@ def term_similarity(cfg: Config, used: list[str], defined: list[str]) -> tuple[d
         {t: i for i, t in enumerate(used)},
         {t: i for i, t in enumerate(defined)},
     )
-    off = sims[np.array([[a != b for b in defined] for a in used])] if used and defined else np.array([])
-    q = np.quantile(off, [0, 0.5, 0.9, 0.99, 1]).round(4).tolist() if off.size else []
+    # quantiles over pairs of different terms: blank out each term paired with itself, in place (no n*m copy)
+    col = {t: j for j, t in enumerate(defined)}
+    same = [(i, col[t]) for i, t in enumerate(used) if t in col]
+    for i, j in same:
+        sims[i, j] = np.nan
+    q = np.nanquantile(sims, [0, 0.5, 0.9, 0.99, 1]).round(4).tolist() if sims.size > len(same) else []
     return near, {
         "used_terms": len(used),
         "defined_terms": len(defined),
@@ -474,10 +478,11 @@ def nearest_defined(
     def_index: dict[str, int],
 ) -> dict[str, list[tuple[str, float]]]:
     """For each used term, defined terms with cosine >= min_cosine (sims = used x defined matrix)."""
-    out: dict[str, list[tuple[str, float]]] = {}
-    for u in used:
-        row = sims[used_index[u]]
-        hits = [(d, float(row[def_index[d]])) for d in defined if float(row[def_index[d]]) >= min_cosine]
-        if hits:
-            out[u] = sorted(hits, key=lambda x: (-x[1], x[0]))
-    return out
+    used = list(used)
+    row_term = {used_index[u]: u for u in used}
+    col_term = {def_index[d]: d for d in defined}
+    hits: dict[str, list[tuple[str, float]]] = {}
+    for r, c in np.argwhere(sims >= min_cosine).tolist():  # numpy finds the cells; Python sees only the hits
+        if r in row_term and c in col_term:
+            hits.setdefault(row_term[r], []).append((col_term[c], float(sims[r, c])))
+    return {u: sorted(hits[u], key=lambda x: (-x[1], x[0])) for u in used if u in hits}

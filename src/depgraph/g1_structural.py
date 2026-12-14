@@ -494,7 +494,9 @@ def passage_stats(passages: list[Passage], edges: list[Edge], n_sections: int) -
     }
 
 
-def validate_graph(nodes: list[Node], edges: list[Edge], masks: list[dict]) -> dict[str, Any]:
+def validate_graph(
+    units: Mapping[str, Mapping[str, Any]], nodes: list[Node], edges: list[Edge], masks: list[dict]
+) -> dict[str, Any]:
     """Checks that must hold; any failure raises in run_g1."""
     masked_ids = {m["edge_id"] for m in masks}
     by_id = {n.node_id: n for n in nodes}
@@ -502,7 +504,9 @@ def validate_graph(nodes: list[Node], edges: list[Edge], masks: list[dict]) -> d
         {
             m["edge_id"]
             for m in masks
-            for uid in (m["source_unit_id"], *m.get("ancestor_unit_ids", []))
+            if m["source_unit_id"] in units
+            # the units masking walked (masked_texts), not the holdout's optional ancestor_unit_ids
+            for uid in (m["source_unit_id"], *ancestors(units, m["source_unit_id"]))
             if uid in by_id and remove_link(by_id[uid].text or "", mask_href(m))[1]
         }
     )
@@ -580,7 +584,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
         count_embed,
         cfg.embedding.max_tokens,
     )
-    checks = validate_graph(res.nodes, res.edges, corpus.masks)
+    checks = validate_graph(corpus.units, res.nodes, res.edges, corpus.masks)
     passages: list[Passage] = []
     p_edges: list[Edge] = []
     if cfg.passage.enabled:

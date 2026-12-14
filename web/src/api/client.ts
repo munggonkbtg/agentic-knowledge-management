@@ -24,7 +24,7 @@ export function buildUrl(path: string, params: Record<string, Param> = {}): stri
   return s ? `${path}?${s}` : path;
 }
 
-function errorMessage(body: unknown, fallback: string): string {
+export function errorMessage(body: unknown, fallback: string): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
@@ -33,18 +33,20 @@ function errorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
-async function get<T>(path: string, params?: Record<string, Param>, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(buildUrl(path, params), { signal, headers: { Accept: "application/json" } });
-  if (!res.ok) {
-    let body: unknown = null;
-    try {
-      body = await res.json();
-    } catch {
-      /* not JSON: keep the status text */
-    }
-    throw new ApiError(res.status, errorMessage(body, res.statusText || `HTTP ${res.status}`));
+/** The JSON body (null when empty), or an ApiError with the server's `detail`. */
+export async function parse<T>(res: Response): Promise<T> {
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    /* empty or not JSON: keep the status text */
   }
-  return (await res.json()) as T;
+  if (!res.ok) throw new ApiError(res.status, errorMessage(body, res.statusText || `HTTP ${res.status}`));
+  return body as T;
+}
+
+export async function get<T>(path: string, params?: Record<string, Param>, signal?: AbortSignal): Promise<T> {
+  return parse<T>(await fetch(buildUrl(path, params), { signal, headers: { Accept: "application/json" } }));
 }
 
 export const api = {

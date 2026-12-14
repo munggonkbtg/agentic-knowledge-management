@@ -98,7 +98,7 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
               <progress value={progress[f.file_id]} max={1} aria-label={`Sending ${f.filename}`} />
             )}
             {sensitive.length > 0 && (
-              <p className="warn small">Looks like it holds {sensitive.join(", ")}: check before uploading.</p>
+              <p className="warn small">Looks like it holds {sensitive.join(", ")}: remove it before commit.</p>
             )}
             {p && (
               <p className="small muted">

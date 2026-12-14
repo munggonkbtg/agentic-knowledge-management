@@ -157,7 +157,7 @@ def post_chat(
                     raise LLMError(f"LLM server returned {type(data).__name__}, expected a JSON object")
                 return data, time.perf_counter() - t0
             err = f"HTTP {r.status_code} from {url}: {r.text[:ERROR_TEXT_CHARS]}"
-            if r.status_code < 500:
+            if r.status_code < 500 and r.status_code != 429:  # 429: rate limited, worth another try
                 # bad request / unknown model: retrying cannot help
                 raise LLMError(
                     f"{err} (model {llm.model!r}; check LLM_MODEL / llm.model against the server's models with "

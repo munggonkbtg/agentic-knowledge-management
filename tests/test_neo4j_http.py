@@ -188,3 +188,16 @@ def test_a_dropped_request_is_not_repeated():
 def test_non_neo4j_answers_raise_service_unavailable(response: httpx.Response, phrase: str):
     with driver(lambda req: response) as drv, pytest.raises(neo4j.exceptions.ServiceUnavailable, match=phrase):
         drv.verify_connectivity()
+
+
+def test_a_write_is_not_repeated_after_a_gateway_error():
+    """A 504 may come after Neo4j committed the batch: sending the CREATE again would load it twice."""
+    calls: list[int] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(504, text="<html>gateway timeout</html>")
+
+    with driver(handler) as drv, pytest.raises(neo4j.exceptions.ServiceUnavailable, match="HTTP 504"):
+        drv.session().execute_write(lambda tx: tx.run("CREATE (n)"))
+    assert len(calls) == 1

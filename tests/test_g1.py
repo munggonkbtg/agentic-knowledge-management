@@ -183,7 +183,10 @@ def test_masked_link_removed_from_text_of_source_and_ancestors():
 
 def test_validate_graph_catches_masked_link_in_text():
     res = build_structural(corpus(), dataset_edges(), [], [A, B], "t", *NO_LIMIT)
-    assert validate_graph(res.nodes, res.edges, [MASK])["masked_links_in_text"] == ["masked"]
+    assert validate_graph(corpus(), res.nodes, res.edges, [MASK])["masked_links_in_text"] == ["masked"]
+    # a holdout row without the optional ancestor_unit_ids is still checked on the source's ancestor sections
+    bare = {k: v for k, v in MASK.items() if k != "ancestor_unit_ids"}
+    assert validate_graph(corpus(), res.nodes, res.edges, [bare])["masked_links_in_text"] == ["masked"]
 
 
 def test_masks_out_of_scope_are_not_applied():
@@ -204,7 +207,7 @@ def test_contains_only_structural_and_tree():
     pairs = set(by_pair(res, "CONTAINS"))
     assert (A + "#x", A + "#x/y") in pairs
     assert all("#p" not in t and "#l" not in t for _, t in pairs)
-    assert not any(validate_graph(res.nodes, res.edges, [MASK]).values())
+    assert not any(validate_graph(corpus(), res.nodes, res.edges, [MASK]).values())
 
 
 def test_scope_limits_nodes():

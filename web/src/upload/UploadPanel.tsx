@@ -92,8 +92,9 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
     }
   };
 
-  const addFiles = (list: FileList | File[]) =>
-    act(async () => {
+  const addFiles = (list: FileList | File[]) => {
+    if (busy) return; // a second batch would reuse the first one's file ids and replace its files
+    return act(async () => {
       const files = [...list];
       if (files.length === 0) return;
       const max = caps.limits?.max_files ?? 50;
@@ -110,6 +111,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
         await uploads.updateFile(target.job_id, fileId, { dest_path: defaultDest(file.name, tree.data ?? []) });
       }
     });
+  };
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();

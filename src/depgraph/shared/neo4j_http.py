@@ -12,8 +12,9 @@ implicit transaction; every write G5 sends is one query per batch, so a batch st
 Errors: HTTP 401 / 403 raise `neo4j.exceptions.AuthError`, an unreachable host `ServiceUnavailable` (the same
 types the driver raises, so G5 maps them the same way); a Cypher error raises `QueryApiError` with Neo4j's code.
 A request that never reached the server, or that Neo4j answers with a `Neo.TransientError`, is tried again; a
-request that may have reached the server (read timeout, dropped connection) is not, because a write could then
-apply twice. Credentials are sent as Basic auth and never logged or written (decision 1).
+request that may have reached the server (read timeout, dropped connection, and for a write a gateway's 502-504)
+is not, because a write could then apply twice. Credentials are sent as Basic auth and never logged or written
+(decision 1).
 """
 
 from __future__ import annotations
@@ -96,8 +97,16 @@ class HttpSession:
         return self._driver.query(query, params)
 
     def execute_write(self, work: Any, *args: Any, **kwargs: Any) -> Any:
-        """Call `work(tx, ...)` with this session as `tx`: each tx.run is one request, one implicit transaction."""
-        return work(self, *args, **kwargs)
+        """Call `work(tx, ...)`: each tx.run is one request, one implicit transaction, never sent twice."""
+        return work(_WriteTx(self._driver), *args, **kwargs)
+
+
+class _WriteTx:
+    def __init__(self, driver: HttpDriver):
+        self._driver = driver
+
+    def run(self, query: str, **params: Any) -> HttpResult:
+        return self._driver.query(query, params, write=True)
 
 
 class HttpDriver:
@@ -148,7 +157,7 @@ class HttpDriver:
 
     # ---- one request
 
-    def query(self, statement: str, params: dict[str, Any]) -> HttpResult:
+    def query(self, statement: str, params: dict[str, Any], *, write: bool = False) -> HttpResult:
         from neo4j.exceptions import ServiceUnavailable
 
         body = {"statement": statement, "parameters": params}
@@ -162,7 +171,7 @@ class HttpDriver:
             except httpx.TransportError as e:  # may have reached the server: a write could apply twice
                 raise ServiceUnavailable(f"Neo4j Query API request failed ({type(e).__name__})") from None
             else:
-                result = self._result(resp)
+                result = self._result(resp, write)
                 if result is not None:
                     return result
                 if attempt == ATTEMPTS:
@@ -174,8 +183,9 @@ class HttpDriver:
             wait *= 2
         raise AssertionError("unreachable")  # pragma: no cover
 
-    def _result(self, resp: httpx.Response) -> HttpResult | None:
-        """The rows of a successful answer, None for a transient error worth another try; raises otherwise."""
+    def _result(self, resp: httpx.Response, write: bool = False) -> HttpResult | None:
+        """The rows of a successful answer, None for a transient error worth another try; raises otherwise.
+        A gateway error (502-504) may come after Neo4j committed, so a write is not tried again."""
         from neo4j.exceptions import AuthError, ServiceUnavailable
 
         if resp.status_code in (401, 403):
@@ -187,7 +197,7 @@ class HttpDriver:
         except ValueError:
             payload = None
         if not isinstance(payload, dict):
-            if resp.status_code in (502, 503, 504):
+            if resp.status_code in (502, 503, 504) and not write:
                 return None
             raise ServiceUnavailable(f"Neo4j Query API answered HTTP {resp.status_code} without a JSON body")
         if payload.get("errors"):

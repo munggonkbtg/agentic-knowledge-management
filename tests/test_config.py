@@ -45,6 +45,18 @@ def test_misspelled_and_removed_keys_are_rejected(make_config, override: dict):
         make_config(**override)
 
 
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"paths": {"cache": None}},  # was a TypeError traceback from Path(None)
+        {"related": {"thresholds": [0.875, 0.88]}},  # both would be named cosine:0.88
+    ],
+)
+def test_bad_values_are_setup_errors_not_tracebacks(make_config, override: dict):
+    with pytest.raises(SetupError):
+        make_config(**override)
+
+
 def test_config_from_environment_variable(cfg, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv(ENV_VAR, str(cfg.config_file))
     assert load_config().run_id == "test-run"

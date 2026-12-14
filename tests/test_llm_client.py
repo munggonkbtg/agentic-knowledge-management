@@ -58,7 +58,7 @@ def test_cache_key_is_stable(client: LLMClient):
 
 def test_server_errors_and_transport_errors_are_retried(client: LLMClient, sleeps: list[float]):
     client.http = ScriptedHTTP(  # type: ignore[assignment]
-        httpx.ConnectError("refused"), 503, chat_answer('{"depends": "yes"}')
+        httpx.ConnectError("refused"), 429, chat_answer('{"depends": "yes"}')
     )
     res = client.call(PROBE, q="x")
     assert res.parsed == {"depends": "yes"}

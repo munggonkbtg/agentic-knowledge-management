@@ -16,8 +16,9 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from depgraph.shared.neo4j_http import HttpDriver, QueryApiError, is_http_uri
+from depgraph.shared.neo4j_http import HttpDriver, QueryApiError
 from depgraph.shared.neo4j_store import load_credentials
+from depgraph.shared.neo4j_store import open_driver as store_open_driver
 
 if TYPE_CHECKING:
     from neo4j import Driver
@@ -39,15 +40,11 @@ class CredentialsMissing(RuntimeError):
 
 def open_driver(env_file: Path) -> Driver | HttpDriver:
     """Bolt driver for neo4j(+s):// URIs, the HTTP Query API client for http(s):// URIs."""
-    from neo4j import GraphDatabase
-
     creds = load_credentials(env_file)
     if isinstance(creds, list):
         raise CredentialsMissing(f"{', '.join(creds)} not set in {env_file} (see .env.example)")
-    uri, auth = creds
-    if is_http_uri(uri):
-        return HttpDriver(uri, auth)
-    return GraphDatabase.driver(uri, auth=auth, max_connection_lifetime=300)
+    driver: Driver | HttpDriver = store_open_driver(*creds, max_connection_lifetime=300)  # long-lived server
+    return driver
 
 
 class Database:
