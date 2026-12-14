@@ -175,6 +175,9 @@ def test_only_data_yaml_enables_upload():
 def test_min_tokens_default_off_and_never_negative(make_config):
     cfg = make_config()
     assert cfg.related.min_tokens == 0 and cfg.depends.min_tokens == 0  # old configs keep their results
+    assert cfg.depends.min_term_idf == 0.0
+    with pytest.raises(SetupError, match="depends.min_term_idf"):
+        make_config(depends={"min_term_idf": -0.1})
     for section in ("related", "depends"):
         with pytest.raises(SetupError, match=f"{section}.min_tokens"):
             make_config(**{section: {"min_tokens": -1}})

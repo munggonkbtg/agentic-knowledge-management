@@ -86,6 +86,21 @@ def test_term_in_every_document_ranks_last_but_still_matches():
     assert {c.target for c in mine[1:]} == {"b.md#pod", "c.md#pod"}  # "pod" kept, behind it
 
 
+def test_min_idf_drops_common_terms_but_not_a_two_page_link():
+    du = {k: v for k, v in DU.items() if k != "d.md#svc"}  # a, b and c all name "pod": IDF ln 4/3 = 0.29
+    doc = {k: v for k, v in DOC.items() if k in du}
+    cands = match_candidates(du, doc, similar={}, per_section=10, min_idf=0.3)
+    assert not any(normalise_term(c.defined_term) == "pod" for c in cands)
+    assert ("a.md#use", "c.md#aff") in {(c.source, c.target) for c in cands}  # node affinity: ln 4/2 = 0.69
+    two = {"x.md#use": {"defines": [], "uses": ["Pod"]}, "y.md#pod": {"defines": ["Pod"], "uses": []}}
+    two_doc = {k: k.split("#")[0] for k in two}  # the configs' 0.25: in both pages of two, ln 3/2 = 0.41
+    assert [c.target for c in match_candidates(two, two_doc, {}, per_section=5, min_idf=0.25)] == ["y.md#pod"]
+    three = {**two, "z.md#use": {"defines": [], "uses": ["Pod"]}}  # in all 3 pages: ln 4/3 = 0.29, still matched
+    three_doc = {k: k.split("#")[0] for k in three}
+    got = {(c.source, c.target) for c in match_candidates(three, three_doc, {}, per_section=5, min_idf=0.25)}
+    assert got == {("x.md#use", "y.md#pod"), ("z.md#use", "y.md#pod")}
+
+
 def test_indexes_and_nearest_defined():
     assert build_index(DU, "defines")["pod"] == [("b.md#pod", "Pod"), ("c.md#pod", "pod")]
     used, defined = unique_terms(DU, "uses"), unique_terms(DU, "defines")
@@ -172,6 +187,27 @@ def test_def_use_goes_on_at_the_limit(cfg):
     rows, stopped, stats = extract_def_use(cfg, _ScriptedClient([ok, ok, ok, None, None]), nodes, secs)  # type: ignore[arg-type]
     assert stopped is None and len(rows) == 5  # 1 of the first 4 = 0.25: not over the limit
     assert stats["parse_error"] == 2 and stats["calls"] == 5
+
+
+def test_def_use_skips_short_sections(make_config, monkeypatch):
+    import contextlib
+
+    from depgraph import g4_depends_cross as g4
+
+    cfg = make_config(depends={"window": 5, "candidates_per_section": 5, "min_tokens": 20})
+    nodes, secs = _sections(3)
+    for s, n in zip(secs, (50, 3, 20), strict=True):
+        s["n_tokens"] = n
+    seen: list[list[str]] = []
+    monkeypatch.setattr(g4, "load_nodes", lambda _cfg: {**nodes, **{s["node_id"]: s for s in secs}})
+    monkeypatch.setattr(g4, "sections_of", lambda _nodes: secs)
+    monkeypatch.setattr(g4, "LLMClient", lambda _cfg: contextlib.nullcontext())
+    monkeypatch.setattr(
+        g4, "extract_def_use", lambda c, cl, n, ss: seen.append([s["node_id"] for s in ss]) or ([], {"x": 1}, {})
+    )
+    with pytest.raises(StopRuleError):
+        g4.run_g4(cfg)
+    assert seen == [["d#0", "d#2"]]  # the 3-token heading gets no def-use call
 
 
 def test_an_early_stop_leaves_no_earlier_edges_for_g5(cfg, monkeypatch):

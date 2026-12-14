@@ -4,7 +4,8 @@
 2. Two indexes (defined terms, used terms).
 3. Matching: a section that uses term X <-> sections in OTHER documents that define X, by exact match after
    normalisation and by embedding similarity of the terms (cosine >= depends.term_match_min_cosine).
-4. Keep depends.candidates_per_section best definers per section.
+4. Keep depends.candidates_per_section best definers per section, ranked by term score x IDF; terms under
+   depends.min_term_idf are not matched and sections under depends.min_tokens are skipped (decisions 88, 89).
 5. Counterfactual test only in the direction user -> definer, with the same code evidence check as G3.
 
 Memory: the embedding model is freed before the LLM runs again. The LLM server is not asked to unload (decision 59):
@@ -205,8 +206,14 @@ def _candidate_phase(
     # section embeddings from G2 break ties between equally scored definers (plan: G4 input embeddings.npy)
     row, emb = load_section_embeddings(cfg.layout, doc_of, cfg.embedding)
     candidates = match_candidates(
-        def_use, doc_of, near, cfg.depends.candidates_per_section, section_cosine=lambda a, b: emb[row[a]] @ emb[row[b]]
+        def_use,
+        doc_of,
+        near,
+        cfg.depends.candidates_per_section,
+        section_cosine=lambda a, b: emb[row[a]] @ emb[row[b]],
+        min_idf=cfg.depends.min_term_idf,
     )
+    idf = term_idf(def_use, doc_of)
     write_jsonl(
         cfg.layout.candidates,
         [c.record() | {"pair_id": f"{c.source}=>{c.target}"} for c in candidates],
@@ -218,6 +225,11 @@ def _candidate_phase(
     stats["index"] = {
         "defined_terms": len(build_index(def_use, "defines")),
         "used_terms": len(build_index(def_use, "uses")),
+        "min_term_idf": cfg.depends.min_term_idf,
+        # the commonest terms left out of matching, with their IDF
+        "terms_below_min_idf": sorted(
+            ([t, round(v, 3)] for t, v in idf.items() if v < cfg.depends.min_term_idf), key=lambda x: (x[1], x[0])
+        )[:50],
     }
     stats["candidates"] = {
         "pairs": len(candidates),
@@ -302,9 +314,11 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     for f in (cfg.layout.edges_depends_cross, cfg.layout.depends_cross_judgements, cfg.layout.depends_cross_unsure):
         f.unlink(missing_ok=True)
 
-    # 1. def-use (LLM)
+    # 1. def-use (LLM), on sections long enough to define or use anything (decision 89)
+    long_enough = [s for s in sections if s.get("n_tokens", 0) >= cfg.depends.min_tokens]
+    stats["sections_skipped_short"] = len(sections) - len(long_enough)
     with LLMClient(cfg) as client:
-        du_rows, stopped, stats["def_use"] = extract_def_use(cfg, client, nodes, sections)
+        du_rows, stopped, stats["def_use"] = extract_def_use(cfg, client, nodes, long_enough)
     write_jsonl(cfg.layout.def_use, du_rows, None, "node_id")
     if stopped:
         stats["stopped"] = stopped
@@ -425,13 +439,15 @@ def match_candidates(
     similar: dict[str, list[tuple[str, float]]],
     per_section: int,
     section_cosine: Callable[[str, str], float] | None = None,
+    min_idf: float = 0.0,
 ) -> list[Candidate]:
     """Pair each section with sections in OTHER documents that define a term it uses.
 
     `similar` maps a normalised used term to [(normalised defined term, cosine)] found by embedding
     (exact matches need not be listed). Per (user, definer) the best-scoring term is kept; then each user
     section keeps its `per_section` best definers: term score x term IDF desc (a specific term beats one that every
-    page names, such as "pod", decision 88), exact before embedding, then the embedding cosine
+    page names, such as "pod", decision 88; a term with IDF under `min_idf` is never matched, decision 89), exact
+    before embedding, then the embedding cosine
     of the two sections desc (`section_cosine(user, definer)`), then node_id. Without the section cosine, ties
     among exact matches (all 1.0) would be decided by node_id, i.e. by alphabetical page path.
     """
@@ -448,6 +464,8 @@ def match_candidates(
             options: list[tuple[str, str, float]] = [(u, "exact", 1.0)] if u in defs else []
             options += [(d, "embedding", s) for d, s in similar.get(u, []) if d != u and d in defs]
             for d_norm, how, score in options:
+                if idf[d_norm] < min_idf:
+                    continue
                 for definer, d_orig in defs[d_norm]:
                     if doc_of[definer] == doc_of[user]:
                         continue

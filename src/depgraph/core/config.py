@@ -132,7 +132,8 @@ class DependsConfig(_Section):
     candidates_per_section: int
     max_terms: int = 10
     term_match_min_cosine: float = 0.90
-    min_tokens: int = Field(default=0, ge=0)  # G3 skips pairs with a shorter section (decision 88)
+    min_tokens: int = Field(default=0, ge=0)  # G3 skips pairs with a shorter section, G4 the section (88, 89)
+    min_term_idf: float = Field(default=0.0, ge=0.0)  # G4 never matches a term this common (decision 89)
     stop_check_calls: int = 100
     stop_max_rate: float = 0.10
 

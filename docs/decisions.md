@@ -619,6 +619,24 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     model check code that #61 removed, so it waits for the researcher; prompt v2 (domain from `dataset.yaml`, no
     parent-child dependence) waits for that check; `related.thresholds` and `depends.term_match_min_cosine` still
     wait for a Qwen3 G2 histogram (#85, #87).
+89. **G4 drops very common terms and short sections** (user, 2026-12-14, after reading `data-01` `candidates.jsonl`
+    built with #88). IDF ranking alone left "Pod" / "Pods" (IDF 0.154, in all 6 pages) in about two thirds of the
+    candidates: most sections have at most one specific term, so Pod filled the remaining slots of 5. The 3-token
+    heading `_index.md#resource-sharing-and-communication` was also a "definer" of Pods in many pairs, since #88's
+    `min_tokens` reached only G2 and G3. Meanwhile the ~40 candidates on specific terms (restartPolicy, Pending,
+    terminationGracePeriodSeconds, livenessProbe, ...) gave 2 edges, so the judge is the other half of the problem
+    (review plan step 1).
+    - `depends.min_term_idf`: a term whose smoothed IDF (#88) is below it is never matched. 0.25 in the run, data
+      and dev configs: it leaves out a term named by more than ~78 % of the pages (df > (n_docs + 1) / e^0.25), so it
+      scales with the corpus; on 6 pages it drops Pod (0.15) and keeps deployment (0.56). A term in every page of a
+      two- or three-page corpus (ln 3/2 = 0.41, ln 4/3 = 0.29) is still matched: there it is the cross-document link
+      (0.3, first chosen, dropped it on three pages; review 2026-12-14). From four pages, a term in all of them goes. Stats: `index.min_term_idf` and the commonest terms
+      left out, `index.terms_below_min_idf`.
+    - Sections under `depends.min_tokens` get no def-use call, so they neither use nor define a term. Stats:
+      `sections_skipped_short`.
+    Default 0 / 0.0 keeps the `exp_*` configs as recorded. The upload experiment's local update (mode B) applies both
+    G4 rules the same way, and stops if `related.min_tokens` or a `cross_top_k` load criterion is set, since its
+    local RELATED rerank implements neither (#88).
 
 ## Observations to carry forward
 

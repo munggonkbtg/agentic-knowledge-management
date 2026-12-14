@@ -185,6 +185,9 @@ def related_local(
     ids, vecs = _section_vectors(cfg, base, sections, change, cost)
     row = {n: i for i, n in enumerate(ids)}
     rel = cfg.related
+    if rel.min_tokens or (rel.load_criterion or "").startswith("cross_top_k"):
+        # a local rerank would silently differ from the rebuild it is compared with
+        raise SystemExit("local update has no related.min_tokens / cross ranks (decision 88): leave them off here")
     min_t, max_k = min(rel.thresholds), max(rel.top_k)
 
     kept = [e for e in read_jsonl(base.edges_related) if not ({e["source"], e["target"]} & change.touched)]
@@ -249,7 +252,8 @@ def cross_local(
 ) -> tuple[list[Edge], list[dict], list[Candidate], dict[str, Any]]:
     sections = sections_of(nodes)
     doc_of = {s["node_id"]: s["doc_id"] for s in sections}
-    todo = [s for s in sections if s["node_id"] in change.changed]
+    # as run_g4: a section under depends.min_tokens gets no def-use call (decision 89)
+    todo = [s for s in sections if s["node_id"] in change.changed and s.get("n_tokens", 0) >= cfg.depends.min_tokens]
 
     # 1. def-use: the base rows of unchanged sections, the LLM (cache) for changed ones
     du_new, stopped, _ = extract_def_use(cfg, client, nodes, todo)
@@ -275,6 +279,7 @@ def cross_local(
             near,
             cfg.depends.candidates_per_section,
             section_cosine=lambda a, b: float(vecs[row[a]] @ vecs[row[b]]),
+            min_idf=cfg.depends.min_term_idf,
         )
         if c.source in change.changed
     ]
