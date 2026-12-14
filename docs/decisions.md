@@ -658,6 +658,16 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     reads roughly without it, and keeps "similar topic only" and "link for further reading" as no. Same
     placeholders and JSON as v1, so `judge()` is unchanged. `judge_check.py run --prompt` scores either version;
     G3 / G4 keep v1 until v2 is scored on the same pairs and wins on recall without a precision floor breach.
+92. **Counterfactual prompt v3, between v1 and v2** (user, 2026-12-14). v2 on the same 109 pairs, temperature 0:
+    recall 0.92 (12/13) but precision 0.48 (12/25, interval 0.30-0.67), 9 of the 13 false yes in the REFERENCES
+    group. The judgements show one gap each way: v1's misses all read "A explains it sufficiently on its own, B is
+    background / only linked"; v2's false yes read "A uses X and B is where X is defined", where the labellers'
+    notes say A already states what it needs and B only adds more (plugin lists linking to each plugin's page,
+    Deployment, Secret, lifecycle hooks). `depends_counterfactual_v3.md`: yes only when A relies on a specific
+    detail, A does not state it, and B does; no when A states what it needs and B adds other detail, or when B is
+    the topic's page without that detail; evidence_b must be the detail. Caution: v2 and v3 are written from these
+    109 pairs, so their scores on them are optimistic; before G3 / G4 switch prompts, score the chosen version on
+    a fresh labelled batch (`judge_check.py sheet`, batch 4).
 
 ## Observations to carry forward
 
