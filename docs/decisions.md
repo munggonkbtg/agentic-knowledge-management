@@ -591,6 +591,35 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     rechecked on the first full G2 run. Also: a tokenizer that cannot load (offline, no cache) now stops with a
     `STOP:` setup error (exit 2) instead of a traceback.
 
+## Graph review (2026-12-14)
+
+88. **Fewer useless candidates for G2 / G3 / G4** (user-approved review plan, 2026-12-14; goal: the graph must beat
+    RRF on the impact task, #84). Found in `data-01` in Neo4j: the heading-only section `#prerequisites` (3 tokens)
+    had 5 RELATED edges at cosine 0.37-0.40 to unrelated pages; 6 of 20 DEPENDS ran from a section to its own
+    parent, which CONTAINS already states; 83 % of RELATED were within one document, while the impact task never
+    scores sections of the destination page; and 93 of 207 G4 candidates matched on "pod" (#observations).
+    - G3: `window_pairs` no longer pairs a section with its own ancestor, nor a section under `depends.min_tokens`.
+      Window distance is unchanged. Stats: `min_tokens`, `directed_pairs_skipped_nested_or_short`. G0's
+      `g3_directed_llm_calls` is now an upper bound (G0 has no token counts). dev-pods-01: 510 -> 422 calls.
+    - G2: sections under `related.min_tokens` get no RELATED edge and take no neighbour slot; every section is still
+      embedded (G4 and the impact experiment read the vectors). Edges also carry `cross_rank_source` /
+      `cross_rank_target` (rank among sections of other documents), and pairs within the cross top-k are kept, so
+      the new rule `cross_top_k:k` can be chosen as `load_criterion`. It is not chosen yet: compare it with
+      `top_k:5` on the impact dev split first. Edges written before this decision have no cross ranks and never pass
+      `cross_top_k`. G5 and the upload experiment now pass the edge `attrs` straight to the rule.
+      dev-pods-01 with the old e5 vectors: `top_k:5` 258 -> 245 edges, min cosine 0.82 -> 0.87; `cross_top_k:5` 275
+      edges, all cross-document (`top_k:5`: 80).
+    - G4: per user section the definers are ranked by term score x term IDF, IDF = ln((n_docs + 1) / documents whose
+      sections define or use the term). Smoothed rather than a document-share cutoff: on 6 pages any share cutoff
+      drops nearly every term, and in a two-page corpus every shared term is in every document yet is exactly the
+      cross-document link. Candidates keep `term_idf`. Not yet measured on real def-use output.
+    - `min_tokens` = 20 (the model-check cutoff, #39) in the run, data and dev configs; default 0, so the `exp_*`
+      configs rebuild as recorded.
+    Not done, and why: the review plan's judge check (bigger local model, temperature 0, 30+ gold `yes`) needs the
+    model check code that #61 removed, so it waits for the researcher; prompt v2 (domain from `dataset.yaml`, no
+    parent-child dependence) waits for that check; `related.thresholds` and `depends.term_match_min_cosine` still
+    wait for a Qwen3 G2 histogram (#85, #87).
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

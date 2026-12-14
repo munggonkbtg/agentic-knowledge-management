@@ -53,12 +53,14 @@ related:
   thresholds: [0.90, 0.92, 0.94, 0.96]   # cosine cutoffs
   top_k: [5, 10]                         # nearest neighbours per section (by cosine, ties by node_id)
   load_criterion: "top_k:5"              # loaded into Neo4j; others stay in JSONL
+  min_tokens: 20                         # heading-only sections get no RELATED (decision 88)
   sample_per_band: 20                    # pairs per cosine band / rank band for human review
   histogram_step: 0.05
 
 depends:
   window: 5
   candidates_per_section: 5
+  min_tokens: 20                         # G3 skips pairs with a shorter section (decision 88)
   max_terms: 10                          # def-use: at most this many terms per list
   term_match_min_cosine: 0.90            # term cosine for a near match; TODO recalibrate (decision 85)
   # stop rule from the plan: after the first N calls, stop if parse failures or missing evidence exceed the rate

@@ -74,9 +74,9 @@ def test_run_g2_writes_embeddings_edges_sample_and_stats(g2_cfg: Config, embed_c
     assert stats["files"]["edges_related.jsonl"] == len(edges)
     assert stats["sections"] == 5 and stats["sections_truncated_for_embedding"] == 1 and stats["pairs_total"] == 10
     assert stats["truncated_sections"] == [["d1#c", None]]  # named, not just counted (fixture has no n_tokens_embed)
-    assert stats["kept_rule"] == "cosine >= 0.90 or top_k <= 2"
+    assert stats["kept_rule"] == "cosine >= 0.90 or (cross_)top_k <= 2"
     assert set(stats["criteria"]) == {"cosine:0.90", "cosine:0.95", "top_k:1", "top_k:2", "mutual_top_k:1",
-                                      "mutual_top_k:2"}  # fmt: skip
+                                      "mutual_top_k:2", "cross_top_k:1", "cross_top_k:2"}  # fmt: skip
     assert stats["embedding"]["dim"] == 3 and stats["load_criterion"] == "top_k:1"
     with (out / "review" / "related_sample.csv").open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))

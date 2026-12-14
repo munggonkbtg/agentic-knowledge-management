@@ -8,9 +8,11 @@ Output: output/<run_id>/embeddings.npy        float32 [n_sections, dim], L2-norm
         output/<run_id>/stats/g2_related.json
 
 A pair is kept if its cosine >= min(related.thresholds) OR one endpoint has the other among its
-max(related.top_k) nearest neighbours (decision 2026-12-01, docs/decisions.md #16). Each edge carries
-`cosine`, `rank_source` and `rank_target` (rank of each endpoint in the other's neighbour list, 1 = nearest),
-so every criterion (cosine:t, top_k:k union, mutual top_k:k) can be filtered at use.
+max(related.top_k) nearest neighbours, overall or among sections of other documents (decisions #16, 88). Each edge
+carries `cosine`, `rank_source` / `rank_target` (rank of each endpoint in the other's neighbour list, 1 = nearest)
+and `cross_rank_source` / `cross_rank_target` (the same among other documents' sections; None within a document),
+so every criterion (cosine:t, top_k:k, mutual_top_k:k, cross_top_k:k) can be filtered at use. Sections under
+`related.min_tokens` (a heading alone) are left out of the pairs, but every section is embedded.
 """
 
 from __future__ import annotations
@@ -43,22 +45,32 @@ COSINE_DECIMALS = 6
 # ---------------------------------------------------------------- pure helpers (unit-tested)
 
 
-def neighbour_ranks(ids: list[str], sims: np.ndarray, k: int) -> dict[tuple[int, int], int]:
-    """{(i, j): rank of j among i's neighbours} for the k nearest; ties broken by node_id. Self excluded."""
+def neighbour_ranks(
+    ids: list[str], sims: np.ndarray, k: int, groups: list[str] | None = None
+) -> dict[tuple[int, int], int]:
+    """{(i, j): rank of j among i's neighbours} for the k nearest; ties broken by node_id. Self excluded.
+
+    With `groups` (a document id per row), only neighbours in another group are ranked."""
     id_rank = np.argsort(np.argsort(np.array(ids)))  # each id's place in sorted order: the tie-break
+    group = np.array(groups) if groups is not None else None
     out: dict[tuple[int, int], int] = {}
     for i in range(len(ids)):
         # sort by cosine desc, then node_id asc: deterministic
         order = np.lexsort((id_rank, -np.round(sims[i], COSINE_DECIMALS)))
-        for r, j in enumerate(order[order != i][:k].tolist(), 1):
+        order = order[order != i] if group is None else order[group[order] != group[i]]
+        for r, j in enumerate(order[:k].tolist(), 1):
             out[(i, j)] = r
     return out
 
 
-def select_pairs(ids: list[str], sims: np.ndarray, min_cosine: float, max_k: int) -> list[Pair]:
-    """Pairs with cosine >= min_cosine or within max_k neighbours of either endpoint; source < target."""
+def select_pairs(
+    ids: list[str], sims: np.ndarray, min_cosine: float, max_k: int, groups: list[str] | None = None
+) -> list[Pair]:
+    """Pairs with cosine >= min_cosine or within max_k neighbours of either endpoint (overall, or among other
+    groups when `groups` is given); source < target."""
     ranks = neighbour_ranks(ids, sims, max_k)
-    keep: set[tuple[int, int]] = {(min(i, j), max(i, j)) for i, j in ranks}
+    cross = neighbour_ranks(ids, sims, max_k, groups) if groups is not None else {}
+    keep: set[tuple[int, int]] = {(min(i, j), max(i, j)) for i, j in (*ranks, *cross)}
     keep |= {(i, j) for i, j in np.argwhere(np.triu(sims >= min_cosine, k=1)).tolist()}  # no n*n index arrays
     out: list[Pair] = []
     for i, j in keep:
@@ -71,6 +83,8 @@ def select_pairs(ids: list[str], sims: np.ndarray, min_cosine: float, max_k: int
                 # rank of target in source's list, and of source in target's list (None = beyond max_k)
                 "rank_source": ranks.get((a, b)),
                 "rank_target": ranks.get((b, a)),
+                "cross_rank_source": cross.get((a, b)),
+                "cross_rank_target": cross.get((b, a)),
             }
         )
     return sorted(out, key=lambda p: (p["source"], p["target"]))
@@ -245,6 +259,8 @@ def _related_edge(p: dict[str, Any], doc_of: dict[str, str], run_id: str) -> Edg
             "cosine": p["cosine"],
             "rank_source": p["rank_source"],
             "rank_target": p["rank_target"],
+            "cross_rank_source": p.get("cross_rank_source"),  # absent in pairs built without groups
+            "cross_rank_target": p.get("cross_rank_target"),
             "directed": False,
         },
     )
@@ -281,8 +297,15 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     sims = cosine_matrix(vecs)
     upper = sims[np.triu_indices(len(ids), k=1)]
     rel = cfg.related
-    pairs = select_pairs(ids, sims, min(rel.thresholds), max(rel.top_k))
     doc_of = {s["node_id"]: s["doc_id"] for s in sections}
+    keep = [i for i, s in enumerate(sections) if s.get("n_tokens", 0) >= rel.min_tokens]
+    pairs = select_pairs(
+        [ids[i] for i in keep],
+        sims[np.ix_(keep, keep)],
+        min(rel.thresholds),
+        max(rel.top_k),
+        [sections[i]["doc_id"] for i in keep],
+    )
     edges = [_related_edge(p, doc_of, cfg.run_id) for p in pairs]
     n_edges = write_jsonl(lay.edges_related, edges, Edge, "edge_id")
 
@@ -307,7 +330,9 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
         "truncated_sections": truncated,  # (node_id, n_tokens_embed): the encoder drops tokens past max_tokens
         "pairs_total": int(upper.size),
         "cosine_all_pairs": _cosine_summary(upper, rel.histogram_step),
-        "kept_rule": f"cosine >= {min(rel.thresholds):.2f} or top_k <= {max(rel.top_k)}",
+        "kept_rule": f"cosine >= {min(rel.thresholds):.2f} or (cross_)top_k <= {max(rel.top_k)}",
+        "min_tokens": rel.min_tokens,
+        "sections_without_pairs_too_short": [s["node_id"] for s in sections if s.get("n_tokens", 0) < rel.min_tokens],
         "criteria": criterion_stats(pairs, doc_of, rules),
         "files": {lay.rel(lay.edges_related): n_edges, lay.rel(lay.related_sample): len(sample)},
         "sample_per_band": dict(Counter(r["band"] for r in sample)),

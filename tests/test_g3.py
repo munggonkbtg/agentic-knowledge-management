@@ -82,6 +82,21 @@ def test_window_pairs_both_directions_within_window_only():
     assert len(pairs) == 2 * (2 + 2 + 1)
 
 
+def test_window_pairs_skip_ancestors_and_short_sections():
+    secs = [
+        {"node_id": "d#a", "doc_id": "d", "order": 1, "parent_id": "d", "n_tokens": 50},
+        {"node_id": "d#a/b", "doc_id": "d", "order": 2, "parent_id": "d#a", "n_tokens": 50},
+        {"node_id": "d#a/b/c", "doc_id": "d", "order": 3, "parent_id": "d#a/b", "n_tokens": 50},
+        {"node_id": "d#x", "doc_id": "d", "order": 4, "parent_id": "d", "n_tokens": 50},
+        {"node_id": "d#h", "doc_id": "d", "order": 5, "parent_id": "d", "n_tokens": 3},  # heading only
+    ]
+    keys = {(a, b) for a, b, _ in window_pairs(secs, 5, min_tokens=20)}
+    assert ("d#a/b/c", "d#a") not in keys and ("d#a/b", "d#a") not in keys  # ancestor at any depth
+    assert ("d#a/b", "d#x") in keys and ("d#x", "d#a/b/c") in keys  # siblings and cousins stay
+    assert not any("d#h" in p for p in keys)
+    assert len(window_pairs(secs, 5)) == 2 * 7  # without min_tokens only the 3 nested pairs go
+
+
 # ---------------------------------------------------------------- judgement + cache with a fake server
 
 

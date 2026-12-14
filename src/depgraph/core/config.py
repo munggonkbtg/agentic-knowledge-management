@@ -113,6 +113,7 @@ class RelatedConfig(_Section):
     thresholds: list[float]
     top_k: list[int]
     load_criterion: str | None = None
+    min_tokens: int = Field(default=0, ge=0)  # shorter sections (heading-only) get no RELATED edge (decision 88)
     sample_per_band: int = 20
     histogram_step: float = 0.05
 
@@ -131,6 +132,7 @@ class DependsConfig(_Section):
     candidates_per_section: int
     max_terms: int = 10
     term_match_min_cosine: float = 0.90
+    min_tokens: int = Field(default=0, ge=0)  # G3 skips pairs with a shorter section (decision 88)
     stop_check_calls: int = 100
     stop_max_rate: float = 0.10
 

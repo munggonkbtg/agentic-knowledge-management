@@ -82,17 +82,7 @@ def select_edges(
         if problem:
             raise SetupError(problem)
         rule = rules[load_criterion]
-        by_type["RELATED"] = [
-            e
-            for e in by_type["RELATED"]
-            if rule(
-                {
-                    "cosine": e["attrs"]["cosine"],
-                    "rank_source": e["attrs"].get("rank_source"),
-                    "rank_target": e["attrs"].get("rank_target"),
-                }
-            )
-        ]
+        by_type["RELATED"] = [e for e in by_type["RELATED"] if rule(e["attrs"])]
     return by_type
 
 

@@ -170,3 +170,11 @@ def test_only_data_yaml_enables_upload():
     for name in enabled:  # the experiment writes only its working copy of the dataset (decision 83)
         root = load_config(REPO / "config" / name).dataset.root.resolve()
         assert "kms-dataset" not in root.parts, (name, root)
+
+
+def test_min_tokens_default_off_and_never_negative(make_config):
+    cfg = make_config()
+    assert cfg.related.min_tokens == 0 and cfg.depends.min_tokens == 0  # old configs keep their results
+    for section in ("related", "depends"):
+        with pytest.raises(SetupError, match=f"{section}.min_tokens"):
+            make_config(**{section: {"min_tokens": -1}})

@@ -1,6 +1,7 @@
 """G3: DEPENDS within a document.
 
-Pairs: sections of one document, ordered by `order`, at most `depends.window` positions apart.
+Pairs: sections of one document, ordered by `order`, at most `depends.window` positions apart; a section and its
+own ancestor, and sections under `depends.min_tokens`, are not paired (decision 88).
 Each pair is asked in both directions ("A depends on B?" and "B depends on A?") as separate calls.
 An edge is kept only when the answer is yes AND both quotes are found in the section texts by code.
 
@@ -13,12 +14,14 @@ all calls when there are fewer, decision 60).
 from __future__ import annotations
 
 import time
+from collections import Counter
 from typing import Any
 
 from depgraph.core.config import Config
 from depgraph.core.errors import StopRuleError
 from depgraph.shared.common import (
     MEASURED_RUN,
+    count_window_pairs,
     load_nodes,
     progress,
     record_stage,
@@ -66,7 +69,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     lay = cfg.layout
     nodes = load_nodes(cfg)
     sections = sections_of(nodes)
-    pairs = window_pairs(sections, cfg.depends.window)
+    pairs = window_pairs(sections, cfg.depends.window, cfg.depends.min_tokens)
     prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
 
     js: list[Judgement] = []
@@ -104,6 +107,11 @@ def run_g3(cfg: Config) -> dict[str, Any]:
         "reasoning_effort": cfg.llm.reasoning_effort,
         "prompt": prompt.version,
         "window": cfg.depends.window,
+        "min_tokens": cfg.depends.min_tokens,
+        "directed_pairs_skipped_nested_or_short": (
+            2 * count_window_pairs(list(Counter(s["doc_id"] for s in sections).values()), cfg.depends.window)
+            - len(pairs)
+        ),
         "sections": n_sec,
         "directed_pairs_planned": len(pairs),
         "directed_pairs_checked": len(js),

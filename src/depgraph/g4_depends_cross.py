@@ -17,6 +17,7 @@ Exit code 3: stop rule in the first calls. Exit code 4: post-G4 checkpoint (< 0.
 
 from __future__ import annotations
 
+import math
 import re
 import time
 import unicodedata
@@ -392,6 +393,7 @@ class Candidate:
     match: str  # exact | embedding
     score: float
     section_cosine: float = 0.0  # embedding cosine of the two sections; breaks ties between equal term scores
+    term_idf: float = 1.0  # how specific the defined term is: ln((n_docs + 1) / docs naming it), see term_idf()
 
     def record(self) -> dict:
         return {
@@ -402,6 +404,7 @@ class Candidate:
             "match": self.match,
             "score": self.score,
             "section_cosine": self.section_cosine,
+            "term_idf": self.term_idf,
         }
 
 
@@ -427,12 +430,14 @@ def match_candidates(
 
     `similar` maps a normalised used term to [(normalised defined term, cosine)] found by embedding
     (exact matches need not be listed). Per (user, definer) the best-scoring term is kept; then each user
-    section keeps its `per_section` best definers: term score desc, exact before embedding, then the embedding cosine
+    section keeps its `per_section` best definers: term score x term IDF desc (a specific term beats one that every
+    page names, such as "pod", decision 88), exact before embedding, then the embedding cosine
     of the two sections desc (`section_cosine(user, definer)`), then node_id. Without the section cosine, ties
     among exact matches (all 1.0) would be decided by node_id, i.e. by alphabetical page path.
     """
     sim = section_cosine or (lambda a, b: 0.0)
     defs = build_index(def_use, "defines")
+    idf = term_idf(def_use, doc_of)
     best: dict[tuple[str, str], Candidate] = {}
     for user in sorted(def_use):
         own = {normalise_term(t) for t in def_use[user].get("defines", [])}
@@ -447,7 +452,14 @@ def match_candidates(
                     if doc_of[definer] == doc_of[user]:
                         continue
                     c = Candidate(
-                        user, definer, used, d_orig, how, round(score, 6), round(float(sim(user, definer)), 6)
+                        user,
+                        definer,
+                        used,
+                        d_orig,
+                        how,
+                        round(score, 6),
+                        round(float(sim(user, definer)), 6),
+                        round(idf[d_norm], 6),
                     )
                     k = (user, definer)
                     if k not in best or _rank(c) < _rank(best[k]):
@@ -462,7 +474,21 @@ def match_candidates(
 
 
 def _rank(c: Candidate) -> tuple:
-    return (-c.score, c.match != "exact", -c.section_cosine, c.target, c.matched_term)
+    return (-c.score * c.term_idf, c.match != "exact", -c.section_cosine, c.target, c.matched_term)
+
+
+def term_idf(def_use: dict[str, dict], doc_of: dict[str, str]) -> dict[str, float]:
+    """normalised term -> ln((n_docs + 1) / documents whose sections define or use it) (decision 88).
+
+    Smoothed so a term in every document still ranks (last) instead of vanishing: in a two-document corpus every
+    shared term is in every document, and it is exactly the cross-document link G4 looks for."""
+    docs: dict[str, set[str]] = defaultdict(set)
+    for node_id, du in def_use.items():
+        for t in (*du.get("defines", []), *du.get("uses", [])):
+            if n := normalise_term(t):
+                docs[n].add(doc_of[node_id])
+    n_docs = len(set(doc_of.values()))
+    return {t: math.log((n_docs + 1) / len(d)) for t, d in docs.items()}
 
 
 def unique_terms(def_use: dict[str, dict], key: str) -> list[str]:

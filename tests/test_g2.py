@@ -61,6 +61,20 @@ def test_criteria_filter_union_and_mutual():
     assert ("s3", "s4") in keep["mutual_top_k:1"]
 
 
+def test_cross_ranks_and_cross_top_k():
+    groups = ["b", "a", "a", "b"]  # s3, s1, s2, s4: s3 and s4 share a document
+    sims = cosine_matrix(EMB)
+    cross = neighbour_ranks(IDS, sims, 1, groups)
+    assert cross[(0, 1)] == 1  # s3's nearest in another document is s1, not its twin s4
+    assert (0, 3) not in cross
+    p = pairs_by_key(select_pairs(IDS, sims, 0.99, 1, groups))
+    assert p[("s3", "s4")]["cross_rank_source"] is None  # same document: no cross rank
+    keep = {k for k, v in p.items() if criteria([0.99], [1])["cross_top_k:1"](v)}
+    assert keep and all(k[0] in ("s1", "s2") or k[1] in ("s1", "s2") for k in keep)
+    assert ("s3", "s4") not in keep
+    assert not criteria([0.99], [1])["cross_top_k:1"]({"cosine": 1.0, "rank_source": 1, "rank_target": 1})
+
+
 def test_criterion_stats_counts_isolated_nodes():
     pairs = select_pairs(IDS, cosine_matrix(EMB), 0.99, 1)
     doc_of = {"s1": "a", "s2": "a", "s3": "b", "s4": "b"}

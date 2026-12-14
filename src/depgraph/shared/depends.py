@@ -47,8 +47,22 @@ class Judgement:
         return d
 
 
-def window_pairs(sections: list[dict], window: int) -> list[tuple[str, str, int]]:
-    """Directed (A, B, distance) pairs: both directions of every within-document pair at most `window` apart."""
+def window_pairs(sections: list[dict], window: int, min_tokens: int = 0) -> list[tuple[str, str, int]]:
+    """Directed (A, B, distance) pairs: both directions of every within-document pair at most `window` apart.
+
+    Skipped (decision 88): a section and its own ancestor (CONTAINS already says it) and any section with
+    fewer than `min_tokens` tokens (a heading alone has nothing to depend on or explain)."""
+    parent = {s["node_id"]: s.get("parent_id") for s in sections}
+
+    def ancestors(node_id: str) -> set[str]:
+        out: set[str] = set()
+        up = parent.get(node_id)
+        while up is not None and up in parent:  # stops at the Document, which is not a section
+            out.add(up)
+            up = parent[up]
+        return out
+
+    lineage = {s["node_id"]: ancestors(s["node_id"]) for s in sections}
     by_doc: dict[str, list[dict]] = defaultdict(list)
     for s in sections:
         by_doc[s["doc_id"]].append(s)
@@ -58,6 +72,10 @@ def window_pairs(sections: list[dict], window: int) -> list[tuple[str, str, int]
         for i in range(len(secs)):
             for j in range(i + 1, min(len(secs), i + window + 1)):
                 a, b = secs[i]["node_id"], secs[j]["node_id"]
+                if a in lineage[b] or b in lineage[a]:
+                    continue
+                if min(secs[i].get("n_tokens", min_tokens), secs[j].get("n_tokens", min_tokens)) < min_tokens:
+                    continue
                 out += [(a, b, j - i), (b, a, j - i)]
     return out
 

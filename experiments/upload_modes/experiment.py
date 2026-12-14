@@ -326,17 +326,7 @@ def _edges(lay: RunLayout, cfg: Config) -> dict[str, dict[str, dict]]:
     rule = criteria(cfg.related.thresholds, cfg.related.top_k)[
         cfg.related.load_criterion or f"top_k:{min(cfg.related.top_k)}"
     ]
-    related = {
-        e["edge_id"]: e
-        for e in read_jsonl(lay.edges_related)
-        if rule(
-            {
-                "cosine": e["attrs"]["cosine"],
-                "rank_source": e["attrs"]["rank_source"],
-                "rank_target": e["attrs"]["rank_target"],
-            }
-        )
-    }
+    related = {e["edge_id"]: e for e in read_jsonl(lay.edges_related) if rule(e["attrs"])}
     return {
         "related": related,
         "depends_within": {e["edge_id"]: e for e in read_jsonl(lay.edges_depends_within)},

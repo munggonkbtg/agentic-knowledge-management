@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-Pair = dict[str, Any]  # {"source", "target", "cosine", "rank_source", "rank_target"}
+Pair = dict[str, Any]  # {"source", "target", "cosine", "rank_source", "rank_target", "cross_rank_*"}
 Rule = Callable[[Pair], bool]
 
 
@@ -26,6 +26,7 @@ def criteria(thresholds: list[float], top_k: list[int]) -> dict[str, Rule]:
     for k in sorted(top_k):
         out[f"top_k:{k}"] = _within_top_k(k)
         out[f"mutual_top_k:{k}"] = _mutual_top_k(k)
+        out[f"cross_top_k:{k}"] = _cross_top_k(k)
     return out
 
 
@@ -39,6 +40,12 @@ def _within_top_k(k: int) -> Rule:
 
 def _mutual_top_k(k: int) -> Rule:
     return lambda p: (p["rank_source"] or k + 1) <= k and (p["rank_target"] or k + 1) <= k
+
+
+def _cross_top_k(k: int) -> Rule:
+    """Within k nearest among other documents' sections, from either side (decision 88; edges before g2 of that
+    decision have no cross ranks and never pass)."""
+    return lambda p: any(r is not None and r <= k for r in (p.get("cross_rank_source"), p.get("cross_rank_target")))
 
 
 def check_load_criterion(load_criterion: str | None, rules: dict[str, Rule]) -> str | None:

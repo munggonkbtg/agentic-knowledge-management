@@ -32,7 +32,8 @@ def test_histogram_buckets_cover_every_value():
 
 
 def test_count_window_pairs_matches_the_g3_pair_list():
-    """G0 predicts the number of G3 calls; it must equal what G3 actually builds (two calls per pair)."""
+    """G0 predicts the number of G3 calls: equal to what G3 builds when no section is nested or short (decision 88:
+    otherwise an upper bound)."""
     rng = random.Random(13)
     sections = [
         {"node_id": f"d{d}#{i}", "doc_id": f"d{d}", "order": i} for d in range(6) for i in range(rng.randint(1, 9))
@@ -67,7 +68,7 @@ def test_timing_stats():
 )
 def test_related_criteria(pair: dict, expected: set[str]):
     rules = criteria([0.9], [5])
-    assert set(rules) == {"cosine:0.90", "top_k:5", "mutual_top_k:5"}
+    assert set(rules) == {"cosine:0.90", "top_k:5", "mutual_top_k:5", "cross_top_k:5"}
     assert {name for name, rule in rules.items() if rule(pair)} == expected
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
@@ -12,6 +14,7 @@ from depgraph.g4_depends_cross import (
     match_candidates,
     nearest_defined,
     normalise_term,
+    term_idf,
     unique_terms,
 )
 
@@ -40,6 +43,7 @@ DU = {
     "c.md#pod": {"defines": ["pod"], "uses": []},
     "a.md#local": {"defines": ["restart policy"], "uses": ["Pod"]},  # same doc as a.md#use
     "c.md#aff": {"defines": ["Node affinity"], "uses": ["node affinity"]},  # uses what it defines itself
+    "d.md#svc": {"defines": ["Service"], "uses": []},  # a page that never names a Pod: "pod" is not in every doc
 }
 DOC = {k: k.split("#")[0] for k in DU}
 
@@ -64,13 +68,22 @@ def test_embedding_match_and_best_term_per_pair():
     assert c.matched_term == "restart policy" and c.defined_term == "restartPolicy"
 
 
-def test_per_section_cap_prefers_exact_then_score_then_id():
+def test_per_section_cap_prefers_specific_terms():
     similar = {"restart policy": [("restartpolicy", 0.95)]}
     cands = match_candidates(DU, DOC, similar, per_section=2)
     mine = [c for c in cands if c.source == "a.md#use"]
-    assert len(mine) == 2
-    assert all(c.match == "exact" for c in mine)  # 1.0 exact beat the 0.95 embedding match
-    assert [c.target for c in mine] == sorted(c.target for c in mine)
+    # score x IDF over 4 docs: restartPolicy (1 doc) 0.95 x ln 5/1 > node affinity (2) ln 5/2 > pod (3) ln 5/3
+    assert [(c.target, c.match) for c in mine] == [("b.md#rp", "embedding"), ("c.md#aff", "exact")]
+    assert mine[0].term_idf == round(math.log(5), 6)
+
+
+def test_term_in_every_document_ranks_last_but_still_matches():
+    du = {k: v for k, v in DU.items() if k != "d.md#svc"}  # now a, b and c all name "pod"
+    doc = {k: v for k, v in DOC.items() if k in du}
+    assert 0 < term_idf(du, doc)["pod"] < term_idf(du, doc)["node affinity"]
+    mine = [c for c in match_candidates(du, doc, similar={}, per_section=10) if c.source == "a.md#use"]
+    assert mine[0].target == "c.md#aff"  # the specific term first
+    assert {c.target for c in mine[1:]} == {"b.md#pod", "c.md#pod"}  # "pod" kept, behind it
 
 
 def test_indexes_and_nearest_defined():
