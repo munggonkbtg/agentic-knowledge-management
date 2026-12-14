@@ -44,6 +44,7 @@ Out of GPU memory: set `EMBEDDING_BATCH_SIZE=2` in `.env`. Bolt (port 7687) bloc
    uv run depgraph --config config/data.yaml g0     # read documents
    uv run depgraph --config config/data.yaml g1     # documents, sections, links
    uv run depgraph --config config/data.yaml g2     # RELATED (embedding, GPU)
+   uv run depgraph --config config/data.yaml check-llm   # LLM server reachable and model served? (before g3 / g4)
    uv run depgraph --config config/data.yaml g3     # DEPENDS within a document (LLM)
    uv run depgraph --config config/data.yaml g4     # DEPENDS across documents (LLM + GPU)
    uv run depgraph --config config/data.yaml g5     # load into Neo4j
