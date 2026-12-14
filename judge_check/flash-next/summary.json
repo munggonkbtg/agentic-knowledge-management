@@ -1,0 +1,53 @@
+{
+  "model": "deep10/Qwen3.8-Flash-Next",
+  "thinking": false,
+  "temperature": 0.7,
+  "repeats": 2,
+  "prompt": "depends_counterfactual_v1@ee21e8609a3e",
+  "pairs": 70,
+  "gold_yes": 6,
+  "tp": 2,
+  "fp": 0,
+  "fn": 4,
+  "precision": 1.0,
+  "recall": 0.333,
+  "unstable": 0,
+  "outcomes": {
+    "no": 136,
+    "edge": 4
+  },
+  "seconds_per_new_call_mean": 2.55,
+  "by_group": {
+    "g3_window": {
+      "pairs": 30,
+      "gold_yes": 5,
+      "tp": 2,
+      "fp": 0,
+      "fn": 3,
+      "precision": 1.0,
+      "recall": 0.4,
+      "unstable": 0
+    },
+    "g4_candidate": {
+      "pairs": 30,
+      "gold_yes": 1,
+      "tp": 0,
+      "fp": 0,
+      "fn": 1,
+      "precision": null,
+      "recall": 0.0,
+      "unstable": 0
+    },
+    "random": {
+      "pairs": 10,
+      "gold_yes": 0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "precision": null,
+      "recall": null,
+      "unstable": 0
+    }
+  },
+  "pass": true
+}
