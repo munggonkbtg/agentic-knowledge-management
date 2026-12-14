@@ -84,6 +84,17 @@ def test_run_scores_labelled_pairs_and_counts_unstable(cfg, tmp_path, monkeypatc
     assert first["heading_a"] == "Pod Lifecycle > Restart" and first["title_a"] == "Pod Lifecycle"
     assert "restartPolicy" in first["matched_term_block"]  # the G4 term reaches the prompt as in the pipeline
     assert len((out / "judgements.jsonl").read_text(encoding="utf-8").splitlines()) == 4
+    assert s["prompt"].startswith("depends_counterfactual_v1@")
+
+
+def test_v2_prompt_fills_like_v1(cfg):
+    from depgraph.shared.llm import load_prompt
+
+    fields = {k: "x" for k in ("title_a", "heading_a", "text_a", "title_b", "heading_b", "text_b")}
+    v1, v2 = (load_prompt(cfg.paths.prompts, f"depends_counterfactual_v{n}") for n in (1, 2))
+    for p in (v1, v2):  # judge() passes the same fields to either version
+        assert "<<<A\nx\nA>>>" in p.user.substitute(**fields, matched_term_block="")
+    assert "would they miss a definition" in v2.user.template and v1.version != v2.version
 
 
 def test_sheet_writes_next_batch_without_known_pairs(cfg, tmp_path, monkeypatch):

@@ -8,6 +8,9 @@ corpus is needed), and writes nothing outside --out.
     uv run python experiments/judge_check.py run --config config/dev_mac.yaml --repeats 2 --out judge_check/flash
     uv run python experiments/judge_check.py run --config config/dev_mac.yaml --model qwen3.8-27b --thinking on \
         --temperature 0 --repeats 2 --out judge_check/27b-think
+    # another prompt version (prompts/<name>.md) with the same judge() and evidence check
+    uv run python experiments/judge_check.py run --config config/data.yaml --temperature 0 \
+        --prompt depends_counterfactual_v2 --out judge_check/flash-next-v2
 
     # a new sheet for people to label (batch 3): G3 window pairs and cross-document REFERENCES pairs from a G1 run
     uv run python experiments/judge_check.py sheet --config config/dev_concepts.yaml --n 40
@@ -108,7 +111,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     think = {"on": True, "off": False}.get(args.thinking or "")
     cfg = with_llm(load_config(args.config), model=args.model, thinking=think, temperature=args.temperature)
     rows = load_gold(args.gold)
-    prompt = load_prompt(cfg.paths.prompts, PROMPT_NAME)
+    prompt = load_prompt(cfg.paths.prompts, args.prompt)
     out_rows, preds = [], []
     clients = [LLMClient(cfg.model_copy(update={"seed": cfg.seed + k})) for k in range(args.repeats)]
     try:
@@ -222,6 +225,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--model")
     run.add_argument("--thinking", choices=["on", "off"])
     run.add_argument("--temperature", type=float)
+    run.add_argument("--prompt", default=PROMPT_NAME, help="prompts/<name>.md, e.g. depends_counterfactual_v2")
     run.add_argument("--repeats", type=int, default=2, help="runs with seed, seed+1, ...: counts unstable answers")
     run.add_argument("--out", type=Path, required=True)
     sh = sub.add_parser("sheet", help="write the next batch of pairs for people to label")

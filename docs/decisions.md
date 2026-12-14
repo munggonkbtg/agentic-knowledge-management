@@ -648,6 +648,16 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     added). `sheet` writes the next batch to label:
     batch 3 = 20 G3 window pairs + 20 cross-document REFERENCES pairs (sources that are "What's next" link lists left
     out) from `dev-concepts-01` G1, seed 17, groups only in `pairs.jsonl` (#40). Labels come from people only.
+91. **Counterfactual prompt v2 to match the labelling question** (user, 2026-12-14). On 109 labelled pairs (13 yes,
+    after batch 3) Qwen3.8-Flash-Next at temperature 0 found 3 of 13 yes (recall 0.23), 0 false yes, 3 unstable
+    pairs. v1 asks whether A "cannot fully understand A or carry out what A says" without B and adds rules that
+    push towards no; the sheets ask whether a reader of A alone "would miss a definition, fact, value or step that
+    B explains". The labelled yes pairs are nearly all "A uses what B defines or specifies" (DNS subdomain name
+    rules, emptyDir lifetime, the Pod termination sequence), which v1 lets the judge call understandable without B.
+    `depends_counterfactual_v2.md` asks the sheet's question, says yes when A uses something B defines even if A
+    reads roughly without it, and keeps "similar topic only" and "link for further reading" as no. Same
+    placeholders and JSON as v1, so `judge()` is unchanged. `judge_check.py run --prompt` scores either version;
+    G3 / G4 keep v1 until v2 is scored on the same pairs and wins on recall without a precision floor breach.
 
 ## Observations to carry forward
 
