@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Body, FastAPI, Query, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from depgraph.core.config import load_config
 from depgraph.core.errors import DepgraphError
@@ -46,6 +46,11 @@ class FileSettings(BaseModel):
     upload_as: UploadAs | None = None
     dest_path: str | None = None
     note: str | None = None
+
+
+class Override(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=2000)
 
 
 class Decision(BaseModel):
@@ -159,6 +164,10 @@ def build_router(svc: UploadService, worker: Worker) -> APIRouter:
     def patch_file(job_id: str, file_id: str, body: FileSettings) -> dict[str, Any]:
         f = svc.update_file(job_id, file_id, upload_as=body.upload_as, dest_path=body.dest_path, note=body.note)
         return f.model_dump(mode="json")
+
+    @r.post("/uploads/{job_id}/files/{file_id}/override")
+    def override_file(job_id: str, file_id: str, body: Override) -> dict[str, Any]:
+        return svc.override_file(job_id, file_id, body.reason).model_dump(mode="json")
 
     @r.delete("/uploads/{job_id}/files/{file_id}")
     def delete_file(job_id: str, file_id: str) -> dict[str, Any]:

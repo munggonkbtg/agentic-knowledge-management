@@ -242,3 +242,24 @@ def test_settings_read_the_upload_config(monkeypatch: pytest.MonkeyPatch):
 def test_vercel_never_ships_the_upload_package():
     vercel = json.loads((Path(__file__).parents[1] / "vercel.json").read_text(encoding="utf-8"))
     assert "src/depgraph_upload/**" in vercel["functions"]["index.py"]["excludeFiles"]
+
+
+def test_override_a_flagged_file_through_the_api(api):  # type: ignore[no-untyped-def]
+    """Decision 97: a flagged file commits only after a person overrides it with a reason; same guard as uploads."""
+    client, svc, _, worker = api
+    fake = "qa.person" + "@" + "example.org"
+    job_id = draft(client, {SETUP: (NEW_SETUP + f"\nContact {fake}.\n", "existing_knowledge_update")})
+    client.post(f"{UPLOAD}/{job_id}/plan")
+    r = client.post(f"{UPLOAD}/{job_id}/commit")
+    assert r.status_code == 422 and "override" in r.json()["detail"] and fake not in r.json()["detail"]
+    url = f"{UPLOAD}/{job_id}/files/f1/override"
+    assert client.post(url, json={"reason": ""}).status_code == 422
+    assert client.post(url, json={"reason": "x"}, headers={"origin": "https://evil.example"}).status_code == 403
+    f = client.post(url, json={"reason": "a shared team mailbox"}).json()
+    assert f["override"]["kinds"] == ["email_address"] and f["override"]["reason"] == "a shared team mailbox"
+    assert client.post(f"{UPLOAD}/{job_id}/plan").status_code == 200
+    assert client.post(f"{UPLOAD}/{job_id}/commit").status_code == 202
+    worker.wait()
+    assert client.get(f"{UPLOAD}/{job_id}").json()["status"] == "succeeded"
+    v2 = client.get("/api/kb/versions", params={"doc_path": SETUP}).json()[-1]
+    assert "a shared team mailbox" in v2["note"] and "email_address" in v2["note"]

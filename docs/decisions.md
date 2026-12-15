@@ -716,6 +716,18 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     new `jwt` and `secret_assignment` alarms are sample tokens and passwords printed in the Kubernetes docs: real
     shapes, so they stay (decision 97 gives the override). Only kind and count are reported, never the text.
 
+97. **A person can override the scan for one file, with a reason; there is no global allow-list** (D2, owner
+    2026-12-15). `JobFile.override` holds the flagged kinds, the reason and the time; `depgraph-upload override
+    <job_id> <file_id> --reason "..."` and `POST /api/uploads/{job_id}/files/{file_id}/override` (under the same
+    Host / Origin guard as the other upload routes) set it. Commit refuses a file while any flagged kind has no
+    override; the refusal and the plan warning say how to override. An override moves a planned job back to draft
+    (plan again), an empty reason is refused, a file the scan did not flag has nothing to override, and replacing
+    the file's bytes clears it. The reason is copied into the new version record's `note`
+    (`sensitive-data override (<kinds>, <time>): <reason>`) so it outlives the job folder. `VersionRecord.note` is
+    new and left out of the JSON when empty, so existing versions files and G1 outputs keep their bytes (no stage
+    version bump). The evidence test for QA-020 now uploads its Thai ID through a mistaken override, because the
+    wider scan of decision 96 catches it.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

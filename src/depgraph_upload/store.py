@@ -182,7 +182,9 @@ SENSITIVE_PATTERNS: dict[str, re.Pattern[str]] = {
     # Unicode \d: Thai digits too. Spaces or dashes between groups, as printed on the card. A hex neighbour
     # (or `abcd-` / `-abcd` as in a uid) means the digits are part of a hash, a decimal point part of a number.
     "thai_national_id": re.compile(
-        r"(?<![\dA-Fa-f])(?<![0-9A-Fa-f]{4}-)(?<!\d\.)\d[- ]?\d{4}[- ]?\d{5}[- ]?\d{2}[- ]?\d(?![\dA-Fa-f])(?!-[0-9A-Fa-f]{4})(?!\.\d)"
+        r"(?<![\dA-Fa-f])(?<![0-9A-Fa-f]{4}-)(?<!\d\.)"
+        r"\d[- ]?\d{4}[- ]?\d{5}[- ]?\d{2}[- ]?\d"
+        r"(?![\dA-Fa-f])(?!-[0-9A-Fa-f]{4})(?!\.\d)"
     ),
     "thai_mobile_number": re.compile(r"(?<![\dA-Fa-f+])(?:\+66[- ]?|0)[689]\d[- ]?\d{3}[- ]?\d{4}(?![\dA-Fa-f])"),
 }

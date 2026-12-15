@@ -27,12 +27,18 @@ def test_a_blocked_upload_leaves_the_value_in_the_job_folder(upload_env, tmp_pat
 
 
 def test_a_value_the_scan_misses_stays_in_history_after_the_fix(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
-    """Evidence for QA-020: a Thai ID written with spaces passes the scan (QA-019); after the page is fixed the
-    value stays in _kb/history/ (every version is kept for rollback) and in the job folders; no command removes
-    one value everywhere. Once a DEPENDS round / G5 ran it is also in cache/llm.sqlite request_json and Neo4j."""
+    """Evidence for QA-020: a personal value that reaches docs/ (here: a Thai ID the scan now catches, let through
+    by a mistaken override, decision 97; before QA-019 it was a value the scan missed) stays in _kb/history/ after
+    the page is fixed (every version is kept for rollback) and in the job folders; no command removes one value
+    everywhere. Once a DEPENDS round / G5 ran it is also in cache/llm.sqlite request_json and Neo4j."""
     svc, _ = upload_env
     spaced = f"{TID[0]} {TID[1:5]} {TID[5:10]} {TID[10:12]} {TID[12]}"
-    svc.run(queue_upload(svc, {SETUP: (NEW_SETUP + f"\nCard {spaced}.\n", "existing_knowledge_update")}))
+    job = svc.create()
+    f = svc.add_file(job.job_id, "setup.md", (NEW_SETUP + f"\nCard {spaced}.\n").encode())
+    svc.update_file(job.job_id, f.file_id, upload_as="existing_knowledge_update", dest_path=SETUP)
+    svc.override_file(job.job_id, f.file_id, "mistaken override")
+    svc.plan(job.job_id)
+    svc.run(svc.commit(job.job_id).job_id)
     svc.run(queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")}))
     assert spaced not in (svc.kb.docs / SETUP).read_text(encoding="utf-8")
     found = holders(tmp_path, spaced.encode())

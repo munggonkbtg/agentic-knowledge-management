@@ -37,6 +37,7 @@ from depgraph_upload.jobs import (
     JobFile,
     KBState,
     Progress,
+    SensitiveOverride,
     StageRecord,
     acquire_lock,
     interrupted_jobs,
@@ -101,6 +102,12 @@ def _serial(method: F) -> F:
             return method(self, *args, **kwargs)
 
     return wrapper  # type: ignore[return-value]
+
+
+def _override_note(f: JobFile) -> str | None:
+    """The override reason, kept in the version record so it outlives the job folder."""
+    o = f.override
+    return f"sensitive-data override ({', '.join(o.kinds)}, {o.at}): {o.reason}" if o else None
 
 
 class StageFailed(Exception):
@@ -316,6 +323,19 @@ class UploadService:
         return f
 
     @_serial
+    def override_file(self, job_id: str, file_id: str, reason: str) -> JobFile:
+        """A person says the kinds the scan flagged in this file are false alarms (decision 97); plan again after."""
+        job = self._editable(job_id)
+        f = job.file(file_id)
+        if not f.sensitive:
+            raise UploadRejected(f"{f.filename}: the scan flagged nothing; there is nothing to override", status=409)
+        if not reason.strip():
+            raise UploadRejected("an override needs a reason", status=422)
+        f.override = SensitiveOverride(kinds=sorted(f.sensitive), reason=reason.strip(), at=now_utc())
+        save_job(self.kb, job)
+        return f
+
+    @_serial
     def remove_file(self, job_id: str, file_id: str) -> Job:
         job = self._editable(job_id)
         job.file(file_id)
@@ -343,6 +363,7 @@ class UploadService:
                 sha256=f.sha256,
                 incoming=jp.incoming_file(f.file_id),
                 sensitive=f.sensitive,
+                overridden=not f.blocked_kinds(),
             )
             for f in job.files
         ]
@@ -374,11 +395,16 @@ class UploadService:
         if not plan.committable():
             raise UploadRejected("nothing to commit: every file is already in docs/ with the same bytes")
         # org rule: no secrets or personal data in the graph (it reaches the LLM, Neo4j and the viewer)
-        flagged = {f.file_id: f for f in job.files if f.sensitive}
-        blocked = [f"{p.dest_path} ({', '.join(sorted(flagged[p.file_id].sensitive))})"
+        flagged = {f.file_id: f for f in job.files if f.blocked_kinds()}
+        blocked = [f"{p.dest_path} ({', '.join(flagged[p.file_id].blocked_kinds())})"
                    for p in plan.committable() if p.file_id in flagged]  # fmt: skip
         if blocked:
-            raise UploadRejected(f"remove secrets or personal data first: {'; '.join(blocked)}", status=422)
+            raise UploadRejected(
+                f"remove secrets or personal data first: {'; '.join(blocked)}. If it is a false alarm, a person can "
+                f'override the file with a reason (`depgraph-upload override {job_id} <file_id> --reason "..."` or '
+                "the Upload panel), then plan again",
+                status=422,
+            )
         if docs_sha256(self.kb.docs) != plan.docs_sha256:
             raise UploadRejected("docs/ changed since the plan; plan the job again", status=409)
         self._require_neo4j()
@@ -614,6 +640,7 @@ class UploadService:
                     sections_added=p.sections.added,
                     sections_changed=p.sections.changed,
                     sections_removed=p.sections.removed,
+                    note=_override_note(files[p.file_id]),
                 )
                 for p in plan.committable()
             ]

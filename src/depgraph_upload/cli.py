@@ -3,6 +3,7 @@
     init                                    version 1 of every document in the run's corpus (once)
     add FILE... --as TYPE (--dest PATH | --dir FOLDER) [--job ID] [--note TEXT]
                                             stage files in a new job (or --job) with their settings
+    override JOB FILE_ID --reason TEXT      a person marks the scan's flags on a file as false alarms
     plan JOB                                dry-run: what the commit would change
     commit JOB                              preflight, then the upload round (g0, g1, g2, g5), synchronously
     status JOB | list [--limit N] | state   job, jobs (newest first), knowledge base state
@@ -92,6 +93,10 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--note")
     for name in ("plan", "commit", "status", "retry", "rollback", "cancel"):
         sub.add_parser(name).add_argument("job")
+    ovr = sub.add_parser("override", help="mark the kinds the scan flagged in a file as false alarms")
+    ovr.add_argument("job")
+    ovr.add_argument("file_id")
+    ovr.add_argument("--reason", required=True, help="why the flagged text is not a secret or personal data")
     lst = sub.add_parser("list")
     lst.add_argument("--limit", type=int, default=20)
     sub.add_parser("state")
@@ -111,6 +116,8 @@ def run(args: argparse.Namespace) -> int:
         _print(svc.init())
     elif c == "add":
         return _add(svc, args)
+    elif c == "override":
+        _print(svc.override_file(args.job, args.file_id, args.reason).model_dump(mode="json"))
     elif c == "plan":
         _print(_job_view(svc.plan(args.job)))
     elif c == "commit":

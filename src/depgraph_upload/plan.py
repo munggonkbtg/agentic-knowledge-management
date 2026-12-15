@@ -36,6 +36,7 @@ class PlanFile(BaseModel):
     sha256: str
     incoming: Path
     sensitive: dict[str, int] = Field(default_factory=dict)  # store.ContentCheck.sensitive
+    overridden: bool = False  # a person overrode every flagged kind with a reason (decision 97)
 
 
 class Link(BaseModel):
@@ -293,7 +294,13 @@ def _file_warnings(f: PlanFile, p: FilePreview) -> list[str]:
         w.append(f"{f.dest_path}: marked {f.upload_as}, but the path suggests {p.detected_as}")
     if f.sensitive:
         kinds = ", ".join(f"{k} x{n}" for k, n in sorted(f.sensitive.items()))
-        w.append(f"{f.dest_path}: looks like it holds secrets or personal data ({kinds}); check before commit")
+        if f.overridden:
+            w.append(f"{f.dest_path}: flagged ({kinds}); a person overrode it with a reason")
+        else:
+            w.append(
+                f"{f.dest_path}: looks like it holds secrets or personal data ({kinds}); remove it, or if it is a "
+                f'false alarm override it with a reason: `depgraph-upload override <job_id> {f.file_id} --reason "..."`'
+            )
     if p.same_content_at:
         w.append(f"{f.dest_path}: same bytes as {', '.join(p.same_content_at)}")
     if not p.in_scope:

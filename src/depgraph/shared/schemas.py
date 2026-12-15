@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from depgraph.shared.files import sha256_text
 
@@ -94,6 +94,15 @@ class VersionRecord(BaseModel):
     sections_changed: list[str] = Field(default_factory=list)
     sections_removed: list[str] = Field(default_factory=list)
     version_schema: str
+    note: str | None = None  # e.g. a sensitive-data override's reason (decision 97); left out of the JSON when None
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_note(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # existing versions files and G1 outputs stay byte-identical
+        d: dict[str, Any] = handler(self)
+        if d.get("note") is None:
+            d.pop("note", None)
+        return d
 
     @model_validator(mode="after")
     def _current_has_no_history(self) -> VersionRecord:

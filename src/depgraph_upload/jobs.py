@@ -44,6 +44,16 @@ FINISHED = {"succeeded", "cancelled", "rolled_back"}
 JOB_ID = re.compile(r"^\d{8}T\d{6}Z-\d{4}$")
 
 
+class SensitiveOverride(BaseModel):
+    """A person's decision that the kinds the scan flagged in a file are false alarms (decision 97)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kinds: list[str]
+    reason: str
+    at: str
+
+
 class JobFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -57,6 +67,11 @@ class JobFile(BaseModel):
     note: str | None = None
     # current documents this file probably updates (match.py, decision 95): a suggestion, never applied by itself
     matches: list[Match] = Field(default_factory=list)
+    override: SensitiveOverride | None = None  # cleared when the bytes are replaced (from_check makes a new file)
+
+    def blocked_kinds(self) -> list[str]:
+        """Flagged kinds no person has overridden: the file cannot be committed while there are any."""
+        return sorted(set(self.sensitive) - set(self.override.kinds if self.override else []))
 
     @classmethod
     def from_check(cls, file_id: str, filename: str, check: ContentCheck) -> JobFile:

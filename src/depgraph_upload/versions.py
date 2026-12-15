@@ -84,6 +84,7 @@ class VersionChange(BaseModel):
     sections_added: list[str] = Field(default_factory=list)
     sections_changed: list[str] = Field(default_factory=list)
     sections_removed: list[str] = Field(default_factory=list)
+    note: str | None = None
 
 
 def add_versions(
@@ -117,6 +118,7 @@ def add_versions(
                 sections_added=ch.sections_added,
                 sections_changed=ch.sections_changed,
                 sections_removed=ch.sections_removed,
+                note=ch.note,
                 version_schema=VERSION_SCHEMA,
             )
         )
