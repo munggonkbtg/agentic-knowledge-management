@@ -938,6 +938,18 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     deployment (that needs a push). The static frontend outside `/api/` is not checked (no graph data). Changed
     test: the viewer test client sends a loopback Host (`base_url`), as the upload tests already did.
 
+116. **CI on every push and pull request** (QA housekeeping, 2026-12-15). `.github/workflows/ci.yml` runs two
+    jobs on ubuntu-latest. Python 3.11 with uv: `uv sync --frozen --extra viz` (no `embed` extra: torch is GBs and no
+    test needs it; `viz` brings uvicorn, which mypy needs for `depgraph_viz/__main__.py`), then `ruff check .`,
+    `ruff format --check src tests experiments index.py`, `mypy` and `pytest -q -rs`. Web, Node 22: `npm ci`,
+    `npm run typecheck`, `npm test`. The format check covers the code folders only: `ruff format --check .` fails on
+    a Python snippet in `docs/references_design.md`, which is documentation. Expected skips on the runner:
+    `tests/qa/test_eval_labels.py` (no `../kms-dataset` checkout); `tests/test_tokenizer_qwen.py` downloads the
+    tokenizer (~11 MB) and skips only if Hugging Face is unreachable. Checked before the commit by replaying the
+    Python steps in a fresh environment without extras (on Windows): 746 passed, 9 xfailed, nothing skipped there
+    (the dataset sits beside the repository), ruff, format check and mypy clean. Not run on GitHub yet (needs a
+    push), so the Linux-only code paths (`fcntl` lock guard, `/proc` start time of decision 110) first run there.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
