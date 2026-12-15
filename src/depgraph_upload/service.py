@@ -34,6 +34,7 @@ from depgraph_upload.jobs import (
     FINISHED,
     ROLLBACK_STEP,
     TRANSITIONS,
+    DeleteEntry,
     Job,
     JobFile,
     KBState,
@@ -55,7 +56,7 @@ from depgraph_upload.jobs import (
     transition,
 )
 from depgraph_upload.match import Library, find_matches
-from depgraph_upload.plan import PlanFile, PlanResult, plan_upload
+from depgraph_upload.plan import PlanDelete, PlanFile, PlanResult, plan_upload
 from depgraph_upload.purge import PurgeReport, check_purgeable, find, remove
 from depgraph_upload.runner import (
     RunStage,
@@ -82,7 +83,15 @@ from depgraph_upload.store import (
     restore_files,
     stage_bytes,
 )
-from depgraph_upload.versions import VersionChange, add_versions, current_by_doc, init, write_records
+from depgraph_upload.versions import (
+    VersionChange,
+    VersionDelete,
+    add_versions,
+    current_by_doc,
+    delete_versions,
+    init,
+    write_records,
+)
 
 UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
 DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
@@ -354,6 +363,32 @@ class UploadService:
         return f
 
     @_serial
+    def add_delete(self, job_id: str, dest_path: str, reason: str, replaced_by: str | None = None) -> Job:
+        """Remove a document from docs/ when this job is committed (decision 117); checked fully at plan."""
+        job = self._editable(job_id)
+        path = normalize_dest_path(dest_path)
+        if not reason.strip():
+            raise UploadRejected(f"{path}: a delete needs a reason")
+        if not (self.kb.docs / path).is_file():
+            raise UploadRejected(f"{path} is not in docs/; nothing to delete", status=404)
+        if any(d.dest_path == path for d in job.deletes):
+            raise UploadRejected(f"{path} is already deleted in this job", status=409)
+        replaced = normalize_dest_path(replaced_by) if replaced_by else None
+        job.deletes.append(DeleteEntry(dest_path=path, reason=reason.strip(), replaced_by=replaced))
+        save_job(self.kb, job)
+        return job
+
+    @_serial
+    def remove_delete(self, job_id: str, dest_path: str) -> Job:
+        job = self._editable(job_id)
+        path = normalize_dest_path(dest_path)
+        if not any(d.dest_path == path for d in job.deletes):
+            raise UploadRejected(f"{path} is not deleted in this job", status=404)
+        job.deletes = [d for d in job.deletes if d.dest_path != path]
+        save_job(self.kb, job)
+        return job
+
+    @_serial
     def remove_file(self, job_id: str, file_id: str) -> Job:
         job = self._editable(job_id)
         job.file(file_id)
@@ -385,7 +420,9 @@ class UploadService:
             )
             for f in job.files
         ]
-        result = plan_upload(self.kb, self.cfg.corpus_dir, jp.preview, files, self.cfg.scope.include)
+        deletes = [PlanDelete(**d.model_dump()) for d in job.deletes]
+        result = plan_upload(self.kb, self.cfg.corpus_dir, jp.preview, files, self.cfg.scope.include, deletes)
+        self._count_dropped_edges(result)
         current = current_by_doc(load_version_records(self.kb.versions))
         unversioned = [
             p.dest_path
@@ -403,6 +440,25 @@ class UploadService:
         save_job(self.kb, job)
         return job
 
+    def _count_dropped_edges(self, result: PlanResult) -> None:
+        """DEPENDS and RELATED edges with an end in a deleted document, from the run's files (decision 117)."""
+        if not result.deletes:
+            return
+        lay = self.cfg.layout
+        owner = {s: d for d in result.deletes for s in d.sections_removed}
+
+        def count(paths: list[Path]) -> dict[str, int]:
+            n: dict[str, int] = {}
+            for p in (p for p in paths if p.exists()):
+                for e in iter_jsonl(p):
+                    for d in {owner.get(e["source"]), owner.get(e["target"])} - {None}:
+                        n[d.dest_path] = n.get(d.dest_path, 0) + 1  # type: ignore[union-attr]
+            return n
+
+        depends, related = count([lay.edges_depends_within, lay.edges_depends_cross]), count([lay.edges_related])
+        for d in result.deletes:
+            d.depends_dropped, d.related_dropped = depends.get(d.dest_path, 0), related.get(d.dest_path, 0)
+
     def commit(self, job_id: str) -> Job:
         """Preflight, then queue the job (run() does the work)."""
         job = self.job(job_id)
@@ -410,7 +466,7 @@ class UploadService:
             raise UploadRejected(f"job {job_id} is {job.status}; plan it first", status=409)
         require_idle(self.kb)
         plan = PlanResult.model_validate(job.plan)
-        if not plan.committable():
+        if not plan.committable() and not plan.deletes:
             raise UploadRejected("nothing to commit: every file is already in docs/ with the same bytes")
         # org rule: no secrets or personal data in the graph (it reaches the LLM, Neo4j and the viewer)
         flagged = {f.file_id: f for f in job.files if f.blocked_kinds()}
@@ -707,7 +763,8 @@ class UploadService:
             raise UploadRejected("docs/ changed since the plan; roll back this job and plan again", status=409)
         created = now_utc()
         try:
-            result = commit_files(self.kb, jp.backup, items, created)
+            gone = {d.dest_path: current[d.doc_id].order for d in plan.deletes}
+            result = commit_files(self.kb, jp.backup, items, created, gone)
             changes = [
                 VersionChange(
                     doc_id=p.doc_id,
@@ -723,6 +780,12 @@ class UploadService:
                 )
                 for p in plan.committable()
             ]
+            deleted = [
+                VersionDelete(doc_id=d.doc_id, history_path=result.history_paths[d.dest_path], reason=d.reason,
+                              replaced_by=d.replaced_by)
+                for d in plan.deletes
+            ]  # fmt: skip
+            records = delete_versions(records, deleted, job.job_id, created)
             write_records(self.kb.versions, add_versions(records, changes, job.job_id, created))
         except BaseException:
             restore_files(self.kb, jp.backup)

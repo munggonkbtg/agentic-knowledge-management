@@ -138,8 +138,9 @@ def find(
     work: Path,
 ) -> tuple[PurgeReport, list[Path], list[str], list[str]]:
     """(report, paths, LLM cache keys, embedding cache keys). `work` is a scratch folder (removed at the end)."""
-    nxt = next(r for r in records if r.doc_id == v.doc_id and r.order == v.order + 1)
-    jobs = carrier_jobs(jobs_oldest_first, v, nxt.job_id or "")
+    nxt = next((r for r in records if r.doc_id == v.doc_id and r.order == v.order + 1), None)
+    ended_by = v.deleted_by_job or (nxt.job_id if nxt else None)  # a deleted last version: the delete job (117)
+    jobs = carrier_jobs(jobs_oldest_first, v, ended_by or "")
     paths = _places(kb, v, doc_path, jobs)
     llm: list[str] = []
     emb: list[str] = []

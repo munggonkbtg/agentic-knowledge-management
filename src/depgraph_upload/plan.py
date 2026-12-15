@@ -40,6 +40,16 @@ class PlanFile(BaseModel):
     overridden: bool = False  # a person overrode every flagged kind with a reason (decision 97)
 
 
+class PlanDelete(BaseModel):
+    """A document to remove (decision 117), with the uploader's reason and `replaced_by`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dest_path: str
+    reason: str
+    replaced_by: str | None = None
+
+
 class Link(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -81,6 +91,20 @@ class FilePreview(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class DeletePreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dest_path: str
+    doc_id: str
+    title: str | None = None
+    reason: str
+    replaced_by: str | None = None
+    sections_removed: list[str] = Field(default_factory=list)
+    links_broken: list[Link] = Field(default_factory=list)  # links of other pages to it, unresolved afterwards
+    depends_dropped: int = 0  # G3 / G4 edges with an end in it (counted by the service from the run's files)
+    related_dropped: int = 0  # G2 edges with an end in it
+
+
 class PlanResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -94,6 +118,7 @@ class PlanResult(BaseModel):
     newly_resolved_links: list[Link]  # links of other documents that resolve once the files are in
     newly_broken_links: list[Link]  # links of other documents that stop resolving
     warnings: list[str]
+    deletes: list[DeletePreview] = Field(default_factory=list)  # decision 117
 
     def committable(self) -> list[FilePreview]:
         return [f for f in self.files if not f.unchanged]
@@ -151,8 +176,9 @@ def _link(row: dict[str, Any]) -> Link:
 # ---------------------------------------------------------------- preview folder
 
 
-def build_preview_dataset(kb: KBPaths, target: Path, files: Sequence[PlanFile]) -> Path:
-    """A copy of the dataset (dataset.yaml, site folder, docs/) with the files at their destinations."""
+def build_preview_dataset(kb: KBPaths, target: Path, files: Sequence[PlanFile], removed: Sequence[str] = ()) -> Path:
+    """A copy of the dataset (dataset.yaml, site folder, docs/) with the files at their destinations and the
+    `removed` paths left out."""
     spec, _ = load_spec(kb.dataset_root)
     if target.exists():
         shutil.rmtree(target)
@@ -169,6 +195,8 @@ def build_preview_dataset(kb: KBPaths, target: Path, files: Sequence[PlanFile]) 
         dest = target / spec.docs_dir / f.dest_path
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(f.incoming, dest)
+    for p in removed:
+        (target / spec.docs_dir / p).unlink()
     return target
 
 
@@ -198,11 +226,12 @@ def plan_upload(
     preview: Path,
     files: Sequence[PlanFile],
     scope_include: list[str] | None = None,
+    deletes: Sequence[PlanDelete] = (),
 ) -> PlanResult:
-    """Preview what committing `files` would do. `current_corpus` is the run's corpus (output/<run_id>/corpus/);
-    `preview` the job's preview/ folder (dataset/ and corpus/ are written under it)."""
-    if not files:
-        raise UploadRejected("the job has no files")
+    """Preview what committing `files` and `deletes` would do. `current_corpus` is the run's corpus
+    (output/<run_id>/corpus/); `preview` the job's preview/ folder (dataset/ and corpus/ are written under it)."""
+    if not files and not deletes:
+        raise UploadRejected("the job has no files and no deletes")
     check_destinations(f.dest_path for f in files)
     if any(f.upload_as == "initial" for f in files):
         raise UploadRejected("upload_as must be new_knowledge or existing_knowledge_update ('initial' is for init)")
@@ -219,7 +248,7 @@ def plan_upload(
             status=409,
         )
     prefix: str = old["manifest"]["dataset"]["spec"]["id_prefix"]
-    in_job = {f.dest_path for f in files}
+    in_job = {f.dest_path for f in files} | {d.dest_path for d in deletes}
     drift = [p for p in hand_edited(kb, current, prefix) if p not in in_job]
     if drift:  # G1 would refuse these on every upload (QA-010)
         raise UploadRejected(
@@ -228,8 +257,11 @@ def plan_upload(
             status=409,
         )
 
+    check_deletes(kb, deletes, files, current, prefix)
+    removed = [d.dest_path for d in deletes]
     collisions = {f.file_id: detect(f.dest_path, f.sha256, current) for f in files}
-    dataset = build_preview_dataset(kb, preview / "dataset", [f for f in files if not collisions[f.file_id].unchanged])
+    changed = [f for f in files if not collisions[f.file_id].unchanged]
+    dataset = build_preview_dataset(kb, preview / "dataset", changed, removed)
     try:
         run_ingest(dataset, preview / "corpus")
     except SetupError as e:
@@ -238,7 +270,7 @@ def plan_upload(
 
     old_sec, new_sec = section_hashes(old["units"]), section_hashes(new["units"])
     titles = {u["doc_id"]: (u["heading_path"] or [None])[0] for u in new["units"] if u["unit_type"] == "document"}
-    uploaded = {prefix + f.dest_path for f in files}
+    uploaded = {prefix + f.dest_path for f in files} | {prefix + p for p in removed}
     library = Library.from_units(old["units"], prefix)
     previews: list[FilePreview] = []
     for f in files:
@@ -278,7 +310,15 @@ def plan_upload(
     before, after = outside(old["unresolved"]), outside(new["unresolved"])
     old_docs = set(old_sec) | {u["doc_id"] for u in old["units"] if u["unit_type"] == "document"}
     all_docs = sorted(set(old_sec) | set(new_sec))
-    warnings = [w for p in previews for w in p.warnings]
+    broken = links(after - before)
+    gone = [_delete_preview(d, prefix, old, old_sec, titles_old(old), broken) for d in deletes]
+    warnings = [w for p in previews for w in p.warnings] + [
+        f"{g.dest_path}: deleting it breaks {len(g.links_broken)} link(s) from other pages"
+        + (f"; they could point to {g.replaced_by}" if g.replaced_by else "")
+        for g in gone
+        if g.links_broken
+    ]
+    warnings += _reuse_warnings(kb, files, prefix)
     return PlanResult(
         corpus_fingerprint=old["manifest"]["fingerprint"],
         docs_sha256=current,
@@ -288,9 +328,79 @@ def plan_upload(
         documents_updated=sorted(p.doc_id for p in previews if p.doc_id in old_docs and not p.unchanged),
         sections=_merge([diff_sections(old_sec.get(d, {}), new_sec.get(d, {})) for d in all_docs]),
         newly_resolved_links=links(before - after),
-        newly_broken_links=links(after - before),
+        newly_broken_links=broken,
         warnings=warnings,
+        deletes=gone,
     )
+
+
+def titles_old(corpus: dict[str, Any]) -> dict[str, str | None]:
+    return {u["doc_id"]: (u["heading_path"] or [None])[0] for u in corpus["units"] if u["unit_type"] == "document"}
+
+
+def check_deletes(
+    kb: KBPaths, deletes: Sequence[PlanDelete], files: Sequence[PlanFile], docs: dict[str, str], prefix: str
+) -> None:
+    """Refuse a delete that cannot be committed (decision 117)."""
+    paths = [d.dest_path for d in deletes]
+    twice = sorted({p for p in paths if paths.count(p) > 1})
+    if twice:
+        raise UploadRejected(f"{_names(twice)}: deleted twice in this job")
+    written = {f.dest_path for f in files}
+    current = {r.doc_id for r in load_version_records(kb.versions) if r.is_current}
+    for d in deletes:
+        if not d.reason.strip():
+            raise UploadRejected(f"{d.dest_path}: a delete needs a reason")
+        if d.dest_path not in docs:
+            raise UploadRejected(f"{d.dest_path} is not in docs/; nothing to delete", status=404)
+        if d.dest_path in written:
+            raise UploadRejected(f"{d.dest_path}: a file of this job writes it; delete it or replace it, not both")
+        if prefix + d.dest_path not in current:
+            raise UploadRejected(f"{d.dest_path} has no current version (outside the scope when init ran)", status=409)
+        r = d.replaced_by
+        if r is not None and (r == d.dest_path or r in paths or (r not in docs and r not in written)):
+            raise UploadRejected(
+                f"{d.dest_path}: replaced_by {r} must be another page that is in docs/ after this job", status=409
+            )
+
+
+def _delete_preview(
+    d: PlanDelete,
+    prefix: str,
+    old: dict[str, Any],
+    old_sec: dict[str, dict[str, str]],
+    titles: dict[str, str | None],
+    broken: list[Link],
+) -> DeletePreview:
+    doc_id = prefix + d.dest_path
+    into = {  # sections of other pages with a link to this one
+        (old["unit_doc"][e["source"]], e["source"])
+        for e in old["edges"]
+        if old["unit_doc"].get(e["target"]) == doc_id and old["unit_doc"].get(e["source"]) != doc_id
+    }
+    return DeletePreview(
+        dest_path=d.dest_path,
+        doc_id=doc_id,
+        title=titles.get(doc_id),
+        reason=d.reason,
+        replaced_by=d.replaced_by,
+        sections_removed=sorted(old_sec.get(doc_id, {})),
+        links_broken=[k for k in broken if (k.doc_id, k.unit_id) in into],
+    )
+
+
+def _reuse_warnings(kb: KBPaths, files: Sequence[PlanFile], prefix: str) -> list[str]:
+    """A new file at the path of a deleted document continues its version numbers (decision 117): say so."""
+    last = {r.doc_id: r for r in sorted(load_version_records(kb.versions), key=lambda r: r.order)}
+    out = []
+    for f in files:
+        r = last.get(prefix + f.dest_path)
+        if r is not None and r.deleted_at:
+            out.append(
+                f"{f.dest_path} was deleted in job {r.deleted_by_job} (version {r.order}); "
+                f"this upload becomes version {r.order + 1}"
+            )
+    return out
 
 
 def _target_warnings(f: PlanFile, p: FilePreview, library: Library, old_sections: dict[str, str]) -> list[str]:

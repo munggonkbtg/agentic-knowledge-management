@@ -13,6 +13,7 @@ import {
   type UploadAs,
 } from "../api/uploads";
 import { DecisionView } from "./DecisionView";
+import { DeletePages } from "./DeletePages";
 import { FileTable } from "./FileTable";
 import { ResultView } from "./ResultView";
 import { StageStepper } from "./StageStepper";
@@ -132,9 +133,29 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
   };
 
   const editable = !!j && (j.status === "draft" || j.status === "planned");
-  const ready = editable && j.files.length > 0 && j.files.every((f) => f.upload_as && f.dest_path);
+  const deletes = j?.deletes ?? [];
+  const ready = editable && j.files.length + deletes.length > 0 && j.files.every((f) => f.upload_as && f.dest_path);
   const plan = j?.status === "planned" ? j.plan : null;
-  const committable = !!plan && plan.files.some((f) => !f.unchanged);
+  const committable = !!plan && (plan.files.some((f) => !f.unchanged) || (plan.deletes?.length ?? 0) > 0);
+
+  // decision 117: a delete needs a job; the first one starts it
+  const addDelete = (entry: { dest_path: string; reason: string; replaced_by?: string }) =>
+    void act(async () => {
+      const target = editable ? j : await uploads.create();
+      if (!editable) onJobId(target.job_id);
+      await uploads.addDelete(target.job_id, entry);
+    });
+  const deletePages = (
+    <DeletePages
+      deletes={deletes}
+      previews={plan?.deletes ?? null}
+      tree={tree.data ?? []}
+      added={j?.files.flatMap((f) => (f.dest_path ? [f.dest_path] : [])) ?? []}
+      disabled={busy}
+      onAdd={addDelete}
+      onRemove={(p) => j && void act(() => uploads.removeDelete(j.job_id, p))}
+    />
+  );
   // the server refuses to commit these (org rule: no secrets or personal data in the graph); QA-025
   const flagged = j?.files.filter((f) => blockedKinds(f).length > 0) ?? [];
 
@@ -203,7 +224,12 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
         </div>
       )}
 
-      {!j && !job.isLoading && dropZone}
+      {!j && !job.isLoading && (
+        <>
+          {dropZone}
+          {deletePages}
+        </>
+      )}
       {job.isLoading && <p className="muted">Loading…</p>}
 
       {editable && (
@@ -222,12 +248,14 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
             onOverride={(id, reason) => void act(() => uploads.overrideFile(j.job_id, id, reason))}
           />
           {dropZone}
+          {deletePages}
           {plan && (
             <section className="plan">
               <h3>Plan</h3>
               <ul className="plain small">
                 <li>
-                  {plan.documents_new.length} new, {plan.documents_updated.length} updated documents
+                  {plan.documents_new.length} new, {plan.documents_updated.length} updated
+                  {(plan.deletes?.length ?? 0) > 0 && `, ${plan.deletes!.length} deleted`} documents
                 </li>
                 <li>
                   {plan.sections.added.length} sections added, {plan.sections.changed.length} changed,{" "}

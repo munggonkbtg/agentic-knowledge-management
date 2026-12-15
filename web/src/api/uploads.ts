@@ -101,6 +101,22 @@ export interface FilePreview {
   warnings: string[];
 }
 
+/** A page this job removes from docs/ (decision 117). */
+export interface DeleteEntry {
+  dest_path: string;
+  reason: string;
+  replaced_by: string | null;
+}
+
+export interface DeletePreview extends DeleteEntry {
+  doc_id: string;
+  title: string | null;
+  sections_removed: string[];
+  links_broken: { doc_id: string; href: string }[];
+  depends_dropped: number;
+  related_dropped: number;
+}
+
 export interface Plan {
   documents_new: string[];
   documents_updated: string[];
@@ -109,6 +125,7 @@ export interface Plan {
   newly_broken_links: unknown[];
   warnings: string[];
   files: FilePreview[];
+  deletes?: DeletePreview[]; // absent in plans made before decision 117
 }
 
 export interface StageRecord {
@@ -153,6 +170,7 @@ export interface Job {
   updated_at: string;
   run_id: string;
   files: JobFile[];
+  deletes?: DeleteEntry[];
   plan: Plan | null;
   stages: StageRecord[];
   progress: { stage: string; done: number | null; total: number | null } | null;
@@ -219,6 +237,9 @@ export const uploads = {
   removeFile: (id: string, fileId: string) => send<Job>("DELETE", `${job(id)}/files/${fileId}`),
   overrideFile: (id: string, fileId: string, reason: string) =>
     send<JobFile>("POST", `${job(id)}/files/${fileId}/override`, { reason }),
+  addDelete: (id: string, body: { dest_path: string; reason: string; replaced_by?: string }) =>
+    send<Job>("POST", `${job(id)}/deletes`, body),
+  removeDelete: (id: string, path: string) => send<Job>("DELETE", `${job(id)}/deletes?path=${encodeURIComponent(path)}`),
   plan: (id: string) => send<Job>("POST", `${job(id)}/plan`),
   commit: (id: string) => send<Job>("POST", `${job(id)}/commit`),
   cancel: (id: string) => send<Job>("POST", `${job(id)}/cancel`),

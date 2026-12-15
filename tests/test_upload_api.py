@@ -266,3 +266,22 @@ def test_override_a_flagged_file_through_the_api(api):  # type: ignore[no-untype
     assert client.get(f"{UPLOAD}/{job_id}").json()["status"] == "succeeded"
     v2 = client.get("/api/kb/versions", params={"doc_path": SETUP}).json()[-1]
     assert "a shared team mailbox" in v2["note"] and "email_address" in v2["note"]
+
+
+def test_delete_a_page_through_the_api(api):  # type: ignore[no-untyped-def]
+    """Decision 117: a delete entry is added, planned with its broken links, and removed again; same guard."""
+    client, svc, _, worker = api
+    job_id = client.post(UPLOAD).json()["job_id"]
+    url = f"{UPLOAD}/{job_id}/deletes"
+    assert client.post(url, json={"dest_path": SETUP, "reason": ""}).status_code == 422
+    assert (
+        client.post(
+            url, json={"dest_path": SETUP, "reason": "x"}, headers={"origin": "https://evil.example"}
+        ).status_code
+        == 403
+    )
+    job = client.post(url, json={"dest_path": SETUP, "reason": "obsolete"}).json()
+    assert job["deletes"] == [{"dest_path": SETUP, "reason": "obsolete", "replaced_by": None}]
+    plan = client.post(f"{UPLOAD}/{job_id}/plan").json()["plan"]
+    assert plan["deletes"][0]["links_broken"]
+    assert client.delete(url, params={"path": SETUP}).json()["deletes"] == []

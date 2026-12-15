@@ -950,6 +950,28 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     (the dataset sits beside the repository), ruff, format check and mypy clean. Not run on GitHub yet (needs a
     push), so the Linux-only code paths (`fcntl` lock guard, `/proc` start time of decision 110) first run there.
 
+117. **Delete a document inside an upload job** (D6, 2026-12-15; design in `docs/delete_design.md`, approved by
+    the owner with the reason required and broken links listed, not refused). An upload job carries
+    `deletes: [{dest_path, reason, replaced_by}]` next to its files; a job may hold only deletes. Added with
+    `depgraph-upload delete JOB PATH --reason TEXT [--replaced-by PATH]`, `POST/DELETE /api/uploads/{job}/deletes`
+    (draft or planned jobs, same origin guard) or the panel's "Delete a page" form; the panel lists the entries
+    in that section with a Keep button, not as rows of the file table as the design drew it (a smaller change).
+    The plan leaves the paths out of the preview dataset and shows, per delete, the sections removed, the links of other pages that break (with the
+    `replaced_by` hint in the warning), and the DEPENDS and RELATED edges with an end in it (counted from the run's
+    files). It refuses: an empty reason, a path not in docs/ or without a current version, a path a file of the job
+    also writes, the same path twice, and a `replaced_by` that is the page itself, another deleted page, or not in
+    docs/ after the job. Commit copies the file to `backup/docs/` and `history/` (like a replaced file), removes it
+    and its empty folders; the backup manifest lists it under `deleted`, so rollback puts it back. The last version
+    record becomes `is_current: false` with its `history_path` and `deleted_at`, `deleted_by_job`, `delete_reason`,
+    `replaced_by` (optional fields, left out when empty, so existing versions files keep their bytes; a validator
+    refuses a current record that is deleted). G1 and G5 then build without the document, as they do for any page
+    missing from docs/. A later upload to the same path is a new document whose version continues the numbering
+    (the plan says so), and the SUPERSEDES edge links it to the deleted version. A purge of a deleted version counts
+    the delete job among the jobs that hold it, so the delete cannot be rolled back after the purge. Tests:
+    `tests/qa/test_delete.py` (commit, rollback, renumbering, purge, refusals, CLI) and an API test in
+    `tests/test_upload_api.py`. Not done: no "undelete" other than rollback or uploading the page again; links in
+    other pages are not rewritten.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

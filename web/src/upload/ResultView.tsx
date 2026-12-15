@@ -69,7 +69,10 @@ export function ResultView({ job, busy, onShow, onRetry, onRollback, onNew }: Pr
         <section>
           <h3>Changes</h3>
           <ul className="plain small">
-            <li>{ch.documents_added.length} documents added, {ch.documents_changed.length} updated</li>
+            <li>
+              {ch.documents_added.length} documents added, {ch.documents_changed.length} updated
+              {ch.documents_removed.length > 0 && `, ${ch.documents_removed.length} deleted`}
+            </li>
             <li>
               {ch.sections_added.length} sections added, {ch.sections_changed.length} changed,{" "}
               {ch.sections_removed.length} removed

@@ -56,6 +56,16 @@ class SensitiveOverride(BaseModel):
     at: str
 
 
+class DeleteEntry(BaseModel):
+    """A document this upload job removes from docs/ (decision 117)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dest_path: str  # under docs/, normalised
+    reason: str
+    replaced_by: str | None = None  # a path under docs/ that is current once the job is committed
+
+
 class JobFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -109,6 +119,7 @@ class Job(BaseModel):
     updated_at: str
     run_id: str
     files: list[JobFile] = Field(default_factory=list)
+    deletes: list[DeleteEntry] = Field(default_factory=list)  # decision 117
     plan: dict[str, Any] | None = None  # plan.PlanResult as JSON
     commit: dict[str, Any] | None = None  # store.CommitResult as JSON
     stages: list[StageRecord] = Field(default_factory=list)

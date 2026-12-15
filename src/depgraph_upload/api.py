@@ -53,6 +53,13 @@ class Override(BaseModel):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class Delete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dest_path: str = Field(min_length=1, max_length=1000)
+    reason: str = Field(min_length=1, max_length=2000)
+    replaced_by: str | None = None
+
+
 class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     choice: Literal["load", "rollback"]
@@ -168,6 +175,14 @@ def build_router(svc: UploadService, worker: Worker) -> APIRouter:
     @r.post("/uploads/{job_id}/files/{file_id}/override")
     def override_file(job_id: str, file_id: str, body: Override) -> dict[str, Any]:
         return svc.override_file(job_id, file_id, body.reason).model_dump(mode="json")
+
+    @r.post("/uploads/{job_id}/deletes")
+    def add_delete(job_id: str, body: Delete) -> dict[str, Any]:
+        return _job(svc.add_delete(job_id, body.dest_path, body.reason, body.replaced_by))
+
+    @r.delete("/uploads/{job_id}/deletes")
+    def remove_delete(job_id: str, path: str) -> dict[str, Any]:
+        return _job(svc.remove_delete(job_id, path))
 
     @r.delete("/uploads/{job_id}/files/{file_id}")
     def delete_file(job_id: str, file_id: str) -> dict[str, Any]:

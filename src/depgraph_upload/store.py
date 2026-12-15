@@ -329,6 +329,9 @@ class BackupManifest(BaseModel):
     replaced: list[str] = Field(default_factory=list)  # paths under docs/ whose old bytes are in backup/docs/
     added: list[str] = Field(default_factory=list)  # paths that did not exist before
     history: list[str] = Field(default_factory=list)  # files written under history/, relative to it
+    deleted: list[str] = Field(
+        default_factory=list
+    )  # paths removed from docs/ (decision 117); old bytes in backup/docs/
     extra: dict[str, bool] = Field(default_factory=dict)  # other backed-up files: name -> existed before
 
 
@@ -345,11 +348,15 @@ def history_name(dest_path: str, order: int, created_at: str, sha256: str) -> st
     return f"{dest_path}/v{order:04d}__{stamp}__{sha256[:8]}.md"
 
 
-def commit_files(kb: KBPaths, backup: Path, items: list[CommitItem], created_at: str) -> CommitResult:
+def commit_files(
+    kb: KBPaths, backup: Path, items: list[CommitItem], created_at: str, deletes: Mapping[str, int] | None = None
+) -> CommitResult:
     """Write every item into docs/: the old file is copied to backup/ and history/, the new bytes are written with a
     temp file + os.replace and checked by sha256. If anything fails, every change is undone from the backup and
-    the error is raised again."""
+    the error is raised again. `deletes`: path -> current version number of each document to remove (decision 117);
+    its bytes go to backup/ and history/ like a replaced file."""
     check_destinations(i.dest_path for i in items)
+    deletes = deletes or {}
     docs = kb.docs
     manifest = BackupManifest(extra=(read_backup_manifest(backup) or BackupManifest()).extra)  # keep backup_file()s
     plan: list[tuple[CommitItem, Path, str | None]] = []
@@ -366,8 +373,17 @@ def commit_files(kb: KBPaths, backup: Path, items: list[CommitItem], created_at:
         else:
             manifest.added.append(it.dest_path)
         plan.append((it, target, hist))
+    gone: list[tuple[Path, str]] = []
+    for p, order in sorted(deletes.items()):
+        target = docs.joinpath(*p.split("/"))
+        if not target.is_file():
+            raise UploadRejected(f"{p} is not in docs/; nothing to delete", status=409)
+        hist = history_name(p, order, created_at, sha256_file(target))
+        manifest.deleted.append(p)
+        manifest.history.append(hist)
+        gone.append((target, hist))
     backup.mkdir(parents=True, exist_ok=True)
-    for p in manifest.replaced:  # backup first, so the manifest never names a file that is not saved
+    for p in manifest.replaced + manifest.deleted:  # backup first, so the manifest never names a file not saved
         _copy_atomic(docs.joinpath(*p.split("/")), backup / "docs" / p)
     _write_manifest(backup, manifest)
 
@@ -383,6 +399,11 @@ def commit_files(kb: KBPaths, backup: Path, items: list[CommitItem], created_at:
             if sha256_file(target) != it.sha256:
                 raise OSError(f"{it.dest_path}: written bytes do not match the upload")
             result.written.append(it.dest_path)
+        for (target, hist), p in zip(gone, manifest.deleted, strict=True):
+            _copy_atomic(target, kb.history / hist)
+            result.history_paths[p] = hist
+            target.unlink()
+            _prune_empty(target.parent, docs)
     except BaseException:
         restore_files(kb, backup)
         raise
@@ -432,7 +453,7 @@ def restore_files(kb: KBPaths, backup: Path) -> None:
     if manifest is None:
         return
     docs = kb.docs
-    for p in manifest.replaced:
+    for p in manifest.replaced + manifest.deleted:
         saved = backup / "docs" / p
         if saved.exists():
             _copy_atomic(saved, docs.joinpath(*p.split("/")))

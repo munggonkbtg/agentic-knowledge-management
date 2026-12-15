@@ -74,7 +74,16 @@ class Passage(BaseModel):
         return self
 
 
-OPTIONAL_RECORD_FIELDS = ("note", "purged_at", "purge_reason", "purged_by_job")
+OPTIONAL_RECORD_FIELDS = (
+    "note",
+    "purged_at",
+    "purge_reason",
+    "purged_by_job",
+    "deleted_at",
+    "deleted_by_job",
+    "delete_reason",
+    "replaced_by",
+)
 
 
 class VersionRecord(BaseModel):
@@ -102,6 +111,11 @@ class VersionRecord(BaseModel):
     purged_at: str | None = None
     purge_reason: str | None = None
     purged_by_job: str | None = None
+    # a delete (decision 117): the last version of a document removed from docs/; its bytes stay in history/
+    deleted_at: str | None = None
+    deleted_by_job: str | None = None
+    delete_reason: str | None = None
+    replaced_by: str | None = None  # a path under docs/
 
     @model_serializer(mode="wrap")
     def _drop_empty_optional(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -118,6 +132,8 @@ class VersionRecord(BaseModel):
             raise ValueError("the current version has no history_path; every older version has one")
         if self.is_current and self.purged_at:
             raise ValueError("the current version cannot be purged")
+        if self.is_current and self.deleted_at:
+            raise ValueError("a deleted version cannot be the current one")
         return self
 
 

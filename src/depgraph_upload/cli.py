@@ -4,6 +4,8 @@
     add FILE... --as TYPE (--dest PATH | --dir FOLDER) [--job ID] [--note TEXT]
                                             stage files in a new job (or --job) with their settings
     override JOB FILE_ID --reason TEXT      a person marks the scan's flags on a file as false alarms
+    delete JOB PATH --reason TEXT [--replaced-by PATH]
+                                            remove a document from docs/ when the job is committed
     plan JOB                                dry-run: what the commit would change
     commit JOB                              preflight, then the upload round (g0, g1, g2, g5), synchronously
     purge DOC_PATH VERSION --reason TEXT [--yes]
@@ -99,6 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     ovr.add_argument("job")
     ovr.add_argument("file_id")
     ovr.add_argument("--reason", required=True, help="why the flagged text is not a secret or personal data")
+    dlt = sub.add_parser("delete", help="remove a document from docs/ when the job is committed (decision 117)")
+    dlt.add_argument("job")
+    dlt.add_argument("path", help="the document's path under docs/")
+    dlt.add_argument("--reason", required=True)
+    dlt.add_argument("--replaced-by", help="the page that takes its place (in docs/ after the job)")
     pur = sub.add_parser("purge", help="remove one stored version of a document everywhere (dry run by default)")
     pur.add_argument("doc_path")
     pur.add_argument("version", type=int)
@@ -125,6 +132,8 @@ def run(args: argparse.Namespace) -> int:
         return _add(svc, args)
     elif c == "override":
         _print(svc.override_file(args.job, args.file_id, args.reason).model_dump(mode="json"))
+    elif c == "delete":
+        _print(_job_view(svc.add_delete(args.job, args.path, args.reason, args.replaced_by)))
     elif c == "purge":
         out = svc.purge(args.doc_path, args.version, args.reason, execute=args.yes)
         _print(_job_view(out) if isinstance(out, Job) else out.model_dump(mode="json"))

@@ -101,7 +101,7 @@ def add_versions(
                 raise UploadRejected(f"{ch.doc_id}: the replaced version needs a history path", status=409)
             old = cur[0]
             out[out.index(old)] = old.model_copy(update={"is_current": False, "history_path": ch.previous_history_path})
-        elif mine:
+        elif mine and not max(mine, key=lambda r: r.order).deleted_at:  # after a delete: the next number (117)
             raise UploadRejected(f"{ch.doc_id}: has versions but none is current", status=409)
         out.append(
             VersionRecord(
@@ -123,3 +123,31 @@ def add_versions(
             )
         )
     return sorted(out, key=lambda r: (r.doc_id, r.order))
+
+
+class VersionDelete(BaseModel):
+    """One document removed from docs/ (decision 117)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    doc_id: str
+    history_path: str  # where its last version now lives
+    reason: str
+    replaced_by: str | None = None
+
+
+def delete_versions(
+    records: Sequence[VersionRecord], deletes: Sequence[VersionDelete], job_id: str, deleted_at: str
+) -> list[VersionRecord]:
+    """The records after a commit that deletes documents: each one's current version is no longer current and says
+    when, by which job and why it was deleted; no record is added."""
+    out = list(records)
+    for d in deletes:
+        i = next((i for i, r in enumerate(out) if r.doc_id == d.doc_id and r.is_current), None)
+        if i is None:
+            raise UploadRejected(f"{d.doc_id}: no current version to delete", status=409)
+        out[i] = out[i].model_copy(
+            update={"is_current": False, "history_path": d.history_path, "deleted_at": deleted_at,
+                    "deleted_by_job": job_id, "delete_reason": d.reason, "replaced_by": d.replaced_by}
+        )  # fmt: skip
+    return out
