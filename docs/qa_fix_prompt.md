@@ -1,5 +1,8 @@
 # Fix prompt: QA audit 2026-12
 
+**Status: done 2026-12-15** (decisions 96–117; see `docs/qa/FIX_LOG.md`). Kept as a record; do not run it again:
+the branches it names no longer exist and its decision numbers are taken.
+
 How to use: open Claude Code in `agentic-knowledge-management` on branch `qa/2026-12-audit` and say:
 "Read docs/qa_fix_prompt.md and follow it." Everything below the line is addressed to Claude Code.
 
