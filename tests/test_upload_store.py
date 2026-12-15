@@ -26,6 +26,7 @@ from depgraph_upload.store import (
     restore_files,
 )
 from depgraph_upload.versions import VersionChange, add_versions, init
+from qa.test_pii_scanner import fake_thai_id
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 NOW = "2026-12-09T03:40:00+00:00"
@@ -129,15 +130,24 @@ def test_sensitive_patterns_are_counted_not_returned():
     assert found == {"secret_assignment": 1, "email_address": 1, "private_key": 1}
 
 
+def _bad_checksum(seed: int) -> str:
+    good = fake_thai_id(seed)
+    return good[:12] + str((int(good[12]) + 1) % 10)
+
+
+TID = fake_thai_id(3)  # built from the checksum formula at run time: no real ID in the repository (decision 99)
+
+
 def test_thai_national_id_needs_a_valid_checksum():
-    assert store.thai_id_checksum_ok("1101700230708") and store.thai_id_checksum_ok("1-1017-00230-70-8")
-    text = "id 1101700230708, timestamp 1733900000000, order 1234567890123\n"
+    dashed = f"{TID[0]}-{TID[1:5]}-{TID[5:10]}-{TID[10:12]}-{TID[12]}"
+    assert store.thai_id_checksum_ok(TID) and store.thai_id_checksum_ok(dashed)
+    text = f"id {TID}, timestamp {_bad_checksum(4)}, order {_bad_checksum(5)}\n"
     assert check_content(text.encode(), 1000).sensitive == {"thai_national_id": 1}
 
 
 def test_sensitive_patterns_find_matches_touching_thai_text():
     # Thai is written without spaces; a Thai letter must not hide the match (it is a word character to `\b`)
-    text = "ติดต่อjohn@example.comครับ เลขบัตร1101700230708ค่ะ รหัสpassword=abcdef1234567890\n"
+    text = f"ติดต่อjohn@example.comครับ เลขบัตร{TID}ค่ะ รหัสpassword=abcdef1234567890\n"
     found = check_content(text.encode(), 1000).sensitive
     assert found == {"email_address": 1, "thai_national_id": 1, "secret_assignment": 1}
 

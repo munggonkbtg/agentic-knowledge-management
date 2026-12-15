@@ -738,6 +738,12 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     mini-commonmark fixture (5 files dropped: 3 refused and listed, 2 added; Upload off until the override, on after
     Check).
 
+99. **No 13-digit ID literals in the tests** (D5, owner 2026-12-15). `tests/test_upload_store.py` built its Thai
+    ID cases from literal numbers (lines 133, 134, 140). They are now made at run time from the checksum formula with
+    a fixed seed (`fake_thai_id` of `tests/qa/test_pii_scanner.py`), and the two "not an ID" numbers are such IDs
+    with the last digit changed. History is not rewritten: the old literals stay in earlier commits. A scan of
+    `src/`, `tests/` and `web/src/` finds no checksum-valid 13-digit literal left.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
