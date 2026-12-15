@@ -179,3 +179,15 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
 ### ยังเปิดอยู่
 
 - D4 (รอคำตอบเรื่อง design), Batch 6 (design first: delete), Batch 7 (QA-021, CI)
+
+### D4 สร้างแล้ว (เจ้าของอนุมัติ design ตามที่เขียน, 2026-12-15)
+
+| id | commit | สรุป | decision |
+|---|---|---|---|
+| D4 | `e5029ee` | `experiments/impact/false_alarms.py`; `run_impact.py --target-recall 0.8` (เฉพาะ dev) เลือก cut-off แล้วเขียน `cutoffs.json` และ `false_alarms` ใน `summary.json`; `--cutoffs <file>` ใช้ cut-off ที่ตรึงไว้; `report.md` มีตาราง false alarm | 114 |
+
+- ผลการตรวจ: `uv run pytest -q` **738 passed, 10 xfailed**; ruff, format check, mypy ผ่าน (mypy ของ `experiments/impact` และ `run_impact.py` ก็ผ่าน)
+- รันจริงบน dev ด้วย bm25 อย่างเดียว (เขียนลง scratch folder): bm25/full ต้อง top 50, bm25/diff ต้อง top 29 จึงได้ recall 0.8 และ flag 50 / 29 section ในทุก event ที่ไม่มี gold (37 event) ตามที่คาด: วิธีที่เทียบได้แค่อันดับบอก "ไม่มีผลกระทบ" ไม่ได้
+- กฎ `score` และ `gate` ยังไม่ได้รันกับข้อมูลจริง เพราะการโหลด embedding model อาจเขียน query vector ใหม่ลง `cache/` (กฎห้ามเขียน); ตรวจด้วย test ที่คำนวณมือแล้ว
+- ต่างจาก design เล็กน้อย: ตาราง false alarm ใน `report.md` เป็นตารางแยก (หนึ่งวิธีมีได้ 2 กฎ) แทนการเพิ่ม 2 คอลัมน์ในตาราง recall
+- ไม่มีอะไรรันบน `test`; การเลือก cut-off บน split อื่นนอกจาก dev ถูกปฏิเสธ
