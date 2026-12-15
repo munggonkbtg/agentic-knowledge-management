@@ -84,3 +84,23 @@ def test_run_reports_labels_and_the_old_value_search(tmp_path: Path) -> None:
     assert e1["old_value"]["in_document_md"] is True
     assert s["old_value"]["label_sections_holding_it_share"] == 1.0
     assert "old_value" not in rep["events"][1]
+
+
+def test_label_files_and_their_hash_follow_the_split(tmp_path: Path) -> None:
+    """QA-023 (decision 113): summary.json's labels_sha256 covers index.jsonl and the split's expected.json files."""
+    from depgraph.shared.common import files_sha256
+    from impact.audit_events import label_files
+
+    _, incoming = _dataset(tmp_path)
+    files = label_files(incoming, "dev")
+    assert [f.relative_to(incoming).as_posix() for f in files] == [
+        "index.jsonl",
+        "new_knowledge/e1/expected.json",
+        "new_knowledge/e2/expected.json",
+    ]
+    assert label_files(incoming, "test") == [incoming / "index.jsonl"]
+    before = files_sha256(files, incoming)
+    (incoming / "new_knowledge" / "e1" / "document.md").write_text("other text\n", encoding="utf-8")
+    assert files_sha256(files, incoming) == before  # the document is not a label
+    (incoming / "new_knowledge" / "e2" / "expected.json").write_text('{"must_flag_units": ["x"]}', encoding="utf-8")
+    assert files_sha256(files, incoming) != before

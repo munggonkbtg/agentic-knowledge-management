@@ -33,6 +33,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # experiments/ is not an installed package
 
+from depgraph.shared.common import REPO, file_sha256, files_sha256, git_commit, rel_path  # noqa: E402
+from impact.audit_events import label_files  # noqa: E402
 from impact.bm25 import BM25  # noqa: E402
 from impact.harness import KnowledgeBase, Method, evaluate, load_cases, memo, summarise_groups  # noqa: E402
 
@@ -181,12 +183,12 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
 
 def run(argv: Sequence[str]) -> int:
     a = build_parser().parse_args(argv)
-    dataset, corpus = a.dataset, a.corpus
+    dataset, corpus, cfg_file = a.dataset, a.corpus, None
     if a.config:
         from depgraph.core.config import load_config
 
         cfg = load_config(a.config)
-        corpus, dataset = cfg.layout.corpus, dataset or cfg.dataset.root
+        corpus, dataset, cfg_file = cfg.layout.corpus, dataset or cfg.dataset.root, cfg.config_file
     if dataset is None:
         raise SystemExit("--dataset is required with --corpus")
     kb, cases = load_cases(
@@ -208,9 +210,15 @@ def run(argv: Sequence[str]) -> int:
             seconds[f"{name}/{query}"] = round(time.perf_counter() - t0, 2)
             rows += [{"method": name, "query": query, **r} for r in got]
             summary[f"{name}/{query}"] = summarise_groups(got, a.seed)
+    incoming = dataset / "eval" / "incoming_documents"
     report = {
         "split": a.split,
-        "corpus": str(corpus),
+        "corpus": rel_path(corpus),  # relative to the repository (decision 113)
+        # where the numbers came from (QA-023, decision 113)
+        "code_commit": git_commit(REPO),
+        "dataset_commit": git_commit(dataset),
+        "labels_sha256": files_sha256(label_files(incoming, a.split), incoming),
+        "config_sha256": file_sha256(cfg_file),
         "sections": len(kb.doc_of),
         "events": len(cases),
         "scorable_events": len(scorable),

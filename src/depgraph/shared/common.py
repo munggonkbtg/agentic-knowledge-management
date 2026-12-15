@@ -3,19 +3,21 @@ runs/<run_id>/config.json and the descriptive statistics written into the stats.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import os
 import platform
 import statistics
 import subprocess
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
 from depgraph.core.config import Config
 from depgraph.core.errors import DepgraphError
-from depgraph.shared.files import now_utc, read_jsonl, write_json
+from depgraph.shared.files import now_utc, read_jsonl, sha256_file, write_json
 
 log = logging.getLogger("depgraph")
 
@@ -27,11 +29,13 @@ MEASURED_RUN = "all values are counted from this run; nothing is estimated"
 
 
 def stats_header(cfg: Config, stage: str, measured: str, fingerprint: str | None = None) -> dict[str, Any]:
-    """First keys of every stage's stats file: stage, run_id, created_at, [fingerprint,] measured."""
+    """First keys of every stage's stats file: stage, run_id, created_at, [fingerprint,] measured, then where the
+    result came from: code_commit, dataset_commit, labels_sha256, config_sha256 (decision 113)."""
     head: dict[str, Any] = {"stage": stage, "run_id": cfg.run_id, "created_at": now_utc()}
     if fingerprint is not None:
         head["fingerprint"] = fingerprint
     head["measured"] = measured
+    head.update(provenance(cfg))
     return head
 
 
@@ -78,6 +82,50 @@ def git_info(repo: Path) -> dict[str, Any]:
         "commit": _git(repo, "rev-parse", "HEAD"),
         "tag": _git(repo, "describe", "--tags", "--exact-match"),
         "dirty": bool(status) if status is not None else None,
+    }
+
+
+# ---------------------------------------------------------------- provenance (QA-023, decision 113)
+# Where a result came from: commits of this repository and of the dataset (`+dirty` when a tracked file differs),
+# sha256 of the config and of the labels; paths relative to the repository (an absolute path names the user's
+# folder). A value that cannot be read (no git, not a repository, no file) is None, never a guess.
+
+REPO = Path(__file__).resolve().parents[3]  # src/depgraph/shared/common.py -> the repository
+
+
+def git_commit(folder: Path) -> str | None:
+    info = git_info(folder) if folder.is_dir() else {"commit": None}
+    return None if info["commit"] is None else info["commit"] + ("+dirty" if info.get("dirty") else "")
+
+
+def file_sha256(path: Path | None) -> str | None:
+    return sha256_file(path) if path is not None and path.is_file() else None
+
+
+def files_sha256(files: Iterable[Path], root: Path) -> str:
+    """One sha256 over several files: their paths relative to `root` and their sha256, in path order."""
+    lines = sorted(f"{p.relative_to(root).as_posix()} {sha256_file(p)}" for p in files)
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def rel_path(path: Path | str | None) -> str | None:
+    """`path` relative to the repository with `/` (`../kms-dataset/...` for a sibling folder); on another drive,
+    where no relative path exists, the absolute path."""
+    if path is None:
+        return None
+    try:
+        return Path(os.path.relpath(Path(path).resolve(), REPO)).as_posix()
+    except ValueError:
+        return Path(path).as_posix()
+
+
+def provenance(cfg: Config) -> dict[str, Any]:
+    """The four provenance fields of a stage's stats header; a stage run's labels are the holdout links, if any."""
+    return {
+        "code_commit": git_commit(REPO),
+        "dataset_commit": git_commit(cfg.dataset.root),
+        "labels_sha256": file_sha256(cfg.dataset.holdout),
+        "config_sha256": file_sha256(cfg.config_file),
     }
 
 

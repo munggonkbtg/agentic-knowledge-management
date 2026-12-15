@@ -61,6 +61,15 @@ class Event:
     fact: str | None = None  # `fact` of expected.json as one line (statement, old -> new), for reports only
 
 
+def label_files(incoming: Path, split: str) -> list[Path]:
+    """The files the labels of `split` are read from: index.jsonl and each event's expected.json."""
+    out = [incoming / "index.jsonl"]
+    for row in read_jsonl(incoming / "index.jsonl"):
+        if row["split"] == split:
+            out.append(incoming / Path(*row["folder"].split("/")[1:]) / "expected.json")
+    return out
+
+
 def load_events(incoming: Path, split: str, kb_prefix: str, id_prefix: str) -> list[Event]:
     """Events of `split`, by event_id. `document_path_in_kb` (`<kb_prefix><path>`) becomes `<id_prefix><path>`."""
     out = []

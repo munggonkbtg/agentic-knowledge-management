@@ -891,6 +891,20 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     Changed tests: `test_a_hand_edit_is_caught_at_plan` (message) and the QA-010 evidence test in
     `tests/qa/test_upload_manual.py`, now the old advice refused at plan.
 
+113. **Stage stats and impact summaries say which code, dataset, labels and config made them** (QA-023,
+    2026-12-15). `stats_header` adds, after `measured`: `code_commit` (HEAD of this repository), `dataset_commit`
+    (HEAD of the repository holding `dataset.root`), `labels_sha256` (the holdout links file, the labels of a stage
+    run; None without one) and `config_sha256` (the config file's bytes). A commit ends in `+dirty` when a tracked
+    file differs from it; a value that cannot be read is None, never guessed. The impact `summary.json` gets the same
+    four fields; its `labels_sha256` is one sha256 over `index.jsonl` and the split's `expected.json` files (paths
+    and hashes, so a document edit does not change it, a label edit does), and `config_sha256` is None for a run
+    without `--config`. Paths are written relative to the repository (`output/exp-impact-01/corpus`,
+    `../kms-dataset/...`): the summary's `corpus` and G0's `holdout.file`. The helpers live in
+    `shared/common.py` next to `git_info`, so the tests' git stub covers them. Not changed (output files, or not
+    named by the fix): the corpus `manifest.json` (`dataset.root` is absolute), `runs/<run_id>/config.json`, and the
+    `summary.json` files already committed under `experiments/impact/results/`, which still hold an absolute path
+    with the author's user name.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

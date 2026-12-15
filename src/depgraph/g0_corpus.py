@@ -18,6 +18,7 @@ from depgraph.shared.common import (
     histogram,
     quantiles,
     record_stage,
+    rel_path,
     stats_header,
 )
 from depgraph.shared.envcheck import check_llm, check_neo4j, check_tokenizer
@@ -70,7 +71,7 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
     stats: dict[str, Any] = {
         **stats_header(cfg, "G0", MEASURED_DATA),
         "ingest": {k: ingest[k] for k in ("dataset", "dialect", "fingerprint", "files", "units", "edges")},
-        "holdout": {"file": str(cfg.dataset.holdout) if cfg.dataset.holdout else None, "links": len(corpus.masks)},
+        "holdout": {"file": rel_path(cfg.dataset.holdout), "links": len(corpus.masks)},  # relative: decision 113
         "scope": {
             **cfg.scope.model_dump(),
             "n_documents": len(corpus.scope_docs),
