@@ -226,12 +226,23 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
 - test ที่คาดว่าจะ skip บน GitHub: `tests/qa/test_eval_labels.py` (ไม่มี `../kms-dataset`); `tests/test_tokenizer_qwen.py` ดาวน์โหลด tokenizer (~11 MB) และ skip เฉพาะเมื่อเข้า Hugging Face ไม่ได้
 - **ยังไม่ได้รันบน GitHub** (ต้อง push) ดังนั้นโค้ดเฉพาะ Linux (`fcntl` ใน lock guard, `/proc` ของ decision 110) จะถูกรันครั้งแรกที่นั่น
 
+## D6: ลบเอกสาร (2026-12-15)
+
+- `5b784f9` D6 (decision 117): upload job มี `deletes` (path, reason ต้องมี, `replaced_by` ไม่บังคับ); job ที่มีแต่การลบก็ได้
+  - เพิ่มได้ทาง CLI `depgraph-upload delete`, API `POST/DELETE /api/uploads/{job}/deletes` และส่วน "Delete a page" ใน panel
+  - plan แสดง section ที่หายไป, link จากหน้าอื่นที่จะเสีย (แสดงรายการ ไม่ปฏิเสธ ตามที่เจ้าของเลือก), จำนวน DEPENDS / RELATED ที่หลุด
+  - commit สำรองไฟล์ไว้ใน `backup/docs/` และ `history/` แล้วลบออกจาก `docs/`; rollback คืนไฟล์ได้
+  - version record เดิมได้ `deleted_at`, `deleted_by_job`, `delete_reason`, `replaced_by`; upload ใหม่ที่ path เดิมนับ version ต่อ; purge นับ job ที่ลบด้วย
+  - ต่างจาก design: panel แสดงรายการลบในส่วนของตัวเอง ไม่ใช่แถวในตารางไฟล์
+- ผล: **757 passed, 9 xfailed**; ruff, format check, mypy, web test และ typecheck ผ่าน; ตรวจ panel ใน browser กับ server ชั่วคราว (fake stages) จนถึง result
+- ไม่ได้ทำ: ไม่มี "undelete" นอกจาก rollback หรือ upload ใหม่; ไม่แก้ link ในหน้าอื่นให้อัตโนมัติ; rollback ผ่าน panel ตรวจด้วย test เท่านั้น
+
 ## สรุปสุดท้าย (2026-12-15)
 
-- **ผลรวม**: baseline 677 passed, 32 xfailed → **746 passed, 9 xfailed** (หลัง `45c4d9f`)
+- **ผลรวม**: baseline 677 passed, 32 xfailed → **757 passed, 9 xfailed** (หลัง `5b784f9`)
 - xfail ที่เหลือ 9 ตัว เป็นของ finding ที่ไม่อยู่ในรอบนี้ทั้งหมด: QA-003 (1), QA-013 (1), QA-014 (1), QA-017 (5), QA-018 (1); QA-022 ไม่มี xfail (ต้องแก้ใน `kms-dataset`)
-- แก้แล้ว: QA-001, 002, 005, 006, 007, 008, 009, 010, 011, 012, 015, 016, 019, 020, 021, 023, 024, 025 และ D1, D2, D3, D4, D5, D7, D8 (decision 96–116); สถานะต่อ id อยู่ในคอลัมน์ใหม่ของ `docs/qa/findings.md`
-- **ยังไม่ได้ทำ**: D6 (ลบเอกสาร) design อยู่ใน `docs/delete_design.md` รอเจ้าของตอบ; QA-003, 013, 014, 017, 018, 022 (ไม่อยู่ในรอบนี้)
+- แก้แล้ว: QA-001, 002, 005, 006, 007, 008, 009, 010, 011, 012, 015, 016, 019, 020, 021, 023, 024, 025 และ D1–D8 (decision 96–117); สถานะต่อ id อยู่ในคอลัมน์ใหม่ของ `docs/qa/findings.md`
+- **ยังไม่ได้ทำ**: QA-003, 013, 014, 017, 018, 022 (ไม่อยู่ในรอบนี้)
 - ทำไม่ได้หรือยังไม่ได้ตรวจ: ไม่ได้ push (ทั้ง CI และ Vercel ยังไม่รันจริง); กฎ `score` / `gate` ของ D4 ยังไม่รันกับข้อมูลจริง (อาจเขียน `cache/`); การเปลี่ยนใน panel ของ QA-002 ตรวจด้วย test เท่านั้น; ไม่มี LLM จริงหรือ Neo4j จริงในการตรวจใด ๆ
 
 ### คำสั่งตรวจซ้ำ
