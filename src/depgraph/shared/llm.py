@@ -395,8 +395,9 @@ class LLMClient:
             cache_hit=False,
         )
         self.db.execute(
-            "INSERT INTO calls (key, prompt_version, model, request_json, raw, thinking, parsed_json, prompt_tokens, "
-            "completion_tokens, seconds, done_reason, called_at, base_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR IGNORE INTO calls (key, prompt_version, model, request_json, raw, thinking, parsed_json, "
+            "prompt_tokens, completion_tokens, seconds, done_reason, called_at, base_url) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 key,
                 prompt.version,
