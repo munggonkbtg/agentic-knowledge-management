@@ -45,8 +45,17 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
 7. QA-025 กับ QA-024 อยู่ใน commit เดียวเพราะแก้ส่วนเดียวกันของ `UploadPanel.tsx`
 8. ตรวจ panel ใน browser กับสำเนา fixture `mini-commonmark` ใน scratchpad (ไม่แตะ `data/`): ลากไฟล์ 5 ไฟล์ ถูกปฏิเสธ 3 (แสดงชื่อและเหตุผล) เพิ่มได้ 2; ปุ่ม Upload ปิดจนกว่าจะ override แล้วเปิดหลัง Check ใหม่
 
-### ยังเปิดอยู่
+### ยังเปิดอยู่ (ณ ตอนจบ batch 1)
 
-- **D1 purge: design first** เขียน `docs/purge_design.md` แล้ว (commit `90e9cf8`) **รอเจ้าของตอบ yes และคำถาม 4 ข้อท้ายเอกสาร** ยังไม่ได้สร้างโค้ด QA-020 ครึ่งหลังจึงยังเปิด
-- Batch 2 ถึง 7 ยังไม่เริ่ม (หยุดที่ purge design ตามกฎข้อ 12)
-- snapshot ของ job ที่ `failed` นับใน retention แล้ว แต่ไม่มี test แยก (เกิดได้ยาก เพราะ job ที่ failed ทำให้ KB `stale` และบล็อก job ใหม่)
+- D1 purge: รอเจ้าของอนุมัติ design (ดูด้านล่าง: อนุมัติแล้วและสร้างเสร็จ)
+
+### D1 purge (หลังเจ้าของตอบ yes, 2026-12-15)
+
+| id | commit | สรุป | decision |
+|---|---|---|---|
+| QA-020 (ครึ่งหลัง), D1 | `cd41c06` | `depgraph-upload purge <doc_path> <version> --reason "..."` (dry run เป็นค่าเริ่มต้น, `--yes` เพื่อลบจริง) ลบ history, ไฟล์ใน job folder, แถวใน `cache/llm.sqlite` และ `cache/embeddings.sqlite`; บันทึก `purged_at` / `purge_reason` / `purged_by_job`; rollback ข้ามเวอร์ชันที่ถูก purge ถูกปฏิเสธพร้อมข้อความ | 101 |
+
+- เจ้าของตอบ yes กับคำถามทั้ง 4 ข้อตามที่เสนอ: เก็บแถว LLM cache ของ section ที่ไม่เปลี่ยน, ล้างชื่อและรายการ section ของ record ที่ purge, job รันเฉพาะ g1 และ g5, CLI อย่างเดียว
+- ผลตรวจหลัง `cd41c06`: **700 passed, 21 xfailed**; ruff, format, mypy ผ่าน; web 16 passed, typecheck ผ่าน
+- สิ่งที่เลือกเอง: การหาแถว LLM ใช้ "บรรทัดยาว 8 ตัวอักษรขึ้นไปของ section ในเวอร์ชันนั้นที่ไม่มีในข้อความที่ยังอยู่" จึงอาจลบแถวเกินเล็กน้อย (มีผลแค่ต้องถาม LLM ใหม่) ไม่ลบขาด; ฟิลด์ purge ของ record เป็นฟิลด์แบน (ไม่ใช่ object) เพราะ Neo4j เก็บ property แบบ map ไม่ได้; ไฟล์ cache ถูก `VACUUM` หลังลบ เพื่อไม่ให้ข้อความค้างในหน้าว่างของไฟล์
+- ยังไม่ถึง: embedding ของ term ที่ G4 สกัดจากข้อความ, embedding ของ config อื่น, สำเนานอก repository (ระบุในผล dry run ทุกครั้ง)
