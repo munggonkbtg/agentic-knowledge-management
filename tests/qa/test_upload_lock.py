@@ -29,7 +29,9 @@ def _crash_mid_run(svc, runner) -> str:  # type: ignore[no-untyped-def]
 def _lock_pid(svc, pid: int) -> None:  # type: ignore[no-untyped-def]
     held = jobs.read_lock(svc.kb)
     assert held is not None
-    svc.kb.lock.write_text(held.model_copy(update={"pid": pid}).model_dump_json(), encoding="utf-8")
+    # a start time that cannot match: `ps -o lstart` counts whole seconds, and `uv run` starts pytest in the same one
+    update = {"pid": pid, "pid_started": f"not {held.pid_started}"}
+    svc.kb.lock.write_text(held.model_copy(update=update).model_dump_json(), encoding="utf-8")
 
 
 def test_a_lock_whose_pid_was_reused_after_a_restart_has_a_way_out(upload_env):  # type: ignore[no-untyped-def]
