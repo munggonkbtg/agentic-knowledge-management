@@ -249,7 +249,8 @@ def plan_upload(
         )
     prefix: str = old["manifest"]["dataset"]["spec"]["id_prefix"]
     in_job = {f.dest_path for f in files} | {d.dest_path for d in deletes}
-    drift = [p for p in hand_edited(kb, current, prefix) if p not in in_job]
+    edited = hand_edited(kb, current, prefix)
+    drift = [p for p in edited if p not in in_job]
     if drift:  # G1 would refuse these on every upload (QA-010)
         raise UploadRejected(
             f"{_names(drift)} in docs/ no longer match their current version (edited by hand). To keep the edit, "
@@ -260,6 +261,9 @@ def plan_upload(
     check_deletes(kb, deletes, files, current, prefix)
     removed = [d.dest_path for d in deletes]
     collisions = {f.file_id: detect(f.dest_path, f.sha256, current) for f in files}
+    for f in files:
+        if f.dest_path in edited:  # docs/ has these bytes but no version does: commit them as one (decision 112)
+            collisions[f.file_id].unchanged = False
     changed = [f for f in files if not collisions[f.file_id].unchanged]
     dataset = build_preview_dataset(kb, preview / "dataset", changed, removed)
     try:
