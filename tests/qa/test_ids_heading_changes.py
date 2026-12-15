@@ -5,8 +5,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 from depgraph.shared.files import iter_jsonl
 from depgraph.shared.ingest.markdown import slug
 from qa.harness import queue_upload
@@ -37,28 +35,29 @@ ENG_V1 = "# Topic\n\nIntro.\n\n## Me\n\nPart one has enough text.\n\n## Mi\n\nPa
 ENG_V2 = ENG_V1.replace("## Me", "## M\n\nA new part added on top.\n\n## Me")
 
 
-def test_thai_combining_marks_vanish_from_slugs():  # type: ignore[no-untyped-def]
-    assert slug("มี") == slug("มิ") == slug("ม") == "ม"
-    assert slug("ガス") == slug("カス")  # Japanese voicing mark
-    assert slug("कि") == slug("का") == slug("क")  # Devanagari vowel signs
+def test_combining_marks_stay_in_slugs():  # type: ignore[no-untyped-def]
+    """Decision 105 (QA-012). Before, NFKD and `\\w` dropped every mark: all three of each group were equal."""
+    assert len({slug("มี"), slug("มิ"), slug("ม")}) == 3
+    assert slug("ガス") != slug("カス")  # Japanese voicing mark
+    assert len({slug("कि"), slug("का"), slug("क")}) == 3  # Devanagari vowel signs
+    assert slug("Getting Started_with K8s") == "getting-started-with-k8s"  # ASCII: as before
+    # unchanged on purpose (punctuation and symbols, not marks): QA-017 is not in this round
     assert slug("C++") == slug("C#") == "c" and slug("🚀") == slug("!!!") == "x"
 
 
-@pytest.mark.xfail(strict=True, reason="QA-012")
 def test_adding_a_thai_section_on_top_keeps_the_ids_of_unchanged_sections(upload_env):  # type: ignore[no-untyped-def]
     svc, _ = upload_env
     ids = _base(svc, THAI_V1)
-    assert TH + "ม" in ids and TH + "ม~2" in ids  # the two headings are told apart only by position
+    assert TH + "มี" in ids and TH + "มิ" in ids  # decision 105: told apart by their text (was ม and ม~2)
     diff = _plan_sections(svc, THAI_V2)
     assert diff["changed"] == []
 
 
-def test_adding_a_thai_section_on_top_reports_every_later_section_changed(upload_env):  # type: ignore[no-untyped-def]
-    """Evidence for QA-012: the same edit in English adds one section and changes none."""
+def test_adding_a_thai_section_on_top_now_matches_the_english_control(upload_env):  # type: ignore[no-untyped-def]
+    """QA-012: before decision 105 this edit reported 2 unchanged sections as changed (positional ids)."""
     svc, _ = upload_env
     _base(svc, THAI_V1)
-    thai = _plan_sections(svc, THAI_V2)
-    assert len(thai["changed"]) == 2  # มี and มิ keep their text but their ids now point at other text
+    assert _plan_sections(svc, THAI_V2) == {"added": [TH + "ม"], "changed": [], "removed": []}
 
 
 def test_english_control_adds_one_section(upload_env):  # type: ignore[no-untyped-def]

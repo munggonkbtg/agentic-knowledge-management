@@ -25,7 +25,8 @@ from depgraph.shared.ingest.dataset import Source, open_source, scope_reason
 from depgraph.shared.ingest.dialects import SiteData, build_dialect, site_files_needed
 from depgraph.shared.ingest.markdown import build_edges, parse_document, split_front_matter
 
-INGEST_VERSION = "ingest-v2"  # bump when parsing or link rules change; part of manifest.json (v2: no n_tokens)
+INGEST_VERSION = "ingest-v3"  # bump when parsing or link rules change; part of manifest.json (v2: no n_tokens;
+# v3: slug keeps combining marks, decision 105)
 CORPUS_FILES = ("documents.jsonl", "units.jsonl", "edges.jsonl")
 
 

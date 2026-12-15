@@ -805,6 +805,19 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     `test_an_early_stop_leaves_no_earlier_edges_for_g5` became `test_an_early_stop_keeps_the_previous_files`, and
     the two QA-016 evidence tests now show the file kept and G5 refusing.
 
+105. **Section ids keep combining marks, so different Thai headings get different ids** (QA-012, owner
+    2026-12-15). `markdown.slug()` now uses NFKC instead of NFKD and keeps letters, digits and combining marks
+    (Unicode category M), as `heading_anchor` already did: `มี`, `มิ` and `ม` (and `ガス` / `カス`, Devanagari
+    matras) no longer collapse into one slug told apart by `~2`, `~3` by position. An ASCII-only heading gives the
+    same id as before (NFKC and NFKD agree on ASCII). Proof before the commit: `tests/test_golden_k8s.py` and
+    `tests/qa/test_eval_labels.py` (909 gold ids resolve) pass unchanged, and a full ingest of
+    `../kms-dataset/kubernetes` (commit `81b9dac`) into a scratch folder gives the same sorted list of 19,433
+    `units.jsonl` unit ids before and after (none of its headings has a non-ASCII character). `INGEST_VERSION` is
+    now `ingest-v3`, so corpus fingerprints change and the next G0 re-ingests. **Ids of pages whose headings hold
+    Thai or other combining marks change once** (and accented Latin headings now keep the accent: `café`, was
+    `cafe`): such pages must be re-ingested and their DEPENDS judged again. `C++` / `C#` still give `c`
+    (punctuation, QA-017, not in this round).
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

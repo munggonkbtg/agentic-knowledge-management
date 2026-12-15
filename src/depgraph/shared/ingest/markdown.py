@@ -58,8 +58,11 @@ def clean(text: str, is_code: bool = False) -> str:
 
 
 def slug(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s).lower()
-    s = re.sub(r"[^\w\s-]", "", s)
+    """Letters, digits and combining marks (Thai vowels and tones, Devanagari matras, dakuten) of `s`, lower case,
+    spaces and `_` as `-`. Marks are kept so `มี`, `มิ` and `ม` get different ids (QA-012, decision 105); an
+    ASCII-only heading gives the same id as before (NFKC and NFKD agree on ASCII)."""
+    s = unicodedata.normalize("NFKC", s).lower()
+    s = "".join(c for c in s if c.isalnum() or c in "_-" or c.isspace() or unicodedata.category(c).startswith("M"))
     return re.sub(r"[\s_]+", "-", s).strip("-") or "x"
 
 
