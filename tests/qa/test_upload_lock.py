@@ -1,0 +1,105 @@
+"""A7 / A8 / I3 / I5: the pid lock and two writers of one job file."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+
+import pytest
+
+from depgraph_upload import jobs
+from depgraph_upload import service as service_mod
+from depgraph_upload.store import UploadRejected
+from qa.harness import NEW_SETUP, SETUP, make_service, queue_upload
+
+
+def _crash_mid_run(svc, runner) -> str:  # type: ignore[no-untyped-def]
+    job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
+
+    def die() -> None:
+        runner.before.pop("g2")
+        raise KeyboardInterrupt
+
+    runner.before["g2"] = die
+    with pytest.raises(KeyboardInterrupt):
+        svc.run(job_id)
+    return job_id
+
+
+def _lock_pid(svc, pid: int) -> None:  # type: ignore[no-untyped-def]
+    held = jobs.read_lock(svc.kb)
+    assert held is not None
+    svc.kb.lock.write_text(held.model_copy(update={"pid": pid}).model_dump_json(), encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="QA-008")
+def test_a_lock_whose_pid_was_reused_after_a_restart_has_a_way_out(upload_env):  # type: ignore[no-untyped-def]
+    """After a reboot the dead job's pid belongs to some other live program. Correct: some command (retry,
+    rollback, recover) gets the knowledge base out without deleting LOCK by hand."""
+    svc, runner = upload_env
+    job_id = _crash_mid_run(svc, runner)
+    _lock_pid(svc, os.getppid())  # alive, and not this job's process
+    svc2 = make_service(svc.cfg, runner)
+    ways_out = []
+    for action in (lambda: svc2.retry(job_id), lambda: svc2.rollback(job_id), svc2.create):
+        try:
+            action()
+            ways_out.append(True)
+        except UploadRejected:
+            ways_out.append(False)
+    assert any(ways_out)
+
+
+def test_a_reused_pid_leaves_the_job_running_and_every_command_refused(upload_env):  # type: ignore[no-untyped-def]
+    """Evidence for QA-008."""
+    svc, runner = upload_env
+    job_id = _crash_mid_run(svc, runner)
+    _lock_pid(svc, os.getppid())
+    svc2 = make_service(svc.cfg, runner)
+    assert svc2.recovered == []
+    assert svc2.job(job_id).status == "running" and svc2.state().kb_state == "updating"
+    for action in (lambda: svc2.retry(job_id), lambda: svc2.rollback(job_id), svc2.create, svc2.create_depends):
+        with pytest.raises(UploadRejected):
+            action()
+
+
+@pytest.mark.xfail(strict=True, reason="QA-009")
+def test_cancel_of_a_job_the_worker_has_started_is_not_lost(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
+    """Between acquire_lock and the first save_job of `_execute` (backup, whole run-folder copy) job.json still
+    says queued, so `cancel` (another API thread, or the CLI) succeeds; the worker then saves `running` over it."""
+    svc, runner = upload_env
+    job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
+    real_snapshot = service_mod.snapshot_output
+    cancelled = {}
+
+    def snapshot(out_dir, snap):  # type: ignore[no-untyped-def]
+        cancelled["status"] = svc.cancel(job_id).status
+        real_snapshot(out_dir, snap)
+
+    monkeypatch.setattr(service_mod, "snapshot_output", snapshot)
+    with contextlib.suppress(Exception):
+        svc.run(job_id)
+    final = svc.job(job_id).status
+    # correct: either the cancel is refused, or the job really stops cancelled
+    assert cancelled.get("status") != "cancelled" or final == "cancelled"
+
+
+def test_two_writers_share_one_temp_name(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
+    """A8: every writer of job.json uses `job.json.tmp`. A second writer that opens the temp file while the first
+    is between write and os.replace makes the first writer's replace fail or publish the second one's bytes."""
+    from depgraph_upload import store
+
+    svc, _ = upload_env
+    job = svc.create()
+    target = svc.kb.job(job.job_id).job_file
+    seen = []
+    real_replace = store.replace_file
+
+    def replace(tmp, dst):  # type: ignore[no-untyped-def]
+        seen.append(tmp.name)
+        real_replace(tmp, dst)
+
+    monkeypatch.setattr(store, "replace_file", replace)
+    jobs.save_job(svc.kb, job)
+    jobs.save_job(svc.kb, job)
+    assert seen == ["job.json.tmp", "job.json.tmp"] and target.exists()
