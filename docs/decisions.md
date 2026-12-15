@@ -744,6 +744,18 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     with the last digit changed. History is not rewritten: the old literals stay in earlier commits. A scan of
     `src/`, `tests/` and `web/src/` finds no checksum-valid 13-digit literal left.
 
+100. **Jobs that will never commit lose their copies; abandoned plans lose their previews** (QA-011, first half
+    of QA-020, owner 2026-12-15). `cancel` removes the job's `incoming/` and `preview/`. A commit refused for
+    secrets or personal data now cancels the job and removes the same two folders, because the user was just told
+    to remove that text; the message says to add the files again in a new job, or to override before commit
+    (decision 97). This changes `test_a_file_with_secrets_or_personal_data_is_refused_at_commit` (the job is now
+    `cancelled`, was `planned`) and the QA-020 evidence test, which now asserts that no copy of the value is left.
+    After an upload job succeeds, every older job still `planned` goes back to `draft` with its preview removed:
+    the finished job changed `docs/`, so that plan was out of date anyway (commit would refuse it on the docs hash);
+    its `incoming/` stays so the user can plan again. A DEPENDS job does not do this (it leaves `docs/` as it is).
+    `snapshot/` and `backup/` of `failed` jobs now count in the `upload.keep_snapshots` retention as finished ones
+    do; a failed job beyond the newest N can then no longer be rolled back, as for finished ones.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

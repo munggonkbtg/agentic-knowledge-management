@@ -252,6 +252,9 @@ def test_override_a_flagged_file_through_the_api(api):  # type: ignore[no-untype
     client.post(f"{UPLOAD}/{job_id}/plan")
     r = client.post(f"{UPLOAD}/{job_id}/commit")
     assert r.status_code == 422 and "override" in r.json()["detail"] and fake not in r.json()["detail"]
+    assert client.get(f"{UPLOAD}/{job_id}").json()["status"] == "cancelled"  # its copies are removed (QA-020)
+    job_id = draft(client, {SETUP: (NEW_SETUP + f"\nContact {fake}.\n", "existing_knowledge_update")})
+    client.post(f"{UPLOAD}/{job_id}/plan")
     url = f"{UPLOAD}/{job_id}/files/f1/override"
     assert client.post(url, json={"reason": ""}).status_code == 422
     assert client.post(url, json={"reason": "x"}, headers={"origin": "https://evil.example"}).status_code == 403

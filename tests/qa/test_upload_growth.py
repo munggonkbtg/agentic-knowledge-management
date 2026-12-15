@@ -13,7 +13,6 @@ def _size(p) -> int:  # type: ignore[no-untyped-def]
     return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.exists() else 0
 
 
-@pytest.mark.xfail(strict=True, reason="QA-011")
 def test_preview_of_an_abandoned_job_is_removed_when_a_later_job_finishes(upload_env):  # type: ignore[no-untyped-def]
     svc, _ = upload_env
     abandoned = svc.create()

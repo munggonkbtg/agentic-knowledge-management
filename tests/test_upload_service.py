@@ -328,7 +328,7 @@ def test_a_file_with_secrets_or_personal_data_is_refused_at_commit(env):  # type
     svc.plan(job.job_id)
     with pytest.raises(UploadRejected, match="aws_access_key") as e:
         svc.commit(job.job_id)
-    assert e.value.status == 422 and svc.job(job.job_id).status == "planned"
+    assert e.value.status == 422 and svc.job(job.job_id).status == "cancelled"  # QA-020: copies removed
 
 
 def test_files_added_at_once_from_several_threads_are_all_kept(env):  # type: ignore[no-untyped-def]

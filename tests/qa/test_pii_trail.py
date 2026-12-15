@@ -15,15 +15,15 @@ def holders(root: Path, needle: bytes) -> list[str]:
     return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and needle in p.read_bytes())
 
 
-def test_a_blocked_upload_leaves_the_value_in_the_job_folder(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
-    """Commit refuses a flagged file (422), but the planned job keeps incoming/ and preview/ copies; nothing removes
-    an abandoned planned job (QA-011), so the value the user was told to remove stays on disk."""
+def test_a_blocked_upload_leaves_no_copy_of_the_value(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
+    """Commit refuses a flagged file (422) and cancels the job; its incoming/ and preview/ copies are removed
+    (QA-020 first half, decision 100), so the value the user was told to remove is nowhere on disk. Before the fix
+    the planned job kept both copies for ever."""
     svc, _ = upload_env
     fake = "qa.person" + "@" + "example.org"
     with pytest.raises(UploadRejected, match="remove secrets or personal data first"):
         queue_upload(svc, {SETUP: (NEW_SETUP + f"\nContact {fake}.\n", "existing_knowledge_update")})
-    found = holders(tmp_path, fake.encode())
-    assert found and all("/_kb/jobs/" in "/" + p for p in found), found
+    assert holders(tmp_path, fake.encode()) == []
 
 
 def test_a_value_the_scan_misses_stays_in_history_after_the_fix(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]

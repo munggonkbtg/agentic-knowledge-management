@@ -28,8 +28,6 @@ def test_a_flagged_file_commits_only_after_an_override_with_a_reason(upload_env)
     job_id, fid = _planned(svc)
     warning = " ".join(svc.job(job_id).plan["warnings"])  # type: ignore[index]
     assert f"depgraph-upload override <job_id> {fid}" in warning
-    with pytest.raises(UploadRejected, match=f"depgraph-upload override {job_id}"):
-        svc.commit(job_id)
     with pytest.raises(UploadRejected, match="needs a reason"):
         svc.override_file(job_id, fid, "   ")
     f = svc.override_file(job_id, fid, "team mailbox, public on the website")
@@ -51,6 +49,26 @@ def test_replacing_the_bytes_clears_the_override(upload_env):  # type: ignore[no
     svc.plan(job_id)
     with pytest.raises(UploadRejected, match="remove secrets"):
         svc.commit(job_id)
+
+
+def test_a_refused_commit_cancels_the_job_and_removes_its_copies(upload_env):  # type: ignore[no-untyped-def]
+    """QA-020 first half: the text the user was told to remove does not stay in incoming/ or preview/."""
+    svc, _ = upload_env
+    job_id, _ = _planned(svc)
+    jp = svc.kb.job(job_id)
+    assert jp.incoming.exists() and jp.preview.exists()
+    with pytest.raises(UploadRejected, match=f"Job {job_id} is cancelled") as e:
+        svc.commit(job_id)
+    assert e.value.status == 422 and FAKE not in str(e.value)
+    assert svc.job(job_id).status == "cancelled" and not jp.incoming.exists() and not jp.preview.exists()
+    assert svc.state().kb_state == "in_sync" and svc.create()  # nothing else is blocked
+
+
+def test_cancel_removes_the_uploaded_bytes(upload_env):  # type: ignore[no-untyped-def]
+    svc, _ = upload_env
+    job_id, _ = _planned(svc, NEW_SETUP)
+    svc.cancel(job_id)
+    assert not svc.kb.job(job_id).incoming.exists() and not svc.kb.job(job_id).preview.exists()
 
 
 def test_an_unflagged_file_has_nothing_to_override(upload_env):  # type: ignore[no-untyped-def]

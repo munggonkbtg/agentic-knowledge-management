@@ -398,11 +398,15 @@ class UploadService:
         flagged = {f.file_id: f for f in job.files if f.blocked_kinds()}
         blocked = [f"{p.dest_path} ({', '.join(flagged[p.file_id].blocked_kinds())})"
                    for p in plan.committable() if p.file_id in flagged]  # fmt: skip
-        if blocked:
+        if blocked:  # the job ends here: its copies of the flagged text are removed (QA-020)
+            transition(job, "cancelled")
+            save_job(self.kb, job)
+            self._drop_copies(job_id)
             raise UploadRejected(
-                f"remove secrets or personal data first: {'; '.join(blocked)}. If it is a false alarm, a person can "
-                f'override the file with a reason (`depgraph-upload override {job_id} <file_id> --reason "..."` or '
-                "the Upload panel), then plan again",
+                f"remove secrets or personal data first: {'; '.join(blocked)}. Job {job_id} is cancelled and its "
+                "copies of the files are removed; add the files again in a new job. If it is a false alarm, a person "
+                "can override the file with a reason before commit (`depgraph-upload override <job_id> <file_id> "
+                '--reason "..."` or the Upload panel)',
                 status=422,
             )
         if docs_sha256(self.kb.docs) != plan.docs_sha256:
@@ -704,10 +708,26 @@ class UploadService:
         save_state(self.kb, state)
         release_lock(self.kb, job.job_id)
 
+    def _drop_copies(self, job_id: str) -> None:
+        """The uploaded bytes and the preview of a job that will never commit (cancelled, or refused)."""
+        jp = self.kb.job(job_id)
+        shutil.rmtree(jp.incoming, ignore_errors=True)
+        shutil.rmtree(jp.preview, ignore_errors=True)
+
     def _cleanup(self, job: Job) -> None:
-        """Remove the preview, and snapshot/ + backup/ of finished jobs beyond `upload.keep_snapshots`."""
+        """Remove the preview; the previews of jobs planned before this one and never committed (their plan is out
+        of date now: back to draft, QA-011); and snapshot/ + backup/ of finished or failed jobs beyond
+        `upload.keep_snapshots`."""
         shutil.rmtree(self.kb.job(job.job_id).preview, ignore_errors=True)
-        done = [j for j in self.jobs() if j.status in FINISHED and j.snapshot_taken]
+        jobs = self.jobs()  # newest first
+        older = jobs[[j.job_id for j in jobs].index(job.job_id) + 1 :]
+        for old in older if job.kind == "upload" else []:  # a DEPENDS round leaves docs/, so plans stay valid
+            if old.status == "planned":
+                transition(old, "draft")
+                old.plan = None
+                save_job(self.kb, old)
+                shutil.rmtree(self.kb.job(old.job_id).preview, ignore_errors=True)
+        done = [j for j in jobs if (j.status in FINISHED or j.status == "failed") and j.snapshot_taken]
         for old in done[self.cfg.upload.keep_snapshots :]:
             jp = self.kb.job(old.job_id)
             shutil.rmtree(jp.snapshot, ignore_errors=True)
@@ -722,7 +742,7 @@ class UploadService:
             raise UploadRejected(f"job {job_id} is {job.status}; it cannot be cancelled (roll it back)", status=409)
         transition(job, "cancelled")
         save_job(self.kb, job)
-        shutil.rmtree(self.kb.job(job_id).preview, ignore_errors=True)
+        self._drop_copies(job_id)
         return job
 
     def rollback(self, job_id: str) -> Job:
