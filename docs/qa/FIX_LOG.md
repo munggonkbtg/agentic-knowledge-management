@@ -59,3 +59,30 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
 - ผลตรวจหลัง `cd41c06`: **700 passed, 21 xfailed**; ruff, format, mypy ผ่าน; web 16 passed, typecheck ผ่าน
 - สิ่งที่เลือกเอง: การหาแถว LLM ใช้ "บรรทัดยาว 8 ตัวอักษรขึ้นไปของ section ในเวอร์ชันนั้นที่ไม่มีในข้อความที่ยังอยู่" จึงอาจลบแถวเกินเล็กน้อย (มีผลแค่ต้องถาม LLM ใหม่) ไม่ลบขาด; ฟิลด์ purge ของ record เป็นฟิลด์แบน (ไม่ใช่ object) เพราะ Neo4j เก็บ property แบบ map ไม่ได้; ไฟล์ cache ถูก `VACUUM` หลังลบ เพื่อไม่ให้ข้อความค้างในหน้าว่างของไฟล์
 - ยังไม่ถึง: embedding ของ term ที่ G4 สกัดจากข้อความ, embedding ของ config อื่น, สำเนานอก repository (ระบุในผล dry run ทุกครั้ง)
+
+## Batch 2: LLM results that can be trusted (2026-12-15)
+
+### แก้แล้ว
+
+| id | commit | สรุป | decision |
+|---|---|---|---|
+| QA-015, D3 | `59a3467` | stop rule ตรวจซ้ำตอนจบแต่ละ LLM step ของ G3 / G4 (ทั้ง run) เกิน limit = exit 3; `depgraph cache-clean` แสดง (ค่าเริ่มต้น) หรือลบ (`--yes`) แถวที่ parse ไม่ได้หรือ `done_reason` `length` กรองด้วย `--prompt-version` / `--model` ได้; cache key ไม่เปลี่ยน | 102 |
+| D8 | `2348325` | คอลัมน์ `base_url` (nullable) ใน `cache/llm.sqlite` เพิ่มด้วย `ALTER TABLE` แถวเก่าเป็น NULL; เก็บเฉพาะ scheme / host / port / path ไม่เก็บ user, password หรือ query | 103 |
+| QA-016 | `1036ddd` | G3 / G4 แทนที่ไฟล์ edge / judgement เฉพาะตอน step จบโดยไม่ถูก stop; ระหว่างทำงานมี marker `<stage>.running`; G5 ปฏิเสธ (exit 3, ระบุ stage) เมื่อ marker ค้าง หรือ edge ชี้ไป node ที่ไม่มีแล้ว | 104 |
+
+### ผลการตรวจ (หลัง `1036ddd`)
+
+- `uv run pytest -q`: **704 passed, 19 xfailed**
+- ruff check, `ruff format --check src tests experiments`, mypy (70 ไฟล์): ผ่าน
+
+### สิ่งที่เลือกเองและเจ้าของควรรู้
+
+1. test เดิมที่เปลี่ยนเพราะ decision (ระบุใน commit message): `test_def_use_goes_on_at_the_limit` (2 ใน 5 ตอนนี้หยุดตอนจบ step), `test_g3_stop_rule_exits_3` (ข้อความ), `test_an_early_stop_leaves_no_earlier_edges_for_g5` → `test_an_early_stop_keeps_the_previous_files`, และ evidence test ของ QA-015 / QA-016
+2. xfail test ของ QA-015 เดิมคาดว่า "server ที่แก้แล้วถูกถามใหม่โดยไม่ต้องทำอะไร" ซึ่งขัดกับ D3 (เก็บ cache แบบเดิม) จึงเขียนใหม่ให้ตรง D3: run แรก exit 3, `cache-clean --yes` ลบ 2 แถว, run ถัดไปถาม server ใหม่ 2 ครั้ง
+3. G3 / G4 ไม่มี stage version string จึงไม่มีอะไรให้ bump; ไฟล์ edge ของ run ที่ผ่านไม่เปลี่ยน
+4. นิยาม "ผลของ G3 / G4 ไม่ใช่ของ node ปัจจุบัน" = มี edge ที่ปลายข้างใดข้างหนึ่งไม่อยู่ใน `nodes.jsonl` แล้ว (ไม่ใช้ hash ของ nodes ทั้งไฟล์ เพราะ upload round เปลี่ยน nodes แล้ว prune edge ที่เกี่ยวข้องทิ้งตามแบบ ถ้าใช้ hash ทุก upload จะถูกปฏิเสธ)
+5. G3 ที่ถูก stop จะไม่เขียนไฟล์ judgement ด้วย (เดิมเขียน) ข้อมูลวินิจฉัยยังอยู่ใน stats
+
+### ยังเปิดอยู่
+
+- Batch 3 (QA-012 slug, D7 whitespace), Batch 4 (upload robustness), Batch 5 (design first: false-alarm metric, QA-023), Batch 6 (design first: delete), Batch 7 (QA-021, CI) ยังไม่เริ่ม
