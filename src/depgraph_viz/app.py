@@ -6,6 +6,7 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -85,6 +86,16 @@ def create_app(
     app.add_exception_handler(NotFound, _error(404))
     app.add_exception_handler(DatabaseUnavailable, _error(503))
     app.add_exception_handler(QueryFailed, _error(502))
+
+    if cfg.host in LOOPBACK:  # QA-021 (decision 115): a rebound DNS name must not read the graph of a local viewer
+
+        @app.middleware("http")
+        async def loopback_host(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+            host = request.headers.get("host", "")
+            if request.url.path.startswith("/api/") and (urlsplit(f"//{host}").hostname or "") not in LOOPBACK:
+                log.warning("refused %s %s: host %r is not a loopback name", request.method, request.url.path, host)
+                return JSONResponse({"detail": f"refused: host {host!r} is not a loopback name"}, status_code=403)
+            return await call_next(request)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:

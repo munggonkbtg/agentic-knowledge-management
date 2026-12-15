@@ -16,6 +16,10 @@ _SRC = Path(__file__).resolve().parent / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))  # src layout: Vercel installs the dependencies, not this project
 
-from depgraph_viz.app import create_app  # noqa: E402
+from dataclasses import replace  # noqa: E402
 
-app = create_app()
+from depgraph_viz.app import create_app  # noqa: E402
+from depgraph_viz.settings import Settings  # noqa: E402
+
+# Vercel serves the app under its own domains, never on loopback: the loopback Host check (decision 115) stays off
+app = create_app(replace(Settings.from_env(), host="0.0.0.0"))

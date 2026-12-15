@@ -209,7 +209,7 @@ def test_schema_unknown_run() -> None:
 
 def client(answers: dict[str, Any]) -> tuple[TestClient, FakeReader]:
     r, fake = repo(answers)
-    return TestClient(create_app(SETTINGS, repository=r)), fake
+    return TestClient(create_app(SETTINGS, repository=r), base_url="http://127.0.0.1"), fake  # loopback Host
 
 
 def test_api_graph_and_headers() -> None:

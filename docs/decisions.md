@@ -925,6 +925,19 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     bm25/diff top 29, flagging 50 and 29 sections on each of the 37 no-gold events; `score` and `gate` were not run
     on real data, because loading the embedding model could write new query vectors to `cache/`.
 
+115. **Every `/api/` route of a viewer bound to loopback answers only a loopback Host** (QA-021, 2026-12-15).
+    `create_app` adds a middleware when `Settings.host` is a loopback name: a request to `/api/...` whose `Host` is
+    not `127.0.0.1`, `localhost` or `::1` gets 403 (with the usual security headers), so a page whose DNS name was
+    rebound to 127.0.0.1 can no longer read section text, search or the OpenAPI page. Before, only `/api/uploads`
+    and `/api/kb` checked it (`cross_site_reason`, which also keeps its Origin / Sec-Fetch-Site checks for writes).
+    The check lives in `depgraph_viz` because Vercel ships without `depgraph_upload`. A server bound to another
+    address (`DEPGRAPH_VIZ_HOST=0.0.0.0`) is meant to be reached by other names and is not checked. `index.py`, the
+    Vercel entry, creates the app with host `0.0.0.0`: Vercel never serves on loopback, and without this its default
+    `127.0.0.1` would have turned the check on and refused every request. Checked by a test that loads `index.py`
+    and gets 200 for `Host: kms-viewer.vercel.app` (it fails with the old `index.py`); not checked on a real Vercel
+    deployment (that needs a push). The static frontend outside `/api/` is not checked (no graph data). Changed
+    test: the viewer test client sends a loopback Host (`base_url`), as the upload tests already did.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
