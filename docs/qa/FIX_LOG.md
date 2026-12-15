@@ -117,3 +117,34 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
 ### ยังเปิดอยู่
 
 - Batch 4 (QA-001, 002, 005–010), Batch 5 (design first), Batch 6 (design first), Batch 7 (QA-021, CI)
+
+## Batch 4: Upload robustness (2026-12-15)
+
+### แก้แล้ว
+
+| id | commit | สรุป | decision |
+|---|---|---|---|
+| QA-001 | `9dde7f4` | rollback เขียน `step: rollback` ลง `job.json` ก่อนแตะไฟล์ใด ๆ; ถ้า process ตายกลางทาง `recover()` ทำให้ job เป็น `failed` และ knowledge base เป็น `stale` จน rollback ซ้ำ (restore ทุกขั้น idempotent) | 107 |
+| QA-002 | `047cf83` | rollback ที่ถูกปฏิเสธเพราะ lock ใน worker เขียน `rollback not started (<เวลา>): ...` ลงใน job; panel หยุด poll เมื่อมี error ใหม่และแสดง error ของ job ที่ยังไม่ `failed` | 108 |
+| QA-005, 006, 007 | `565a1e5` | เลขลำดับ job มาจาก `_kb/job_seq` ภายใต้ `LOCK.guard` พร้อมจองโฟลเดอร์; เรียง job และตรวจ "job ที่มาทีหลัง" ด้วยเลขลำดับ ไม่ใช่เวลา; รับเลข 4 หลักขึ้นไป (job 10000 ใช้ได้); id เดิมโหลดได้ทั้งหมด | 109 |
+| QA-008 | `020d8f0` | lock บันทึกเวลาเริ่มของ process (`pid_started`); pid ที่ยังมีชีวิตแต่เวลาเริ่มไม่ตรง = เจ้าของ lock ตายแล้ว | 110 |
+| QA-009 | `f4e7250` | `cancel` และการเปลี่ยนเป็น `running` ของ worker อ่าน/เขียน `job.json` ภายใต้ guard เดียวกัน; `running` ถูกบันทึกก่อน backup / snapshot | 111 |
+| QA-010 | `960cb8b` | plan บอกชื่อหน้าที่ถูกแก้ด้วยมือ และบอกทางที่ใช้ได้จริง (รัน g0 แล้วใส่ไฟล์นั้นใน job เป็น update ของ path เดิม); หลัง g0 plan ตรวจ hash ของแต่ละหน้ากับ version ปัจจุบัน จึงไม่ไปล้มที่ G1 | 112 |
+
+### ผลการตรวจ (หลัง `960cb8b`)
+
+- `uv run pytest -q`: **725 passed, 10 xfailed**
+- ruff check, format check, mypy (70 ไฟล์): ผ่าน; web 16 passed, typecheck ผ่าน
+
+### สิ่งที่เลือกเองและเจ้าของควรรู้
+
+1. **QA-009 มีผลข้างเคียง**: crash ระหว่าง backup / snapshot ตอนนี้ทิ้ง `running` ไว้ `recover()` จึงทำให้เป็น `failed` (retry ได้) แทนที่จะค้างเป็น `queued` เหมือนเดิม; retry ถ่าย snapshot ใหม่ (ยังไม่มีอะไรนอกโฟลเดอร์ job เปลี่ยน)
+2. **QA-005/6/7**: ทุกครั้งที่ขอ id จะได้เลขใหม่ (จองโฟลเดอร์ทันที) เลขของ job ที่ไม่ได้ save จึงถูกข้าม; ตัวนับไม่ถอยตอน rollback; `kb_picture` ใน QA harness จึงไม่นับไฟล์ `job_seq` (เหมือนไฟล์ lock)
+3. **QA-008**: lock ที่ไม่มี `pid_started` (เขียนก่อนการแก้นี้) หรืออ่านเวลาเริ่มไม่ได้ ใช้ pid อย่างเดียวเหมือนเดิม; เวอร์ชันเก่าที่อ่าน lock ใหม่จะเห็น field ที่ไม่รู้จักและถือว่า lock เสีย (ไม่มีใครถือ) จึงไม่ควรรันสองเวอร์ชันบน knowledge base เดียวกัน
+4. **QA-010**: เลือกแก้ที่ข้อความ + ตรวจที่ plan แทนการเพิ่มคำสั่งใหม่; หน้าที่เพิ่มด้วยมือ (ไม่มี version record) ไม่ถูกตรวจในขั้นนี้; การลบ `state.json` ด้วยมือ (อีกครึ่งของ lead A9) ไม่เปลี่ยน
+5. **QA-002**: การเปลี่ยนใน panel ตรวจด้วย typecheck และ web test เท่านั้น ยังไม่ได้ลองใน browser
+6. test เดิมที่เปลี่ยนเพราะ decision (ระบุใน commit message): `test_job_ids_count_up_and_sort_by_time` → `..._by_sequence`, `test_crash_while_copying_the_snapshot_then_retry`, `test_a_hand_edit_is_caught_at_plan` (ข้อความ), `kb_picture` ใน harness และ evidence test ของ QA-001, 002, 005, 007, 008, 010
+
+### ยังเปิดอยู่
+
+- Batch 5 (design first: false-alarm metric; QA-023), Batch 6 (design first: delete), Batch 7 (QA-021, CI)
