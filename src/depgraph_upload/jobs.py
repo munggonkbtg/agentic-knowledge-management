@@ -308,12 +308,17 @@ def require_idle(kb: KBPaths) -> KBState:
     return state
 
 
+ROLLBACK_STEP = "rollback"  # job.step of a job whose rollback started and has not finished (QA-001)
+
+
 def interrupted_jobs(kb: KBPaths) -> list[Job]:
-    """Jobs left `running` by a process that is gone (crash, killed server), oldest first."""
+    """Jobs left `running`, or in a rollback that started (step `rollback`, not yet failed), by a process that is
+    gone (crash, killed server), oldest first."""
     held = read_lock(kb)
     out = []
     for job in reversed(list_jobs(kb)):
-        if job.status != "running":
+        rolling_back = job.step == ROLLBACK_STEP and job.status in ("succeeded", "needs_decision")
+        if job.status != "running" and not rolling_back:
             continue
         if held is not None and held.job_id == job.job_id and pid_alive(held.pid):
             continue

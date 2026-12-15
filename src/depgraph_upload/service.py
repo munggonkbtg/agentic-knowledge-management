@@ -32,6 +32,7 @@ from depgraph.shared.versions import load_version_records
 from depgraph_upload import diff as graph_diff
 from depgraph_upload.jobs import (
     FINISHED,
+    ROLLBACK_STEP,
     TRANSITIONS,
     Job,
     JobFile,
@@ -89,7 +90,6 @@ CHECKPOINT_THRESHOLD = 0.1  # G4's post-G4 checkpoint (g4_depends_cross.CHECKPOI
 STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
 MB = 1024 * 1024
 VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
-ROLLBACK_STEP = "rollback"  # job.step of a job whose rollback stopped half-way: only a new rollback finishes it
 
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -816,6 +816,8 @@ class UploadService:
         job = self.check_rollback(job_id)
         acquire_lock(self.kb, job_id)
         jp = self.kb.job(job_id)
+        job.step = ROLLBACK_STEP  # QA-001: written before any file is touched, so recover() can flag a crash
+        save_job(self.kb, job)
         try:
             if job.committed:
                 restore_files(self.kb, jp.backup)
@@ -860,6 +862,10 @@ class UploadService:
         out = []
         for job in interrupted_jobs(self.kb):
             jp = self.kb.job(job.job_id)
+            if job.step == ROLLBACK_STEP:  # some files may be restored, others not: only a new rollback finishes it
+                self._fail(job, "interrupted during rollback: the process ended; roll back again", retryable=False)
+                out.append(job.job_id)
+                continue
             if job.step == "commit" and not job.committed:
                 restore_files(self.kb, jp.backup)
                 restore_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)

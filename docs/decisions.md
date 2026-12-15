@@ -827,6 +827,15 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     the path as typed. Changed tests: `test_good_dest_path` (it asserted the trimming) and the A5 table in
     `tests/qa/test_upload_names.py`.
 
+107. **A rollback is written into the job before any file is touched** (QA-001, 2026-12-15). `rollback` sets
+    `step: rollback` and saves `job.json` right after taking the lock. If the process dies part-way (a crash or
+    Ctrl-C, which the `except Exception` path never saw), the next service's `recover()` finds the job (`step:
+    rollback`, still `succeeded` or `needs_decision`, lock not held by a live process), marks it `failed` ("roll back
+    again"), sets the knowledge base `stale` and releases the lock, so no new job can start on a `docs/` that no longer
+    matches the run folder. A retry of such a job is refused; a second rollback finishes it (every restore step is
+    idempotent). `ROLLBACK_STEP` moved to `jobs.py`. The QA-001 evidence test now shows the job flagged and the
+    second rollback restoring the old knowledge base byte for byte.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

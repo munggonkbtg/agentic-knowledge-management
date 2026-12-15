@@ -128,7 +128,6 @@ def _succeeded(svc: UploadService) -> tuple[str, dict[str, Any]]:
     return job_id, before
 
 
-@pytest.mark.xfail(strict=True, reason="QA-001")
 def test_crash_in_rollback_after_docs_restored_blocks_new_jobs(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
     """docs/ and versions.jsonl are back to the old state, the run folder and state.json are not. Correct: a new
     service sees a knowledge base that is not idle (stale), so no new job can be planned on the mix."""
@@ -143,24 +142,23 @@ def test_crash_in_rollback_after_docs_restored_blocks_new_jobs(upload_env, monke
         svc2.create()
 
 
-def test_crash_in_rollback_after_docs_restored_leaves_a_mixed_kb_that_says_in_sync(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
-    """The evidence for QA-001, asserted as it is today: job still `succeeded`, kb_state not stale, docs/ older
-    than the corpus, and a new job can be created."""
+def test_crash_in_rollback_is_flagged_and_a_second_rollback_finishes_it(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
+    """QA-001 (decision 107). Before: the job stayed `succeeded`, kb_state in_sync, docs/ older than the run folder,
+    and a new job could be created on the mix."""
     svc, runner = upload_env
     job_id, before = _succeeded(svc)
-    after = kb_picture(svc)
     monkeypatch.setattr(service_mod, "restore_output", boom_after(runner_mod.restore_output, KeyboardInterrupt()))
     with pytest.raises(KeyboardInterrupt):
         svc.rollback(job_id)
     monkeypatch.undo()
     svc2 = restart(svc, runner)
-    pic = kb_picture(svc2)
-    assert svc2.job(job_id).status == "succeeded"
-    assert svc2.state().kb_state in ("in_sync", "depends_pending")
-    assert pic["docs"] == before["docs"] and pic["run"] == after["run"]  # docs old, graph files new
-    assert svc2.create().status == "draft"  # nothing stops a new job
-    # a second rollback does finish the job (restore is idempotent)
-    assert svc2.rollback(job_id).status == "rolled_back"
+    assert svc2.recovered == [job_id]
+    job = svc2.job(job_id)
+    assert job.status == "failed" and job.step == "rollback" and "roll back again" in (job.error or "")
+    assert svc2.state().kb_state == "stale"
+    with pytest.raises(UploadRejected, match="roll it back again"):
+        svc2.retry(job_id)  # only a rollback finishes it
+    assert svc2.rollback(job_id).status == "rolled_back"  # restore is idempotent
     assert kb_picture(svc2) == before
 
 
