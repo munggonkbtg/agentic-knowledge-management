@@ -1,0 +1,52 @@
+# FIX_LOG: แก้ตาม QA audit 2026-12
+
+Branch `fix/qa-2026-12` (แตกจาก `qa/2026-12-audit` ที่ `05319aa`) ทำตาม `docs/qa_fix_prompt.md`
+
+## Batch 1: Data protection (2026-12-15)
+
+### แก้แล้ว
+
+| id | commit | สรุป | decision |
+|---|---|---|---|
+| QA-019 | `ac2c52a`, `2788f7d` | scan จับ JWT, `sk-…`, `AIza…`, เบอร์มือถือไทย, password ที่มีสัญลักษณ์, `รหัสผ่าน:`, เลขบัตรประชาชนแบบเว้นวรรค; ไม่นับตัวเลขในค่า hex / uid / ทศนิยมเป็นเลขบัตร | 96 |
+| D2 (override) | `52c3410` | `depgraph-upload override <job_id> <file_id> --reason "..."` และ `POST /api/uploads/{job}/files/{file}/override`; เหตุผลไปอยู่ใน `note` ของ version record | 97 |
+| QA-025, QA-024 | `dc2f306` | Panel: ปุ่ม Upload ปิดเมื่อมีไฟล์ถูก flag ที่ยังไม่ override พร้อมเหตุผลใต้ปุ่ม; ใส่ override ในแถวของไฟล์; เพิ่มไฟล์ทีละไฟล์และแสดงรายชื่อไฟล์ที่ถูกปฏิเสธพร้อมเหตุผล | 98 |
+| D5 | `8e7fe71` | เลข 13 หลักใน `tests/test_upload_store.py` สร้างจากสูตร checksum ตอนรัน (ไม่ rewrite history) | 99 |
+| QA-011, QA-020 (ครึ่งแรก) | `390b949` | cancel และ commit ที่ถูกปฏิเสธเพราะข้อมูลอ่อนไหว ลบ `incoming/` + `preview/`; job ที่ plan ค้างไว้ถูกลบ preview เมื่อ upload ถัดไปสำเร็จ; snapshot ของ job ที่ failed นับใน `keep_snapshots` | 100 |
+
+### ผลการตรวจ (หลัง commit `390b949`)
+
+- `uv run pytest -q`: **698 passed, 21 xfailed** (เริ่มต้น 677 passed, 32 xfailed; xfail ที่หายไป 11 ตัว = QA-019 10 ตัว + QA-011 1 ตัว)
+- `uv run ruff check .`: ผ่าน; `uv run ruff format --check src tests experiments`: ผ่าน; `uv run mypy`: ผ่าน (69 ไฟล์)
+- `npm test` (web): 16 passed; `npm run typecheck`: ผ่าน
+
+### ผลสแกน 419 หน้า Kubernetes (อ่านอย่างเดียว; รายงานเฉพาะชนิดและจำนวน)
+
+| kind | ก่อน | หลัง (จำนวนไฟล์) |
+|---|---|---|
+| bearer_token | 3 | 3 (2) |
+| email_address | 22 | 22 (10) |
+| jwt | 0 | 3 (1) |
+| private_key | 1 | 1 (1) |
+| secret_assignment | 46 | 51 (18) |
+| thai_national_id | 4 | 0 |
+| รวม | 76 | 80 |
+
+alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token / password ตัวอย่างที่พิมพ์อยู่ในเอกสาร Kubernetes เอง (รูปแบบจริง) จึงเก็บไว้ และใช้ override (decision 97) ได้
+
+### สิ่งที่เลือกเองและเจ้าของควรรู้
+
+1. **commit แรกของ QA-019 (`ac2c52a`) ทำให้ `docs/decisions.md` ว่างเปล่าโดยไม่ตั้งใจ** (script ช่วยเขียนล้มหลังเปิดไฟล์) แก้คืนใน commit ถัดไป `2788f7d` ไม่ได้ rewrite history ตามกฎข้อ 7 ดังนั้นถ้า cherry-pick ให้เอาทั้งสอง commit
+2. ที่ `ac2c52a` ชุดทดสอบยังไม่ผ่านทั้งหมด: evidence test ของ QA-020 (`test_a_value_the_scan_misses_stays_in_history_after_the_fix`) ใช้เลขบัตรแบบเว้นวรรคซึ่ง scan ใหม่จับได้แล้ว แก้ใน `52c3410` ให้ส่งค่าผ่าน override ที่ผิดพลาดแทน ทุก commit ตั้งแต่ `52c3410` ผ่านครบ
+3. **commit ที่ถูกปฏิเสธเพราะข้อมูลอ่อนไหวจะ cancel job** (เดิมค้างเป็น `planned`) เพราะต้องลบ `incoming/` แล้ว job ไปต่อไม่ได้ ต้องเพิ่มไฟล์ใหม่ใน job ใหม่ หรือ override ก่อน commit; เปลี่ยน test `test_a_file_with_secrets_or_personal_data_is_refused_at_commit` ให้คาด `cancelled`
+4. override ทำให้ job ที่ `planned` กลับเป็น `draft` (ต้อง Check / plan ใหม่) และการแทนไฟล์ด้วย bytes ใหม่ล้าง override
+5. `VersionRecord.note` เป็นฟิลด์ใหม่ ไม่ถูกเขียนลง JSON เมื่อว่าง ไฟล์ versions และ output ของ G1 เดิมจึงเหมือนเดิมทุก byte ไม่ได้ bump version ของ stage
+6. หลัง upload สำเร็จ job เก่าที่ยัง `planned` กลับเป็น `draft` และถูกลบ preview (plan ของมันล้าสมัยอยู่แล้ว) แต่ `incoming/` ยังอยู่ให้ plan ใหม่ได้ DEPENDS job ไม่ทำแบบนี้
+7. QA-025 กับ QA-024 อยู่ใน commit เดียวเพราะแก้ส่วนเดียวกันของ `UploadPanel.tsx`
+8. ตรวจ panel ใน browser กับสำเนา fixture `mini-commonmark` ใน scratchpad (ไม่แตะ `data/`): ลากไฟล์ 5 ไฟล์ ถูกปฏิเสธ 3 (แสดงชื่อและเหตุผล) เพิ่มได้ 2; ปุ่ม Upload ปิดจนกว่าจะ override แล้วเปิดหลัง Check ใหม่
+
+### ยังเปิดอยู่
+
+- **D1 purge: design first** เขียน `docs/purge_design.md` แล้ว (commit `90e9cf8`) **รอเจ้าของตอบ yes และคำถาม 4 ข้อท้ายเอกสาร** ยังไม่ได้สร้างโค้ด QA-020 ครึ่งหลังจึงยังเปิด
+- Batch 2 ถึง 7 ยังไม่เริ่ม (หยุดที่ purge design ตามกฎข้อ 12)
+- snapshot ของ job ที่ `failed` นับใน retention แล้ว แต่ไม่มี test แยก (เกิดได้ยาก เพราะ job ที่ failed ทำให้ KB `stale` และบล็อก job ใหม่)
