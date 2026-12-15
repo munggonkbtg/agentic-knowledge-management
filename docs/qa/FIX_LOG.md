@@ -86,3 +86,34 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
 ### ยังเปิดอยู่
 
 - Batch 3 (QA-012 slug, D7 whitespace), Batch 4 (upload robustness), Batch 5 (design first: false-alarm metric, QA-023), Batch 6 (design first: delete), Batch 7 (QA-021, CI) ยังไม่เริ่ม
+
+## Batch 3: Identity (2026-12-15)
+
+### แก้แล้ว
+
+| id | commit | สรุป | decision |
+|---|---|---|---|
+| QA-012 | `5238e8d` | `slug()` ใช้ NFKC และเก็บ combining mark (สระ / วรรณยุกต์ไทย ฯลฯ) หัวข้อไทยที่ต่างกันได้ id ต่างกัน ไม่ใช่ `~2`, `~3` ตามตำแหน่ง; `INGEST_VERSION` เป็น `ingest-v3` | 105 |
+| D7 | `87b6f6f` | ปฏิเสธทุกส่วนของ path / ชื่อไฟล์ที่ขึ้นต้นหรือลงท้ายด้วยช่องว่าง พร้อมบอกว่าส่วนไหน ไม่ตัดช่องว่างเงียบ ๆ อีกต่อไป | 106 |
+
+### หลักฐานก่อน commit QA-012 (ตามเงื่อนไขในข้อ Batch 3)
+
+- `tests/test_golden_k8s.py` และ `tests/qa/test_eval_labels.py` (gold id 909 ตัว resolve ได้) ผ่านโดยไม่แก้ไฟล์ test ทั้งสอง
+- ingest `../kms-dataset/kubernetes` (commit `81b9dac`, อ่านอย่างเดียว) ลง scratch folder ก่อนและหลังการเปลี่ยน: รายการ unit id ที่เรียงแล้ว 19,433 ตัว **เหมือนกันทุก byte** (ไม่มีหัวข้อที่มีอักขระนอก ASCII ในชุดนี้)
+
+### ผลการตรวจ (หลัง `87b6f6f`)
+
+- `uv run pytest -q`: **714 passed, 18 xfailed**
+- ruff check, format check, mypy: ผ่าน; web 16 passed, typecheck ผ่าน
+
+### สิ่งที่เจ้าของควรรู้
+
+1. **id ของหน้าที่มีหัวข้อภาษาไทย (หรือมี combining mark อื่น) เปลี่ยนครั้งเดียว** หน้าเหล่านั้นต้อง ingest ใหม่และตัดสิน DEPENDS ใหม่; หัวข้อละตินที่มีเครื่องหมาย (`café`) ตอนนี้เก็บเครื่องหมายไว้ด้วย (เดิมเป็น `cafe`)
+2. `INGEST_VERSION` เปลี่ยน ทำให้ fingerprint ของ corpus เปลี่ยน G0 รอบถัดไปจะ ingest ใหม่ทั้งหมด (id ของหน้า ASCII ไม่เปลี่ยน)
+3. `C++` / `C#` ยังได้ `c` เหมือนเดิม เพราะเป็นเครื่องหมายวรรคตอน ไม่ใช่ combining mark (QA-017 ไม่อยู่ในรอบนี้)
+4. Upload panel ส่ง path ตามที่พิมพ์ (ไม่ trim แล้ว) เพื่อให้ server บอกเหตุผลเอง
+5. test ที่เปลี่ยนเพราะ decision: evidence test ของ QA-012 ใน `tests/qa/test_ids_heading_changes.py` (รวมบรรทัดหนึ่งใน xfail test เดิมที่ยืนยัน id แบบ `ม~2`), `test_good_dest_path` และตาราง A5 ใน `tests/qa/test_upload_names.py`
+
+### ยังเปิดอยู่
+
+- Batch 4 (QA-001, 002, 005–010), Batch 5 (design first), Batch 6 (design first), Batch 7 (QA-021, CI)
