@@ -96,11 +96,12 @@ def tree_hashes(root: Path, skip: tuple[str, ...] = ()) -> dict[str, str]:
 
 
 def kb_picture(svc: UploadService) -> dict[str, Any]:
-    """Every file a job may change, byte by byte: docs/, _kb/ (minus jobs/ and the lock files) and the run folder
+    """Every file a job may change, byte by byte: docs/, _kb/ (minus jobs/, the lock files and the job counter, which
+    only counts up, decision 109) and the run folder
     (minus stats, whose timestamps change on every stage)."""
     return {
         "docs": tree_hashes(svc.kb.docs),
-        "kb": tree_hashes(svc.kb.kb, skip=("jobs/", "LOCK", "state.json")),
+        "kb": tree_hashes(svc.kb.kb, skip=("jobs/", "LOCK", "state.json", "job_seq")),
         # state.json: what it means, not its bytes (a missing file reads as in_sync; last_job / time always change)
         "state": svc.state().model_dump(include={"kb_state", "pending_sections"}),
         "run": tree_hashes(svc.cfg.out_dir, skip=("stats/",)),

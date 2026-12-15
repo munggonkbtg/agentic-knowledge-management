@@ -42,6 +42,7 @@ from depgraph_upload.jobs import (
     StageRecord,
     acquire_lock,
     interrupted_jobs,
+    job_seq,
     list_jobs,
     load_job,
     load_state,
@@ -225,7 +226,7 @@ class UploadService:
         later = [
             j
             for j in self.jobs()
-            if j.job_id > job_id and j.snapshot_taken and j.status not in ("rolled_back", "cancelled")
+            if job_seq(j.job_id) > job_seq(job_id) and j.snapshot_taken and j.status not in ("rolled_back", "cancelled")
         ]
         if later:
             raise UploadRejected(f"job {later[-1].job_id} came after this one; roll that back first", status=409)

@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from depgraph.shared.files import sha256_file
-from depgraph.shared.versions import load_version_records
 from depgraph_upload import jobs
 from depgraph_upload import service as service_mod
 from depgraph_upload.store import UploadRejected
@@ -34,7 +33,6 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> type[Clock]:
     return Clock
 
 
-@pytest.mark.xfail(strict=True, reason="QA-005")
 def test_rollback_of_an_earlier_job_is_refused_after_the_clock_moved_back(upload_env, clock):  # type: ignore[no-untyped-def]
     svc, _ = upload_env
     first = queue_upload(svc, {SETUP: (V2, "existing_knowledge_update")})
@@ -46,26 +44,22 @@ def test_rollback_of_an_earlier_job_is_refused_after_the_clock_moved_back(upload
         svc.check_rollback(first)  # correct: `second` came after it and still stands
 
 
-def test_clock_moved_back_lets_an_old_rollback_erase_a_newer_version(upload_env, clock):  # type: ignore[no-untyped-def]
-    """Evidence for QA-005: rolling back the first job puts docs/ and versions.jsonl back to before it, so the
-    second job's version vanishes from docs/ and from the versions file while the job still says succeeded."""
+def test_jobs_are_ordered_by_sequence_when_the_clock_moved_back(upload_env, clock):  # type: ignore[no-untyped-def]
+    """QA-005 (decision 109). Before: the second job sorted before the first, and rolling back the first erased
+    the second job's version from docs/ and versions.jsonl while that job still said succeeded."""
     svc, _ = upload_env
     first = queue_upload(svc, {SETUP: (V2, "existing_knowledge_update")})
     svc.run(first)
     clock.t -= timedelta(hours=1)
     second = queue_upload(svc, {SETUP: (V3, "existing_knowledge_update")})
     svc.run(second)
-    assert second < first  # string order now disagrees with creation order
-    assert [j.job_id for j in svc.jobs()][0] == first  # "newest first" lists the older job first
-    svc.rollback(first)
-    text = (svc.kb.docs / SETUP).read_text(encoding="utf-8")
-    assert "three" not in text and "two" not in text  # V3 is gone from docs/
-    assert svc.job(second).status == "succeeded"
-    current = [r for r in load_version_records(svc.kb.versions) if r.doc_id.endswith(SETUP) and r.is_current]
-    assert [r.order for r in current] == [1]  # the version records of both jobs are gone
+    assert second < first  # the time part still says otherwise ...
+    assert [j.job_id for j in svc.jobs()][:2] == [second, first]  # ... but newest first follows the sequence
+    with pytest.raises(UploadRejected, match=f"job {second} came after this one"):
+        svc.rollback(first)
+    assert "three" in (svc.kb.docs / SETUP).read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="QA-006")
 def test_two_processes_creating_a_job_in_the_same_second_get_two_jobs(upload_env, clock, monkeypatch):  # type: ignore[no-untyped-def]
     """CLI and viewer are two processes with two `_edits` locks; `new_job_id` reads the sequence, `save_job`
     creates the folder later. B runs between A's read and A's write."""
@@ -85,7 +79,6 @@ def test_two_processes_creating_a_job_in_the_same_second_get_two_jobs(upload_env
     assert a.job_id != made_b[0]
 
 
-@pytest.mark.xfail(strict=True, reason="QA-007")
 def test_job_number_10000_is_a_valid_job(upload_env, clock):  # type: ignore[no-untyped-def]
     svc, _ = upload_env
     (svc.kb.jobs / "20261215T110000Z-9999").mkdir(parents=True)
@@ -93,15 +86,22 @@ def test_job_number_10000_is_a_valid_job(upload_env, clock):  # type: ignore[no-
     assert svc.job(job.job_id).job_id == job.job_id  # today: "not a job id", and the next create reuses it
 
 
-def test_job_number_10000_is_invisible_and_reused(upload_env, clock):  # type: ignore[no-untyped-def]
+def test_job_number_10000_is_listed_and_not_reused(upload_env, clock):  # type: ignore[no-untyped-def]
+    """QA-007 (decision 109). Before: job 10000 was "not a job id", missing from the list, and given out again."""
     svc, _ = upload_env
     (svc.kb.jobs / "20261215T110000Z-9999").mkdir(parents=True)
     job = svc.create()
     assert job.job_id.endswith("-10000")
-    with pytest.raises(UploadRejected):
-        svc.job(job.job_id)
-    assert job.job_id not in [j.job_id for j in svc.jobs()]
-    assert svc.create().job_id == job.job_id  # same second: the same id again, job.json overwritten
+    assert job.job_id in [j.job_id for j in svc.jobs()]
+    assert svc.create().job_id.endswith("-10001")
+
+
+def test_existing_four_digit_ids_still_load_and_the_counter_starts_after_them(upload_env, clock):  # type: ignore[no-untyped-def]
+    svc, _ = upload_env
+    old = svc.create().job_id
+    (svc.kb.kb / jobs.JOB_SEQ).unlink()  # a knowledge base made before decision 109 has no counter file
+    assert svc.job(old).job_id == old and old.endswith("-0001")
+    assert svc.create().job_id.endswith("-0002")
 
 
 def test_versions_file_is_unchanged_by_rollback_order_when_the_clock_is_right(upload_env, clock):  # type: ignore[no-untyped-def]

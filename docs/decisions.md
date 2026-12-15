@@ -845,6 +845,18 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     it too. The QA-002 evidence test now asserts the message. The panel change is checked by typecheck and the web
     tests only, not in a browser.
 
+109. **Job numbers come from a counter in `_kb/`, taken under the lock guard; jobs are ordered by it**
+    (QA-005, QA-006, QA-007, 2026-12-15). `new_job_id` reads `_kb/job_seq` (or the highest number among the job
+    folders, if higher, so a knowledge base made before this has no gap), creates the new job's folder and writes
+    the counter, all under `_kb/LOCK.guard`, so a CLI and a viewer creating a job in the same second get two
+    numbers. The id format is unchanged (`<UTC time>-<sequence>`, 4 digits or more: `JOB_ID` accepts 10000 and
+    up), so every existing id still loads. `list_jobs` and the "a later job still stands" check of rollback order by
+    the sequence number, never by the time part, so a clock moved back no longer lets an older job's rollback erase
+    a newer version. The counter only counts up: a rollback does not restore it. Each call takes a number, so a
+    number whose job was never saved is skipped. Changed tests: `test_job_ids_count_up_and_sort_by_time` (now
+    `..._by_sequence`, expects 0003 after a reserved 0001), the QA-005 and QA-007 evidence tests, and
+    `kb_picture` in the QA harness skips `job_seq` like the lock files.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

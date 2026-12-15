@@ -41,7 +41,8 @@ TRANSITIONS: dict[str, set[str]] = {
     "rolled_back": set(),
 }
 FINISHED = {"succeeded", "cancelled", "rolled_back"}
-JOB_ID = re.compile(r"^\d{8}T\d{6}Z-\d{4}$")
+JOB_ID = re.compile(r"^\d{8}T\d{6}Z-\d{4,}$")  # 4 digits or more: job 10000 is a job (QA-007)
+JOB_SEQ = "job_seq"  # _kb/job_seq: the last sequence number given out (decision 109)
 
 
 class SensitiveOverride(BaseModel):
@@ -138,11 +139,28 @@ def transition(job: Job, to: JobStatus) -> None:
 # ---------------------------------------------------------------- storage
 
 
+def job_seq(job_id: str) -> int:
+    """The sequence number of a job id: jobs are ordered by it, never by the time part (QA-005)."""
+    return int(job_id.rsplit("-", 1)[1])
+
+
 def new_job_id(kb: KBPaths, now: datetime | None = None) -> str:
-    """<UTC time, 20261209T034000Z>-<4-digit sequence>; the sequence counts every job ever made here."""
+    """<UTC time, 20261209T034000Z>-<sequence, 4 digits or more>. The sequence counts every job ever made here: it is
+    read from `_kb/job_seq` (or the job folders, whichever is higher), and the job folder is created, under the lock
+    guard, so two processes never get the same number (QA-006) and a clock moved back never reorders jobs."""
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
-    seqs = [int(p.name[-4:]) for p in kb.jobs.iterdir() if JOB_ID.match(p.name)] if kb.jobs.is_dir() else []
-    return f"{stamp}-{max(seqs, default=0) + 1:04d}"
+    with _lock_guard(kb):
+        seq_file = kb.kb / JOB_SEQ
+        try:
+            last = int(seq_file.read_text(encoding="utf-8").strip())
+        except (FileNotFoundError, ValueError):
+            last = 0
+        if kb.jobs.is_dir():
+            last = max([last, *(job_seq(p.name) for p in kb.jobs.iterdir() if JOB_ID.match(p.name))])
+        job_id = f"{stamp}-{last + 1:04d}"
+        kb.job(job_id).root.mkdir(parents=True)  # reserved: a folder with this number now exists
+        stage_bytes(seq_file, str(last + 1).encode("ascii"))
+    return job_id
 
 
 def save_job(kb: KBPaths, job: Job) -> None:
@@ -164,7 +182,7 @@ def list_jobs(kb: KBPaths, limit: int | None = None) -> list[Job]:
     if not kb.jobs.is_dir():
         return []
     found = (p.name for p in kb.jobs.iterdir() if JOB_ID.match(p.name) and (p / "job.json").exists())
-    ids = sorted(found, reverse=True)
+    ids = sorted(found, key=job_seq, reverse=True)
     return [load_job(kb, i) for i in ids[:limit]]
 
 
