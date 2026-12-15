@@ -191,3 +191,15 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
 - กฎ `score` และ `gate` ยังไม่ได้รันกับข้อมูลจริง เพราะการโหลด embedding model อาจเขียน query vector ใหม่ลง `cache/` (กฎห้ามเขียน); ตรวจด้วย test ที่คำนวณมือแล้ว
 - ต่างจาก design เล็กน้อย: ตาราง false alarm ใน `report.md` เป็นตารางแยก (หนึ่งวิธีมีได้ 2 กฎ) แทนการเพิ่ม 2 คอลัมน์ในตาราง recall
 - ไม่มีอะไรรันบน `test`; การเลือก cut-off บน split อื่นนอกจาก dev ถูกปฏิเสธ
+
+## Batch 6: Delete a document (D6) (2026-12-15)
+
+### design อย่างเดียว รอเจ้าของตอบ
+
+- `docs/delete_design.md` (commit `43011f4`) ยังไม่ได้สร้างโค้ด
+- สรุปข้อเสนอ: การลบเป็นรายการ `deletes` ใน upload job (job เดียวเพิ่มหน้าใหม่และลบหน้าเก่าได้), มี `replaced_by` ได้; plan แสดง section ที่หายไป, link จากหน้าอื่นที่จะเสีย, DEPENDS / RELATED ที่จะถูกตัด; ไม่เพิ่ม record ใหม่ แต่ version ปัจจุบันถูกตั้ง `is_current: false` พร้อม `deleted_at`, `deleted_by_job`, `delete_reason`, `replaced_by` และย้ายไฟล์ไป `_kb/history/`; G1 ไม่ต้องแก้ (Version node ตามมาจาก Document ที่มีอยู่); rollback ใช้กลไกเดิมผ่านรายการ `deleted` ใน backup manifest; upload ใหม่ที่ path เดิมเป็น version ถัดไป; purge ลบทุก version ของเอกสารที่ถูกลบได้ และหลัง purge rollback ของ job ที่ลบถูกปฏิเสธ (กฎ D1 เดิม)
+- คำถามถึงเจ้าของ 2 ข้อ อยู่ท้ายเอกสาร
+
+### ยังเปิดอยู่
+
+- D6 (รอคำตอบ), Batch 7 (QA-021, CI)
