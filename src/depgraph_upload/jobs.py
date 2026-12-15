@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -195,6 +196,8 @@ class LockInfo(BaseModel):
     job_id: str
     pid: int
     created_at: str
+    # when the holding process started (QA-008, decision 110): after a reboot a live program may have the same pid
+    pid_started: str | None = None
 
 
 def read_lock(kb: KBPaths) -> LockInfo | None:
@@ -241,12 +244,12 @@ def _lock_guard(kb: KBPaths) -> Iterator[None]:
 def acquire_lock(kb: KBPaths, job_id: str) -> None:
     """Create LOCK; 409 when another job holds it. A lock left by a process that ended is taken over, and so is a
     lock of the same job held by this process (retry); the same job held by another live process is refused."""
-    info = LockInfo(job_id=job_id, pid=os.getpid(), created_at=now_utc())
+    info = LockInfo(job_id=job_id, pid=os.getpid(), created_at=now_utc(), pid_started=process_started(os.getpid()))
     with _lock_guard(kb):
         held = read_lock(kb)
         if held is not None:
             ours = held.job_id == job_id and held.pid == os.getpid()
-            if not ours and pid_alive(held.pid):
+            if not ours and holder_alive(held):
                 raise UploadRejected(f"the knowledge base is busy: job {held.job_id} holds the lock", status=409)
             kb.lock.unlink(missing_ok=True)
         try:
@@ -262,6 +265,41 @@ def release_lock(kb: KBPaths, job_id: str) -> None:
         held = read_lock(kb)
         if held is not None and held.job_id == job_id:
             kb.lock.unlink(missing_ok=True)
+
+
+def process_started(pid: int) -> str | None:
+    """When the process with this id started, as an opaque string to compare; None when it cannot be read."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            kernel32 = getattr(ctypes, "windll").kernel32  # noqa: B009 - windll exists only on Windows
+            handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return None
+            times = [ctypes.c_ulonglong() for _ in range(4)]  # creation, exit, kernel, user (FILETIME)
+            ok = kernel32.GetProcessTimes(handle, *(ctypes.byref(t) for t in times))
+            kernel32.CloseHandle(handle)
+            return str(times[0].value) if ok else None
+        stat = f"/proc/{pid}/stat"
+        if os.path.exists(stat):
+            with open(stat, encoding="utf-8") as f:
+                return f.read().rsplit(")", 1)[1].split()[19]  # field 22, starttime (the name may hold spaces)
+        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+        return out.stdout.strip() or None
+    except (OSError, IndexError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def holder_alive(held: LockInfo) -> bool:
+    """Is the process that took this lock still running? Its pid must be alive and, when the lock recorded the
+    start time, have the same start time (else the pid was given to another program, e.g. after a reboot)."""
+    if not pid_alive(held.pid):
+        return False
+    if held.pid_started is None:  # a lock from before decision 110
+        return True
+    now = process_started(held.pid)
+    return now is None or now == held.pid_started
 
 
 def pid_alive(pid: int) -> bool:
@@ -338,7 +376,7 @@ def interrupted_jobs(kb: KBPaths) -> list[Job]:
         rolling_back = job.step == ROLLBACK_STEP and job.status in ("succeeded", "needs_decision")
         if job.status != "running" and not rolling_back:
             continue
-        if held is not None and held.job_id == job.job_id and pid_alive(held.pid):
+        if held is not None and held.job_id == job.job_id and holder_alive(held):
             continue
         out.append(job)
     return out

@@ -857,6 +857,17 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     `..._by_sequence`, expects 0003 after a reserved 0001), the QA-005 and QA-007 evidence tests, and
     `kb_picture` in the QA harness skips `job_seq` like the lock files.
 
+110. **The lock records when its process started; a live pid with another start time is a dead holder**
+    (QA-008, 2026-12-15). `LockInfo` gains `pid_started` (optional): the process creation time from
+    `GetProcessTimes` on Windows, field 22 of `/proc/<pid>/stat` on Linux, `ps -o lstart=` elsewhere. `holder_alive`
+    replaces the bare `pid_alive` check in `acquire_lock` and `interrupted_jobs`: the pid must be alive and, when the
+    lock has a start time that can be read again, the times must match. So after a reboot that gave the dead job's
+    pid to another program, the next service recovers the job (failed, retryable) instead of refusing every command
+    until `_kb/LOCK` is deleted by hand. A lock without the field (written before this) or a start time that cannot be
+    read falls back to the pid alone, as before. An older version reading a new lock sees an unknown field and treats
+    the lock as half-written (held by nobody alive); do not run two versions on one knowledge base. The QA-008
+    evidence test now shows the recovery; a new test covers the old lock format.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

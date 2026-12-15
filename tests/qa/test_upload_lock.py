@@ -32,7 +32,6 @@ def _lock_pid(svc, pid: int) -> None:  # type: ignore[no-untyped-def]
     svc.kb.lock.write_text(held.model_copy(update={"pid": pid}).model_dump_json(), encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="QA-008")
 def test_a_lock_whose_pid_was_reused_after_a_restart_has_a_way_out(upload_env):  # type: ignore[no-untyped-def]
     """After a reboot the dead job's pid belongs to some other live program. Correct: some command (retry,
     rollback, recover) gets the knowledge base out without deleting LOCK by hand."""
@@ -50,17 +49,27 @@ def test_a_lock_whose_pid_was_reused_after_a_restart_has_a_way_out(upload_env): 
     assert any(ways_out)
 
 
-def test_a_reused_pid_leaves_the_job_running_and_every_command_refused(upload_env):  # type: ignore[no-untyped-def]
-    """Evidence for QA-008."""
+def test_a_reused_pid_is_seen_as_dead_and_the_job_recovered(upload_env):  # type: ignore[no-untyped-def]
+    """QA-008 (decision 110). Before: the job stayed running, kb_state updating, and every command was refused."""
     svc, runner = upload_env
     job_id = _crash_mid_run(svc, runner)
-    _lock_pid(svc, os.getppid())
+    _lock_pid(svc, os.getppid())  # alive, but started at another time than the process that took the lock
     svc2 = make_service(svc.cfg, runner)
-    assert svc2.recovered == []
-    assert svc2.job(job_id).status == "running" and svc2.state().kb_state == "updating"
-    for action in (lambda: svc2.retry(job_id), lambda: svc2.rollback(job_id), svc2.create, svc2.create_depends):
-        with pytest.raises(UploadRejected):
-            action()
+    assert svc2.recovered == [job_id]
+    assert svc2.job(job_id).status == "failed"
+    assert svc2.retry(job_id).status == "succeeded"
+
+
+def test_a_lock_without_a_start_time_still_counts_a_live_pid_as_holding_it(upload_env):  # type: ignore[no-untyped-def]
+    """A lock written before decision 110 has no start time: the pid alone decides, as before."""
+    svc, runner = upload_env
+    job_id = _crash_mid_run(svc, runner)
+    held = jobs.read_lock(svc.kb)
+    assert held is not None and held.pid_started is not None
+    svc.kb.lock.write_text(held.model_copy(update={"pid": os.getppid(), "pid_started": None}).model_dump_json(),
+                           encoding="utf-8")  # fmt: skip
+    svc2 = make_service(svc.cfg, runner)
+    assert svc2.recovered == [] and svc2.job(job_id).status == "running"
 
 
 @pytest.mark.xfail(strict=True, reason="QA-009")
