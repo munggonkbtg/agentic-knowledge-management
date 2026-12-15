@@ -1,0 +1,737 @@
+# Decisions and changes from `docs/pilot_plan.md`
+
+Each item says who decided it. Anything not listed follows the plan as written.
+
+## Changes from the researcher (2026-12-01)
+
+1. **Neo4j Aura instead of Docker.** No Docker install. Credentials come only from `.env`
+   (`NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`), never from config, code, logs or commits.
+2. Load into Neo4j with the Python driver, `UNWIND` in batches of 500–1,000 (`neo4j.batch_size`). No `LOAD CSV`.
+3. Every node and edge has `run_id`. Before loading a run, delete only nodes/edges of that `run_id`; never the whole database.
+4. The Neo4j version reported by the server is written to `runs/<run_id>/config.json`.
+5. Only `RELATED` edges at the one threshold the researcher picks (`related.load_threshold`) are loaded into Neo4j; all thresholds stay in JSONL.
+   *(Renamed by #16/#33: the setting is `related.load_criterion`, a rule name such as `top_k:5`.)*
+6. Work stage by stage; stop after G0 + G1 on the dev subset and ask before G2.
+
+## Data-driven decisions (found in kms-dataset v0.2)
+
+7. **`REFERENCES` that point at a whole page** (1,472 of 2,307 dataset links) are mapped to that page's
+   `<doc_id>#_intro` section; if a page has no `_intro` section (1 page in `concepts/`), to its first section by `order`.
+   `attrs.target_kind` keeps the original target type (`document`, `section`, or `block`). Agreed with the researcher.
+8. **Masked links are still present in `edges.jsonl`** (all 388). G1 removes them by `edge_id` before lifting, and (from `g1-v2`, decision 51) removes the link from node text too.
+9. Self-loops created by lifting (a section linking to its own anchor) are dropped and counted in `stats_g1.json`
+   *(the file is `output/<run_id>/stats/g1_structural.json`; per-stage stats live under `output/<run_id>/stats/`,
+   and G3-G5 also copy theirs to `runs/<run_id>/stats_g<N>.json`)*.
+10. `truncated_for_embedding` uses the embedding model's tokenizer (multilingual-e5-large), counted with the
+    `query: ` prefix and special tokens. The dataset's `n_tokens` is tiktoken `o200k_base`, so G0 reports both counts.
+    *(Superseded by #86: one tokenizer, the embedding model's, for every count.)*
+    The final e5 prefix is fixed in G2 after reading the model card.
+11. Dev subset = `content/en/docs/concepts/workloads/pods/` (6 pages, chosen by sorted `doc_id`).
+    Links from the subset to other `concepts/` pages go to `edges_out_of_scope.jsonl` in the dev run.
+12. Node ids are dataset `unit_id`s; nodes also carry `parent_id` and `run_id` (extra fields, allowed by the plan).
+13. REFERENCES edges also keep `dataset_edge_ids` in `attrs` so each lifted edge traces back to the dataset links.
+
+## G2 (embedding and RELATED)
+
+14. e5 model card (intfloat/multilingual-e5-large, read 2026-12-01): symmetric tasks such as semantic similarity
+    use the `query: ` prefix on both sides; inputs are truncated at 512 tokens; mean pooling + L2 normalisation.
+    Config pins `embedding.revision` to the Hugging Face commit seen that day (`3d7cfbd...`).
+15. **The plan's thresholds 0.70–0.90 did not separate pairs** (measured, all of `concepts/`, 1,254 sections,
+    785,631 pairs): min cosine 0.72, median 0.85, p99 0.915. At 0.70 every section linked to all 1,253 others;
+    at 0.85, 700 per section; at 0.90, 57 per section (median 24). The edge file at >= 0.70 was 365 MB. This matches
+    the model card (scores cluster at 0.7–1.0; only the order matters).
+16. **Researcher decision (2026-12-01): RELATED = per-section top-k neighbours plus high cosine cutoffs.**
+    Config: `related.thresholds: [0.90, 0.92, 0.94, 0.96]`, `related.top_k: [5, 10]`. A pair is stored if
+    cosine >= 0.90 or either endpoint has the other among its 10 nearest. Each edge keeps `cosine`, `rank_source`
+    (rank of target in source's list) and `rank_target`, so rules `cosine:t`, `top_k:k` (either side) and
+    `mutual_top_k:k` (both sides) are filtered at use. Ties in rank are broken by `node_id`. Only
+    `related.load_criterion` (one of those rule names) goes to Neo4j (G5); it is not fixed in the pilot.
+17. Review sample: `sample_per_band` pairs per disjoint band — cosine `[0.90,0.92)`, `[0.92,0.94)`, `[0.94,0.96)`,
+    `[0.96,1.00]`, and neighbour rank 1–5, 6–10 — written to `output/<run_id>/review/related_sample.csv`
+    (UTF-8 with BOM for Excel). A band with fewer pairs than asked gives all it has.
+18. torch and sentence-transformers are an optional `embed` extra (`uv sync --extra embed`); CUDA 12.6 wheels on
+    Windows/Linux, default wheels (MPS) on macOS. Embeddings are computed in float32.
+
+## G3 (DEPENDS within documents)
+
+19. **Native Ollama API instead of the OpenAI-compatible one** (researcher decision 2026-12-01). Tested on Ollama
+    0.40.19: `/v1/chat/completions` ignores per-request `num_ctx` (the model stayed at 4,096) and has no `top_k`.
+    The longest within-document pair on `concepts/` is 4,431 tokens before instructions, so 4,096 would truncate it
+    without an error. `/api/chat` takes `think`, `num_ctx`, `top_k`, `temperature`, `top_p` and `seed` per request.
+    `llm.api` stays in config so a hosted provider can be added if the 72 h stop rule fires.
+20. Thinking switch (Ollama 0.40.19, `qwen3.5:4b-q4_K_M`): `/api/chat` with `"think": false` turns it off. On `/v1`
+    only `reasoning_effort: "none"` worked; `think:false` and `/no_think` in the prompt did not. With thinking on,
+    `llm.reasoning_effort` (e.g. `low`) is passed as `think`. To be re-tested with Qwen3.8-27B and Qwen3.6-35B-A3B
+    on the M3 Pro.
+21. Evidence check (`src/depgraph/evidence.py`): a quote counts only if, after the same light normalisation of quote
+    and section text (NFKC, curly quotes, markdown `*` and backticks removed, whitespace collapsed, surrounding
+    quote marks/ellipses/trailing punctuation trimmed), it is an exact, case-sensitive substring of at least 8
+    characters. A `yes` with either quote missing is not an edge (`yes_evidence_missing`).
+22. Window distance = positions apart in the document's sections sorted by `order` (all heading levels together).
+23. The prompt version in the cache key is the file name plus a hash of the file, so an edited prompt file can
+    never reuse old answers (the plan's rule "never edit, add v2" still applies).
+24. The stop rule's 10 % is counted over the first 100 calls (`parse_error / 100` and `yes_evidence_missing / 100`),
+    as the plan states; the rate among `yes` answers is reported next to it. Both limits are in config.
+25. Every call's outcome is kept in `depends_within_judgements.jsonl` (also `no`), for the model check and review.
+
+## G4 (DEPENDS across documents)
+
+26. `prompts/def_use_extract_v1.md`: one call per section, at most `depends.max_terms` (10) terms per list; a term
+    the model puts in both lists is kept only in `defines`.
+27. Term normalisation for exact matching: NFKC, lowercase, markup and punctuation removed, whitespace collapsed,
+    light English singular on the last word (same rule on both sides). `restart policy` and `restartPolicy`
+    therefore do not match exactly; they can match through e5.
+28. Near matches: e5 (`query: ` prefix) on the normalised terms; a used term matches a defined term when cosine
+    >= `depends.term_match_min_cosine` (0.90, not tuned). Score = 1.0 for exact, cosine otherwise. Per
+    (user, definer) pair the best term is kept; per user section the best `candidates_per_section` (5) definers,
+    ordered by score, exact first, then `node_id`.
+29. A section never pairs with a section in the same document (G3 covers those) and a used term that the same
+    section also defines is skipped.
+30. Reduction ratio = 1 − candidates / all ordered cross-document section pairs.
+31. Ollama is asked to unload the LLM (`keep_alive: 0`) before e5 loads for the term embeddings.
+32. The stop rule applies to the first 100 def-use calls (parse errors) and the first 100 counterfactual calls
+    (parse errors, missing evidence). The post-G4 checkpoint (< 0.1 cross-document DEPENDS per section) exits with
+    code 4 after all files are written.
+
+## G5 (Neo4j Aura)
+
+33. `related.load_criterion: "top_k:5"` is loaded into Neo4j (researcher, 2026-12-01); all RELATED edges stay in JSONL.
+34. Nodes have labels `:DGNode` plus `:Document` / `:Section`; an index on `(:DGNode).run_id, node_id` serves the
+    edge loading. Relationship types are the four edge types; `attrs` are flattened into relationship properties.
+35. Reload of a run: `MATCH (n:DGNode {run_id}) DETACH DELETE n` in batches of 5,000. Every relationship joins two
+    nodes of the same run, so this removes exactly that run and nothing else.
+36. Checks after loading: node and edge counts per type equal the files (and the number created); no CONTAINS
+    cycle (paths up to 30); every Section has exactly one CONTAINS parent; every DEPENDS has non-empty evidence.
+    Example query: direct and two-hop dependents of the section with the most incoming DEPENDS.
+
+## Model check (30 pairs)
+
+37. The 10 G4-candidate pairs come from a candidates-only G4 run on all of `concepts/` with the dev model
+    Qwen3.5-4B (`config/dev_concepts.yaml`, run `dev-concepts-01`; researcher, 2026-12-01). The model only chose
+    which pairs are sampled; people give the labels. `g4 --candidates-only` stops before the counterfactual calls.
+38. Groups: 10 G4 candidates (user -> definer), 10 G3 window pairs (one direction each, either way), 10 random
+    ordered pairs of distinct sections from any page. Seeded per group; no pair twice; rows shuffled.
+39. Sections under 20 tokens (`model_check.min_tokens`, e.g. title-only `_intro`) are left out of the sheet only.
+40. The sheet shows both sections and the question, never the group or the matched term, so they cannot steer the
+    label. The key is in `model_check/pairs.jsonl`. A sheet that already has labels is never overwritten.
+41. `model_check/` is git-ignored except `report.md`: the labelled sheets are the gold set and need a backup
+    outside Git. *(For the sheets, superseded by #49.)*
+
+42. **Fix (bug in my first G4 version):** exact matches all score 1.0, and ties were broken by target `node_id`,
+    so the 5 slots per section went to pages whose path sorts first (4 of the first 10 sampled G4 pairs pointed to
+    `cluster-administration/manage-deployment.md`). Ties are now broken by the e5 cosine of the two sections
+    (`embeddings.npy`, a G4 input in the plan), then `node_id`. Candidates keep `section_cosine`. G4 therefore needs
+    G2 to have run. The model-check sheet was rebuilt before anyone labelled it.
+
+43. Model-check variants live in `model_check.variants` (config). Run machine: A–D exactly as the plan's table, with
+    model-card sampling; thinking variants get `max_tokens: 8192`, `num_ctx: 16384` so the thinking is not cut.
+    Dev machine: `dev_off` / `dev_on` (Qwen3.5-4B) only to exercise the code.
+44. Model-check scoring: positive = what the pipeline would turn into an edge (`yes` and both quotes found). A `yes`
+    with a missing quote counts as negative. Human `unsure` or empty labels are not scored.
+45. Stability repeats use `seed + repeat` and a `repeat` field in the request, so they get their own cache entries;
+    repeat 0 is the same call as the pipeline and shares its cache.
+46. Time estimate = mean seconds measured on the 30 pairs (and on the def-use calls for their A sections) × call
+    counts from the run's own files (G3 window pairs, sections, G4 candidates). Marked as an estimate in the report.
+47. `model_check/pairs.jsonl` is committed (ids and groups, no labels) so both machines use the same 30 pairs. *(70 pairs since #48.)*
+
+48. **Plan change (user, 2026-12-01): model check grows from 30 to 70 pairs.** The first sheet had 3 `yes` out of 30
+    (all G3 window pairs; G4 0/10, random 0/10), so precision and recall would rest on one or two pairs and the
+    "precision < 0.6" stop rule could flip on a single pair. Batch 2 adds 20 G3 window pairs and 20 G4 candidates
+    (no random: the pipeline never judges random pairs), seeded, never repeating a batch-1 pair, ids mc-31 onward,
+    in its own `model_check/batch2_sheet.csv`; batch-1 pairs and labels are unchanged. `model-check-extend` builds it.
+    Because groups are sampled at different rates, the report gives precision/recall per group as well as overall;
+    the overall row is not a corpus-wide rate. The stop rule is still read from the overall precision, as in the plan.
+
+49. **Change (user, 2026-12-02): the labelled sheets are committed** (`model_check/sheet.csv`,
+    `batch2_sheet.csv`, `sheet_meta.json`), replacing the "back up outside Git" part of decision 41, so the run
+    machine gets the gold labels with `git pull`. The labels and notes are the user's own judgements on public
+    Kubernetes docs (no personal data). Per-reviewer copies (`sheet_<name>.csv`), `results/` and `report.json` stay
+    local, so kappa appears only in a report written where those copies are (copy them to the run machine by
+    hand if two reviewers label). Git history is now the backup; never rewrite those files without a new commit.
+    `model-check-sheet` refuses to run once a later batch exists, since it would drop those pairs.
+
+## Code structure (2026-12-02)
+
+50. **Restructure (user-approved plan, no change to results).** The flat package became `core/` (pure logic),
+    `infra/` (files, Ollama, e5, Neo4j), `pipeline/` (one module per stage plus shared helpers) and `model_check/`;
+    imports point inwards and no stage imports another. Kept on purpose: CLI commands, flags and exit codes; every
+    output file name and schema; the LLM request and cache key (pinned in `tests/test_llm_client.py`; a replay of
+    G3 on `dev-pods-01` from a copy of the cache made 0 new calls and wrote byte-identical files); both prompt
+    files; both fingerprint functions (unifying them would invalidate G1/G2 skip checks). Behaviour changes, all
+    on error paths: HTTP 4xx from Ollama fails at once instead of after ~30 s of retries; a response without a
+    `message` raises instead of becoming an empty answer; a misspelled config or model-check variant key is an
+    error; Neo4j writes run as one managed transaction per batch. Details: `docs/audit_2026-12.md`.
+
+## Masked links in text (2026-12-02)
+
+51. **Masked links are removed from node text, not only from the edges (bug fix, changes results).** Up to `g1-v1`,
+    G1 dropped the masked REFERENCES edges (decision 8) but copied `units.text` unchanged, so the hidden link's URL
+    stayed in the text of its section and document: 9 of 9 masks in `dev-pods-01` and 150 of 150 in
+    `dev-concepts-01` were visible to G2 (embeddings), G3/G4 (LLM prompts) and G5 (Neo4j). kms-dataset's
+    `graph.apply_masks` states that experiments must build from the masked view. From `g1-v2`, G1 applies
+    `core/masking.py`, the same rule as kms-dataset's `_remove_link` (the link becomes its anchor text, in the source
+    unit and every ancestor), recomputes `content_hash` for changed text and keeps the dataset's `n_tokens` (counted
+    on the unmasked text; *since #86 G1 counts the masked text itself*). A new G1 check, `masked_links_in_text`, stops the run if a masked URL is still in a
+    node's text. Checked on the real data: 0 left in every config; the masked source-unit text equals
+    `link_masks.jsonl` `masked_text` for all 388 masks. Effect: every run made before this fix has to be redone from
+    G1 (177 node texts change on `concepts/`, 11 on `dev-pods-01`); G2 re-embeds, G3/G4 make new LLM calls only for
+    pairs that include a changed section (the cache key holds the filled prompt), and G5 reloads.
+
+## Redesign phase 1: ingest raw markdown (2026-12-02)
+
+52. **The markdown parser moved into this repository; dataset rules became data.** Plan: `docs/redesign_plan.md`
+    (user-approved: kms-dataset keeps raw markdown and evaluation data only; K8s as the T0 snapshot; ids must stay
+    those of v0.2). kmsdata's `parse.py`, `mdtext.py`, `links.py` and `graph.build_edges` were ported nearly
+    line by line into `core/markdown/` (dialect-free) and `core/dialects/hugo.py`; a plain `commonmark` dialect
+    (file-path links) is the default for folders without `dataset.yaml`. Every K8s constant (scope exclusions,
+    `content/en/`, `/docs/`, `kubernetes.io`, glossary folder, API-reference prefix, i18n file) is a field of
+    `dataset.yaml` (`core/dataset_spec.py`); the draft for K8s is `docs/datasets/k8s-t0.dataset.yaml`.
+    **Gate met:** `ingest` on `content/en/docs/` at `t0_sha` (736 files, exported with `git archive`) plus
+    `i18n/en.toml` gives `documents.jsonl` (419), `units.jsonl` (19,433) and `edges.jsonl` (21,321)
+    byte-identical to kms-dataset v0.2 (`depgraph parity-check`, exit 0). v0.2 quirks kept on purpose: no
+    redirects (v0.2 looked for `static/_redirects.base`, which does not exist at T0; the file there is
+    `static/_redirects`), i18n strings from T0, the URL index built from every markdown file under `docs/`
+    including out-of-scope ones. Dropped: the `static_generated` link class (it only split unresolved links into
+    two counters; edges are the same). New dependencies: `markdown-it-py` (was already locked at 4.3.0 through
+    another package, same as kms-dataset) and `tiktoken` 0.14.0 (`n_tokens`, `o200k_base`; *removed by #86*). G0/G1 still read
+    kms-dataset's processed files; switching them to the ingest output is phase 2. Two changes for datasets other
+    than K8s (found by running the CLI): a leading UTF-8 BOM is dropped when a file is read (it hid `---` front
+    matter, so the title was lost and the front matter became a section; K8s T0 has no BOM file, parity holds), and
+    setup problems (no `docs/`, invalid or unreadable `dataset.yaml`, no document in scope) stop with a one-line
+    `STOP:` message and exit code 2, before anything is written.
+
+53. **G0 ingests raw markdown; G1 reads only the run's corpus (redesign phase 2).** The run config names a dataset
+    folder (`dataset.root`: `docs/` + optional `dataset.yaml`) and an optional holdout file (`dataset.holdout`, the
+    RQ1 link masks); `scope.include` (globs relative to `docs/`) replaces `scope.doc_prefix`. G0 runs ingest into
+    `output/<run_id>/corpus/` and reports statistics from it; G1 reads that corpus and the holdout, never the dataset
+    folder, and stops if the corpus is missing or was built from another `dataset.root`. G1's resume fingerprint
+    hashes the corpus files and the holdout. Removed: `infra/dataset.py`, the `MANIFEST.json` checksum check (the
+    corpus manifest records the sha256 of every input file instead), `paths.dataset`. Until kms-dataset v0.3 holds
+    raw markdown (phase 3), the K8s T0 folder is built locally into `data/datasets/k8s-t0` (git-ignored; recipe in
+    `docs/datasets/k8s-t0.dataset.yaml`), and the holdout still comes from
+    `../kms-dataset/data/processed/k8s/link_masks.jsonl`. Gate: G1 `nodes.jsonl`, `edges_structural.jsonl` and
+    `edges_out_of_scope.jsonl` byte-identical to the pre-switch `g1-v2` run for `dev-pods-01` (6 documents, 69
+    sections) and `dev-concepts-01` (109 documents, 1,254 sections). G3 replay on `dev-pods-01`: the old and the
+    new code make the same requests (18 cache hits, then the same first uncached request), so phase 2 changes no LLM
+    call. The uncached calls come from decision 51 (masked links removed from 9 pods nodes' text), not from this
+    change; they need Ollama once.
+
+54. **The configs read kms-dataset v0.3; a real-page golden test replaces the v0.2 dependency (phase 4).**
+    kms-dataset v0.3 (phase 3) holds raw markdown in `datasets/k8s-t0/` (`docs/` = the 419 knowledge-base pages,
+    stored as their git blobs at T0, plus `dataset.yaml` and `_site/i18n/en.toml`) and evaluation data in `eval/`;
+    its code is at tag `v0.2` / branch `legacy/kmsdata`. Ingest of that folder equals the v0.2 corpus in every
+    field and id (419 documents, 19,433 units, 21,321 edges). Only the 419 pages are stored, not all 736 files of
+    `content/en/docs/`: the corpus is the same, and links to pages outside the knowledge base become unresolved
+    (698 instead of 151) instead of out-of-scope. All three configs now use `dataset.root:
+    ../kms-dataset/datasets/k8s-t0` and `dataset.holdout: ../kms-dataset/eval/k8s-t0/rq1/link_masks.jsonl`; the
+    local `data/datasets` copy and `docs/datasets/k8s-t0.dataset.yaml` are gone. `tests/test_golden_k8s.py`
+    ingests 13 real pages (13 shortcode kinds, tabs, mermaid, figure, glossary tooltips, an HTML link, one CRLF
+    page; 950 units, 976 edges) and compares with `tests/fixtures/golden/k8s/`, which was checked against v0.2
+    when written: documents and units equal v0.2's records for those pages, edges equal v0.2's edges with both
+    ends in the fixture. `parity-check` stays as a general tool. Fixture files keep their bytes (`-text`).
+    Gate, `dev-pods-01` g0→g5 from kms-dataset v0.3 (2026-12-02): G1 files byte-identical to the pre-switch
+    `g1-v2` run; G3 510 calls, all cached (0 new); G4 48 new calls (the first G4 since decision 51 changed 11
+    nodes' text), 191 candidates, 5 cross-document DEPENDS = 0.0725 per section, so the post-G4 checkpoint (0.1)
+    is still not met (exit 4, as before); G5 loaded 6 Document + 69 Section nodes, 69 CONTAINS, 22 REFERENCES,
+    258 RELATED, 37 DEPENDS, all checks passed.
+
+55. **kms-dataset: one folder per dataset (`kubernetes/`), version label v0.1, no new tag.** Phase 3 split the data
+    by kind (`datasets/k8s-t0/` for markdown, `eval/k8s-t0/` and `eval/external/` for evaluation data), which
+    spread one source over two trees. The researcher asked for one clearly named folder per dataset, so a new
+    dataset is just a new folder: `kubernetes/` holds `dataset.yaml` (name `kubernetes`, `id_prefix` unchanged, so
+    ids are unchanged), `docs/` (419 raw pages), `_site/` and `eval/`; `wikicontradict/eval/` and
+    `text2kgbench/eval/` hold the external sets. Ingest reads only `docs/` and `_site/`, so `eval/` inside the
+    dataset folder never reaches the graph. Paths in `incoming_documents` were rewritten to `kubernetes/docs/`
+    (3,802 in 890 files; the set of referenced paths that do not exist, i.e. new-document targets, is unchanged).
+    Raw `*/docs/**` and `*/_site/**` keep their source bytes (`-text`). The layout is labelled v0.1 (in
+    preparation); no `v0.3` tag was made and the existing `v0.1`/`v0.2` tags are untouched; the kms-dataset work
+    branch is `redesign/raw-markdown`. The five `annotation/*/review.html` forms (JavaScript the reviewers used to
+    enter labels) stay as part of the annotation record. Configs: `dataset.root: ../kms-dataset/kubernetes`,
+    `dataset.holdout: ../kms-dataset/kubernetes/eval/rq1/link_masks.jsonl`; existing corpora must be rebuilt
+    once with g0 (the corpus records the dataset folder it was built from).
+
+56. **Test runs use their own dataset folder, `kubernetes_test/`.** At the researcher's request, kms-dataset has a
+    second folder with only the 6 pages of `concepts/workloads/pods/`, copied byte for byte at the same paths (same
+    ids), with the same `dataset.yaml` except `name`. `config/dev.yaml` (`dev-pods-01`) now reads it with
+    `scope.include: ["**"]`; the holdout stays `kubernetes/eval/rq1/link_masks.jsonl` (only the masks whose source is
+    in these pages apply: 9). Checked: G1 `nodes.jsonl` and `edges_structural.jsonl` are byte-identical to the run on
+    the full `kubernetes/` folder. `edges_out_of_scope.jsonl` drops from 34 to 0: links to pages outside the test
+    folder are now unresolved at ingest (95 unresolved links) instead of out of scope; that file is not loaded into
+    Neo4j. G0 is much faster (6 pages instead of 419). `dev_concepts.yaml` and `run.yaml` still read `kubernetes/`.
+
+57. **LLM endpoint from `.env`; a second wire format for OpenAI-compatible servers.** The service runs on the Mac
+    and the LLM may sit on another machine reached over VPN, served by an OpenAI-compatible server. `LLM_API`,
+    `LLM_BASE_URL`, `LLM_MODEL` (repo `.env` first, then the shell, as for the Neo4j keys) replace `llm.api`,
+    `llm.base_url`, `llm.model` in `load_config`, so every caller (G3, G4, model check, G0/`check-llm`) reads one
+    setting; the names used are recorded as `env_overrides` (never the values). `llm.api: openai` posts to
+    `<base_url>/chat/completions` (base_url ends in `/v1`) with `temperature`, `top_p`, `top_k`, `seed`,
+    `max_tokens` and `chat_template_kwargs.enable_thinking`; `num_ctx` cannot be sent, so the server's context
+    length must be set to at least `llm.num_ctx` (decision 19 still holds for Ollama, which stays on its native
+    API). The cache key gets `api` only for non-Ollama servers, so existing Ollama caches stay valid, and never
+    the URL, so moving a server keeps the cache. Connect timeout (`connect_timeout_s`, 10 s) is separate from the
+    generation timeout (`timeout_s`), and `max_attempts`/`retry_backoff_s` moved from code constants into the
+    config; an unreachable server ends a stage with exit 2 and a message naming the URL, the VPN and
+    `LLM_BASE_URL`. No API key: the server needs none (researcher, 2026-12-02). Superseded on the key by 58.
+
+58. **LLM API key from `.env`, sent in a configurable header.** The OpenAI-compatible endpoint now needs a key in
+    header `x-bf-vk` (researcher, 2026-12-03). `LLM_API_KEY` (repo `.env` first, then the shell) is read by
+    `llm_api_key()` when an HTTP client is built and never enters `Config`, so `runs/<run_id>/config.json`,
+    `env_overrides` and `check-llm` output never hold it (`check-llm` reports only `auth`: the header name).
+    The header name is `llm.api_key_header` (yaml; `x-bf-vk` in all three configs, default `Authorization`, which
+    sends `Bearer <key>`), overridable per machine with `LLM_API_KEY_HEADER`. No key set → no header sent, so local
+    Ollama is unchanged. The key is not in the cache key: it does not change answers. A 401/403 from the models
+    list names `LLM_API_KEY` in the error.
+
+59. **OpenAI-compatible servers only; Ollama's native API removed** (user decision, 2026-12-06). From now on every
+    LLM call goes to a local or VPN OpenAI-compatible server (vLLM, llama.cpp server, LM Studio) at `LLM_BASE_URL`,
+    so the second wire format is gone. This supersedes 19 (native `/api/chat`), 20 (Ollama's `think` switch) and
+    31 (`keep_alive: 0` unload before e5), and amends 57. It removes `llm.api`, `LLM_API` and `llm.num_ctx` (and
+    `num_ctx` in the model-check variants). A yaml that still has them fails validation. A leftover `LLM_API` in
+    `.env` is ignored. The configs default to `base_url: http://localhost:8000/v1`. It also removes `/api/tags`,
+    `/api/generate`, `LLMClient.unload()` and `model_digest()`. Thinking is still switched with
+    `chat_template_kwargs.enable_thinking` (+ `reasoning_effort`).
+    Cache: the key keeps `api: "openai"` but no longer has `num_ctx`, so every earlier entry misses once. This
+    applies to Ollama entries and to OpenAI entries made under 57 (the dev machine had no `cache/`). Memory: nothing
+    asks the server to unload before G4 embeds terms with e5. If the LLM server shares the GPU with e5, stop it
+    for that step or set `embedding.device: cpu`. The context length is a server setting: set it to at least 8192
+    (the longest G3 pair is about 4.4k tokens). The model names in `config/*.yaml` and the variants are still Ollama-style
+    tags. Before running, replace them with the names the server lists under `GET <base_url>/models`.
+
+60. **Stop rule on short steps, whole JSON summary, exit code 2 for missing inputs** (user decision, 2026-12-06,
+    items D1-D3 of the architecture refactor). (1) The first-calls stop rule (#24, #32) was checked only at call
+    `depends.stop_check_calls` (100), so a step with fewer calls (G4 def-use on a small subset, few G4 candidates,
+    a small G3) was never checked. It is now checked after `min(calls in the step, stop_check_calls)` calls;
+    `after_calls` / `checked_after` in the stats record that number. Runs with at least 100 calls in every step are
+    unchanged. (2) The CLI printed the stage summary cut at 6,000 characters (parity-check at 20,000), which left
+    invalid JSON on stdout; both are printed whole. (3) A plain `DepgraphError` (no config given, an earlier stage
+    has not run, unknown model-check variant, labelling-sheet guards, an invalid RELATED load criterion) exits with 2
+    instead of 1, like the other setup problems. G1's graph checks failing is a failed check and exits with 3, like
+    G5's checks. Nothing exits with 1 any more except an uncaught bug (traceback).
+
+61. **One file per stage; parity-check and the model check code removed** (user decision, 2026-12-06). The code had
+    44 files in core/ infra/ pipeline/ model_check/ for six stages, so reading one stage meant opening up to nine
+    files. Now `src/depgraph/` has one module per stage (g0_corpus ... g5_neo4j) holding its own helpers (link
+    masking in G1, term matching in G4), a few shared modules (files, common, schemas, llm, depends, embedding,
+    related, neo4j_store, envcheck) and `ingest/` for G0's markdown parsing: 26 files. Code was moved, not changed:
+    g0-g4 outputs are byte-identical and the LLM cache keys are unchanged. `parity-check` (the v0.2 migration gate)
+    is gone; the golden test compares the corpus files directly. The model check code (sheet, variant runner,
+    report; decisions 38-50) is gone; its gold labels and report stay in `model_check/` as records. A run config
+    that still has a `model_check:` section or `paths.model_check` no longer loads (exit 2, "Extra inputs are not
+    permitted"): delete those two keys from machine-local copies.
+
+62. **Stages on top, `core/` and `shared/` below; run file names in one place** (user decision, 2026-12-07). Opening
+    `src/depgraph/` now shows only `cli.py` and the six stage files. `core/` holds the foundation every module
+    builds on (`config.py`, `errors.py` and the new `layout.py`); `shared/` holds what the stages share (files,
+    schemas, common, llm, depends, embedding, related, neo4j_store, envcheck, ingest/). One stage is still one file
+    (decision 61). Alongside the move: (1) `layout.py`'s `RunLayout` (`cfg.layout`) names every file of a run under
+    `output/<run_id>/`, so the 30-odd file-name strings that tied the stages together are gone; G5 reads its edge
+    files from it (`edge_files()`). (2) `files.py` no longer imports the run config: the run record (`record_stage`,
+    `git_info`) moved to `shared/common.py`, so `schemas.py` and the markdown parser no longer pull in the config.
+    (3) The stop rule (`stop_check_at`, `stop_rule_hit`) moved from `common.py` to `depends.py`, and G4's def-use
+    step uses it and `usage_stats()` instead of its own copies. The rule compares the rate rounded to 4 decimals,
+    as G3 and the G4 counterfactual step already did; with `stop_max_rate` 0.10 and at most 100 checked calls it
+    decides exactly as before. `tests/test_architecture.py` checks the layout, the import rules and that no stage
+    spells a run file name. Code was moved, not changed: a G0-G4 replay on `dev-pods-01` (real ingest and e5, a
+    deterministic fake LLM server, two stop limits so the stop paths run too) gives the same 31 files before and
+    after, apart from timings and timestamps; output file names, stats keys and LLM cache keys are unchanged.
+    Python code importing the old paths (`depgraph.config`, `depgraph.llm`, ...) must use `depgraph.core.*` /
+    `depgraph.shared.*`.
+
+63. **Your own markdown in `data/`; clearer ingest errors** (user decision, 2026-12-07). The user wants to build
+    graphs from markdown kept in this repository instead of the kms-dataset clone. `data/` at the repo root is an
+    ordinary dataset folder (`data/docs/**/*.md`, optional `data/dataset.yaml`; the user chose this over `.md`
+    files directly in `data/`, so the parser and the dataset contract are unchanged) and `config/data.yaml`
+    (`run_id: data-01`, no holdout, `scope.include: ["**"]`, other values as `dev.yaml`) reads it. Everything in
+    `data/` except `data/README.md` is git-ignored (user decision: the content may be private). The K8s configs are
+    unchanged. Ingest errors are now clearer: a missing dataset folder says "folder does not exist" (it used to
+    say "no docs/ folder"), a `docs/` without `.md` files says "no .md files under ..." (it used to say "no documents
+    in scope"), and a file that cannot be read stops with "cannot read <file>" and exit 2 (it used to give a traceback).
+
+64. **Graph viewer: separate read-only package `depgraph_viz` + React frontend in `web/`** (user decision,
+    2026-12-07). The user wants to explore G5's graphs in a web app (zoom/pan/drag, colours per label and type,
+    properties on click, search, filter, expand). Stack chosen by the user: FastAPI + React/TypeScript (Vite,
+    Cytoscape.js with fcose, TanStack Query). The backend lives in `src/depgraph_viz/`, not in `depgraph`, because
+    `depgraph` holds only the CLI, the stages, `core/` and `shared/` (#61, #62); it reuses `load_credentials` and
+    `EDGE_TYPES` from `shared/neo4j_store.py`, and nothing in `depgraph` imports it. It only reads: fixed,
+    parameterised Cypher scoped by `$run_id` (a test fails on any write clause), relationship types and labels
+    checked against the schema before use, capped limits, READ routing. There is no free-form Cypher endpoint
+    (Neo4j Browser exists for that). Credentials stay on the server (`.env`). Default bind 127.0.0.1:8765 (8000 is
+    the LLM server's port in `config/*.yaml`). Large runs open as their Document nodes when a run has more than
+    300 nodes. FastAPI/uvicorn are the optional extra `viz`. npm 10 cannot resolve vitest 4's optional peers, so
+    `web/.npmrc` sets `legacy-peer-deps`. Guide: `viz/README.md`.
+
+65. **Graph viewer on Vercel: root `index.py`, slim `requirements.txt`, `vercel.json`** (requirements.txt replaced by #66) (user decision, 2026-12-07).
+    The user wants the viewer deployable on Vercel. Vercel's Python runtime finds a top-level `app` in a root-level
+    `index.py`, which puts `src/` on `sys.path` and calls `create_app()`; nothing in `depgraph_viz` changed except a
+    comment. `requirements.txt` pins only what the viewer imports (fastapi, neo4j, pydantic, python-dotenv, 17 MB
+    installed) so the deployment does not carry the pipeline's transformers / numpy stack; the pins follow
+    `uv.lock`. The frontend is built into `public/` (`npm run build:vercel`), which Vercel serves from its CDN, and
+    `vercel.json` repeats the app's CSP and security headers for those files (a test keeps the CSP equal and the
+    pins equal to `uv.lock`). Credentials are Vercel environment variables: `load_credentials` already falls back
+    to `os.environ` when there is no `.env`. Vercel deployments are public by default, so the viewer README requires
+    Deployment Protection and a read-only Neo4j user before deploying. Not verified on Vercel itself: which file
+    Vercel installs when both `pyproject.toml` and `requirements.txt` exist (its docs do not say); the first build
+    log must show `requirements.txt`. Guide: `viz/README.md`, "Deploy on Vercel".
+66. **FastAPI is a base dependency; `requirements.txt` removed** (user decision, 2026-12-07). The first Vercel
+    deploy showed `Installing required dependencies from uv.lock`: with `pyproject.toml` present Vercel ignores
+    `requirements.txt` and installs the base dependencies only, without extras. FastAPI was in the `viz` extra, so
+    the function failed to import (500 `FUNCTION_INVOCATION_FAILED` on every path) and Vercel's FastAPI static-file
+    collection, which imports the app, failed too, so `public/` was not served. FastAPI moves to the base
+    dependencies (a few MB for every install); uvicorn, only needed to serve locally, stays in `viz`. The Vercel
+    bundle now also carries the pipeline's base packages (transformers, numpy; no torch). A test keeps FastAPI in
+    the base dependencies.
+67. **Vercel: the frontend is the app's StaticFiles mount (`web/dist`), not `public/`** (user decision, 2026-12-07).
+    With FastAPI installed the second deploy served the API (`/api/health` ok, Neo4j reachable) but `/` and
+    `/assets/*` were FastAPI 404s: the `public/` folder written by the build was not served. Vercel's FastAPI preset
+    promotes the files of the app's own `StaticFiles` mounts to its CDN, so the build now runs the normal
+    `npm run build` into `web/dist`, which `create_app` already mounts at `/`; the `build:vercel` script is gone.
+    `web/dist` stays in the function bundle (only `web/node_modules` and `web/src` are excluded), so the app can serve
+    the files itself if the CDN does not.
+
+68. **A third node type, `Passage`** (user decision, 2026-12-08; plan: `docs/passage_plan.md`). 12 of the 69 dev
+    sections exceed e5's 512 tokens and lose their tail in G2. Each section's own blocks are packed into passages
+    (`:DGNode:Passage`, id `<section_id>#psg<k>`) in a separate class `Passage` (schemas.py), written by G1 to
+    `passages.jsonl`. `nodes.jsonl`, `edges_structural.jsonl`, the section embeddings, `RELATED`, G3 and G4 are
+    unchanged, so G2-G4 resume from their caches. The id depends on order: compare passages by `content_hash`.
+69. **Section -> Passage uses the existing `CONTAINS`, with `method: passage-v1`** (user decision, 2026-12-08).
+    No `HAS_PASSAGE`. Rule everywhere: a query or check that follows `CONTAINS` names the target label; graph
+    quality metrics (RQ4) and the updated-vs-rebuilt comparison (RQ3) leave out edges whose target is a Passage,
+    which are deterministic and would inflate the scores. These edges live in `edges_passage.jsonl`, not in
+    `edges_structural.jsonl`, and G1 stats count them apart (`passage.edges`).
+70. **`NEXT_PASSAGE` orders passages within one section only** (user decision, 2026-12-08). Appended to `EdgeType`
+    (so to `EDGE_TYPES`); `DEPENDS`, `REFERENCES` and `RELATED` stay at the Section level (decision of 1 Dec).
+    G5 loads `passages.jsonl` as `:DGNode:Passage` and reads `CONTAINS` from both `edges_structural.jsonl` and
+    `edges_passage.jsonl`; it reads `CONTAINS` back by target label and adds two checks
+    (`passages_without_one_section_parent`, `next_passage_across_sections`). A run without `passages.jsonl` loads
+    as before. dev-pods-01 in Aura: 132 Passage, CONTAINS 69 to Section + 132 to Passage, NEXT_PASSAGE 65.
+71. **Chunker `passage-v1` and its defaults** (user decision, 2026-12-08; target 256 chosen by the researcher, 40
+    proposed, neither measured yet). No LLM, no overlap, never across a section. A paragraph ending in ":" stays
+    with the next block; a group over `max_tokens` (default `embedding.max_tokens`) is split back into blocks and a
+    block still over it by kind (list items, table rows, code lines, sentences), then words, then characters; groups
+    are packed greedily to `target_tokens`; a last passage under `min_tokens` joins the previous one if it fits.
+    The budget is e5 tokens on `heading path + blank line + text` (`heading_prefix`); `text` holds no heading.
+    Table pieces do not repeat the header (no repeated text). G1 checks: one Section parent per passage, one
+    `NEXT_PASSAGE` chain per section, every block in exactly one passage unless split, the passages cover the
+    section's own text (whitespace removed), none over `max_tokens`, no masked link left. G1 is now `g1-v3`.
+    dev-pods-01: 132 passages (median 1 per section, max 8), e5 tokens median 186, max 508; 2 blocks split.
+72. **Graph viewer: Passages hidden by default and loaded on demand** (researcher, 2026-12-08: hide by default).
+    `/api/graph` without `labels` returns Document and Section only, so a run's overview and its 300-node cap are
+    as before; search leaves Passages out (a passage's text is part of its section's, so the section is found);
+    the frontend starts with the Passage label off and sends the visible labels when expanding a node (as it already
+    did for relationship types), so Passages are fetched only once the label is on. Passage titles are
+    `psg<k> · <heading>`. Every node is a circle, sized Document 44 px > Section 20 px > Passage 10 px (user, 2026-12-08); Passages are pink, `NEXT_PASSAGE` a dotted line. The node detail's degree
+    still counts CONTAINS to Passages together with CONTAINS to subsections.
+73. **Document nodes store no text** (user decision, 2026-12-08). A Document's `text` was the whole page, the same
+    words a third time beside its Sections and Passages, and nothing read it: G2 embeds Sections only, `page_title`
+    uses `heading_path`, the LLM prompts hold Section text. `Node.text` is now `None` for a Document (schema-checked)
+    and absent in Neo4j; its `content_hash` (of the masked page) and `n_tokens` stay, so a changed page is still
+    detected. G2's fingerprint covers Sections only, so G2-G4 resume without re-embedding or new LLM calls.
+    G1 is `g1-v4`. dev-pods-01: nodes.jsonl 207 KB -> 123 KB; only the 6 Document rows changed. In the viewer a
+    Document has no text preview and is found by heading or id only.
+74. **Passage masking and coverage fixed on the full `concepts/` scope** (found by /verify, 2026-12-08). Three
+    cases that dev-pods-01 did not have. (a) `masked_texts` removes every copy of a masked URL from the source's
+    ancestors, so a sibling block that links the same URL lost the link in its Section's text but kept it in its
+    passage (4 masks): passages now remove the masked hrefs from every block of the source's ancestor sections,
+    and the leak check scans all passages of those sections. (b) A block-less `_intro` of an `_index.md` page gets
+    the page title as text from ingest (11 sections): a section with no blocks must have no passages, and there
+    is no body to cover. (c) An HTML comment right above a heading (`<!-- overview -->`) makes ingest repeat the
+    heading as a paragraph block (1 section): coverage also accepts the passages equal to the whole Section text.
+    Ingest is unchanged (it must match v0.2). G1 is `g1-v5`. concepts (dev_concepts.yaml scope): 2,006 passages,
+    802 NEXT_PASSAGE, 37 blocks split, e5 tokens median 176 / max 508, 50 sections without a passage; all checks 0.
+75. **Code-review fixes to the Passage layer; chunker `passage-v2`** (/code-review, 2026-12-08; user: fix all).
+    (a) Masked links: a dataset REFERENCES link with the same `raw_link` as a mask, from a block of one of the
+    mask source's ancestor sections (or from such a section), is dropped like the masked link
+    (`references_masked_sibling_removed`); its Section text has already lost the link (#74), and keeping it put
+    the held-out (source section, target section) pair back into the graph. Links from other sections stay.
+    (b) `passage-v2`: pieces of one split block packed into one passage are joined with the separator they were
+    cut on (a line for list items, table rows and code lines), not a blank line, so a table stays one table;
+    `min_tokens` counts the tail's own text (the model's prefix and special tokens left out, as the heading path
+    already was). (c) Coverage accepts passages holding the heading line only when the section's first block is
+    that heading line (#74 c), not for every section. (d) Viewer: expand waits for the run's schema and counts
+    new nodes against the graph including overlapping expands. G1 is `g1-v6`. dev-pods-01 unchanged (22
+    REFERENCES, 132 passages). concepts: REFERENCES 528 -> 526 (6 sibling links), passages 2,006 -> 1,997, 793
+    NEXT_PASSAGE, e5 tokens median 176 / max 508; all checks 0. Aura still holds dev-pods-01 as `passage-v1`.
+76. **G5 over the HTTP Query API when Bolt is blocked** (user, 2026-12-08). A TLS-inspecting proxy (Zscaler) on
+    the corporate network lets HTTPS on 443 through but closes Bolt on 7687 during its handshake ("closed with
+    incomplete handshake response" for both `neo4j+s` and `bolt+s`), while TLS itself verifies. `NEO4J_URI=https://
+    <host>` (optionally `/db/<database>`, default `neo4j`) now makes G5 and G0's Neo4j check send the same Cypher to
+    Aura's Query API (`POST /db/<database>/query/v2`, Basic auth) through `shared/neo4j_http.py`; any other scheme
+    keeps the official driver. Each query is one request in its own implicit transaction, and every G5 write is one
+    query per batch, so a batch still commits or fails whole (#2). A request that never reached the server, or a
+    `Neo.TransientError`, is tried up to 3 times; one that may have reached it (read timeout, dropped connection) is
+    not, so a batch cannot load twice. 401 / 403 map to the driver's AuthError and an unreachable host to
+    ServiceUnavailable, so G5's messages are unchanged. TLS uses `ssl.create_default_context()`, which reads
+    `SSL_CERT_FILE` like the driver. The graph viewer (`depgraph_viz`) still uses Bolt.
+
+## Document upload (2026-12-09)
+
+Plan: `docs/upload_plan.md`. The researcher agreed the table in its section 1 and chose the first option of each
+open question in its section 8 (2026-12-09).
+
+77. **Document versions live in the graph as metadata** (researcher, 2026-12-09; plan 8.1 option a). A fourth node
+    type, `Version` (`:DGNode:Version`, id `<doc_id>@v<4 digits>`), one per stored version of a document, in a class
+    of its own (schemas.py) like `Passage`. `HAS_VERSION` (Document -> every Version) and `SUPERSEDES` (newer ->
+    previous) are appended to `EdgeType`, with `method: version-v1` and no `attrs`. Sections and Passages belong to
+    the current version only; older text is read from `data/_kb/history/` (`history_path`). The source of truth is
+    `data/_kb/versions.jsonl` (`dataset.versions`), written by `depgraph-upload`; G1 turns it into
+    `versions.jsonl` and `edges_version.jsonl` under the run, so `nodes.jsonl` and the G2-G4 fingerprints do not
+    change. Rule (after #69): graph-quality metrics (RQ4) and the updated-vs-rebuilt comparison (RQ3) leave out
+    `HAS_VERSION` and `SUPERSEDES`, which are deterministic.
+78. **The uploader always states the document type; the system's guess is kept apart** (researcher, 2026-12-09).
+    Every file needs `upload_as` (`new_knowledge` or `existing_knowledge_update`; `initial` for the versions made by
+    `depgraph-upload init`); `detected_as` is what the path and sha256 suggest. Neither is used to classify the
+    change as addition, replacement or conflict (later research work).
+79. **Upload in two rounds; DEPENDS of changed sections leave the graph until the DEPENDS round** (researcher,
+    2026-12-09; plan 8.2 option a). The upload round runs G0, G1, G2, G5 without the LLM; then every DEPENDS edge
+    with an endpoint among the added, changed or removed sections is dropped from the DEPENDS files, the sections
+    go to `pending_sections` and the knowledge base is `depends_pending`. A DEPENDS round (G3, G4, G5 on the whole
+    corpus, LLM server on) covers every pending upload; the LLM cache answers unchanged pairs.
+80. **G4 exit code 4 stops a DEPENDS round for a person to decide** (researcher, 2026-12-09). The job waits in
+    `needs_decision`; G5 runs only after "load", "rollback" restores the files. On the six-page dev corpus G4 is
+    below the 0.1 checkpoint, so this is expected on most rounds there.
+81. **Limits and the `depgraph_upload` package** (researcher, 2026-12-09; limits chosen by the designer). 5 MB per
+    file, 50 files and 50 MB per job, all in the new `upload` config section (off unless `upload.enabled`, on only in
+    `config/data.yaml`, so `kms-dataset` is never written). The code is a separate package beside `depgraph_viz`
+    that imports only `depgraph.core` and `depgraph.shared` and runs stages as subprocesses of the `depgraph` CLI.
+    Its state lives in `data/_kb/` (lock, versions, jobs, history), which G0 never reads.
+82. **The 445-event evaluation runs the DEPENDS round after every document only in the phase-8 experiment**
+    (researcher, 2026-12-09; plan 8.3 option a), which compares memoized rebuild with local update.
+83. **Design of the phase-8 experiment** (researcher, 2026-12-09; `upload_experiment_plan.md` section 9, option a or
+    b as recommended on each). Events run independently from T0 with a rollback after each, plus one cumulative
+    sequence of events whose destinations do not repeat. The local-update code (mode B) lives in
+    `experiments/upload_modes/`, outside `src/`, because it calls G2 / G4 internals that `depgraph_upload` may not
+    import. The cost of a full rebuild without cache (mode C) is estimated from the base build's stats, not run.
+    The base is `concepts/**` as in `run-concepts-01`: 28 dev events (20 new, 8 updates). Which machine runs it is
+    decided before the run.
+
+## Impact finding (2026-12-11)
+
+Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
+
+84. **How impact finding is measured** (designer, 2026-12-11; to be confirmed by the researcher, plan section 6).
+    Task: an incoming document and the knowledge base before the upload -> sections of OTHER documents, ranked.
+    Labels: `must_flag_units` lifted to their sections; sections of the destination page are never candidates;
+    events without labels (32 additive, 5 git on dev) are counted, not scored. The whole knowledge base (419 pages,
+    4,158 sections), not `concepts/`, because most labels of `concepts/` events lie outside it. Scores per event:
+    recall@k, precision@k, doc_recall@k (k = 5, 10, 20, 50), reciprocal rank; means over events with a 95 %
+    bootstrap interval (seed 13), split into all, human-checked and event type. Only `dev` chooses methods and
+    settings; `test` is not run until the researcher says so. Base run `exp-impact-01`
+    (`config/exp_impact.yaml`): scope `**`, no holdout, passages off (4 sections of `tasks/` fail G1's passage
+    coverage check on Hugo shortcodes; passages are not used here, and the fix is a stage change left for later).
+    Methods: BM25; e5 with G2's section vectors and the query cut into heading / 512-token pieces (best piece);
+    RRF of the two (k = 60); graph expansion from a base method's top n over REFERENCES (walked backwards), RELATED
+    (`top_k:5`, both ways) and DEPENDS (backwards, once G3 / G4 exist), base scores min-max normalised over the
+    candidates so `decay` means the same for every base.
+    First dev result (2026-12-11, `impact_eval_plan.md` section 8): RRF / diff recall@10 0.641 is the strongest
+    baseline; no graph variant on the pre-upload graph beats it (best equal; high decay with RELATED hurts).
+    Seeding also from the destination page (researcher's choice, 2026-12-11; method `dest`, plan section 9) and a
+    `sum` combination next to the plan's `max`: best dev recall@10 0.667 (rrf + RELATED, 5 seeds, 2 hops, sum),
+    +0.026 paired over rrf; chosen from 288 settings on dev, so to be confirmed on test with the settings fixed first.
+    Test run (researcher's go-ahead, 2026-12-11; settings fixed in plan section 10 before the run, run once): rrf /
+    diff recall@10 0.739; the fixed graph method 0.744, paired +0.005 (-0.013..+0.024), not a difference. The dev gain
+    did not replicate; on this data the pre-upload graph does not beat RRF(BM25, e5). `test` is not used to tune.
+
+## Embedding model (2026-12-14)
+
+85. **Qwen/Qwen3-Embedding-8B replaces intfloat/multilingual-e5-large** (user, 2026-12-14). Pinned to HF commit
+    `1d8ad4c`. Run in-process with sentence-transformers as before (last-token pooling from the model's own
+    config), 4096-dim vectors, `max_tokens` kept at 512 so G1 passages stay comparable (the model takes 32k).
+    Prefix: the model is instruction-aware; G2 (section to section) and G4 (term to term) are symmetric, so one
+    instruction goes on both sides: `Instruct: Given a documentation passage, retrieve passages about the same
+    topic\nQuery: `. Development and running are separate machines, and the 8B model does not fit the dev GPU
+    (6 GB), so nothing assumes the machine: `embedding.device` defaults to auto (`null`), `embedding.dtype` is new
+    (configs: `bfloat16`, ~16 GB of weights), and `EMBEDDING_DEVICE` / `EMBEDDING_DTYPE` / `EMBEDDING_BATCH_SIZE`
+    override them like `LLM_*` (README, Run machine requirements). dtype joins the embedding cache key; model and
+    revision were already in the cache key and the G1 / G2 fingerprints, so old e5 vectors are never reused.
+    The RELATED edge `method` is now `embedding_cosine_topk`; the impact method `e5` is now `embed` (old result
+    folders keep the old name). `sentencepiece` (e5's XLM-R tokenizer) is dropped; `transformers>=4.56`.
+    Open: `related.thresholds` and `depends.term_match_min_cosine` were calibrated on e5 cosines (0.72-1.0); they
+    are kept until G2's histogram on the run machine gives Qwen3 values. Impact numbers in #84 are e5 numbers.
+
+## Token counting (2026-12-14)
+
+86. **One tokenizer: the embedding model's; tiktoken removed** (user, 2026-12-14, "Option B"). Before, `n_tokens`
+    was tiktoken `o200k_base` on the unmasked text (ingest, copied by G1), while truncation and passage budgets used
+    the embedding tokenizer, and G0 compared the tiktoken count with `embedding.max_tokens`. Now:
+    - Ingest writes no token counts (`ingest-v2`): it stays tokenizer-free, so `depgraph ingest` and the upload
+      preview need no model. kms-dataset parity (decisions 52, 54) is now "every field except `n_tokens`"; the
+      golden fixtures were regenerated and checked equal apart from that key. `dataset.yaml: tokenizer` is accepted
+      and ignored (kms-dataset still sets it).
+    - G1 (`g1-v8`) counts the masked text it stores with the embedding tokenizer (tokenizer files only, the cached
+      `embedding._tokenizer`): `n_tokens` = the text alone, no special tokens (Document, Section, Passage);
+      `n_tokens_embed` = what the model is given, `embedding.prefix` + text (+ heading path for passages) + special
+      tokens (Section, Passage; None for Document). `truncated_for_embedding` = `n_tokens_embed > max_tokens`.
+    - G0 reports one `tokens` block from the embedding tokenizer, before masking (a stage may not import G1's
+      masking); only `n_tokens_embed` is compared with `max_tokens`. Without the tokenizer (`--no-env`) it reports
+      `tokens: null`. `n_under_20` (decision 39) now counts Qwen tokens.
+    - Truncation is reported, never silent: G1 counts the flagged sections, G2 (`g2-v3`) lists
+      them (`truncated_sections`, with `n_tokens_embed`) and logs a warning. `max_tokens` (512) and section-level embedding are unchanged.
+    - Splitting (`passage-v3`): structure first (lead-in groups, list items, table / code lines, sentences incl.
+      `。！？`), then whitespace, then token windows at the tokenizer's token starts that keep graphemes whole
+      (combining marks, ZWJ sequences, skin tones, Thai SARA AM and leading vowels), longest window that fits by
+      binary search. Character splitting is gone, and every cut keeps the original characters (whitespace was
+      replaced by one space before). The impact experiment's query splitter falls back to the same token windows,
+      so no query piece is truncated. No Thai word segmenter (PyThaiNLP): token boundaries were enough.
+    - A literal special-token string in content (`<|endoftext|>`) counts as that special token, which is what the
+      model sees. LLM token usage stays as the server reports it; there is no LLM tokenizer.
+    - `n_tokens` in runs built before `g1-v8` (and in Neo4j loads of those runs) is tiktoken `o200k_base`; it is not
+      comparable with the embedding-tokenizer counts of later runs.
+87. **`embedding.max_tokens` 512 -> 4096: sections are embedded whole** (user, 2026-12-14). Measured with the
+    embedding tokenizer (`n_tokens_embed`, prefix and special tokens included) on the K8s knowledge base (4,158
+    sections): p50 149, p90 510, p99 1,447, p99.5 2,025, max 8,959; over 512: 411 sections (10 %), over 2,048: 20,
+    over 4,096: 3, over 8,192: 1. `data/` (69 pods sections): max 1,115. 4096 is the smallest power of two that leaves
+    only a handful truncated (still listed in G2's `truncated_sections`); the model takes 32k, the model card's
+    examples use 8192. sentence-transformers sorts texts by length, so only the long sections' batches cost more;
+    `EMBEDDING_BATCH_SIZE` is the lever on out-of-memory. Changed in `run`, `data`, `dev*` configs only:
+    `exp_impact.yaml` and `exp_upload_modes.yaml` keep 512 so their recorded results (#84) can be rerun as they were.
+    `passage.max_tokens: 512` is now set explicitly, because the passage cap falls back to `embedding.max_tokens`:
+    passages stay as before. Model settings are in the G1 / G2 fingerprints, the embedding cache key and G4's
+    `load_section_embeddings` check, so G1, G2, G4 and G5 rebuild and no 512-token vector is reused. Open, as in
+    #85: `related.thresholds` and `depends.term_match_min_cosine` were calibrated on e5 cosines and should be
+    rechecked on the first full G2 run. Also: a tokenizer that cannot load (offline, no cache) now stops with a
+    `STOP:` setup error (exit 2) instead of a traceback.
+
+## Graph review (2026-12-14)
+
+88. **Fewer useless candidates for G2 / G3 / G4** (user-approved review plan, 2026-12-14; goal: the graph must beat
+    RRF on the impact task, #84). Found in `data-01` in Neo4j: the heading-only section `#prerequisites` (3 tokens)
+    had 5 RELATED edges at cosine 0.37-0.40 to unrelated pages; 6 of 20 DEPENDS ran from a section to its own
+    parent, which CONTAINS already states; 83 % of RELATED were within one document, while the impact task never
+    scores sections of the destination page; and 93 of 207 G4 candidates matched on "pod" (#observations).
+    - G3: `window_pairs` no longer pairs a section with its own ancestor, nor a section under `depends.min_tokens`.
+      Window distance is unchanged. Stats: `min_tokens`, `directed_pairs_skipped_nested_or_short`. G0's
+      `g3_directed_llm_calls` is now an upper bound (G0 has no token counts). dev-pods-01: 510 -> 422 calls.
+    - G2: sections under `related.min_tokens` get no RELATED edge and take no neighbour slot; every section is still
+      embedded (G4 and the impact experiment read the vectors). Edges also carry `cross_rank_source` /
+      `cross_rank_target` (rank among sections of other documents), and pairs within the cross top-k are kept, so
+      the new rule `cross_top_k:k` can be chosen as `load_criterion`. It is not chosen yet: compare it with
+      `top_k:5` on the impact dev split first. Edges written before this decision have no cross ranks and never pass
+      `cross_top_k`. G5 and the upload experiment now pass the edge `attrs` straight to the rule.
+      dev-pods-01 with the old e5 vectors: `top_k:5` 258 -> 245 edges, min cosine 0.82 -> 0.87; `cross_top_k:5` 275
+      edges, all cross-document (`top_k:5`: 80).
+    - G4: per user section the definers are ranked by term score x term IDF, IDF = ln((n_docs + 1) / documents whose
+      sections define or use the term). Smoothed rather than a document-share cutoff: on 6 pages any share cutoff
+      drops nearly every term, and in a two-page corpus every shared term is in every document yet is exactly the
+      cross-document link. Candidates keep `term_idf`. Not yet measured on real def-use output.
+    - `min_tokens` = 20 (the model-check cutoff, #39) in the run, data and dev configs; default 0, so the `exp_*`
+      configs rebuild as recorded.
+    Not done, and why: the review plan's judge check (bigger local model, temperature 0, 30+ gold `yes`) needs the
+    model check code that #61 removed, so it waits for the researcher; prompt v2 (domain from `dataset.yaml`, no
+    parent-child dependence) waits for that check; `related.thresholds` and `depends.term_match_min_cosine` still
+    wait for a Qwen3 G2 histogram (#85, #87).
+89. **G4 drops very common terms and short sections** (user, 2026-12-14, after reading `data-01` `candidates.jsonl`
+    built with #88). IDF ranking alone left "Pod" / "Pods" (IDF 0.154, in all 6 pages) in about two thirds of the
+    candidates: most sections have at most one specific term, so Pod filled the remaining slots of 5. The 3-token
+    heading `_index.md#resource-sharing-and-communication` was also a "definer" of Pods in many pairs, since #88's
+    `min_tokens` reached only G2 and G3. Meanwhile the ~40 candidates on specific terms (restartPolicy, Pending,
+    terminationGracePeriodSeconds, livenessProbe, ...) gave 2 edges, so the judge is the other half of the problem
+    (review plan step 1).
+    - `depends.min_term_idf`: a term whose smoothed IDF (#88) is below it is never matched. 0.25 in the run, data
+      and dev configs: it leaves out a term named by more than ~78 % of the pages (df > (n_docs + 1) / e^0.25), so it
+      scales with the corpus; on 6 pages it drops Pod (0.15) and keeps deployment (0.56). A term in every page of a
+      two- or three-page corpus (ln 3/2 = 0.41, ln 4/3 = 0.29) is still matched: there it is the cross-document link
+      (0.3, first chosen, dropped it on three pages; review 2026-12-14). From four pages, a term in all of them goes. Stats: `index.min_term_idf` and the commonest terms
+      left out, `index.terms_below_min_idf`.
+    - Sections under `depends.min_tokens` get no def-use call, so they neither use nor define a term. Stats:
+      `sections_skipped_short`.
+    Default 0 / 0.0 keeps the `exp_*` configs as recorded. The upload experiment's local update (mode B) applies both
+    G4 rules the same way, and stops if `related.min_tokens` or a `cross_top_k` load criterion is set, since its
+    local RELATED rerank implements neither (#88).
+90. **Judge check as an experiment script** (user, 2026-12-14, review plan step 3). With candidates cleaned up (#89),
+    `data-01` still gets 2 cross-document DEPENDS from 53 candidates, judged by `Qwen3.8-Flash-Next`, a model never
+    scored against the labels (the 0.25 / 0.17 of `model_check/report.md` is Qwen3.5-4B). `experiments/judge_check.py`
+    replaces the model check removed by #61, outside `src/`: `run` calls the same `judge()` and prompt as G3 / G4 on
+    every labelled row of `model_check/*sheet.csv` (the rows carry both texts, so no corpus is needed), repeats with
+    seed, seed+1, ... (the seed is in the cache key, so a repeat is a fresh call), and reports precision, recall,
+    unstable pairs, a 95 % Wilson interval of precision and pass = at least 10 judged yes, precision >= 0.6 and
+    unstable <= 2 (the first Qwen3.8-Flash-Next run passed on 2/2 judged yes, interval 0.34-1.0, so the floor was
+    added). `sheet` writes the next batch to label:
+    batch 3 = 20 G3 window pairs + 20 cross-document REFERENCES pairs (sources that are "What's next" link lists left
+    out) from `dev-concepts-01` G1, seed 17, groups only in `pairs.jsonl` (#40). Labels come from people only.
+91. **Counterfactual prompt v2 to match the labelling question** (user, 2026-12-14). On 109 labelled pairs (13 yes,
+    after batch 3) Qwen3.8-Flash-Next at temperature 0 found 3 of 13 yes (recall 0.23), 0 false yes, 3 unstable
+    pairs. v1 asks whether A "cannot fully understand A or carry out what A says" without B and adds rules that
+    push towards no; the sheets ask whether a reader of A alone "would miss a definition, fact, value or step that
+    B explains". The labelled yes pairs are nearly all "A uses what B defines or specifies" (DNS subdomain name
+    rules, emptyDir lifetime, the Pod termination sequence), which v1 lets the judge call understandable without B.
+    `depends_counterfactual_v2.md` asks the sheet's question, says yes when A uses something B defines even if A
+    reads roughly without it, and keeps "similar topic only" and "link for further reading" as no. Same
+    placeholders and JSON as v1, so `judge()` is unchanged. `judge_check.py run --prompt` scores either version;
+    G3 / G4 keep v1 until v2 is scored on the same pairs and wins on recall without a precision floor breach.
+92. **Counterfactual prompt v3, between v1 and v2** (user, 2026-12-14). v2 on the same 109 pairs, temperature 0:
+    recall 0.92 (12/13) but precision 0.48 (12/25, interval 0.30-0.67), 9 of the 13 false yes in the REFERENCES
+    group. The judgements show one gap each way: v1's misses all read "A explains it sufficiently on its own, B is
+    background / only linked"; v2's false yes read "A uses X and B is where X is defined", where the labellers'
+    notes say A already states what it needs and B only adds more (plugin lists linking to each plugin's page,
+    Deployment, Secret, lifecycle hooks). `depends_counterfactual_v3.md`: yes only when A relies on a specific
+    detail, A does not state it, and B does; no when A states what it needs and B adds other detail, or when B is
+    the topic's page without that detail; evidence_b must be the detail. Caution: v2 and v3 are written from these
+    109 pairs, so their scores on them are optimistic; before G3 / G4 switch prompts, score the chosen version on
+    a fresh labelled batch (`judge_check.py sheet`, batch 4).
+93. **`depends.prompt` and batch 4** (user, 2026-12-14). v3 on the 109 pairs, temperature 0: 9 of 13 yes found
+    (recall 0.69), 2 false yes (precision 0.82, interval 0.52-0.95), 1 unstable pair: the first variant to pass.
+    The 2 false yes are PersistentVolume plugin lists linking to each plugin's page; the 4 misses read "A states
+    what it relies on". G3 / G4 (and the upload experiment's local update) now load `depends.prompt` (default
+    `depends_counterfactual_v1`, so recorded runs and the LLM cache keys stay as they were) and write its name to
+    each edge's `prompt`. All configs keep v1: switch to v3 only when it also passes batch 4 = 40 new pairs from
+    `dev-concepts-01` (20 G3 window, 20 cross-document REFERENCES, seed 19) that no prompt was written from.
+94. **Judge DEPENDS by impact recall, not by gold agreement** (user, 2026-12-14). v3 on batch 4 (38 labelled pairs no
+    prompt was written from): precision 0.40, recall 0.40 (2/5), 3 unstable pairs; all 147 pairs: precision 0.69
+    [0.44, 0.86], recall 0.61, 4 unstable, so no prompt passes. The disagreements sit on "A names X, B is X's page",
+    where the labels themselves differ (mc-132 no, mc-134 yes on near-mirror pairs), and the server answers
+    differently across seeds at temperature 0. Rather than more prompt rounds, each needing a fresh labelled batch,
+    the question decision 84 asks is answered directly: build DEPENDS on `exp-impact-01` with v3 and compare
+    `+DEPENDS` with REFERENCES+RELATED and RRF on the dev split (paired recall@10, interval must exclude 0); test only
+    when the researcher says so. `exp_impact.yaml`: llm.temperature 0, depends.min_tokens 20, min_term_idf 0.25,
+    prompt v3 (G0-G2 inputs unchanged). Size on this corpus (4,158 sections, 3,831 with >= 20 tokens): G3 window 5
+    = 24,436 calls; G4 = 3,831 def-use calls plus up to 5 judge calls per section; at the measured 1.44 s per
+    judge call and ~5 s per def-use call, roughly 15-25 hours, resumable from the LLM cache. Known risk (impact plan
+    section 2): the labels are sections that restate the same fact, not dependents, so DEPENDS may not help.
+
+## Upload targets (2026-12-15)
+
+95. **Upload suggests the document a file probably updates; it never sets it** (user, 2026-12-15). The path alone
+    decides update or new (`store.detect`), so `distruptions.md` (a typo), `disruptions-v2.md` or
+    `agent-101-20270103.md` each became a second current document with no SUPERSEDES. `depgraph_upload/match.py`
+    compares the file with every current document on four signals: same file name once version / date / copy
+    suffixes are cut, file names at least 0.85 alike (difflib), the same title (front matter or first level-1
+    heading), and Jaccard >= 0.5 of the uncommon headings (in at most 2 % of documents, 3 or more each). Calibration
+    on the 419 Kubernetes pages: names >= 0.9 alike join 2 pairs of different pages, >= 0.85 join 11, heading
+    Jaccard >= 0.5 joins 4; each page matched against the others leaves 10 "likely" and 33 "possible". "likely" needs
+    two signals or one specific one (the headings, a name or title no other document has, a name >= 0.9 alike).
+    `add_file` stores the matches on the job file, the Upload panel shows them with a "Use as update" button, and
+    the plan warns when a new path looks like a current document or an update keeps none of the current version's
+    sections. Decision 78 stands: only the uploader's click sets `upload_as` and `dest_path`; nothing blocks a commit.
+
+## QA fixes (2026-12)
+
+96. **The upload scan catches more shapes and stops reading hashes as Thai IDs** (QA-019, owner 2026-12-15).
+    `store.SENSITIVE_PATTERNS` adds `jwt`, `sk_api_key` (`sk-…`), `google_api_key` (`AIza…`) and
+    `thai_mobile_number` (`0[689]x` or `+66`, dashes or spaces); `secret_assignment` now takes any value without
+    spaces or quotes (passwords with symbols) and the Thai label `รหัสผ่าน`, but not a shell substitution
+    (`TOKEN=$(…)`); `thai_national_id` allows spaces between the groups (as printed on the card) and ignores
+    digits next to a hex letter, inside a uid (`abcd-` / `-abcd`) or a decimal number. Rescan of the 419
+    Kubernetes pages, kind: before → after (files after): bearer_token 3 → 3 (2), email_address 22 → 22 (10), jwt
+    0 → 3 (1), private_key 1 → 1 (1), secret_assignment 46 → 51 (18), thai_national_id 4 → 0; total 76 → 80. The
+    new `jwt` and `secret_assignment` alarms are sample tokens and passwords printed in the Kubernetes docs: real
+    shapes, so they stay (decision 97 gives the override). Only kind and count are reported, never the text.
+
+## Observations to carry forward
+
+- G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
+  = 0.044 per section, below the post-G4 checkpoint (0.1); before the fix it was 2 edges (0.029). The researcher
+  chose to note it and continue to G5. 93 of 207 candidates were matched on "pod"/"pods" and 30 on "container": every page in
+  the pods subset defines or uses them. Pages that define kubelet, Deployment and Node lie outside the dev subset,
+  so their true definers cannot be candidates here. Reported to the researcher; nothing was tuned.
+
+- G3 first dev run (bug, fixed): page titles were filled from the Document node's `text`, which is the whole page,
+  so every prompt held the page twice (~7,000 tokens) and 46 % of the first 100 calls were `yes` with a quote taken
+  from the wrong copy. The stop rule fired as designed. The fix is in code only (prompt v1 unchanged); that run's
+  cache is kept apart as `cache/llm_bug_whole_page_title_20261201.sqlite` and is not used.
+
+- `concepts/extend-kubernetes/_index.md` and `concepts/extend-kubernetes/extend-cluster.md` share near-identical
+  sections (25 pairs with cosine >= 0.99, several at 1.0). They are kept as they are in the dataset.
+
+- Ollama 0.40.19 with `qwen3.5:4b-q4_K_M` returns reasoning in a separate `message.reasoning` field by default
+  (thinking is on unless disabled). The way to switch it off is tested before G3 and recorded in the README.
+- G3 at window 5 on all of `concepts/`: 4,785 pairs → 9,570 directed LLM calls (window 10: 15,358). Needed for the 72 h stop check.
