@@ -688,6 +688,21 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     judge call and ~5 s per def-use call, roughly 15-25 hours, resumable from the LLM cache. Known risk (impact plan
     section 2): the labels are sections that restate the same fact, not dependents, so DEPENDS may not help.
 
+## Upload targets (2026-12-15)
+
+95. **Upload suggests the document a file probably updates; it never sets it** (user, 2026-12-15). The path alone
+    decides update or new (`store.detect`), so `distruptions.md` (a typo), `disruptions-v2.md` or
+    `agent-101-20270103.md` each became a second current document with no SUPERSEDES. `depgraph_upload/match.py`
+    compares the file with every current document on four signals: same file name once version / date / copy
+    suffixes are cut, file names at least 0.85 alike (difflib), the same title (front matter or first level-1
+    heading), and Jaccard >= 0.5 of the uncommon headings (in at most 2 % of documents, 3 or more each). Calibration
+    on the 419 Kubernetes pages: names >= 0.9 alike join 2 pairs of different pages, >= 0.85 join 11, heading
+    Jaccard >= 0.5 joins 4; each page matched against the others leaves 10 "likely" and 33 "possible". "likely" needs
+    two signals or one specific one (the headings, a name or title no other document has, a name >= 0.9 alike).
+    `add_file` stores the matches on the job file, the Upload panel shows them with a "Use as update" button, and
+    the plan warns when a new path looks like a current document or an update keeps none of the current version's
+    sections. Decision 78 stands: only the uploader's click sets `upload_as` and `dest_path`; nothing blocks a commit.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

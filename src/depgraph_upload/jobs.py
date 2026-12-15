@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from depgraph.shared.files import now_utc
 from depgraph.shared.schemas import UploadAs
+from depgraph_upload.match import Match
 from depgraph_upload.store import ContentCheck, KBPaths, UploadRejected, stage_bytes
 
 JobKind = Literal["upload", "depends"]
@@ -55,6 +56,8 @@ class JobFile(BaseModel):
     upload_as: UploadAs | None = None  # required before plan; never preset (researcher, 2026-12-09)
     dest_path: str | None = None  # under docs/; required before plan
     note: str | None = None
+    # current documents this file probably updates (match.py, decision 95): a suggestion, never applied by itself
+    matches: list[Match] = Field(default_factory=list)
 
     @classmethod
     def from_check(cls, file_id: str, filename: str, check: ContentCheck) -> JobFile:

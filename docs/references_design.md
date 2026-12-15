@@ -263,6 +263,9 @@ def build_mentions(docs, units, references, tau):
 
 ผู้ใช้ยังแก้ได้ตามเดิม (`PATCH .../files/{id}`) และ decision 78 ยังอยู่ คือผู้ใช้เป็นคนยืนยัน `upload_as`
 
+ทำแล้วในรูปที่ต่างออกไป (decision 95): ระบบไม่ตั้ง path ให้ แต่เสนอเอกสารเดิมที่น่าจะตรงกันจากชื่อไฟล์ (ตัด `-v2`/วันที่,
+ชื่อคล้ายกันสำหรับคำที่พิมพ์ผิด), title และ heading พร้อมปุ่ม "Use as update" ดู `depgraph_upload/match.py`
+
 ## 9. ตัวอย่าง Input และ Expected Output
 
 Input (block `#p2` ของ `debug-running-pod.md` ใต้หัวข้อ "Example debugging using ephemeral containers"):

@@ -50,6 +50,7 @@ from depgraph_upload.jobs import (
     save_state,
     transition,
 )
+from depgraph_upload.match import Library, find_matches
 from depgraph_upload.plan import PlanFile, PlanResult, plan_upload
 from depgraph_upload.runner import (
     RunStage,
@@ -283,6 +284,9 @@ class UploadService:
         stage_bytes(self.kb.job(job_id).incoming_file(file_id), data)
         old = next((f for f in job.files if f.file_id == file_id), None)
         new = JobFile.from_check(file_id, name, check)
+        # shortcut: reads units.jsonl for every file, cache it on the service if jobs grow past ~50 files
+        lib = Library.from_corpus(self.cfg.corpus_dir, self.id_prefix)
+        new.matches = find_matches(name, data.decode("utf-8"), lib) if lib else []  # check_content: UTF-8
         if old is not None:  # replacing the bytes keeps the uploader's settings
             new = new.model_copy(update={"upload_as": old.upload_as, "dest_path": old.dest_path, "note": old.note})
         job.files = [*others, new]

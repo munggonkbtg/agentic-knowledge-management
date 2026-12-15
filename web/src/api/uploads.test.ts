@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./client";
-import { defaultDest, folders, putFile, send, stepStates, uploads, type KbDoc } from "./uploads";
+import { defaultDest, folders, matchReasons, putFile, send, stepStates, uploads, type KbDoc } from "./uploads";
 
 const tree: KbDoc[] = [
   { path: "guide/setup.md", doc_id: "guide/setup.md", title: "Setup", sha256: "a", version: 1 },
@@ -40,6 +40,12 @@ describe("destinations", () => {
   it("defaults to the one existing document with that name, else the docs root", () => {
     expect(defaultDest("Setup.md", tree)).toBe("guide/setup.md");
     expect(defaultDest("new.md", tree)).toBe("new.md");
+  });
+  it("says why a document is suggested as the update target", () => {
+    const m = { path: "p.md", level: "likely" as const, name_ratio: 0.957 };
+    expect(matchReasons({ ...m, reasons: ["similar_name", "same_title", "same_headings"], headings_shared: [5, 6] })).toBe(
+      "similar file name 0.957, same title, 5/6 headings",
+    );
   });
   it("lists every folder", () => {
     expect(folders(tree)).toEqual(["guide", "guide/deep"]);

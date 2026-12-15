@@ -10,6 +10,7 @@ import json
 import shutil
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from depgraph.shared.files import iter_jsonl
 from depgraph.shared.ingest import run_ingest
 from depgraph.shared.ingest.dataset import SPEC_FILE, load_spec, matches
 from depgraph.shared.schemas import UploadAs
+from depgraph_upload.match import Library, describe, find_matches
 from depgraph_upload.store import Detected, KBPaths, UploadRejected, check_destinations, detect, docs_sha256
 
 
@@ -208,6 +210,7 @@ def plan_upload(
     old_sec, new_sec = section_hashes(old["units"]), section_hashes(new["units"])
     titles = {u["doc_id"]: (u["heading_path"] or [None])[0] for u in new["units"] if u["unit_type"] == "document"}
     uploaded = {prefix + f.dest_path for f in files}
+    library = Library.from_units(old["units"], prefix)
     previews: list[FilePreview] = []
     for f in files:
         c = collisions[f.file_id]
@@ -234,7 +237,7 @@ def plan_upload(
             if new["unit_doc"].get(e["target"]) == doc_id and new["unit_doc"].get(e["source"]) != doc_id
         )
         p.links_unresolved = [_link(r) for r in new["unresolved"] if r["doc_id"] == doc_id]
-        p.warnings = _file_warnings(f, p)
+        p.warnings = _file_warnings(f, p) + _target_warnings(f, p, library, old_sec.get(doc_id, {}))
         previews.append(p)
 
     def outside(rows: list[dict[str, Any]]) -> set[tuple[str, str, str, str | None]]:
@@ -259,6 +262,27 @@ def plan_upload(
         newly_broken_links=links(after - before),
         warnings=warnings,
     )
+
+
+def _target_warnings(f: PlanFile, p: FilePreview, library: Library, old_sections: dict[str, str]) -> list[str]:
+    """Is the destination the document the uploader means (decision 95)? A new path that looks like a current
+    document, or an update that keeps none of the current version's sections."""
+    if p.unchanged:
+        return []
+    text = f.incoming.read_text(encoding="utf-8")
+    if p.detected_as == "new_knowledge":
+        likely = [m for m in find_matches(f.dest_path, text, library, skip=f.dest_path) if m.level == "likely"]
+        return [
+            f"{f.dest_path}: a new path, but it looks like an update of {describe(m)}; set that path to add a version"
+            for m in likely
+        ]
+    if old_sections and not set(old_sections) - set(p.sections.removed):
+        # section ids follow the heading path, so a new top heading renames them all: same title or headings = same doc
+        target = replace(library, docs=[k for k in library.docs if k.path == f.dest_path])
+        if any({"same_title", "same_headings"} & set(m.reasons) for m in find_matches(f.dest_path, text, target)):
+            return []
+        return [f"{f.dest_path}: keeps none of the current version's sections; is this the right document?"]
+    return []
 
 
 def _file_warnings(f: PlanFile, p: FilePreview) -> list[str]:

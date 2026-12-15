@@ -262,6 +262,8 @@ body เป็น `{"detail": "…"}` ตามเดิม ตัวรัน j
 - หน้าตัดสินใจเมื่อ job เป็น `needs_decision`: แสดงค่า edge ต่อ section ที่วัดได้กับเกณฑ์ 0.1 ปุ่มโหลดต่อและย้อนกลับ
 - ติดตามด้วย `refetchInterval` 2 วินาที ส่งไฟล์ด้วย `XMLHttpRequest` เพื่อให้มีความคืบหน้ารายไฟล์
 - หลัง job สำเร็จ invalidate query `runs`, `schema`, `graph`
+- ไฟล์ที่น่าจะเป็นฉบับใหม่ของเอกสารเดิม (ชื่อพิมพ์ผิด, `-v2`, วันที่ต่อท้าย, title หรือ heading ตรงกัน) แสดงข้อความ
+  "Looks like an update of …" พร้อมปุ่ม **Use as update** ระบบไม่ตั้งค่าแทนผู้ใช้ (decision 95, `depgraph_upload/match.py`)
 
 ### 4.10 โครงสร้าง package และกฎ import
 

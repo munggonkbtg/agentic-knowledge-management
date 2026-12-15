@@ -120,6 +120,34 @@ def test_upload_as_that_disagrees_with_the_path_is_a_warning(tmp_path: Path):
     assert any("marked new_knowledge" in w for w in f.warnings)
 
 
+def test_a_wrong_looking_destination_is_a_warning(tmp_path: Path):
+    """decision 95: a new path that looks like a current document, and an update that keeps none of its sections."""
+    kb, corpus = make_kb(tmp_path, "mini-commonmark")
+    res = (
+        Job(tmp_path)
+        .add("guide/setup-v2.md", "---\ntitle: Setup\n---\n\nInstall the tools first.\n\n## Install\n\nRun it.\n")
+        .add("guide/deploy.md", "# Monitoring\n\n## Dashboards\n\nGrafana.\n", "existing_knowledge_update")
+        .add("guide/scale.md", "# Scale\n\nTen.\n")  # really new: no warning
+        .plan(kb, corpus)
+    )
+    assert by_dest(res, "guide/setup-v2.md").warnings == [
+        "guide/setup-v2.md: a new path, but it looks like an update of guide/setup.md (same file name, same title); "
+        "set that path to add a version"
+    ]
+    assert by_dest(res, "guide/deploy.md").warnings == [
+        "guide/deploy.md: keeps none of the current version's sections; is this the right document?"
+    ]
+    assert by_dest(res, "guide/scale.md").warnings == []
+    kept = Job(tmp_path).add("guide/deploy.md", "# Deploy\n\nShip it.\n", "existing_knowledge_update").plan(kb, corpus)
+    assert by_dest(kept, "guide/deploy.md").warnings == []  # the Deploy section is still there
+    old = (kb.docs / "guide/setup.md").read_text(encoding="utf-8")
+    h1 = old.replace("---\n\n", "---\n# Setup\n\n", 1)  # a new top heading renames every section id
+    renamed = Job(tmp_path).add("guide/setup.md", h1, "existing_knowledge_update").plan(kb, corpus)
+    f = by_dest(renamed, "guide/setup.md")
+    assert not set(f.sections.removed) - {"guide/setup.md#_intro", "guide/setup.md#configure", "guide/setup.md#install"}
+    assert f.sections.removed and f.warnings == []  # same title and headings: the right document
+
+
 def test_files_out_of_scope_are_reported(tmp_path: Path):
     kb, corpus = make_kb(tmp_path, "mini-hugo")
     job = Job(tmp_path).add("glossary/gadget.md", "---\ntitle: Gadget\n---\n\nA gadget.\n")

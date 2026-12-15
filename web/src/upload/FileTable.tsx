@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { FilePreview, JobFile, KbDoc, UploadAs } from "../api/uploads";
+import { matchReasons, type FilePreview, type JobFile, type KbDoc, type UploadAs } from "../api/uploads";
 
 const TYPES: { value: UploadAs; label: string }[] = [
   { value: "new_knowledge", label: "New document" },
@@ -42,6 +42,8 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
         const p = previews?.find((x) => x.file_id === f.file_id);
         const sensitive = Object.keys(f.sensitive);
         const mismatch = p && p.detected_as !== p.upload_as && DETECTED[p.detected_as];
+        // hidden once the uploader chose an update target; only their click sets it (decision 78)
+        const matches = f.upload_as === "existing_knowledge_update" ? [] : (f.matches ?? []);
         return (
           <div key={f.file_id} className="file-row">
             <div className="file-head">
@@ -97,6 +99,19 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
             {progress[f.file_id] !== undefined && progress[f.file_id] < 1 && (
               <progress value={progress[f.file_id]} max={1} aria-label={`Sending ${f.filename}`} />
             )}
+            {matches.map((m) => (
+              <p key={m.path} className={`${m.level === "likely" ? "warn" : "muted"} small`}>
+                {m.level === "likely" ? "Looks like an update of" : "Maybe an update of"} <code>{m.path}</code> (
+                {matchReasons(m)}){" "}
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onChange(f.file_id, { upload_as: "existing_knowledge_update", dest_path: m.path })}
+                >
+                  Use as update
+                </button>
+              </p>
+            ))}
             {sensitive.length > 0 && (
               <p className="warn small">Looks like it holds {sensitive.join(", ")}: remove it before commit.</p>
             )}

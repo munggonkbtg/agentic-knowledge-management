@@ -48,6 +48,27 @@ export interface JobFile {
   upload_as: UploadAs | null;
   dest_path: string | null;
   note: string | null;
+  matches?: Match[]; // absent in jobs made before decision 95
+}
+
+/** A current document the file probably updates (depgraph_upload/match.py): a suggestion, never applied by itself. */
+export interface Match {
+  path: string;
+  level: "likely" | "possible";
+  reasons: ("same_name" | "similar_name" | "same_title" | "same_headings")[];
+  name_ratio: number | null;
+  headings_shared: [number, number] | null;
+}
+
+/** `similar file name 0.957, same title, 5/6 headings` */
+export function matchReasons(m: Match): string {
+  const words = {
+    same_name: "same file name",
+    similar_name: `similar file name ${m.name_ratio}`,
+    same_title: "same title",
+    same_headings: m.headings_shared ? `${m.headings_shared[0]}/${m.headings_shared[1]} headings` : "",
+  };
+  return m.reasons.map((r) => words[r]).join(", ");
 }
 
 export interface SectionDiff {
