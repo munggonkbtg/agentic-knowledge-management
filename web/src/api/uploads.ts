@@ -49,6 +49,15 @@ export interface JobFile {
   dest_path: string | null;
   note: string | null;
   matches?: Match[]; // absent in jobs made before decision 95
+  override?: { kinds: string[]; reason: string; at: string } | null; // decision 97; absent in older jobs
+}
+
+/** Kinds the scan flagged that no person has overridden: the server refuses to commit the file while any are left. */
+export function blockedKinds(f: Pick<JobFile, "sensitive" | "override">): string[] {
+  const ok = new Set(f.override?.kinds ?? []);
+  return Object.keys(f.sensitive)
+    .filter((k) => !ok.has(k))
+    .sort();
 }
 
 /** A current document the file probably updates (depgraph_upload/match.py): a suggestion, never applied by itself. */
@@ -208,6 +217,8 @@ export const uploads = {
   updateFile: (id: string, fileId: string, body: { upload_as?: UploadAs; dest_path?: string; note?: string }) =>
     send<JobFile>("PATCH", `${job(id)}/files/${fileId}`, body),
   removeFile: (id: string, fileId: string) => send<Job>("DELETE", `${job(id)}/files/${fileId}`),
+  overrideFile: (id: string, fileId: string, reason: string) =>
+    send<JobFile>("POST", `${job(id)}/files/${fileId}/override`, { reason }),
   plan: (id: string) => send<Job>("POST", `${job(id)}/plan`),
   commit: (id: string) => send<Job>("POST", `${job(id)}/commit`),
   cancel: (id: string) => send<Job>("POST", `${job(id)}/cancel`),

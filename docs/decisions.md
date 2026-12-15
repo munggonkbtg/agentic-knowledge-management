@@ -728,6 +728,16 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     version bump). The evidence test for QA-020 now uploads its Thai ID through a mistaken override, because the
     wider scan of decision 96 catches it.
 
+98. **The Upload panel adds files one by one and keeps Upload off while a flagged file has no override**
+    (QA-024, QA-025, owner 2026-12-15). `addFiles` catches each file's refusal (too large, not UTF-8, empty) and
+    lists every refused file by name with its reason; the other files are still added. A file the scan flagged shows
+    the kinds and a reason field with an Override button in its row (decision 97); Upload is disabled while any file
+    has a flagged kind without an override, with the files and kinds shown under the button, and an error from the
+    server is shown there too, not only at the top of the panel. `blockedKinds` in `web/src/api/uploads.ts` is the
+    same rule as `JobFile.blocked_kinds` on the server. Checked in the browser pane against a scratch copy of the
+    mini-commonmark fixture (5 files dropped: 3 refused and listed, 2 added; Upload off until the override, on after
+    Check).
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

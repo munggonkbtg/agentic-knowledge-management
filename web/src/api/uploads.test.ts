@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./client";
-import { defaultDest, folders, matchReasons, putFile, send, stepStates, uploads, type KbDoc } from "./uploads";
+import {
+  blockedKinds,
+  defaultDest,
+  folders,
+  matchReasons,
+  putFile,
+  send,
+  stepStates,
+  uploads,
+  type KbDoc,
+} from "./uploads";
 
 const tree: KbDoc[] = [
   { path: "guide/setup.md", doc_id: "guide/setup.md", title: "Setup", sha256: "a", version: 1 },
@@ -103,5 +113,13 @@ describe("requests", () => {
     );
     expect(sent).toEqual({ method: "PUT", url: "/api/uploads/J1/files/f001?filename=a+b.md", body: file });
     expect(progress).toEqual([0.5]);
+  });
+});
+
+describe("blockedKinds", () => {
+  it("lists flagged kinds no person has overridden", () => {
+    expect(blockedKinds({ sensitive: { jwt: 1, email_address: 2 } })).toEqual(["email_address", "jwt"]);
+    expect(blockedKinds({ sensitive: { jwt: 1 }, override: { kinds: ["jwt"], reason: "sample", at: "t" } })).toEqual([]);
+    expect(blockedKinds({ sensitive: {}, override: null })).toEqual([]);
   });
 });

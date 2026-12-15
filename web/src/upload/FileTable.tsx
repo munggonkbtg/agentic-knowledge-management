@@ -1,5 +1,5 @@
-import { useId } from "react";
-import { matchReasons, type FilePreview, type JobFile, type KbDoc, type UploadAs } from "../api/uploads";
+import { useId, useState } from "react";
+import { blockedKinds, matchReasons, type FilePreview, type JobFile, type KbDoc, type UploadAs } from "../api/uploads";
 
 const TYPES: { value: UploadAs; label: string }[] = [
   { value: "new_knowledge", label: "New document" },
@@ -23,10 +23,36 @@ interface Props {
   disabled: boolean;
   onChange(fileId: string, change: { upload_as?: UploadAs; dest_path?: string }): void;
   onRemove(fileId: string): void;
+  onOverride(fileId: string, reason: string): void;
+}
+
+/** A flagged file: the kinds found, and a reason field for a person who checked they are false alarms (decision 97). */
+function Flagged({ f, disabled, onOverride }: { f: JobFile; disabled: boolean; onOverride(reason: string): void }) {
+  const [reason, setReason] = useState("");
+  const blocked = blockedKinds(f);
+  if (blocked.length === 0) {
+    return (
+      <p className="small muted">
+        Flagged ({Object.keys(f.sensitive).join(", ")}), overridden by a person: {f.override?.reason}
+      </p>
+    );
+  }
+  return (
+    <div className="warn small">
+      <p>Looks like it holds {blocked.join(", ")}: remove it, or if it is a false alarm say why and override.</p>
+      <label className="field">
+        <span className="small muted">Why it is not a secret or personal data</span>
+        <input type="text" value={reason} disabled={disabled} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <button type="button" disabled={disabled || !reason.trim()} onClick={() => onOverride(reason.trim())}>
+        Override
+      </button>
+    </div>
+  );
 }
 
 /** One row per file: the type (required, never preset), where it goes in docs/, and what the plan found. */
-export function FileTable({ files, previews, tree, folders, progress, disabled, onChange, onRemove }: Props) {
+export function FileTable({ files, previews, tree, folders, progress, disabled, onChange, onRemove, onOverride }: Props) {
   const listId = useId();
   return (
     <div className="file-table">
@@ -40,7 +66,6 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
       </datalist>
       {files.map((f) => {
         const p = previews?.find((x) => x.file_id === f.file_id);
-        const sensitive = Object.keys(f.sensitive);
         const mismatch = p && p.detected_as !== p.upload_as && DETECTED[p.detected_as];
         // hidden once the uploader chose an update target; only their click sets it (decision 78)
         const matches = f.upload_as === "existing_knowledge_update" ? [] : (f.matches ?? []);
@@ -112,8 +137,8 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
                 </button>
               </p>
             ))}
-            {sensitive.length > 0 && (
-              <p className="warn small">Looks like it holds {sensitive.join(", ")}: remove it before commit.</p>
+            {Object.keys(f.sensitive).length > 0 && (
+              <Flagged f={f} disabled={disabled} onOverride={(r) => onOverride(f.file_id, r)} />
             )}
             {p && (
               <p className="small muted">

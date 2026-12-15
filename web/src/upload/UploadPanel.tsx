@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
+  blockedKinds,
   defaultDest,
   folders as folderList,
   putFile,
@@ -41,6 +42,7 @@ const STEP_TITLE: Record<JobStatus, string> = {
 export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose }: Props) {
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ name: string; reason: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [dragging, setDragging] = useState(false);
@@ -94,6 +96,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
 
   const addFiles = (list: FileList | File[]) => {
     if (busy) return; // a second batch would reuse the first one's file ids and replace its files
+    setRefused([]);
     return act(async () => {
       const files = [...list];
       if (files.length === 0) return;
@@ -103,13 +106,21 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
       const target = current ?? (await uploads.create());
       if (!current) onJobId(target.job_id);
       let n = Math.max(0, ...target.files.map((f) => Number(f.file_id.replace(/\D/g, "")) || 0));
+      // one by one: a refused file (too large, not UTF-8, empty) is listed by name and the others are still added
+      const out: { name: string; reason: string }[] = [];
       for (const file of files) {
         const fileId = `f${String(++n).padStart(3, "0")}`;
         setProgress((p) => ({ ...p, [fileId]: 0 }));
-        await putFile(target.job_id, fileId, file, (x) => setProgress((p) => ({ ...p, [fileId]: x })));
-        setProgress((p) => ({ ...p, [fileId]: 1 }));
-        await uploads.updateFile(target.job_id, fileId, { dest_path: defaultDest(file.name, tree.data ?? []) });
+        try {
+          await putFile(target.job_id, fileId, file, (x) => setProgress((p) => ({ ...p, [fileId]: x })));
+          await uploads.updateFile(target.job_id, fileId, { dest_path: defaultDest(file.name, tree.data ?? []) });
+        } catch (e) {
+          out.push({ name: file.name, reason: (e as Error).message });
+        } finally {
+          setProgress((p) => ({ ...p, [fileId]: 1 }));
+        }
       }
+      setRefused(out);
     });
   };
 
@@ -123,6 +134,8 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
   const ready = editable && j.files.length > 0 && j.files.every((f) => f.upload_as && f.dest_path);
   const plan = j?.status === "planned" ? j.plan : null;
   const committable = !!plan && plan.files.some((f) => !f.unchanged);
+  // the server refuses to commit these (org rule: no secrets or personal data in the graph); QA-025
+  const flagged = j?.files.filter((f) => blockedKinds(f).length > 0) ?? [];
 
   const dropZone = (
     <div
@@ -176,6 +189,19 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
         </p>
       )}
 
+      {refused.length > 0 && (
+        <div className="error" role="alert">
+          <p>{refused.length === 1 ? "This file was not added:" : `These ${refused.length} files were not added:`}</p>
+          <ul className="plain small">
+            {refused.map((r, i) => (
+              <li key={`${r.name}-${i}`}>
+                <strong>{r.name}</strong>: {r.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {!j && !job.isLoading && dropZone}
       {job.isLoading && <p className="muted">Loading…</p>}
 
@@ -192,6 +218,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
               void act(() => uploads.updateFile(j.job_id, id, change))
             }
             onRemove={(id) => void act(() => uploads.removeFile(j.job_id, id))}
+            onOverride={(id, reason) => void act(() => uploads.overrideFile(j.job_id, id, reason))}
           />
           {dropZone}
           {plan && (
@@ -226,7 +253,8 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
               <button
                 type="button"
                 className="primary"
-                disabled={!committable || busy}
+                disabled={!committable || busy || flagged.length > 0}
+                title={flagged.length > 0 ? "A flagged file has no override" : undefined}
                 onClick={() => void act(() => uploads.commit(j.job_id))}
               >
                 Upload
@@ -241,6 +269,17 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
             </button>
           </div>
           {!ready && j.files.length > 0 && <p className="small muted">Choose a type for every file.</p>}
+          {plan && flagged.length > 0 && (
+            <p className="warn small" role="status">
+              Upload is off: {flagged.map((f) => `${f.filename} (${blockedKinds(f).join(", ")})`).join("; ")} may hold
+              secrets or personal data. Remove it, or override it with a reason in the file row, then Check again.
+            </p>
+          )}
+          {plan && error && (
+            <p className="error small" role="alert">
+              {error}
+            </p>
+          )}
         </>
       )}
 
