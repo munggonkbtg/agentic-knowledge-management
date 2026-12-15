@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Body, FastAPI, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
 from depgraph.core.config import load_config
 from depgraph.core.errors import DepgraphError
@@ -165,7 +166,9 @@ def build_router(svc: UploadService, worker: Worker) -> APIRouter:
         job_id: str, file_id: str, request: Request, filename: Annotated[str, Query(min_length=1, max_length=255)]
     ) -> dict[str, Any]:
         data = await _read_limited(request, int(svc.cfg.upload.max_file_mb * MB))
-        return svc.add_file(job_id, filename, data, file_id=file_id).model_dump(mode="json")
+        # off the event loop: hashing, the scan and the match read units.jsonl, and the viewer must keep answering
+        f = await run_in_threadpool(svc.add_file, job_id, filename, data, file_id=file_id)
+        return f.model_dump(mode="json")
 
     @r.patch("/uploads/{job_id}/files/{file_id}")
     def patch_file(job_id: str, file_id: str, body: FileSettings) -> dict[str, Any]:
