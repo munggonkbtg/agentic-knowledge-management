@@ -905,6 +905,26 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     `summary.json` files already committed under `experiments/impact/results/`, which still hold an absolute path
     with the author's user name.
 
+114. **False alarms are reported next to recall, at a cut-off chosen on dev** (D4, owner 2026-12-15: the design
+    `docs/false_alarm_metric.md` approved as written). `experiments/impact/false_alarms.py` turns a ranking into
+    flags with one of three rules: `score` (an `embed` cosine threshold; only `embed`'s scores mean the same in
+    every event), `rank` (the top k, option A, for every other method: BM25 is unbounded, RRF is rank-based and the
+    graph variants are min-max normalised per event) and `gate` (the top k with an `embed` cosine >= tau, option B,
+    when the run has `embed`). `run_impact.py --target-recall R` (refused unless `--split dev`) chooses, per method
+    and query, the strictest rule whose mean per-event recall over the scorable events is >= R (score: highest tau;
+    rank: smallest k; gate: fewest sections flagged over all dev events on k in 10/20/50 and tau in steps of 0.01),
+    writes `cutoffs.json` (with the provenance fields of decision 113) and adds `false_alarms` to `summary.json`:
+    recall, precision and sections flagged on the scorable events; sections and documents flagged per event, a 95 %
+    bootstrap interval and the share with none flagged on every event with no gold, split all / human_checked / by
+    type; the same at R = 0.6 and 0.9 as sensitivity. A target that is never reached is reported as such, with the
+    recall of flagging everything ranked. `--cutoffs <file>` applies frozen cut-offs and never chooses; it cannot be
+    combined with `--target-recall`. Without either flag `summary.json` is as before; every existing field and
+    `rows.jsonl` are unchanged (the harness ranks each event once, `harness.rank_cases`, and both the recall rows
+    and the counts read it). `report.md` gets its own false-alarm table rather than two columns in the recall table,
+    because a method has up to two rules. A BM25-only dev run (into a scratch folder) gives bm25/full top 50 and
+    bm25/diff top 29, flagging 50 and 29 sections on each of the 37 no-gold events; `score` and `gate` were not run
+    on real data, because loading the embedding model could write new query vectors to `cache/`.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

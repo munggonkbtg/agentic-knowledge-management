@@ -130,13 +130,33 @@ def score_ranking(ranked: Sequence[str], gold: frozenset[str], doc_of: dict[str,
     return out
 
 
-def evaluate(cases: Sequence[Case], method: Method, query: str, doc_of: dict[str, str]) -> list[dict[str, Any]]:
-    """One row per scorable case for `method` run on the `query` kind (full / diff)."""
+def rank_cases(cases: Sequence[Case], method: Method, query: str) -> dict[str, list[tuple[str, float]]]:
+    """Every case (scorable or not) ranked by `method` on the `query` kind: event id -> (section, score), best
+    first. One call per case: the recall rows and the false-alarm counts both read it (decision 114)."""
+    out = {}
+    for c in cases:
+        scores = method(c.queries[query], c.candidates)
+        out[c.event.event_id] = [(s, scores[s]) for s in rank(scores, c.candidates)]
+    return out
+
+
+def evaluate(
+    cases: Sequence[Case],
+    method: Method,
+    query: str,
+    doc_of: dict[str, str],
+    ranked_by_event: dict[str, list[tuple[str, float]]] | None = None,
+) -> list[dict[str, Any]]:
+    """One row per scorable case for `method` run on the `query` kind (full / diff); `ranked_by_event` (from
+    `rank_cases`) saves calling the method again."""
     rows = []
     for c in cases:
         if not c.gold:
             continue
-        ranked = rank(method(c.queries[query], c.candidates), c.candidates)
+        if ranked_by_event is not None:
+            ranked = [s for s, _ in ranked_by_event[c.event.event_id]]
+        else:
+            ranked = rank(method(c.queries[query], c.candidates), c.candidates)
         pos = {s: i for i, s in enumerate(ranked, 1)}
         rows.append(
             {

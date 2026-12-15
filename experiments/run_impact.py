@@ -36,7 +36,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # experiments/ is not 
 from depgraph.shared.common import REPO, file_sha256, files_sha256, git_commit, rel_path  # noqa: E402
 from impact.audit_events import label_files  # noqa: E402
 from impact.bm25 import BM25  # noqa: E402
-from impact.harness import KnowledgeBase, Method, evaluate, load_cases, memo, summarise_groups  # noqa: E402
+from impact.false_alarms import SENSITIVITY, choose, gates_of, kinds_for, measure  # noqa: E402
+from impact.harness import (  # noqa: E402
+    KnowledgeBase,
+    Method,
+    evaluate,
+    load_cases,
+    memo,
+    rank_cases,
+    summarise_groups,
+)
 
 ALL_METHODS = ("bm25", "embed", "rrf", "graph", "dest")
 NEED_CONFIG = {"embed", "rrf", "graph", "dest"}
@@ -85,6 +94,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--only", type=_names, help="exact method names to keep (settings fixed before a test run)")
     ap.add_argument("--related-criterion", help="RELATED rule (default: related.load_criterion of the config)")
     ap.add_argument("--out", type=Path)
+    cut = ap.add_mutually_exclusive_group()  # false alarms (D4, docs/false_alarm_metric.md, decision 114)
+    cut.add_argument(
+        "--target-recall", type=float, help="choose cut-offs reaching this mean recall (dev only); write cutoffs.json"
+    )
+    cut.add_argument("--cutoffs", type=Path, help="apply the frozen cut-offs of this cutoffs.json")
     return ap
 
 
@@ -181,8 +195,28 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     return out, info
 
 
+def _brief(m: dict[str, Any]) -> dict[str, Any]:
+    """A sensitivity row: the cut-off, the recall it gives and what it flags on the events with no gold."""
+    if m["cutoff"] is None:
+        return {"cutoff": None, "recall_all_ranked": m["recall_all_ranked"]}
+    ng = m["no_gold"]["all"]
+    return {
+        "cutoff": m["cutoff"],
+        "recall": m["scorable"]["recall"],
+        "no_gold_flagged_mean": ng.get("flagged_mean"),
+        "no_gold_none_flagged_share": ng.get("none_flagged_share"),
+    }
+
+
 def run(argv: Sequence[str]) -> int:
     a = build_parser().parse_args(argv)
+    if a.target_recall is not None and a.split != "dev":
+        raise SystemExit(
+            "cut-offs are chosen on dev only: --target-recall needs --split dev; apply them with --cutoffs"
+        )
+    if a.target_recall is not None and not 0 < a.target_recall <= 1:
+        raise SystemExit("--target-recall must be in (0, 1]")
+    frozen = json.loads(a.cutoffs.read_text(encoding="utf-8")) if a.cutoffs else None
     dataset, corpus, cfg_file = a.dataset, a.corpus, None
     if a.config:
         from depgraph.core.config import load_config
@@ -203,13 +237,36 @@ def run(argv: Sequence[str]) -> int:
         methods = {m: methods[m] for m in a.only}
 
     rows, summary, seconds = [], {}, {}
+    alarms: dict[str, Any] = {}
+    cutoffs: dict[str, Any] = {}
+    gate_method = methods.get("embed") if (a.target_recall is not None or frozen) else None
+    gates = {q: gates_of(rank_cases(cases, gate_method, q)) for q in a.queries} if gate_method else {}
     for name, method in methods.items():
         for query in a.queries:
             t0 = time.perf_counter()
-            got = evaluate(cases, method, query, kb.doc_of)
+            ranked = rank_cases(cases, method, query)
+            got = evaluate(cases, method, query, kb.doc_of, ranked)
             seconds[f"{name}/{query}"] = round(time.perf_counter() - t0, 2)
             rows += [{"method": name, "query": query, **r} for r in got]
             summary[f"{name}/{query}"] = summarise_groups(got, a.seed)
+            key = f"{name}/{query}"
+            if a.target_recall is not None:
+                alarms[key], cutoffs[key] = {}, {}
+                for kind in kinds_for(name, bool(gates)):
+                    g = gates.get(query) if kind == "gate" else None
+                    rule = choose(kind, cases, ranked, a.target_recall, g)
+                    cutoffs[key][kind] = rule
+                    alarms[key][kind] = measure(rule, cases, ranked, kb.doc_of, g, a.seed)
+                    alarms[key][kind]["sensitivity"] = {
+                        str(r): _brief(measure(choose(kind, cases, ranked, r, g), cases, ranked, kb.doc_of, g, a.seed))
+                        for r in SENSITIVITY
+                    }
+            elif frozen is not None and key in frozen["cutoffs"]:
+                alarms[key] = {
+                    kind: measure(rule, cases, ranked, kb.doc_of, gates.get(query) if kind == "gate" else None, a.seed)
+                    for kind, rule in frozen["cutoffs"][key].items()
+                    if kind != "gate" or query in gates
+                }
     incoming = dataset / "eval" / "incoming_documents"
     report = {
         "split": a.split,
@@ -227,12 +284,26 @@ def run(argv: Sequence[str]) -> int:
         "seconds": seconds,
         "summary": summary,
     }
+    if alarms:
+        report["false_alarms"] = {
+            "target_recall": a.target_recall if a.target_recall is not None else (frozen or {}).get("target_recall"),
+            "cutoffs_from": "chosen on this run" if a.target_recall is not None else rel_path(a.cutoffs),
+            "methods": alarms,
+        }
     if a.out:
         a.out.mkdir(parents=True, exist_ok=True)
         with (a.out / "rows.jsonl").open("w", encoding="utf-8", newline="\n") as f:
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
         (a.out / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if cutoffs:
+            frozen_out = {
+                "split": a.split,
+                "target_recall": a.target_recall,
+                **{k: report[k] for k in ("code_commit", "dataset_commit", "labels_sha256", "config_sha256")},
+                "cutoffs": cutoffs,
+            }
+            (a.out / "cutoffs.json").write_text(json.dumps(frozen_out, indent=2) + "\n", encoding="utf-8")
     brief = {k: {m: v["all"].get(m) for m in ("recall@10", "recall@50", "reciprocal_rank")} for k, v in summary.items()}
     print(json.dumps(brief, indent=1))
     return 0

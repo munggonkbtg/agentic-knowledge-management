@@ -13,6 +13,7 @@ walking the graph find them better than methods that use no graph? Not installed
 | `embedding.py` | Embedding top-k (method `embed`): G2's section vectors, the query cut into heading / token-budget pieces, best piece wins |
 | `fusion.py` | Reciprocal rank fusion (`rrf`, k = 60): BM25 + embed, the strongest baseline without a graph |
 | `graph.py` | Graph expansion from a base method's top n seeds over REFERENCES / RELATED / DEPENDS; `dest`: also from the destination page's sections, `max` or `sum` |
+| `false_alarms.py` | Cut-offs chosen on dev and the false alarms they give (D4, [`docs/false_alarm_metric.md`](../../docs/false_alarm_metric.md)) |
 | `report.py` | `report.md` from a results folder |
 | `../run_impact.py` | Command line (`run`, `report`) |
 
@@ -44,6 +45,10 @@ take comma lists, and every combination is run (a grid for tuning on dev):
 `--graph-base bm25,embed,rrf --edge-sets REFERENCES,RELATED --seeds 5,10,20 --hops 1,2 --decay 0.3,0.5,0.7`.
 `--methods dest` adds the destination page's sections as seeds (`--dest-weight`, `--combine max,sum`, `--seeds 0` for
 destination seeds only). DEPENDS edge sets are skipped until G3 / G4 (LLM) have written their files.
+
+False alarms (decision 114): `--target-recall 0.8` (dev only) chooses a cut-off per method and query, writes
+`cutoffs.json` and adds `false_alarms` to `summary.json`; `--cutoffs <dev results>/cutoffs.json` applies frozen
+cut-offs and never chooses. The `gate` rule needs the `embed` method in the same run.
 
 `rows.jsonl` is git-ignored (`*.jsonl`); `summary.json` and `report.md` of a results folder are kept.
 

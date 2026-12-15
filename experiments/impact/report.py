@@ -68,6 +68,55 @@ def _by_type(summary: dict[str, Any]) -> list[str]:
     return out
 
 
+def _rule(r: dict[str, Any] | None) -> str:
+    if r is None:
+        return "not reached"
+    if r["kind"] == "score":
+        return f"score >= {r['tau']:.4f}"
+    if r["kind"] == "rank":
+        return f"top {r['k']}"
+    return f"top {r['k']}, embed >= {r['tau']:.2f}"
+
+
+def _false_alarms(fa: dict[str, Any]) -> list[str]:
+    """Decision 114: one row per method, query and rule; recall at the cut-off next to what it flags."""
+    head = [
+        "method / query",
+        "rule",
+        "cut-off",
+        "recall",
+        "precision",
+        "flagged (labelled events)",
+        "flagged per no-gold event (95%)",
+        "none flagged",
+        *(f"flagged per no-gold event at R={r}" for r in ("0.6", "0.9")),
+    ]
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for name, rules in fa["methods"].items():
+        for kind, m in rules.items():
+            sens = m.get("sensitivity", {})
+            later = [_f(sens.get(r, {}).get("no_gold_flagged_mean")) for r in ("0.6", "0.9")]
+            if m["cutoff"] is None:
+                cells = [name, kind, "not reached", f"(all ranked: {_f(m['recall_all_ranked'])})", "–", "–", "–", "–"]
+                out.append("| " + " | ".join([*cells, *later]) + " |")
+                continue
+            sc, ng = m["scorable"], m["no_gold"]["all"]
+            lo, hi = ng.get("flagged_mean_ci95") or (None, None)
+            share = ng.get("none_flagged_share")
+            cells = [
+                name,
+                kind,
+                _rule(m["cutoff"]),
+                _f(sc["recall"]),
+                _f(sc["precision"]),
+                _f(sc["flagged_mean"]),
+                f"{_f(ng.get('flagged_mean'))} ({_f(lo)}–{_f(hi)})",
+                "–" if share is None else f"{share:.0%}",
+            ]
+            out.append("| " + " | ".join([*cells, *later]) + " |")
+    return out
+
+
 def _shown_methods(summary: dict[str, Any], query: str) -> list[str]:
     """Non-graph methods, plus the best graph and the best dest variant of each base method on `query`."""
     names = sorted({k.rsplit("/", 1)[0] if k.endswith(("/full", "/diff")) else k for k in summary})
@@ -125,6 +174,21 @@ def render(report: dict[str, Any], rows: Sequence[dict[str, Any]], worst: int, q
     lines += ["## All scorable events", "", *_table(summary, "all"), ""]
     lines += ["## Human-checked labels only", "", *_table(summary, "human_checked"), ""]
     lines += ["## recall@10 by event type (source | upload_as | classification)", "", *_by_type(summary), ""]
+    fa = report.get("false_alarms")
+    if fa:
+        no_gold = report["events"] - report["scorable_events"]
+        lines += [
+            f"## False alarms at a cut-off (target mean recall {fa['target_recall']}; {fa['cutoffs_from']})",
+            "",
+            f"A cut-off turns a ranking into flags, chosen on dev (docs/false_alarm_metric.md). `score`: embed "
+            f"cosine threshold; `rank`: the top k (such a method always flags k); `gate`: the top k with an embed "
+            f"cosine at least the threshold. Recall, precision and flagged on the {report['scorable_events']} "
+            f"labelled events; flagged per event and none flagged on the {no_gold} events with no gold, where every "
+            "flag is a false alarm.",
+            "",
+            *_false_alarms(fa),
+            "",
+        ]
     lines += [f"## Events missed most ({query} query)", ""]
     for m in _shown_methods(summary, query):
         lines += _worst(rows, m, query, worst)

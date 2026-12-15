@@ -1,6 +1,7 @@
 # False alarms next to recall (D4): design
 
-Status: **proposal, waiting for the owner's yes**. Nothing is built and nothing is run on `test`.
+Status: **approved 2026-12-15 as written** (R = 0.8 as a per-event mean; A and B both reported; every no-gold
+event counted). Built in `experiments/impact/false_alarms.py` (decision 114). Nothing is run on `test`.
 
 ## The problem
 
