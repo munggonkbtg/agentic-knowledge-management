@@ -203,3 +203,44 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
 ### ยังเปิดอยู่
 
 - D6 (รอคำตอบ), Batch 7 (QA-021, CI)
+
+## Batch 7: Viewer and housekeeping (2026-12-15)
+
+### แก้แล้ว
+
+| id | commit | สรุป | decision |
+|---|---|---|---|
+| QA-021 | `f00ab79` | viewer ที่ bind กับ loopback ตอบทุก route `/api/` (รวม `/api/docs`, `/api/openapi.json`) เฉพาะ Host ที่เป็น loopback; อื่น ๆ ได้ 403 | 115 |
+| CI | `45c4d9f` | `.github/workflows/ci.yml`: ruff check, format check (เฉพาะ `src tests experiments index.py`), mypy, pytest (ไม่มี extra `embed`, มี `viz`), web typecheck + unit test | 116 |
+
+### Vercel ตรวจอย่างไร
+
+- ค่าเริ่มต้นของ `Settings.host` คือ `127.0.0.1` บน Vercel ก็เช่นกัน ถ้าไม่แก้ check จะเปิดและทุก request จะได้ 403; `index.py` (entry ของ Vercel) จึงสร้าง app ด้วย host `0.0.0.0`
+- test `test_the_vercel_entry_point_answers_its_own_domain` โหลด `index.py` จริงแล้วขอ `/api/openapi.json` ด้วย `Host: kms-viewer.vercel.app` ได้ 200; เมื่อเอา `index.py` เดิมกลับมา test นี้ fail (ตรวจแล้ว)
+- **ยังไม่ได้ deploy จริงบน Vercel** (ต้อง push)
+
+### CI ตรวจอย่างไร
+
+- รันขั้น Python ของ workflow ซ้ำใน environment ใหม่ที่ไม่มี extra (scratch folder, ไม่แตะ `.venv` ของโปรเจกต์): 746 passed, 9 xfailed, ไม่มี skip; ruff, format check, mypy ผ่าน
+- พบระหว่างตรวจ: mypy ต้องมี `uvicorn` (extra `viz`) จึงใส่ `--extra viz`; `ruff format --check .` fail ที่ `docs/references_design.md` จึงจำกัดเป็นโฟลเดอร์โค้ด
+- test ที่คาดว่าจะ skip บน GitHub: `tests/qa/test_eval_labels.py` (ไม่มี `../kms-dataset`); `tests/test_tokenizer_qwen.py` ดาวน์โหลด tokenizer (~11 MB) และ skip เฉพาะเมื่อเข้า Hugging Face ไม่ได้
+- **ยังไม่ได้รันบน GitHub** (ต้อง push) ดังนั้นโค้ดเฉพาะ Linux (`fcntl` ใน lock guard, `/proc` ของ decision 110) จะถูกรันครั้งแรกที่นั่น
+
+## สรุปสุดท้าย (2026-12-15)
+
+- **ผลรวม**: baseline 677 passed, 32 xfailed → **746 passed, 9 xfailed** (หลัง `45c4d9f`)
+- xfail ที่เหลือ 9 ตัว เป็นของ finding ที่ไม่อยู่ในรอบนี้ทั้งหมด: QA-003 (1), QA-013 (1), QA-014 (1), QA-017 (5), QA-018 (1); QA-022 ไม่มี xfail (ต้องแก้ใน `kms-dataset`)
+- แก้แล้ว: QA-001, 002, 005, 006, 007, 008, 009, 010, 011, 012, 015, 016, 019, 020, 021, 023, 024, 025 และ D1, D2, D3, D4, D5, D7, D8 (decision 96–116); สถานะต่อ id อยู่ในคอลัมน์ใหม่ของ `docs/qa/findings.md`
+- **ยังไม่ได้ทำ**: D6 (ลบเอกสาร) design อยู่ใน `docs/delete_design.md` รอเจ้าของตอบ; QA-003, 013, 014, 017, 018, 022 (ไม่อยู่ในรอบนี้)
+- ทำไม่ได้หรือยังไม่ได้ตรวจ: ไม่ได้ push (ทั้ง CI และ Vercel ยังไม่รันจริง); กฎ `score` / `gate` ของ D4 ยังไม่รันกับข้อมูลจริง (อาจเขียน `cache/`); การเปลี่ยนใน panel ของ QA-002 ตรวจด้วย test เท่านั้น; ไม่มี LLM จริงหรือ Neo4j จริงในการตรวจใด ๆ
+
+### คำสั่งตรวจซ้ำ
+
+```powershell
+uv run pytest -q
+uv run ruff check .
+uv run ruff format --check src tests experiments index.py
+uv run mypy
+npm --prefix web test
+npm --prefix web run typecheck
+```

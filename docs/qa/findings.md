@@ -8,32 +8,32 @@ Severity: Critical / High / Medium / Low. Likelihood: how often it happens in no
 QA-004 is not used: that lead was refuted during the run and the id was dropped; the other ids were kept so test
 markers stay stable.
 
-| id | title | severity | likelihood |
-|---|---|---|---|
-| QA-001 | Process death during rollback leaves a mixed KB that says `in_sync` | High | Low |
-| QA-002 | Rollback refused on the API worker is lost; the UI polls for ever | Medium | Medium |
-| QA-003 | File ids that differ only in case share one staged file | Low | Low |
-| QA-005 | Clock moved back lets an older rollback erase a newer version | High | Low |
-| QA-006 | Two processes creating a job in the same second get one job id | Medium | Low |
-| QA-007 | Job number 10000 is invisible and its id is reused | Low | Low |
-| QA-008 | LOCK pid reused by another program after a restart: dead end | Medium | Medium |
-| QA-009 | Cancel during the snapshot window is overwritten by the worker | Medium | Low |
-| QA-010 | The hand-edit advice leads to G1 failures; the real way out is undocumented | Medium | Medium |
-| QA-011 | Previews and snapshots of abandoned / failed jobs are never removed | Medium | High |
-| QA-012 | Thai (and other combining-mark) headings make section ids positional | Medium | High for Thai pages |
-| QA-013 | A page with an NFD file name can never be updated | Medium | Low |
-| QA-014 | Case twins already in `docs/` block both pages | Low | Low |
-| QA-015 | Unparseable LLM answers after the stop check pass and are cached for ever | High | Medium |
-| QA-016 | G5 after a failed G4 loads a graph without cross-document DEPENDS and passes | Medium | Medium |
-| QA-017 | Term normalisation merges distinct terms (C++/C#/C; Thai vowels dropped) | Low | Medium |
-| QA-018 | G2 memory grows with the square of the section count (~33 GB at 10x) | High | Certain at 10x |
-| QA-019 | Secret / personal-data scan misses common shapes, false alarms on hashes | High | High |
-| QA-020 | No way to remove a personal value from every copy once uploaded | Medium | Medium |
-| QA-021 | Viewer read routes answer any Host header (DNS rebinding reads section text) | Medium | Low |
-| QA-022 | Two RQ1 masks leave the hidden target visible through a sibling link (dataset) | Low | Certain |
-| QA-023 | Results do not record code, dataset or label versions | Medium | Certain |
-| QA-024 | Upload panel: one refused file drops every later file of the same pick, unnamed | Low | Medium |
-| QA-025 | Upload panel: a flagged file leaves Upload enabled; the refusal shows out of view | Low | Medium |
+| id | title | severity | likelihood | status (branch `fix/qa-2026-12`) |
+|---|---|---|---|---|
+| QA-001 | Process death during rollback leaves a mixed KB that says `in_sync` | High | Low | fixed `9dde7f4` (decision 107) |
+| QA-002 | Rollback refused on the API worker is lost; the UI polls for ever | Medium | Medium | fixed `047cf83` (108) |
+| QA-003 | File ids that differ only in case share one staged file | Low | Low | open (not this round) |
+| QA-005 | Clock moved back lets an older rollback erase a newer version | High | Low | fixed `565a1e5` (109) |
+| QA-006 | Two processes creating a job in the same second get one job id | Medium | Low | fixed `565a1e5` (109) |
+| QA-007 | Job number 10000 is invisible and its id is reused | Low | Low | fixed `565a1e5` (109) |
+| QA-008 | LOCK pid reused by another program after a restart: dead end | Medium | Medium | fixed `020d8f0` (110) |
+| QA-009 | Cancel during the snapshot window is overwritten by the worker | Medium | Low | fixed `f4e7250` (111) |
+| QA-010 | The hand-edit advice leads to G1 failures; the real way out is undocumented | Medium | Medium | fixed `960cb8b` (112) |
+| QA-011 | Previews and snapshots of abandoned / failed jobs are never removed | Medium | High | fixed `390b949` (100) |
+| QA-012 | Thai (and other combining-mark) headings make section ids positional | Medium | High for Thai pages | fixed `5238e8d` (105) |
+| QA-013 | A page with an NFD file name can never be updated | Medium | Low | open (not this round) |
+| QA-014 | Case twins already in `docs/` block both pages | Low | Low | open (not this round) |
+| QA-015 | Unparseable LLM answers after the stop check pass and are cached for ever | High | Medium | fixed `59a3467` (102) |
+| QA-016 | G5 after a failed G4 loads a graph without cross-document DEPENDS and passes | Medium | Medium | fixed `1036ddd` (104) |
+| QA-017 | Term normalisation merges distinct terms (C++/C#/C; Thai vowels dropped) | Low | Medium | open (not this round) |
+| QA-018 | G2 memory grows with the square of the section count (~33 GB at 10x) | High | Certain at 10x | open (not this round) |
+| QA-019 | Secret / personal-data scan misses common shapes, false alarms on hashes | High | High | fixed `ac2c52a` + `2788f7d` (96) |
+| QA-020 | No way to remove a personal value from every copy once uploaded | Medium | Medium | fixed `390b949` + `cd41c06` (100, 101) |
+| QA-021 | Viewer read routes answer any Host header (DNS rebinding reads section text) | Medium | Low | fixed `f00ab79` (115) |
+| QA-022 | Two RQ1 masks leave the hidden target visible through a sibling link (dataset) | Low | Certain | open (needs a change in kms-dataset) |
+| QA-023 | Results do not record code, dataset or label versions | Medium | Certain | fixed `0c043da` (113) |
+| QA-024 | Upload panel: one refused file drops every later file of the same pick, unnamed | Low | Medium | fixed `dc2f306` (98) |
+| QA-025 | Upload panel: a flagged file leaves Upload enabled; the refusal shows out of view | Low | Medium | fixed `dc2f306` (98) |
 
 ---
 
