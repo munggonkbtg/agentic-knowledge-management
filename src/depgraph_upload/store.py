@@ -121,8 +121,10 @@ def _check_component(part: str, what: str) -> None:
     bad = sorted(FORBIDDEN_CHARS & set(part))
     if bad:
         raise UploadRejected(f"{what}: characters {''.join(bad)} are not allowed")
-    if part.endswith((".", " ")):
-        raise UploadRejected(f"{what}: a name may not end with a dot or a space")
+    if part != part.strip():  # D7, decision 106: one rule for every part, refused rather than trimmed
+        raise UploadRejected(f"{what}: {part!r} starts or ends with a space; remove it")
+    if part.endswith("."):
+        raise UploadRejected(f"{what}: a name may not end with a dot")
     if part.split(".", 1)[0].strip().upper() in WINDOWS_RESERVED:
         raise UploadRejected(f"{what}: {part!r} is a reserved name on Windows")
 
@@ -140,7 +142,7 @@ def normalize_filename(name: str) -> str:
 
 def normalize_dest_path(path: str) -> str:
     """A path under `docs/` (posix, relative): NFC, no `..`, no absolute path, each part a valid name, `.md`."""
-    p = unicodedata.normalize("NFC", path).strip()
+    p = unicodedata.normalize("NFC", path)
     if "\\" in p:
         raise UploadRejected(f"path {path!r}: use '/' between folders")
     if p.startswith("/") or re.match(r"^[A-Za-z]:", p):

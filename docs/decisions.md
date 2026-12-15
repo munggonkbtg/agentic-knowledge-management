@@ -818,6 +818,15 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     `cafe`): such pages must be re-ingested and their DEPENDS judged again. `C++` / `C#` still give `c`
     (punctuation, QA-017, not in this round).
 
+106. **One whitespace rule for upload paths and file names: refused, never trimmed** (D7, owner 2026-12-15).
+    `store._check_component` refuses every part of a destination path or file name that starts or ends with
+    whitespace (any Unicode space, tab or no-break space), and the message names the part
+    (`'a ' starts or ends with a space; remove it`). `normalize_dest_path` no longer strips the whole path. Before,
+    `x.md ` and ` x.md` were trimmed silently as a destination, ` x.md` was kept as a file name, `a/ x.md` was kept
+    and `a /x.md` refused (lead A5). Spaces inside a part are still allowed (`my page.md`). The Upload panel sends
+    the path as typed. Changed tests: `test_good_dest_path` (it asserted the trimming) and the A5 table in
+    `tests/qa/test_upload_names.py`.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

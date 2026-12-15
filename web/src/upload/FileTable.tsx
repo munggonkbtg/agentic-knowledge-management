@@ -116,8 +116,8 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
                 disabled={disabled}
                 spellCheck={false}
                 onBlur={(e) => {
-                  const v = e.target.value.trim();
-                  if (v && v !== f.dest_path) onChange(f.file_id, { dest_path: v });
+                  const v = e.target.value; // sent as typed: the server refuses spaces at either end (decision 106)
+                  if (v.trim() && v !== f.dest_path) onChange(f.file_id, { dest_path: v });
                 }}
               />
             </label>

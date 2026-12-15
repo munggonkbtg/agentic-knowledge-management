@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from depgraph.shared.files import iter_jsonl
@@ -48,16 +50,18 @@ def test_case_twin_file_ids_are_caught_at_commit_not_before(upload_env):  # type
 # ---------------------------------------------------------------- A5: whitespace in paths
 
 
-def test_whitespace_rules_of_dest_path_and_file_name_as_they_are():  # type: ignore[no-untyped-def]
-    """Not a defect by itself (the suite asserts stripping); the table a person must decide on (A5)."""
-    assert normalize_dest_path("x.md ") == "x.md"  # stripped, although a name may not end with a space
-    assert normalize_dest_path(" x.md") == "x.md"  # a leading space is silently dropped ...
-    assert normalize_dest_path("a/ x.md") == "a/ x.md"  # ... but kept inside the path
-    with pytest.raises(UploadRejected):
-        normalize_dest_path("a /x.md")
-    with pytest.raises(UploadRejected):
-        normalize_filename("x.md ")  # the file name is not stripped: refused where dest_path is accepted
-    assert normalize_filename(" x.md") == " x.md"
+@pytest.mark.parametrize("bad", ["x.md ", " x.md", "a/ x.md", "a /x.md", "\u00a0a/x.md"])
+def test_every_path_part_with_a_space_at_either_end_is_refused_and_named(bad: str):  # type: ignore[no-untyped-def]
+    """D7 (decision 106). Before: `x.md ` and ` x.md` were trimmed, `a/ x.md` kept, `a /x.md` refused (A5)."""
+    part = next(p for p in bad.split("/") if p != p.strip())
+    with pytest.raises(UploadRejected, match=re.escape(f"{part!r} starts or ends with a space")):
+        normalize_dest_path(bad)
+
+
+@pytest.mark.parametrize("bad", ["x.md ", " x.md"])
+def test_file_names_follow_the_same_rule(bad: str):  # type: ignore[no-untyped-def]
+    with pytest.raises(UploadRejected, match="starts or ends with a space"):
+        normalize_filename(bad)
 
 
 # ---------------------------------------------------------------- B3: delimiter characters in names

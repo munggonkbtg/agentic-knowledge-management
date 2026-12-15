@@ -90,6 +90,9 @@ def test_bad_file_names(name: str, status: int):
         "guide//x.md",
         "dir./x.md",
         "dir /x.md",
+        " guide/new/page.md ",  # D7 (decision 106): refused, no longer trimmed
+        "guide/ new/page.md",
+        "guide/new/page.md\t",
     ],
 )
 def test_path_traversal_and_bad_paths_are_refused(path: str):
@@ -98,7 +101,7 @@ def test_path_traversal_and_bad_paths_are_refused(path: str):
 
 
 def test_good_dest_path():
-    assert normalize_dest_path(" guide/new/page.md ") == "guide/new/page.md"
+    assert normalize_dest_path("guide/new page/my page.md") == "guide/new page/my page.md"  # spaces inside stay
 
 
 # ---------------------------------------------------------------- content
