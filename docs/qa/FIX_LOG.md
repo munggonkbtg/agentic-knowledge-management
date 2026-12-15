@@ -234,12 +234,13 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
   - commit สำรองไฟล์ไว้ใน `backup/docs/` และ `history/` แล้วลบออกจาก `docs/`; rollback คืนไฟล์ได้
   - version record เดิมได้ `deleted_at`, `deleted_by_job`, `delete_reason`, `replaced_by`; upload ใหม่ที่ path เดิมนับ version ต่อ; purge นับ job ที่ลบด้วย
   - ต่างจาก design: panel แสดงรายการลบในส่วนของตัวเอง ไม่ใช่แถวในตารางไฟล์
-- ผล: **757 passed, 9 xfailed**; ruff, format check, mypy, web test และ typecheck ผ่าน; ตรวจ panel ใน browser กับ server ชั่วคราว (fake stages) จนถึง result
+- `13b3255` แก้จาก review: plan ล่ม (`TypeError`) เมื่อลบหน้าใน run ที่มีไฟล์ DEPENDS / RELATED เพราะนับ edge ด้วย set ของ model; เพิ่ม test ที่จับได้; form ลบไม่ล้างค่าเมื่อ server ปฏิเสธ
+- ผล: **758 passed, 9 xfailed**; ruff, format check, mypy, web test และ typecheck ผ่าน; ตรวจ panel ใน browser กับ server ชั่วคราว (fake stages) จนถึง result
 - ไม่ได้ทำ: ไม่มี "undelete" นอกจาก rollback หรือ upload ใหม่; ไม่แก้ link ในหน้าอื่นให้อัตโนมัติ; rollback ผ่าน panel ตรวจด้วย test เท่านั้น
 
 ## สรุปสุดท้าย (2026-12-15)
 
-- **ผลรวม**: baseline 677 passed, 32 xfailed → **757 passed, 9 xfailed** (หลัง `5b784f9`)
+- **ผลรวม**: baseline 677 passed, 32 xfailed → **758 passed, 9 xfailed** (หลัง `13b3255`)
 - xfail ที่เหลือ 9 ตัว เป็นของ finding ที่ไม่อยู่ในรอบนี้ทั้งหมด: QA-003 (1), QA-013 (1), QA-014 (1), QA-017 (5), QA-018 (1); QA-022 ไม่มี xfail (ต้องแก้ใน `kms-dataset`)
 - แก้แล้ว: QA-001, 002, 005, 006, 007, 008, 009, 010, 011, 012, 015, 016, 019, 020, 021, 023, 024, 025 และ D1–D8 (decision 96–117); สถานะต่อ id อยู่ในคอลัมน์ใหม่ของ `docs/qa/findings.md`
 - **ยังไม่ได้ทำ**: QA-003, 013, 014, 017, 018, 022 (ไม่อยู่ในรอบนี้)
