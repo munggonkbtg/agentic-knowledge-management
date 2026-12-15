@@ -173,10 +173,18 @@ SENSITIVE_PATTERNS: dict[str, re.Pattern[str]] = {
     "slack_token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b", A),
     "bearer_token": re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*", A),
     "secret_assignment": re.compile(
-        r"(?i)\b(?:api[_-]?key|secret|password|passwd|token)\b\s*[:=]\s*[\"']?[A-Za-z0-9/+_.-]{8,}", A
+        r"(?i)(?:\b(?:api[_-]?key|secret|password|passwd|token)\b|รหัสผ่าน)\s*[:=]\s*(?!\$[({])[\"']?[^\s\"'`<>]{8,}", A
     ),
+    "jwt": re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}", A),
+    "sk_api_key": re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{32,}", A),
+    "google_api_key": re.compile(r"\bAIza[0-9A-Za-z_-]{35}", A),
     "email_address": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", A),
-    "thai_national_id": re.compile(r"(?<!\d)\d-?\d{4}-?\d{5}-?\d{2}-?\d(?!\d)"),  # Unicode \d: Thai digits too
+    # Unicode \d: Thai digits too. Spaces or dashes between groups, as printed on the card. A hex neighbour
+    # (or `abcd-` / `-abcd` as in a uid) means the digits are part of a hash, a decimal point part of a number.
+    "thai_national_id": re.compile(
+        r"(?<![\dA-Fa-f])(?<![0-9A-Fa-f]{4}-)(?<!\d\.)\d[- ]?\d{4}[- ]?\d{5}[- ]?\d{2}[- ]?\d(?![\dA-Fa-f])(?!-[0-9A-Fa-f]{4})(?!\.\d)"
+    ),
+    "thai_mobile_number": re.compile(r"(?<![\dA-Fa-f+])(?:\+66[- ]?|0)[689]\d[- ]?\d{3}[- ]?\d{4}(?![\dA-Fa-f])"),
 }
 
 

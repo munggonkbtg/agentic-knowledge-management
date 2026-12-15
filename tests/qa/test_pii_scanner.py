@@ -61,13 +61,11 @@ def test_the_scan_finds(name: str) -> None:
     assert kinds(f"Some text {FOUND[name]} more text.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="QA-019")
 @pytest.mark.parametrize("name", sorted(MISSED))
 def test_the_scan_misses(name: str) -> None:
     assert kinds(f"Some text {MISSED[name]} more text.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="QA-019")
 @pytest.mark.parametrize("seed", range(3))
 def test_digits_inside_a_uuid_or_hash_are_not_a_thai_id(seed: int) -> None:
     """False alarm seen 4 times on the public K8s pages (release-note hashes, Secret uids): the lookarounds only
@@ -81,3 +79,14 @@ def test_digits_inside_a_uuid_or_hash_are_not_a_thai_id(seed: int) -> None:
 def test_the_scan_reports_kind_and_count_only() -> None:
     """A flagged file is refused at commit (service.commit, 422); the scan result holds no matched text."""
     assert check_content(("password = " + rand(ALNUM, 16)).encode(), 10**7).sensitive == {"secret_assignment": 1}
+
+
+NOT_SENSITIVE = {  # false alarms seen on the public K8s pages after the QA-019 patterns were widened
+    "shell substitution": "TOKEN=$(kubectl get secret default-token -o jsonpath='{.data.token}')",
+    "decimals in a table": f"0.5 1.{TID} 2.25",
+}
+
+
+@pytest.mark.parametrize("name", sorted(NOT_SENSITIVE))
+def test_known_false_alarms_stay_quiet(name: str) -> None:
+    assert not kinds(f"Some text {NOT_SENSITIVE[name]} more text.\n")
