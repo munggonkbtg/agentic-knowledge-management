@@ -50,6 +50,11 @@ export function ResultView({ job, busy, onShow, onRetry, onRollback, onNew }: Pr
       {job.status === "succeeded" && <p className="ok">Done: the graph has the changes.</p>}
       {job.status === "rolled_back" && <p className="muted">Rolled back: docs/ and the graph are as before this job.</p>}
       {job.status === "cancelled" && <p className="muted">Cancelled before anything changed.</p>}
+      {job.status !== "failed" && job.error && (
+        <p className="error small" role="alert">
+          {job.error}
+        </p>
+      )}
       {job.status === "failed" && (
         <div className="error-box">
           <p>Stopped at {job.step}.</p>

@@ -814,7 +814,13 @@ class UploadService:
     def rollback(self, job_id: str) -> Job:
         """Undo a job: docs/, versions file, state.json and the run folder as before it; Neo4j reloaded if G5 ran."""
         job = self.check_rollback(job_id)
-        acquire_lock(self.kb, job_id)
+        try:
+            acquire_lock(self.kb, job_id)
+        except UploadRejected as e:
+            # QA-002: the API worker only logs; the job is what the panel reads (as _execute does for a retry)
+            job.error = f"rollback not started ({now_utc()}): {e}"  # the time: a second refusal reads differently
+            save_job(self.kb, job)
+            raise
         jp = self.kb.job(job_id)
         job.step = ROLLBACK_STEP  # QA-001: written before any file is touched, so recover() can flag a crash
         save_job(self.kb, job)

@@ -49,7 +49,8 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
   const input = useRef<HTMLInputElement>(null);
   // the status a job had when this panel started work on it in the background (rollback, retry, decision): the
   // server may keep that status until the work ends, so poll until it changes
-  const [following, setFollowing] = useState<JobStatus | null>(null);
+  // (status and error: a refusal inside the server's worker leaves the status and writes an error, QA-002)
+  const [following, setFollowing] = useState<{ status: JobStatus; error: string | null } | null>(null);
 
   const tree = useQuery({ queryKey: ["kb-tree"], queryFn: uploads.tree, staleTime: 30_000 });
   const job = useQuery({
@@ -58,7 +59,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
     enabled: !!jobId,
     refetchInterval: (q) => {
       const status = q.state.data?.status;
-      return status && (RUNNING.has(status) || status === following) ? 2000 : false;
+      return status && (RUNNING.has(status) || status === following?.status) ? 2000 : false;
     },
   });
   const j = job.data;
@@ -72,7 +73,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
     last.current = j.status;
     const changed = j.status === "succeeded" || j.status === "rolled_back" || j.status === "needs_decision";
     if (was && was !== j.status && changed) onFinished(j);
-    if (following && j.status !== following) setFollowing(null);
+    if (following && (j.status !== following.status || (j.error ?? null) !== following.error)) setFollowing(null);
   }, [j, onFinished, following]);
 
   useEffect(() => {
@@ -84,7 +85,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
     setError(null);
     try {
       await fn();
-      if (follow && j) setFollowing(j.status);
+      if (follow && j) setFollowing({ status: j.status, error: j.error ?? null });
     } catch (e) {
       setError((e as Error).message);
     } finally {

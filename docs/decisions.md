@@ -836,6 +836,15 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     idempotent). `ROLLBACK_STEP` moved to `jobs.py`. The QA-001 evidence test now shows the job flagged and the
     second rollback restoring the old knowledge base byte for byte.
 
+108. **A rollback refused for the lock is written into the job, and the panel stops waiting** (QA-002,
+    2026-12-15). When `rollback` cannot take the lock (another live process holds it, e.g. a CLI command), it writes
+    `rollback not started (<time>): <reason>` into the job's `error` before raising, as `_execute` already did for a
+    retry; the API worker still logs it. The job's status and files are unchanged. The Upload panel follows a
+    background action by status and error now, so a new error ends the polling, and `ResultView` shows an error on
+    a job that is not `failed`. The time in the message makes a second refusal read differently, so the panel sees
+    it too. The QA-002 evidence test now asserts the message. The panel change is checked by typecheck and the web
+    tests only, not in a browser.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

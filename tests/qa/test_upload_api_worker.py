@@ -37,7 +37,6 @@ def _lock_held_by_another_live_process(svc) -> None:  # type: ignore[no-untyped-
     svc.kb.lock.write_text(info.model_dump_json(), encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="QA-002")
 def test_rollback_refused_inside_the_worker_is_reported_in_the_job(api):  # type: ignore[no-untyped-def]
     client, svc, worker = api
     job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
@@ -51,8 +50,8 @@ def test_rollback_refused_inside_the_worker_is_reported_in_the_job(api):  # type
     assert job["error"] or job["status"] != "succeeded"
 
 
-def test_rollback_refused_inside_the_worker_leaves_the_job_unchanged(api, caplog):  # type: ignore[no-untyped-def]
-    """Evidence for QA-002 as it is today."""
+def test_rollback_refused_inside_the_worker_leaves_the_files_and_says_why(api):  # type: ignore[no-untyped-def]
+    """QA-002 (decision 108). Before: the job was unchanged and only the server log said "unexpected error"."""
     client, svc, worker = api
     job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
     svc.run(job_id)
@@ -61,8 +60,8 @@ def test_rollback_refused_inside_the_worker_leaves_the_job_unchanged(api, caplog
     client.post(f"/api/uploads/{job_id}/rollback")
     worker.wait()
     after = client.get(f"/api/uploads/{job_id}").json()
-    assert {k: after[k] for k in ("status", "error", "step")} == {k: before[k] for k in ("status", "error", "step")}
-    assert "unexpected error" in caplog.text
+    assert (after["status"], after["step"]) == (before["status"], before["step"])  # nothing was rolled back
+    assert after["error"].startswith("rollback not started") and "busy" in after["error"]
 
 
 def test_retry_refused_inside_the_worker_is_written_to_the_job(api):  # type: ignore[no-untyped-def]
