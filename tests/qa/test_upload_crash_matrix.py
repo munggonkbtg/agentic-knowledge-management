@@ -96,9 +96,10 @@ def test_crash_while_copying_the_snapshot_then_retry(upload_env, monkeypatch):  
     monkeypatch.undo()
     svc2 = restart(svc, runner)
     job = svc2.job(job_id)
-    # job.json was never saved as running: it is still queued, so recover() leaves it and it runs again
-    assert job.status == "queued"
-    assert svc2.run(job_id).status == "succeeded"
+    # decision 111: `running` is saved before the snapshot, so recover() flags the job (before: still queued);
+    # nothing outside the job folder changed yet, so a retry takes the snapshot again and finishes
+    assert svc2.recovered == [job_id] and job.status == "failed" and job.retryable and not job.snapshot_taken
+    assert svc2.retry(job_id).status == "succeeded"
 
 
 @pytest.mark.parametrize("stage", ["g1", "g2", "g5"])

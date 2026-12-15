@@ -43,6 +43,7 @@ from depgraph_upload.jobs import (
     acquire_lock,
     interrupted_jobs,
     job_seq,
+    kb_guard,
     list_jobs,
     load_job,
     load_state,
@@ -537,9 +538,16 @@ class UploadService:
             save_job(self.kb, job)
             raise StageFailed(job) from e
         steps = STEPS[job.kind]
+        with kb_guard(self.kb):  # QA-009: `running` is on disk before the backup and snapshot, or the cancel won
+            cancelled = load_job(self.kb, job_id).status == "cancelled"
+            if not cancelled:
+                transition(job, "running")
+                job.error, job.retryable = None, False
+                save_job(self.kb, job)
+        if cancelled:
+            release_lock(self.kb, job_id)  # (takes the guard itself)
+            return load_job(self.kb, job_id)
         try:
-            transition(job, "running")
-            job.error, job.retryable = None, False
             jp = self.kb.job(job_id)
             if not job.snapshot_taken and job.kind != "purge":  # a purge cannot be rolled back
                 backup_file(jp.backup, STATE_BACKUP, self.kb.state)
@@ -804,11 +812,13 @@ class UploadService:
 
     @_serial
     def cancel(self, job_id: str) -> Job:
-        job = self.job(job_id)
-        if job.status not in ("draft", "planned", "queued"):
-            raise UploadRejected(f"job {job_id} is {job.status}; it cannot be cancelled (roll it back)", status=409)
-        transition(job, "cancelled")
-        save_job(self.kb, job)
+        self.job(job_id)  # 404 for an unknown id, before the guard
+        with kb_guard(self.kb):  # QA-009: the worker sets `running` under the same guard, so one of the two wins
+            job = self.job(job_id)
+            if job.status not in ("draft", "planned", "queued"):
+                raise UploadRejected(f"job {job_id} is {job.status}; it cannot be cancelled (roll it back)", status=409)
+            transition(job, "cancelled")
+            save_job(self.kb, job)
         self._drop_copies(job_id)
         return job
 

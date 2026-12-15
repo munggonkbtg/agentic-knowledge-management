@@ -72,7 +72,6 @@ def test_a_lock_without_a_start_time_still_counts_a_live_pid_as_holding_it(uploa
     assert svc2.recovered == [] and svc2.job(job_id).status == "running"
 
 
-@pytest.mark.xfail(strict=True, reason="QA-009")
 def test_cancel_of_a_job_the_worker_has_started_is_not_lost(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
     """Between acquire_lock and the first save_job of `_execute` (backup, whole run-folder copy) job.json still
     says queued, so `cancel` (another API thread, or the CLI) succeeds; the worker then saves `running` over it."""
@@ -91,6 +90,22 @@ def test_cancel_of_a_job_the_worker_has_started_is_not_lost(upload_env, monkeypa
     final = svc.job(job_id).status
     # correct: either the cancel is refused, or the job really stops cancelled
     assert cancelled.get("status") != "cancelled" or final == "cancelled"
+
+
+def test_a_cancel_just_before_the_worker_starts_wins_and_nothing_runs(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
+    """QA-009 (decision 111), the other order: the cancel lands after the worker took the lock."""
+    svc, _ = upload_env
+    job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
+    real_acquire = service_mod.acquire_lock
+
+    def acquire(kb, jid):  # type: ignore[no-untyped-def]
+        real_acquire(kb, jid)
+        svc.cancel(job_id)
+
+    monkeypatch.setattr(service_mod, "acquire_lock", acquire)
+    assert svc.run(job_id).status == "cancelled"
+    assert jobs.read_lock(svc.kb) is None and not svc.kb.job(job_id).snapshot.exists()
+    assert svc.job(job_id).status == "cancelled" and svc.state().kb_state == "in_sync"
 
 
 def test_two_writers_share_one_temp_name(upload_env, monkeypatch):  # type: ignore[no-untyped-def]

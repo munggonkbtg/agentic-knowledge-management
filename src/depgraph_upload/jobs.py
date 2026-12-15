@@ -150,7 +150,7 @@ def new_job_id(kb: KBPaths, now: datetime | None = None) -> str:
     read from `_kb/job_seq` (or the job folders, whichever is higher), and the job folder is created, under the lock
     guard, so two processes never get the same number (QA-006) and a clock moved back never reorders jobs."""
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
-    with _lock_guard(kb):
+    with kb_guard(kb):
         seq_file = kb.kb / JOB_SEQ
         try:
             last = int(seq_file.read_text(encoding="utf-8").strip())
@@ -213,7 +213,7 @@ LOCK_GUARD = "LOCK.guard"
 
 
 @contextmanager
-def _lock_guard(kb: KBPaths) -> Iterator[None]:
+def kb_guard(kb: KBPaths) -> Iterator[None]:
     """An OS file lock on `_kb/LOCK.guard` around reading, removing and creating LOCK, so two processes never both
     see a stale LOCK, remove it and each create their own. The OS frees it when the process ends."""
     kb.kb.mkdir(parents=True, exist_ok=True)
@@ -245,7 +245,7 @@ def acquire_lock(kb: KBPaths, job_id: str) -> None:
     """Create LOCK; 409 when another job holds it. A lock left by a process that ended is taken over, and so is a
     lock of the same job held by this process (retry); the same job held by another live process is refused."""
     info = LockInfo(job_id=job_id, pid=os.getpid(), created_at=now_utc(), pid_started=process_started(os.getpid()))
-    with _lock_guard(kb):
+    with kb_guard(kb):
         held = read_lock(kb)
         if held is not None:
             ours = held.job_id == job_id and held.pid == os.getpid()
@@ -261,7 +261,7 @@ def acquire_lock(kb: KBPaths, job_id: str) -> None:
 
 
 def release_lock(kb: KBPaths, job_id: str) -> None:
-    with _lock_guard(kb):
+    with kb_guard(kb):
         held = read_lock(kb)
         if held is not None and held.job_id == job_id:
             kb.lock.unlink(missing_ok=True)

@@ -868,6 +868,17 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     the lock as half-written (held by nobody alive); do not run two versions on one knowledge base. The QA-008
     evidence test now shows the recovery; a new test covers the old lock format.
 
+111. **Cancel and the start of a job decide under one guard** (QA-009, 2026-12-15). `cancel` reads, checks and
+    saves `job.json` under `_kb/LOCK.guard` (now `jobs.kb_guard`), and `_execute`, after taking the lock, reads
+    the job again and saves `running` under the same guard before the backup and the snapshot. Whichever comes first
+    wins: a cancel that comes later is refused (`job ... is running`), and a worker that comes later finds
+    `cancelled`, releases the lock and returns without touching anything. Before, a cancel during the snapshot
+    succeeded and the worker then saved `running` over it. The guard is an OS file lock, so it also orders two
+    threads of one process (the API worker and a request). Consequence: a crash during the backup or snapshot now
+    leaves `running` on disk, so `recover()` marks the job failed (retryable) instead of leaving it `queued`; nothing
+    outside the job folder has changed then, and a retry takes the snapshot again. Changed test:
+    `test_crash_while_copying_the_snapshot_then_retry` (expected `queued`, now `failed`, then a retry).
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
