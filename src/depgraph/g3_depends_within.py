@@ -79,6 +79,8 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     stopped: dict[str, Any] | None = None
     check_at = stop_check_at(len(pairs), cfg)
     t0 = time.perf_counter()
+    lay.running("g3").parent.mkdir(parents=True, exist_ok=True)
+    lay.running("g3").write_text("", encoding="utf-8")
     with LLMClient(cfg) as client:
         for k, (a, b, d) in enumerate(pairs, 1):
             j = judge(client, prompt, nodes, a, b)
@@ -96,11 +98,12 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     judgements = [
         j.record() | {"window_distance": dist[(j.source, j.target)], "pair_id": f"{j.source}=>{j.target}"} for j in js
     ]
-    write_jsonl(lay.edges_depends_within, edges, Edge, "edge_id")
-    for r in unsure:
-        r["pair_id"] = f"{r['source']}=>{r['target']}"
-    write_jsonl(lay.depends_within_unsure, unsure, None, "pair_id")
-    write_jsonl(lay.depends_within_judgements, judgements, None, "pair_id")
+    if not stopped:  # a stopped step keeps the previous files (QA-016): G5 must not load half a round
+        write_jsonl(lay.edges_depends_within, edges, Edge, "edge_id")
+        for r in unsure:
+            r["pair_id"] = f"{r['source']}=>{r['target']}"
+        write_jsonl(lay.depends_within_unsure, unsure, None, "pair_id")
+        write_jsonl(lay.depends_within_judgements, judgements, None, "pair_id")
 
     n_sec = len(sections)
     stats = {
@@ -136,6 +139,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     }
     write_stage_stats(cfg, "g3_depends_within", "stats_g3", stats)
     record_stage(cfg, "g3", {"edges": len(edges), "calls": len(js), "stopped": bool(stopped)})
+    lay.running("g3").unlink(missing_ok=True)
     if stopped:
         raise StopRuleError(
             f"STOP: {STOP_MESSAGE}; see {lay.stats('g3_depends_within')}; "

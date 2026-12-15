@@ -8,10 +8,11 @@ import httpx
 import pytest
 
 from depgraph.core.config import Config
-from depgraph.core.errors import DepgraphError, LLMError
+from depgraph.core.errors import CheckFailed, DepgraphError, LLMError
 from depgraph.g4_depends_cross import run_g4
 from depgraph.g5_neo4j import run_g5
 from depgraph.shared import llm, neo4j_store
+from depgraph.shared.files import read_jsonl, write_jsonl
 from test_g5_run import Graph, graph, write_run  # noqa: F401 - graph is a fixture
 
 _ = graph
@@ -32,14 +33,14 @@ def _g4_fails_on_the_first_call(cfg: Config, monkeypatch: pytest.MonkeyPatch) ->
         run_g4(cfg)
 
 
-def test_g4_removes_the_cross_depends_file_before_its_first_call(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
+def test_a_failed_g4_keeps_the_previous_cross_depends_file(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
+    """Decision 104: before, G4 deleted the file before its first call and the last good result was gone."""
     write_run(cfg)
-    assert cfg.layout.edges_depends_cross.exists()
+    before = cfg.layout.edges_depends_cross.read_bytes()
     _g4_fails_on_the_first_call(cfg, monkeypatch)
-    assert not cfg.layout.edges_depends_cross.exists()  # the last good G4 result is gone
+    assert cfg.layout.edges_depends_cross.read_bytes() == before and cfg.layout.running("g4").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="QA-016")
 def test_g5_after_a_failed_g4_does_not_pass_silently(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
     """README: "run the stages in order". A G4 that failed (LLM down, exit 2) and a G5 run next. Correct: G5
     refuses, or its checks fail, or its stats say that cross-document DEPENDS are missing."""
@@ -52,13 +53,21 @@ def test_g5_after_a_failed_g4_does_not_pass_silently(cfg: Config, graph: Graph, 
     assert not stats["checks"]["passed"] or "depends_cross" in str(stats).lower()
 
 
-def test_g5_after_a_failed_g4_loads_a_graph_without_cross_depends_and_passes(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
-    """Evidence for QA-016."""
+def test_g5_after_a_failed_g4_refuses_and_names_the_stage(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
+    """Decision 104. Before, G5 loaded the graph without cross-document DEPENDS and every check passed."""
     write_run(cfg)
     _g4_fails_on_the_first_call(cfg, monkeypatch)
-    stats = run_g5(cfg)
-    assert stats["checks"]["passed"] is True
-    assert stats["counts"]["edges"]["DEPENDS"]["neo4j"] == 1  # only the within-document edge; the cross one is gone
+    with pytest.raises(CheckFailed, match="g4 started but did not finish") as e:
+        run_g5(cfg)
+    assert e.value.exit_code == 3 and graph.nodes == {}  # nothing was loaded
+
+
+def test_g5_refuses_depends_edges_made_for_other_nodes(cfg: Config, graph: Graph):  # type: ignore[no-untyped-def]
+    write_run(cfg)
+    nodes = [n for n in read_jsonl(cfg.out_dir / "nodes.jsonl") if n["node_id"] != "d2#b"]  # a section went away
+    write_jsonl(cfg.out_dir / "nodes.jsonl", nodes, None, "node_id")
+    with pytest.raises(CheckFailed, match=r"edges_depends_cross.jsonl \(g4\) point at nodes"):
+        run_g5(cfg)
 
 
 # ---------------------------------------------------------------- C6: delete-then-create under faults

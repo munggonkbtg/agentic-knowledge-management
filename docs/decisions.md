@@ -793,6 +793,18 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     `server_of(base_url)`: scheme, host, port and path only, never a user, password or query string (organisation
     rule on secrets). The insert names its columns now.
 
+104. **G3 / G4 replace their files only when the step ends; G5 refuses half a DEPENDS round** (QA-016, owner
+    2026-12-15). G3 and G4 create `output/<run_id>/<stage>.running` before their first call and remove it when the
+    step ends. A step that ends without a stop replaces its edge, judgement and unsure files (each written to a
+    temporary name and moved in place by `write_jsonl`); a step stopped by the stop rule (exit 3) replaces nothing,
+    so the previous files stay; a crash or an unreachable LLM leaves the marker and the previous files. G4 no longer
+    deletes its files before the first call (only `--candidates-only`, which judges nothing, still removes them).
+    G5 refuses with exit 3 and names the stage when a marker is left, or when a G3 / G4 edge points at a node this
+    run no longer has (the results were made for other nodes); an upload's prune step removes exactly those edges,
+    so upload rounds still load. A DEPENDS round's snapshot and rollback include the two markers. Changed tests:
+    `test_an_early_stop_leaves_no_earlier_edges_for_g5` became `test_an_early_stop_keeps_the_previous_files`, and
+    the two QA-016 evidence tests now show the file kept and G5 refusing.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

@@ -658,6 +658,8 @@ class UploadService:
             lay.depends_cross_unsure,
             lay.stats("g3_depends_within"),
             lay.stats("g4_depends_cross"),
+            lay.running("g3"),  # a rollback removes a marker the round left (decision 104)
+            lay.running("g4"),
         ]
 
     def _step(self, job: Job, step: str) -> None:

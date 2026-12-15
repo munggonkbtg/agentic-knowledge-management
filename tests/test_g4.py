@@ -212,7 +212,8 @@ def test_def_use_skips_short_sections(make_config, monkeypatch):
     assert seen == [["d#0", "d#2"]]  # the 3-token heading gets no def-use call
 
 
-def test_an_early_stop_leaves_no_earlier_edges_for_g5(cfg, monkeypatch):
+def test_an_early_stop_keeps_the_previous_files(cfg, monkeypatch):
+    """Decision 104 (QA-016): a stopped G4 replaces nothing; before, it deleted the files before its first call."""
     import contextlib
 
     from depgraph import g4_depends_cross as g4
@@ -228,5 +229,6 @@ def test_an_early_stop_leaves_no_earlier_edges_for_g5(cfg, monkeypatch):
     monkeypatch.setattr(g4, "extract_def_use", lambda *a: ([], {"step": "def_use"}, {}))
     with pytest.raises(StopRuleError):
         g4.run_g4(cfg)
-    assert not lay.edges_depends_cross.exists()
-    assert not lay.depends_cross_judgements.exists() and not lay.depends_cross_unsure.exists()
+    for f in (lay.edges_depends_cross, lay.depends_cross_judgements, lay.depends_cross_unsure):
+        assert f.read_text(encoding="utf-8") == '{"old": true}\n'
+    assert not lay.running("g4").exists()  # the step ended (a stop), so G5 may load the previous edges

@@ -47,6 +47,8 @@ def test_garbage_after_the_stop_check_is_asked_again_once_the_server_is_fixed(g3
     with pytest.raises(StopRuleError, match="whole run") as e:
         run_g3(g3_cfg)
     assert e.value.exit_code == 3
+    # decision 104: a stopped step writes no edge file and leaves no "running" marker
+    assert not g3_cfg.layout.edges_depends_within.exists() and not g3_cfg.layout.running("g3").exists()
     stats = json.loads(g3_cfg.layout.stats("g3_depends_within").read_text(encoding="utf-8"))
     assert stats["stop_rule"]["stopped"]["scope"] == "whole_run" and stats["stop_rule"]["all_calls"]["parse_error"] == 2
 

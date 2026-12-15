@@ -190,6 +190,7 @@ def _finish(cfg: Config, stats: dict[str, Any], t_start: float, code: int | None
     stats["wall_seconds"] = round(time.perf_counter() - t_start, 1)
     write_stage_stats(cfg, "g4_depends_cross", "stats_g4", stats)
     record_stage(cfg, "g4", {"edges": stats.get("edges"), "stopped": stats.get("stopped")})
+    cfg.layout.running("g4").unlink(missing_ok=True)
     if code is not None:
         reason = (
             f"post-G4 checkpoint: fewer than {CHECKPOINT_MIN_EDGES_PER_SECTION} cross-document DEPENDS per section"
@@ -275,13 +276,16 @@ def _counterfactual_phase(
     return js, stopped, prompt.version
 
 
-def _write_judgements(cfg: Config, js: list[Judgement], candidates: list[Candidate]) -> list[Edge]:
-    """Edges, all judgements and the unsure ones to their files. Returns the edges."""
+def _write_judgements(cfg: Config, js: list[Judgement], candidates: list[Candidate], write: bool = True) -> list[Edge]:
+    """Edges, all judgements and the unsure ones to their files (unless `write` is off: a stopped step keeps the
+    previous files). Returns the edges."""
     lay = cfg.layout
     by_pair = {(c.source, c.target): c for c in candidates}
     edges = [
         to_edge(j, by_pair[(j.source, j.target)], cfg.run_id, cfg.depends.prompt) for j in js if j.outcome == "edge"
     ]
+    if not write:
+        return edges
     write_jsonl(lay.edges_depends_cross, edges, Edge, "edge_id")
     judgements = [
         j.record() | {"pair_id": f"{j.source}=>{j.target}", "match": by_pair[(j.source, j.target)].match} for j in js
@@ -320,9 +324,10 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
         "sections": len(sections),
     }
 
-    # an early stop or --candidates-only must not leave an earlier run's edges for G5 to load
-    for f in (cfg.layout.edges_depends_cross, cfg.layout.depends_cross_judgements, cfg.layout.depends_cross_unsure):
-        f.unlink(missing_ok=True)
+    # the edge and judgement files are replaced only when the step ends without a stop; until then the marker says
+    # that G4 has not finished, and G5 refuses the run (QA-016, decision 104)
+    cfg.layout.running("g4").parent.mkdir(parents=True, exist_ok=True)
+    cfg.layout.running("g4").write_text("", encoding="utf-8")
 
     # 1. def-use (LLM), on sections long enough to define or use anything (decision 89)
     long_enough = [s for s in sections if s.get("n_tokens", 0) >= cfg.depends.min_tokens]
@@ -337,13 +342,15 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     # 2-4. indexes, matching, candidates (embeddings of terms)
     candidates, candidate_stats = _candidate_phase(cfg, {r["node_id"]: r for r in du_rows}, doc_of, len(sections))
     stats.update(candidate_stats)
-    if candidates_only:
+    if candidates_only:  # no judgements: an earlier run's edges must not be left for G5 to load
+        for f in (cfg.layout.edges_depends_cross, cfg.layout.depends_cross_judgements, cfg.layout.depends_cross_unsure):
+            f.unlink(missing_ok=True)
         stats["candidates_only"] = True
         return _finish(cfg, stats, t_start, None)
 
     # 5. counterfactual (LLM), user -> definer only
     js, stopped, prompt_version = _counterfactual_phase(cfg, nodes, candidates)
-    edges = _write_judgements(cfg, js, candidates)
+    edges = _write_judgements(cfg, js, candidates, write=not stopped)
     stats.update(_edge_stats(cfg, js, edges, len(sections), prompt_version))
     if stopped:
         stats["stopped"] = stopped

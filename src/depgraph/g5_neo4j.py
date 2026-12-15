@@ -271,8 +271,27 @@ def _compare(
     return counts_match, checks
 
 
+def check_depends_inputs(lay: RunLayout, node_ids: set[str]) -> None:
+    """Exit 3 when G3 / G4 did not finish (their marker is left) or their edges point at nodes this run no longer
+    has: G5 would load half a DEPENDS round, or one made for other nodes (QA-016, decision 104)."""
+    for stage, path in (("g3", lay.edges_depends_within), ("g4", lay.edges_depends_cross)):
+        if lay.running(stage).exists():
+            raise CheckFailed(
+                f"STOP: {stage} started but did not finish ({lay.rel(lay.running(stage))} is left); run {stage} "
+                "again before g5 (its previous edge file is kept as it was)"
+            )
+        if path.exists():
+            gone = sum(1 for e in read_jsonl(path) if e["source"] not in node_ids or e["target"] not in node_ids)
+            if gone:
+                raise CheckFailed(
+                    f"STOP: {gone} edges of {lay.rel(path)} ({stage}) point at nodes this run no longer has; the "
+                    f"{stage} results belong to other nodes: run {stage} again before g5"
+                )
+
+
 def run_g5(cfg: Config) -> dict[str, Any]:
     nodes = list(load_nodes(cfg, error=SetupError).values())
+    check_depends_inputs(cfg.layout, {n["node_id"] for n in nodes})
     if cfg.layout.passages.exists():  # a run from before Passage nodes (or with passage.enabled off) has none
         nodes += read_jsonl(cfg.layout.passages)
     has_versions = cfg.layout.versions.exists()  # G1 writes it only when the dataset has a versions file

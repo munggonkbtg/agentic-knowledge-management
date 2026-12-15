@@ -23,6 +23,11 @@ class RunLayout:
         """stats/<name>.json, written by every stage."""
         return self.root / "stats" / f"{name}.json"
 
+    def running(self, stage: str) -> Path:
+        """<stage>.running: G3 / G4 create it before their first call and remove it when the step ends (its files
+        then replaced, or kept as they were after a stop); left behind, G5 refuses the run (QA-016, decision 104)."""
+        return self.root / f"{stage}.running"
+
     # ---- G0 -> G1
     @property
     def corpus(self) -> Path:
