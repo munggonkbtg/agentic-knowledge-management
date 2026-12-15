@@ -148,3 +148,34 @@ alarm ใหม่ของ `jwt` และ `secret_assignment` คือ token 
 ### ยังเปิดอยู่
 
 - Batch 5 (design first: false-alarm metric; QA-023), Batch 6 (design first: delete), Batch 7 (QA-021, CI)
+
+## Batch 5: Evaluation (2026-12-15)
+
+### D4 false alarms: design อย่างเดียว รอเจ้าของตอบ
+
+- `docs/false_alarm_metric.md` (commit `93a0d46`) ยังไม่ได้สร้างโค้ด และไม่ได้รันอะไรบน `test`
+- ข้อเสนอหลัก: เลือก cut-off บน dev ให้ค่าเฉลี่ย recall ต่อ event ≥ 0.8; คะแนนที่เทียบข้าม event ได้มีแค่ `e5` (cosine); `bm25`, `rrf`, graph และ dest เทียบไม่ได้ จึงรายงานทั้งแบบ top-k (A) และแบบ top-k ที่กรองด้วยคะแนน e5 (B); รายงานบน event ที่ไม่มี gold (37 ตัวบน dev): จำนวน section ที่ flag ต่อ event และสัดส่วน event ที่ไม่ flag เลย
+- คำถามถึงเจ้าของ 3 ข้อ อยู่ท้ายเอกสาร
+
+### แก้แล้ว
+
+| id | commit | สรุป | decision |
+|---|---|---|---|
+| QA-023 | `0c043da` | stats ของทุก stage และ `summary.json` ของ impact มี `code_commit`, `dataset_commit`, `labels_sha256`, `config_sha256`; path เขียนแบบ relative กับ repository | 113 |
+
+### ผลการตรวจ (หลัง `0c043da`)
+
+- `uv run pytest -q`: **729 passed, 10 xfailed**
+- ruff check, format check, mypy: ผ่าน
+- รัน `experiments/run_impact.py` (bm25 อย่างเดียว, split `dev`, เขียนลง scratch folder): ได้ทั้ง 4 field และ `corpus` เป็น path relative; recall@50 = 0.8019 เท่ากับผลที่ commit ไว้วันที่ 2026-12-11
+
+### สิ่งที่เจ้าของควรรู้
+
+1. `labels_sha256` ของ stage = hash ของไฟล์ holdout (ป้ายของการวัด link); ของ impact = hash รวมของ `index.jsonl` และ `expected.json` ของ split นั้น (แก้ document ไม่ทำให้เปลี่ยน แก้ป้ายทำให้เปลี่ยน)
+2. commit ที่มี tracked file ถูกแก้จะต่อท้ายด้วย `+dirty`
+3. **ยังมี path แบบ absolute ที่มีชื่อ user อยู่**: `summary.json` ที่ commit ไว้แล้วใน `experiments/impact/results/` (ไม่ได้เขียนทับผลเก่า), `manifest.json` ของ corpus (`dataset.root`) และ `runs/<run_id>/config.json` (ไฟล์ output ที่การแก้นี้ไม่ได้ระบุ)
+4. ไม่มี xfail test สำหรับ QA-023 (findings บอกว่าต้องรอ decision เรื่อง field); เพิ่ม test ใหม่ใน `tests/qa/test_provenance.py` และ `tests/test_impact_audit.py`
+
+### ยังเปิดอยู่
+
+- D4 (รอคำตอบเรื่อง design), Batch 6 (design first: delete), Batch 7 (QA-021, CI)
