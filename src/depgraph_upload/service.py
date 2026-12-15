@@ -467,7 +467,8 @@ class UploadService:
         except StageFailed:
             raise
         except Exception as e:
-            self._fail(job, f"{job.step}: {e}", retryable=True)
+            # a refusal (docs/ changed since the plan, ...) comes back the same on every retry
+            self._fail(job, f"{job.step}: {e}", retryable=not isinstance(e, UploadRejected))
             raise StageFailed(job) from e
         return job
 

@@ -9,6 +9,7 @@ import time
 import pytest
 
 from depgraph.core.errors import DepgraphError, SetupError
+from depgraph.shared import files
 from depgraph.shared.common import (
     PROGRESS_EVERY,
     load_nodes,
@@ -17,7 +18,7 @@ from depgraph.shared.common import (
     write_stage_stats,
 )
 from depgraph.shared.depends import stop_check_at, stop_rule_hit
-from depgraph.shared.files import write_jsonl
+from depgraph.shared.files import replace_file, write_jsonl
 
 
 def test_load_nodes_stops_before_g1(cfg):
@@ -78,3 +79,23 @@ def test_stop_rule_refuses_rates_without_a_known_key(cfg):
     with pytest.raises(ValueError, match="none of"):
         stop_rule_hit({"parse_err_rate": 0.9}, cfg, 4)
     assert stop_rule_hit({"parse_error_rate": 0.5}, cfg, 4) is not None  # def-use: parse errors only
+
+
+def test_replace_file_waits_while_the_target_is_held(tmp_path, monkeypatch):
+    # Windows refuses os.replace while a reader has the target open (WinError 5): wait and try again, then give up
+    real, fails = files.os.replace, iter([True, True])
+    monkeypatch.setattr(files.time, "sleep", lambda _: None)
+
+    def flaky(src, dst):
+        if next(fails, False):
+            raise PermissionError(5, "Access is denied")
+        real(src, dst)
+
+    monkeypatch.setattr(files.os, "replace", flaky)
+    (tmp_path / "t.tmp").write_text("new", encoding="utf-8")
+    replace_file(tmp_path / "t.tmp", tmp_path / "t.json")
+    assert (tmp_path / "t.json").read_text(encoding="utf-8") == "new"
+
+    monkeypatch.setattr(files.os, "replace", lambda *_: (_ for _ in ()).throw(PermissionError(5, "held")))
+    with pytest.raises(PermissionError):
+        replace_file(tmp_path / "t.tmp", tmp_path / "t.json")

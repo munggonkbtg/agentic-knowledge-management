@@ -14,7 +14,6 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -303,7 +302,3 @@ def interrupted_jobs(kb: KBPaths) -> list[Job]:
             continue
         out.append(job)
     return out
-
-
-def job_dir(kb: KBPaths, job_id: str) -> Path:
-    return kb.job(job_id).root

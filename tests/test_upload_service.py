@@ -155,6 +155,17 @@ def test_exit_2_fails_retryably_blocks_new_jobs_and_retry_resumes_at_the_stage(e
     assert [s.stage for s in job.stages] == ["g0", "g1", "g2", "g2", "g5"]
 
 
+def test_docs_changed_after_queueing_fails_not_retryably(env):  # type: ignore[no-untyped-def]
+    svc, _ = env
+    job_id = upload(svc, TWO_FILES)
+    (svc.kb.docs / "guide" / "hand-edit.md").write_text("# Edited by hand\n", encoding="utf-8")
+    with pytest.raises(StageFailed) as e:
+        svc.run(job_id)
+    job = e.value.job
+    assert job.status == "failed" and job.step == "commit" and not job.retryable
+    assert "docs/ changed since the plan" in (job.error or "")
+
+
 def test_exit_3_then_rollback_restores_everything(env):  # type: ignore[no-untyped-def]
     svc, runner = env
     before, state_before = fingerprint(svc), svc.state()

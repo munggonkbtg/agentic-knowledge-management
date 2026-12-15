@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import os
+import time
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,6 +23,21 @@ def sha256_text(text: str) -> str:
 # JSONL read/write. Writes are validated, sorted by id and atomic (temp file + rename).
 
 log = logging.getLogger("depgraph")
+
+REPLACE_TRIES, REPLACE_WAIT = 10, 0.05
+
+
+def replace_file(tmp: Path, target: Path) -> None:
+    """os.replace, retried: on Windows it fails (WinError 5) while another thread or process has `target` open,
+    e.g. the viewer reading job.json while the upload worker saves progress."""
+    for i in range(REPLACE_TRIES):
+        try:
+            os.replace(tmp, target)
+            return
+        except PermissionError:
+            if i == REPLACE_TRIES - 1:
+                raise
+            time.sleep(REPLACE_WAIT)
 
 
 def iter_jsonl(path: Path) -> Iterator[dict[str, Any]]:
@@ -53,7 +69,7 @@ def write_jsonl(path: Path, records: Iterable[BaseModel | dict], model: type[Bas
     with tmp.open("w", encoding="utf-8", newline="\n") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
-    os.replace(tmp, path)
+    replace_file(tmp, path)
     log.debug("wrote %d rows to %s", len(rows), path)
     return len(rows)
 
@@ -68,7 +84,7 @@ def write_jsonl_ordered(path: Path, rows: Iterable[dict[str, Any]]) -> int:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             n += 1
-    os.replace(tmp, path)
+    replace_file(tmp, path)
     log.debug("wrote %d rows to %s", n, path)
     return n
 
@@ -77,7 +93,7 @@ def write_json(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-    os.replace(tmp, path)
+    replace_file(tmp, path)
 
 
 def sha256_file(path: Path) -> str:

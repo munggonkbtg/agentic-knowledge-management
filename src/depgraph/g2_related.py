@@ -20,7 +20,6 @@ from __future__ import annotations
 import csv
 import json
 import logging
-import os
 import random
 from collections import Counter
 from pathlib import Path
@@ -32,7 +31,7 @@ from depgraph.core.config import Config
 from depgraph.core.errors import DepgraphError
 from depgraph.shared.common import MEASURED_DATA, load_nodes, quantiles, record_stage, sections_of, stats_header
 from depgraph.shared.embedding import cosine_matrix, embed_texts
-from depgraph.shared.files import sha256_text, write_json, write_jsonl
+from depgraph.shared.files import replace_file, sha256_text, write_json, write_jsonl
 from depgraph.shared.related import Pair, Rule, check_load_criterion, criteria, min_rank
 from depgraph.shared.schemas import Edge, edge_id
 
@@ -228,7 +227,7 @@ def _embeddings(cfg: Config, sections: list[dict], fp: str, force: bool) -> tupl
     tmp = emb_path.with_name(emb_path.name + ".tmp")  # an interrupted save must not leave a half file to skip to
     with tmp.open("wb") as f:
         np.save(f, vecs)
-    os.replace(tmp, emb_path)
+    replace_file(tmp, emb_path)
     write_json(
         ids_path,
         {

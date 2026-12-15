@@ -21,7 +21,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from depgraph.core.errors import DepgraphError
-from depgraph.shared.files import sha256_file
+from depgraph.shared.files import replace_file, sha256_file
 
 MAX_PATH_CHARS = 200
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
@@ -163,18 +163,20 @@ def path_key(path: str) -> str:
 # ---------------------------------------------------------------- content
 
 
-# common shapes of secrets and personal data; only the kind and count are reported, never the text
+# common shapes of secrets and personal data; only the kind and count are reported, never the text.
+# re.ASCII: a Thai letter is not a word character, so `\b` still finds `ติดต่อjohn@example.com` (Thai has no spaces)
+A = re.ASCII
 SENSITIVE_PATTERNS: dict[str, re.Pattern[str]] = {
     "private_key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    "aws_access_key": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
-    "github_token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"),
-    "slack_token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
-    "bearer_token": re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*"),
+    "aws_access_key": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", A),
+    "github_token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b", A),
+    "slack_token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b", A),
+    "bearer_token": re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*", A),
     "secret_assignment": re.compile(
-        r"(?i)\b(?:api[_-]?key|secret|password|passwd|token)\b\s*[:=]\s*[\"']?[A-Za-z0-9/+_.-]{8,}"
+        r"(?i)\b(?:api[_-]?key|secret|password|passwd|token)\b\s*[:=]\s*[\"']?[A-Za-z0-9/+_.-]{8,}", A
     ),
-    "email_address": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
-    "thai_national_id": re.compile(r"\b\d-?\d{4}-?\d{5}-?\d{2}-?\d\b"),
+    "email_address": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", A),
+    "thai_national_id": re.compile(r"(?<!\d)\d-?\d{4}-?\d{5}-?\d{2}-?\d(?!\d)"),  # Unicode \d: Thai digits too
 }
 
 
@@ -283,14 +285,14 @@ def stage_bytes(target: Path, data: bytes) -> None:
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, target)
+    replace_file(tmp, target)
 
 
 def _copy_atomic(src: Path, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(target.name + ".tmp")
     shutil.copyfile(src, tmp)
-    os.replace(tmp, target)
+    replace_file(tmp, target)
 
 
 # ---------------------------------------------------------------- commit, history, restore

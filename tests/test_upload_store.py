@@ -135,6 +135,13 @@ def test_thai_national_id_needs_a_valid_checksum():
     assert check_content(text.encode(), 1000).sensitive == {"thai_national_id": 1}
 
 
+def test_sensitive_patterns_find_matches_touching_thai_text():
+    # Thai is written without spaces; a Thai letter must not hide the match (it is a word character to `\b`)
+    text = "ติดต่อjohn@example.comครับ เลขบัตร1101700230708ค่ะ รหัสpassword=abcdef1234567890\n"
+    found = check_content(text.encode(), 1000).sensitive
+    assert found == {"email_address": 1, "thai_national_id": 1, "secret_assignment": 1}
+
+
 # ---------------------------------------------------------------- collisions
 
 
