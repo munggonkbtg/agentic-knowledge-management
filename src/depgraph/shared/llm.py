@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from string import Template
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -276,6 +277,13 @@ def bad_rows(cache_file: Path, prompt_version: str | None = None, model: str | N
         db.close()
 
 
+def server_of(base_url: str) -> str:
+    """The server as recorded in the cache: scheme, host, port and path; never a user, password or query."""
+    u = urlsplit(base_url)
+    host = u.hostname or ""
+    return urlunsplit((u.scheme, f"{host}:{u.port}" if u.port else host, u.path, "", ""))
+
+
 def delete_rows(cache_file: Path, keys: list[str]) -> None:
     db = sqlite3.connect(cache_file)
     try:
@@ -307,6 +315,9 @@ class LLMClient:
         cfg.paths.cache.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(cfg.paths.cache / "llm.sqlite")
         self.db.execute(SCHEMA)
+        if "base_url" not in {r[1] for r in self.db.execute("PRAGMA table_info(calls)")}:
+            # D8 (decision 103): which server answered; not part of the key (decision 57). Old rows stay NULL.
+            self.db.execute("ALTER TABLE calls ADD COLUMN base_url TEXT")
         self.db.commit()
         self.http = httpx.Client(timeout=http_timeout(cfg.llm), headers=auth_headers(cfg))
 
@@ -384,7 +395,8 @@ class LLMClient:
             cache_hit=False,
         )
         self.db.execute(
-            "INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO calls (key, prompt_version, model, request_json, raw, thinking, parsed_json, prompt_tokens, "
+            "completion_tokens, seconds, done_reason, called_at, base_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 key,
                 prompt.version,
@@ -398,6 +410,7 @@ class LLMClient:
                 res.seconds,
                 res.done_reason,
                 now_utc(),
+                server_of(self.cfg.llm.base_url),
             ),
         )
         self.db.commit()

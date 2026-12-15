@@ -786,6 +786,13 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     answers stops again until cache-clean. G3 and G4 have no stage version string, so there is nothing to bump; their
     edge files do not change for a run that passes.
 
+103. **Each new LLM cache row records the server that answered; the key does not change** (D8, owner 2026-12-15).
+    Decision 57 stands: `base_url` is not part of the cache key, so moving a server keeps the cache. `LLMClient`
+    adds a nullable `base_url` column to `calls` with `ALTER TABLE` when a cache file lacks it (old rows stay NULL;
+    `SCHEMA` itself is unchanged, so old and new files migrate the same way) and fills it for every new row with
+    `server_of(base_url)`: scheme, host, port and path only, never a user, password or query string (organisation
+    rule on secrets). The insert names its columns now.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

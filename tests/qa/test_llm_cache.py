@@ -77,7 +77,8 @@ def test_bad_answers_stay_cached_until_cache_clean(g3_cfg, monkeypatch):  # type
 
 def test_the_cache_key_ignores_the_server_url(make_config):  # type: ignore[no-untyped-def]
     """Decision 57, on purpose: moving a server keeps the cache. Two different servers that serve different builds
-    under one model name therefore share answers (C2); nothing records which server answered."""
+    under one model name therefore share answers (C2); since D8 (decision 103) each new row records the server in
+    its own `base_url` column, outside the key."""
     a = make_config(llm={"base_url": "http://machine-a:8000/v1"})
     b = make_config(llm={"base_url": "http://machine-b:9000/v1"})
     prompt = llm.load_prompt(a.paths.prompts, a.depends.prompt)
@@ -85,7 +86,26 @@ def test_the_cache_key_ignores_the_server_url(make_config):  # type: ignore[no-u
     req_b = llm.LLMClient.__new__(llm.LLMClient)
     req_a.cfg, req_b.cfg = a, b
     assert req_a._request(prompt, "x") == req_b._request(prompt, "x")
-    assert "base_url" not in str(llm.SCHEMA)
+    assert "base_url" not in str(llm.SCHEMA)  # added by ALTER TABLE, so old files migrate the same way
+
+
+def test_each_new_row_records_the_server_and_old_files_migrate(g3_cfg, monkeypatch):  # type: ignore[no-untyped-def]
+    import sqlite3
+
+    path = g3_cfg.paths.cache / "llm.sqlite"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.executescript(llm.SCHEMA)  # a cache file from before D8: no base_url column, one old row
+    db.execute("INSERT INTO calls VALUES ('old','p','m','{}','x',NULL,NULL,1,1,0.1,'stop','t')")
+    db.commit()
+    db.close()
+    _install(monkeypatch, lambda a, b: "no")
+    run_g3(g3_cfg)
+    db = sqlite3.connect(path)
+    rows = dict(db.execute("SELECT key, base_url FROM calls").fetchall())
+    db.close()
+    assert rows.pop("old") is None and rows and set(rows.values()) == {llm.server_of(g3_cfg.llm.base_url)}
+    assert llm.server_of("https://user:pw@llm.example:8443/v1?token=x") == "https://llm.example:8443/v1"
 
 
 # ---------------------------------------------------------------- C3: text in the prompt
