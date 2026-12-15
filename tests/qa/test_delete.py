@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from depgraph.shared.files import iter_jsonl
@@ -48,6 +50,23 @@ def test_one_job_adds_the_replacement_and_deletes_the_old_page(upload_env):  # t
     lay = svc.cfg.layout
     assert not [n for n in iter_jsonl(lay.nodes) if n["doc_id"] == _doc(svc, SETUP)]
     assert not [v for v in iter_jsonl(lay.versions) if v["doc_id"] == _doc(svc, SETUP)]
+
+
+def test_the_plan_counts_the_depends_and_related_edges_it_drops(upload_env):  # type: ignore[no-untyped-def]
+    svc, _ = upload_env
+    job = svc.create()
+    svc.add_delete(job.job_id, SETUP, "obsolete")
+    setup, readme = _doc(svc, SETUP), _doc(svc, "README.md")
+    lay = svc.cfg.layout
+    edges = {  # one inside the page, one to another page, one elsewhere
+        lay.edges_depends_within: [(f"{setup}#install", f"{setup}#configure")],
+        lay.edges_related: [(f"{setup}#install", f"{readme}#x"), (f"{readme}#x", f"{readme}#y")],
+    }
+    for path, rows in edges.items():
+        path.write_text("".join(json.dumps({"source": s, "target": t}) + "\n" for s, t in rows), encoding="utf-8")
+    (d,) = svc.plan(job.job_id).plan["deletes"]
+    assert f"{setup}#install" in d["sections_removed"]
+    assert (d["depends_dropped"], d["related_dropped"]) == (1, 1)
 
 
 def test_rollback_brings_the_page_its_record_and_the_graph_back(upload_env):  # type: ignore[no-untyped-def]
@@ -126,8 +145,6 @@ def test_a_page_cannot_be_written_and_deleted_in_one_job(upload_env):  # type: i
 
 
 def test_delete_from_the_cli(upload_env, capsys):  # type: ignore[no-untyped-def]
-    import json
-
     from depgraph_upload.cli import main as upload_main
 
     svc, _ = upload_env

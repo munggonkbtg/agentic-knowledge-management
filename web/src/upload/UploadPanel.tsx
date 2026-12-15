@@ -81,14 +81,16 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
     if (job.error && (job.error as { status?: number }).status === 404) onJobId(null); // job folder gone
   }, [job.error, onJobId]);
 
-  const act = async (fn: () => Promise<unknown>, follow = false) => {
+  const act = async (fn: () => Promise<unknown>, follow = false): Promise<boolean> => {
     setBusy(true);
     setError(null);
     try {
       await fn();
       if (follow && j) setFollowing({ status: j.status, error: j.error ?? null });
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
       await qc.invalidateQueries({ queryKey: ["upload-job"] });
@@ -140,7 +142,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
 
   // decision 117: a delete needs a job; the first one starts it
   const addDelete = (entry: { dest_path: string; reason: string; replaced_by?: string }) =>
-    void act(async () => {
+    act(async () => {
       const target = editable ? j : await uploads.create();
       if (!editable) onJobId(target.job_id);
       await uploads.addDelete(target.job_id, entry);

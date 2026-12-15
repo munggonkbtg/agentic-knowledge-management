@@ -445,14 +445,15 @@ class UploadService:
         if not result.deletes:
             return
         lay = self.cfg.layout
-        owner = {s: d for d in result.deletes for s in d.sections_removed}
+        owner = {s: d.dest_path for d in result.deletes for s in d.sections_removed}
 
         def count(paths: list[Path]) -> dict[str, int]:
             n: dict[str, int] = {}
             for p in (p for p in paths if p.exists()):
                 for e in iter_jsonl(p):
-                    for d in {owner.get(e["source"]), owner.get(e["target"])} - {None}:
-                        n[d.dest_path] = n.get(d.dest_path, 0) + 1  # type: ignore[union-attr]
+                    for d in {owner.get(e["source"]), owner.get(e["target"])}:
+                        if d is not None:
+                            n[d] = n.get(d, 0) + 1
             return n
 
         depends, related = count([lay.edges_depends_within, lay.edges_depends_cross]), count([lay.edges_related])

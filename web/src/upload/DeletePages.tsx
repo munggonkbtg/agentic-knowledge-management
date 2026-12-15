@@ -11,7 +11,7 @@ interface Props {
     dest_path: string;
     reason: string;
     replaced_by?: string;
-  }): void;
+  }): Promise<boolean>; // false: refused
   onRemove(path: string): void;
 }
 
@@ -78,14 +78,16 @@ export function DeletePages({
         className="small"
         onSubmit={(e) => {
           e.preventDefault();
-          onAdd({
+          void onAdd({
             dest_path: path,
             reason: reason.trim(),
             ...(replacedBy ? { replaced_by: replacedBy } : {}),
+          }).then((ok) => {
+            if (!ok) return; // refused: keep what was typed
+            setPath("");
+            setReason("");
+            setReplacedBy("");
           });
-          setPath("");
-          setReason("");
-          setReplacedBy("");
         }}
       >
         <label>

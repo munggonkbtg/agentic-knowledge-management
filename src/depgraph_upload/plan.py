@@ -269,7 +269,7 @@ def plan_upload(
     new = _read_corpus(preview / "corpus")
 
     old_sec, new_sec = section_hashes(old["units"]), section_hashes(new["units"])
-    titles = {u["doc_id"]: (u["heading_path"] or [None])[0] for u in new["units"] if u["unit_type"] == "document"}
+    titles = doc_titles(new)
     uploaded = {prefix + f.dest_path for f in files} | {prefix + p for p in removed}
     library = Library.from_units(old["units"], prefix)
     previews: list[FilePreview] = []
@@ -311,7 +311,7 @@ def plan_upload(
     old_docs = set(old_sec) | {u["doc_id"] for u in old["units"] if u["unit_type"] == "document"}
     all_docs = sorted(set(old_sec) | set(new_sec))
     broken = links(after - before)
-    gone = [_delete_preview(d, prefix, old, old_sec, titles_old(old), broken) for d in deletes]
+    gone = [_delete_preview(d, prefix, old, old_sec, doc_titles(old), broken) for d in deletes]
     warnings = [w for p in previews for w in p.warnings] + [
         f"{g.dest_path}: deleting it breaks {len(g.links_broken)} link(s) from other pages"
         + (f"; they could point to {g.replaced_by}" if g.replaced_by else "")
@@ -334,7 +334,7 @@ def plan_upload(
     )
 
 
-def titles_old(corpus: dict[str, Any]) -> dict[str, str | None]:
+def doc_titles(corpus: dict[str, Any]) -> dict[str, str | None]:
     return {u["doc_id"]: (u["heading_path"] or [None])[0] for u in corpus["units"] if u["unit_type"] == "document"}
 
 
