@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 from typing import Any
@@ -191,3 +192,31 @@ def test_initial_is_not_an_upload_type(tmp_path: Path):
     kb, corpus = make_kb(tmp_path, "mini-commonmark")
     with pytest.raises(UploadRejected, match="upload_as"):
         Job(tmp_path).add("n.md", "# N\n", "initial").plan(kb, corpus)
+
+
+LINK_PAGE = (
+    "# New page\n\nSee [setup](/docs/guide/setup/), [deploy](/docs/guide/deploy/), [me](/docs/guide/new-page/), "
+    "[gone](/docs/no/such/page/) and [above](../../../outside.md).\n"
+)
+
+
+def test_unresolved_links_are_counted_by_reason_and_new_link_rules_are_warned(tmp_path: Path):
+    kb, corpus = make_kb(tmp_path, "mini-commonmark")
+    res = Job(tmp_path).add("guide/new-page.md", LINK_PAGE).plan(kb, corpus)
+    f = by_dest(res, "guide/new-page.md")
+    assert f.links_resolved == 3  # the /docs/ prefix is learned from the three links that reach a page
+    assert sorted(x.reason for x in f.links_unresolved) == ["no_matching_file", "outside_root"]
+    assert (
+        "guide/new-page.md: 2 link(s) do not resolve (1 point above docs/, 1 to pages not in the knowledge base)"
+        in (res.warnings)
+    )
+    assert any("link rules learned from the pages change (none -> base_path:docs)" in w for w in res.warnings)
+
+
+def test_a_corpus_from_older_link_rules_is_not_warned_about(tmp_path: Path):
+    kb, corpus = make_kb(tmp_path, "mini-commonmark")
+    manifest = corpus / "manifest.json"
+    m = json.loads(manifest.read_text(encoding="utf-8"))
+    manifest.write_text(json.dumps({**m, "ingest_version": "ingest-v3"}), encoding="utf-8")
+    res = Job(tmp_path).add("guide/new-page.md", LINK_PAGE).plan(kb, corpus)
+    assert not any("link rules learned" in w for w in res.warnings)

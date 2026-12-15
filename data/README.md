@@ -12,8 +12,14 @@ data/
 
 - Only files under `data/docs/` are read; this README is not part of the graph.
 - A page's id is its path under `docs/` (`guide/setup.md`), so keep paths stable between runs.
-- Links between pages are relative file links (`[Setup](guide/setup.md)`, `[x](setup.md#install)`).
-- Without `dataset.yaml`: plain CommonMark, every `*.md` is a document. Files that are not `.md` are skipped.
+- Links between pages need no settings (decision 118). Relative file links (`[Setup](guide/setup.md)`,
+  `[x](setup.md#install)`), site links copied from a docs site (`/docs/guide/setup/`, `https://site.io/docs/...`,
+  `.html`), front matter `aliases`/`slug`, Notion and Confluence page ids and `[[wikilinks]]` all resolve. A site's
+  path prefix (`/docs/`) and its own hosts are learned from the pages' links; G0 lists what it learned
+  (`ingest.links_learned`). A link that matches two pages is left out (`ambiguous`), never guessed. To pin the
+  rules, set `links: {base_paths: [docs], site_hosts: [site.io]}` in `dataset.yaml`.
+- Without `dataset.yaml`: plain CommonMark, every `*.md` is a document. Files that are not `.md` are skipped. If the
+  pages use Hugo shortcodes (`{{< note >}}`), G0 says so (`dialect_hint`); add `dialect: hugo` to render them.
 - Text is read as UTF-8.
 
 Build the graph (stages one at a time; see the main README):

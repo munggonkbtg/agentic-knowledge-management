@@ -25,8 +25,10 @@ from depgraph.shared.ingest.dataset import Source, open_source, scope_reason
 from depgraph.shared.ingest.dialects import SiteData, build_dialect, site_files_needed
 from depgraph.shared.ingest.markdown import build_edges, parse_document, split_front_matter
 
-INGEST_VERSION = "ingest-v3"  # bump when parsing or link rules change; part of manifest.json (v2: no n_tokens;
-# v3: slug keeps combining marks, decision 105)
+INGEST_VERSION = "ingest-v4"  # bump when parsing or link rules change; part of manifest.json (v2: no n_tokens;
+# v3: slug keeps combining marks, decision 105; v4: shared link rules for every dialect, decision 118)
+SHORTCODE_HINT = ("{{<", "{{%")  # a commonmark dataset with these in DIALECT_HINT_SHARE of its pages is likely Hugo
+DIALECT_HINT_SHARE = 0.2
 CORPUS_FILES = ("documents.jsonl", "units.jsonl", "edges.jsonl")
 
 
@@ -67,9 +69,19 @@ def build_corpus(
         "unresolved": unresolved,
         "link_stats": dict(sorted(link_stats.items())),
         "render_stats": dict(sorted(render_stats.items())),
+        "dialect_hint": dialect_hint(spec.dialect, [texts[d] for d in included]),
         "site_files": {p: sha256_text(t) for p, t in sorted(site.site_files.items())},
     }
     return docs, units, edges, details
+
+
+def dialect_hint(dialect: str, texts: list[str]) -> str | None:
+    """A hint when the pages look written for Hugo but the dataset reads them as plain CommonMark. Only reported
+    (G0 stats): switching dialect renders headings differently and so renames sections (decision 118)."""
+    hugo = sum(any(m in t for m in SHORTCODE_HINT) for t in texts)
+    if dialect == "commonmark" and texts and hugo >= DIALECT_HINT_SHARE * len(texts):
+        return f"{hugo} of {len(texts)} pages use Hugo shortcodes; add `dialect: hugo` to dataset.yaml to render them"
+    return None
 
 
 class IngestError(SetupError):
@@ -158,6 +170,7 @@ def run_ingest(dataset_root: Path, out_dir: Path) -> dict[str, Any]:
         "references_cross_document": sum(1 for e in edges if e["edge_type"] == "REFERENCES" and e["cross_document"]),
         "links": det["link_stats"],
         "render": det["render_stats"],
+        "dialect_hint": det["dialect_hint"],
         "seconds": round(time.perf_counter() - t0, 1),
     }
     write_json(out_dir / "stats.json", stats)

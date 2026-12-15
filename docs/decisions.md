@@ -972,6 +972,36 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     `tests/test_upload_api.py`. Not done: no "undelete" other than rollback or uploading the page again; links in
     other pages are not rewritten.
 
+118. **One set of link rules for every dataset; strict, no suffix guessing** (2026-12-15, owner: strict matching,
+    every kind of source, dialect detection reported only). Before, a cross-document REFERENCES needed a
+    `dataset.yaml` written for the source site: the 419 K8s pages read as plain CommonMark kept 353 REFERENCES and
+    0 across documents (2,258 `/docs/...` links unresolved); `data/` needed `dialect: hugo` plus a `/docs/*`
+    redirect file. `shared/ingest/links.py` now resolves links the same way in every dialect (`build_dialect`
+    gives it each link the dialect itself leaves unresolved, so what a dialect resolved stays as it was):
+    normalised paths (escapes, NFC, `\`, .md/.mdx/.markdown/.html/.htm, _index/index/README), a relative link read
+    from the file's folder and, unless it names a `.md` file, from the page's pretty URL (two different pages =
+    `ambiguous`), front matter `url`/`permalink`/`aliases`/`redirect_from`/`slug`/`id`, page ids (32-hex in a file
+    name, as Notion exports; numeric or hex front matter ids on the dataset's own hosts, as Confluence), then a
+    case-folded match; `[[Page#Heading|text]]` wikilinks by path, file name or title. The site's own hosts and its
+    path prefixes are **learned from the corpus's links**: a distinct link votes for the shortest leading segments
+    whose removal leaves an exact document path; a rule is kept with >= 3 votes and >= 20 % of the links that reach
+    a page at all (links to pages a partial copy does not hold vote for nothing). `links.base_paths` /
+    `links.site_hosts` in dataset.yaml pin them. Every step accepts one document; two or more stop at `ambiguous`.
+    Measured on the 419 K8s pages against the Hugo resolver: suffix matching chose 17 wrong pages, the learned
+    prefix none; with no dataset.yaml the corpus now has 2,317 REFERENCES (1,952 across documents) and every
+    document pair the Hugo config finds, plus 10 links on `docs.k8s.io` (learned host) that it missed. With the
+    Hugo config nothing that resolved changes target page; 4 links move from a page to the section their
+    heading-text anchor names (`#the-eviction-api` when the heading sets `{#eviction-api}`): anchors also match the
+    MkDocs slug (with its `_n` for repeats), the heading text, and HTML `id`/`name` in a section's blocks, again
+    only when one section has the name. `unresolved_links.jsonl` gives `ambiguous` and `outside_root` besides
+    `no_matching_file`; links to files that are not pages (`.png`, `.pdf`, ...) are skipped like external ones. The
+    upload plan splits its unresolved warning by reason and warns when the learned rules change (only between corpora of the same `ingest_version`, so the first upload after an upgrade is not warned). A bare URL on a site host is the site root, never the page itself; `b/index.html` finds `b/_index.md`; HTML ids inside code examples are not anchors. G0 reports the
+    learned rules and a `dialect_hint` when a commonmark dataset's pages use Hugo shortcodes; it never switches the
+    dialect itself, because rendering renames sections (`heading-whatsnext` -> `whatsnext`). `ingest-v4`. Golden
+    K8s corpus unchanged; tests: `tests/test_links.py` (one row per case, a docs site, an Obsidian vault, a Notion
+    export, all without dataset.yaml). Not done: Jekyll `{% link %}` and MDX `<Link>` (a dialect each), mentions
+    without a link (G4's job), glossary tooltips with no glossary pages.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

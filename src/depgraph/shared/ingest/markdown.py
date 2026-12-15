@@ -121,9 +121,22 @@ CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\n[ \t]*\n).)+?\1", re.S)  # a code span n
 MD_LINK_RE = re.compile(r"!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])")  # [text](url), [text][ref] -> text
 
 
+# why a link names no document (unresolved_links.jsonl `reason`); every other failure is "no_matching_file"
+UNRESOLVED_REASON = {"ambiguous": "ambiguous", "outside_root": "outside_root"}
+
+
 def corpus_edge_id(source: str, target: str, etype: str) -> str:
     """Id of a corpus edge (kms-dataset's `graph.edge_id`; the graph stages use `schemas.edge_id`)."""
     return hashlib.sha256(f"{source}\x1f{target}\x1f{etype}".encode()).hexdigest()[:32]
+
+
+def without_code(src: str, tokens: list[Any] | None = None) -> str:
+    """`src` with code blocks blanked (lines kept) and code spans removed: a link shown there is an example."""
+    lines = src.splitlines(keepends=True)
+    for t in tokens if tokens is not None else MD.parse(src):
+        if t.type in ("fence", "code_block") and t.map:
+            lines[t.map[0] : t.map[1]] = ["\n"] * (t.map[1] - t.map[0])
+    return CODE_SPAN_RE.sub("", "".join(lines))
 
 
 def markdown_and_html_links(
@@ -157,12 +170,7 @@ def markdown_and_html_links(
                         "raw_link": raw_link,
                     }
                 )
-    # an <a href> shown in a code block or code span is an example, not a link
-    lines = src.splitlines(keepends=True)
-    for t in tokens:
-        if t.type in ("fence", "code_block") and t.map:
-            lines[t.map[0] : t.map[1]] = ["\n"] * (t.map[1] - t.map[0])
-    for m in HTML_LINK_RE.finditer(CODE_SPAN_RE.sub("", "".join(lines))):
+    for m in HTML_LINK_RE.finditer(without_code(src, tokens)):
         if "{{" in m.group(1):
             continue
         kind, href_s, raw_link = kind_href(m.group(1))
@@ -182,12 +190,26 @@ def build_edges(
     texts: dict[str, str], units: list[dict[str, Any]], dialect: Dialect
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], Counter[str]]:
     """(edges sorted by type/source/target, unresolved links, counters). `texts` = raw text of in-scope docs."""
+    from depgraph.shared.ingest.links import HTML_ID_RE, match_anchor, mkdocs_slug, text_key
+
     anchors: dict[str, dict[str, str]] = defaultdict(dict)  # doc_id -> anchor -> section unit_id
+    # other names of a section (MkDocs slug with its `_n` for repeats, heading text, HTML ids in its blocks)
+    other: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+    mk_used: dict[str, Counter[str]] = defaultdict(Counter)
     by_doc: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for u in units:
+    for u in units:  # in document order, as parse_document made them
         by_doc[u["doc_id"]].append(u)
         if u["unit_type"] == "section" and u.get("anchor"):
             anchors[u["doc_id"]].setdefault(u["anchor"].lower(), u["unit_id"])
+            heading = MD_LINK_RE.sub(r"\1", u["heading_path"][-1] or "")
+            mk = mkdocs_slug(heading)
+            n = mk_used[u["doc_id"]][mk]
+            mk_used[u["doc_id"]][mk] += 1
+            for key in (mk if not n else f"{mk}_{n}", text_key(heading)):
+                other[u["doc_id"]][key].add(u["unit_id"])
+        elif u["unit_type"] not in ("section", "document") and u.get("parent_id"):
+            for hid in HTML_ID_RE.findall(without_code(u["raw_text"])):  # an id in a code example names nothing
+                other[u["doc_id"]][hid.lower()].add(u["parent_id"])
     in_scope = set(by_doc)
 
     edges: dict[str, dict[str, Any]] = {}
@@ -206,6 +228,7 @@ def build_edges(
                 "evidence": {},
             }
 
+    found: list[tuple[str, dict[str, Any], Link]] = []  # (source doc, holder unit, link) of the whole corpus
     for doc_id in sorted(by_doc):
         us = sorted(by_doc[doc_id], key=lambda x: x["order"])
         refs = reference_defs(split_front_matter(texts[doc_id])[1])
@@ -220,63 +243,66 @@ def build_edges(
                 head = head[: head.find(blocks[0]["raw_text"])]
             holders.append((s, head))
             holders.extend((b, b["raw_text"]) for b in blocks)
-        for unit, raw in holders:
-            for ln in dialect.extract_links(raw, refs):
-                stats[f"form:{ln['form']}"] += 1
-                target_doc, method = dialect.resolve(ln["kind"], ln["href"], doc_id)
-                stats[f"method:{method}"] += 1
-                if method in ("external", "static_generated"):
-                    continue
-                if target_doc is None:
-                    unresolved.append(
-                        {
-                            "doc_id": doc_id,
-                            "unit_id": unit["unit_id"],
-                            "href": ln["href"],
-                            "form": ln["form"],
-                            "kind": ln["kind"],
-                            "reason": "no_matching_file",
-                        }
-                    )
-                    continue
-                if target_doc not in in_scope:
-                    stats["target_out_of_scope"] += 1
-                    continue
-                anchor = dialect.anchor_of(ln)
-                target, anchor_ok = target_doc, None
-                if anchor:
-                    sec = anchors[target_doc].get(anchor.lower())
-                    anchor_ok = sec is not None
-                    if sec:
-                        target = sec
-                    stats["anchor_resolved" if anchor_ok else "anchor_unresolved"] += 1
-                cross = target_doc != doc_id
-                if not cross and target == doc_id:
-                    stats["self_link_to_own_document"] += 1
-                stats["edge_link_cross" if cross else "edge_link_same_doc"] += 1
-                eid = corpus_edge_id(unit["unit_id"], target, "REFERENCES")
-                if eid in edges:
-                    edges[eid]["evidence"]["n_occurrences"] += 1
-                    continue
-                ev: dict[str, Any] = {
-                    "anchor_text": ln["anchor_text"],
-                    "raw_link": ln["raw_link"],
-                    "link_form": ln["form"],
-                    "link_kind": ln["kind"],
-                    "resolution": method,
-                    "n_occurrences": 1,
+        found.extend((doc_id, unit, ln) for unit, raw in holders for ln in dialect.extract_links(raw, refs))
+    # site prefixes are learned from every link of the corpus before any link is resolved (links.py)
+    for rule, votes in dialect.learn([ln["href"] for _, _, ln in found]).items():
+        stats[f"learned_{rule}"] = votes  # learned_site_host:<host>, learned_base_path:<prefix>
+    for doc_id, unit, ln in found:
+        stats[f"form:{ln['form']}"] += 1
+        target_doc, method = dialect.resolve(ln["kind"], ln["href"], doc_id)
+        stats[f"method:{method}"] += 1
+        if method in ("external", "static_generated", "asset"):
+            continue
+        if target_doc is None:
+            unresolved.append(
+                {
+                    "doc_id": doc_id,
+                    "unit_id": unit["unit_id"],
+                    "href": ln["href"],
+                    "form": ln["form"],
+                    "kind": ln["kind"],
+                    "reason": UNRESOLVED_REASON.get(method, "no_matching_file"),
                 }
-                if anchor:
-                    ev["anchor"] = anchor
-                    ev["anchor_resolved"] = anchor_ok
-                edges[eid] = {
-                    "edge_id": eid,
-                    "source": unit["unit_id"],
-                    "target": target,
-                    "edge_type": "REFERENCES",
-                    "cross_document": cross,
-                    "evidence": ev,
-                }
+            )
+            continue
+        if target_doc not in in_scope:
+            stats["target_out_of_scope"] += 1
+            continue
+        anchor = dialect.anchor_of(ln)
+        target, anchor_ok = target_doc, None
+        if anchor:
+            sec = match_anchor(anchor, anchors[target_doc], other[target_doc])
+            anchor_ok = sec is not None
+            if sec:
+                target = sec
+            stats["anchor_resolved" if anchor_ok else "anchor_unresolved"] += 1
+        cross = target_doc != doc_id
+        if not cross and target == doc_id:
+            stats["self_link_to_own_document"] += 1
+        stats["edge_link_cross" if cross else "edge_link_same_doc"] += 1
+        eid = corpus_edge_id(unit["unit_id"], target, "REFERENCES")
+        if eid in edges:
+            edges[eid]["evidence"]["n_occurrences"] += 1
+            continue
+        ev: dict[str, Any] = {
+            "anchor_text": ln["anchor_text"],
+            "raw_link": ln["raw_link"],
+            "link_form": ln["form"],
+            "link_kind": ln["kind"],
+            "resolution": method,
+            "n_occurrences": 1,
+        }
+        if anchor:
+            ev["anchor"] = anchor
+            ev["anchor_resolved"] = anchor_ok
+        edges[eid] = {
+            "edge_id": eid,
+            "source": unit["unit_id"],
+            "target": target,
+            "edge_type": "REFERENCES",
+            "cross_document": cross,
+            "evidence": ev,
+        }
     ordered = sorted(edges.values(), key=lambda e: (e["edge_type"], e["source"], e["target"]))
     return ordered, unresolved, stats
 

@@ -70,7 +70,11 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
 
     stats: dict[str, Any] = {
         **stats_header(cfg, "G0", MEASURED_DATA),
-        "ingest": {k: ingest[k] for k in ("dataset", "dialect", "fingerprint", "files", "units", "edges")},
+        "ingest": {
+            **{k: ingest[k] for k in ("dataset", "dialect", "dialect_hint", "fingerprint", "files", "units", "edges")},
+            # site hosts and path prefixes the link rules learned from this corpus (decision 118)
+            "links_learned": {k: v for k, v in ingest["links"].items() if k.startswith("learned_")},
+        },
         "holdout": {"file": rel_path(cfg.dataset.holdout), "links": len(corpus.masks)},  # relative: decision 113
         "scope": {
             **cfg.scope.model_dump(),

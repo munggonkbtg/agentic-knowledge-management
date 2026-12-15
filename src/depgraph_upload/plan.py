@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -141,7 +141,15 @@ def _read_corpus(corpus: Path) -> dict[str, Any]:
         "excluded": {r["doc_id"]: r["reason"] for r in iter_jsonl(corpus / "excluded.jsonl")}
         if (corpus / "excluded.jsonl").exists()
         else {},
+        # site hosts / path prefixes the link rules learned (decision 118); a change moves links of every page
+        "learned": {k: v for k, v in _stats_links(corpus).items() if k.startswith("learned_")},
     }
+
+
+def _stats_links(corpus: Path) -> dict[str, Any]:
+    p = corpus / "stats.json"
+    links: dict[str, Any] = json.loads(p.read_text(encoding="utf-8")).get("links", {}) if p.exists() else {}
+    return links
 
 
 def section_hashes(units: Sequence[dict[str, Any]]) -> dict[str, dict[str, str]]:
@@ -323,6 +331,16 @@ def plan_upload(
         if g.links_broken
     ]
     warnings += _reuse_warnings(kb, files, prefix)
+    same_rules_code = old["manifest"].get("ingest_version") == new["manifest"].get("ingest_version")
+    if same_rules_code and set(old["learned"]) != set(new["learned"]):  # an older corpus learned nothing yet
+        before_rules, after_rules = (
+            ", ".join(k.removeprefix("learned_") for k in sorted(c["learned"])) or "none" for c in (old, new)
+        )
+        warnings.append(
+            f"the link rules learned from the pages change ({before_rules} -> {after_rules}): "
+            "links on other pages may resolve differently; pin them with links.base_paths / links.site_hosts "
+            "in dataset.yaml"
+        )
     return PlanResult(
         corpus_fingerprint=old["manifest"]["fingerprint"],
         docs_sha256=current,
@@ -428,6 +446,13 @@ def _target_warnings(f: PlanFile, p: FilePreview, library: Library, old_sections
     return []
 
 
+UNRESOLVED_WORDS = {  # ingest's unresolved_links.jsonl reasons, for a person
+    "no_matching_file": "to pages not in the knowledge base",
+    "ambiguous": "match more than one page",
+    "outside_root": "point above docs/",
+}
+
+
 def _file_warnings(f: PlanFile, p: FilePreview) -> list[str]:
     w: list[str] = []
     if p.unchanged:
@@ -448,5 +473,7 @@ def _file_warnings(f: PlanFile, p: FilePreview) -> list[str]:
     if not p.in_scope:
         w.append(f"{f.dest_path}: not a document of the graph ({p.out_of_scope_reason})")
     if p.links_unresolved:
-        w.append(f"{f.dest_path}: {len(p.links_unresolved)} link(s) do not resolve")
+        why = Counter(UNRESOLVED_WORDS.get(x.reason or "", x.reason or "unknown") for x in p.links_unresolved)
+        detail = ", ".join(f"{n} {r}" for r, n in sorted(why.items()))
+        w.append(f"{f.dest_path}: {len(p.links_unresolved)} link(s) do not resolve ({detail})")
     return w

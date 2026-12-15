@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from depgraph.shared.ingest.commonmark import path_index, resolve_path
 from depgraph.shared.ingest.dataset import DatasetSpec, ScopeRules, glob_regex, scope_reason
 from depgraph.shared.ingest.dialects import SiteData, build_dialect
+from depgraph.shared.ingest.links import LinkResolver
 
 
 def test_glob():
@@ -27,14 +27,14 @@ def test_scope_reason_order():
 
 def test_commonmark_paths():
     ids = ["p/README.md", "p/guide/setup.md", "p/guide/deploy.md"]
-    idx = path_index(ids, "p/")
+    r = LinkResolver({d: {} for d in ids}, "p/")
     here = "p/guide/deploy.md"
-    assert resolve_path("setup.md#install", here, "p/", idx) == ("p/guide/setup.md", "path")
-    assert resolve_path("../README.md", here, "p/", idx) == ("p/README.md", "path")
-    assert resolve_path("/guide/", here, "p/", idx) == (None, "unresolved")
-    assert resolve_path("/", here, "p/", idx) == ("p/README.md", "path")
-    assert resolve_path("#x", here, "p/", idx) == (here, "same_page")
-    assert resolve_path("../../out.md", here, "p/", idx) == (None, "unresolved")
+    assert r.resolve("relative", "setup.md#install", here) == ("p/guide/setup.md", "path")
+    assert r.resolve("relative", "../README.md", here) == ("p/README.md", "path")
+    assert r.resolve("relative", "/guide/", here) == (None, "unresolved")
+    assert r.resolve("relative", "/", here) == ("p/README.md", "path")
+    assert r.resolve("same_page_anchor", "#x", here) == (here, "same_page")
+    assert r.resolve("relative", "../../out.md", here) == (None, "outside_root")
 
 
 def test_commonmark_dialect_keeps_text_and_skips_external():

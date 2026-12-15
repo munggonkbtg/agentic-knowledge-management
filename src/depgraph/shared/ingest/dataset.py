@@ -68,6 +68,14 @@ class HugoOptions(_Spec):
     link_like: list[str] = Field(default_factory=lambda: ["glossary_tooltip", "ref", "relref", "api-reference", "link"])
 
 
+class LinkOptions(_Spec):
+    """Link rules for every dialect (links.py, decision 118). All optional: the defaults need no configuration."""
+
+    base_paths: list[str] = Field(default_factory=list)  # site prefixes before the doc path, e.g. ["docs"]
+    site_hosts: list[str] = Field(default_factory=list)  # absolute URLs on these hosts are links into the dataset
+    learn_base_paths: bool = True  # learn the prefixes from the corpus's own links as well
+
+
 class DatasetSpec(_Spec):
     name: str
     version: str | None = None
@@ -81,6 +89,7 @@ class DatasetSpec(_Spec):
     source: SourceInfo = SourceInfo()
     scope: ScopeRules = ScopeRules()
     hugo: HugoOptions = HugoOptions()
+    links: LinkOptions = LinkOptions()
 
 
 # ---------------------------------------------------------------- scope
