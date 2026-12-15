@@ -74,6 +74,9 @@ class Passage(BaseModel):
         return self
 
 
+OPTIONAL_RECORD_FIELDS = ("note", "purged_at", "purge_reason", "purged_by_job")
+
+
 class VersionRecord(BaseModel):
     """One stored version of a document, as `depgraph-upload` writes it to the dataset's versions.jsonl
     (`dataset.versions`; decision 77, docs/upload_plan.md 4.2)."""
@@ -94,20 +97,27 @@ class VersionRecord(BaseModel):
     sections_changed: list[str] = Field(default_factory=list)
     sections_removed: list[str] = Field(default_factory=list)
     version_schema: str
-    note: str | None = None  # e.g. a sensitive-data override's reason (decision 97); left out of the JSON when None
+    note: str | None = None  # e.g. a sensitive-data override's reason (decision 97)
+    # a purge (decision 101): the stored bytes are gone; flat fields so the Version node keeps Neo4j-safe properties
+    purged_at: str | None = None
+    purge_reason: str | None = None
+    purged_by_job: str | None = None
 
     @model_serializer(mode="wrap")
-    def _drop_empty_note(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # existing versions files and G1 outputs stay byte-identical
+    def _drop_empty_optional(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # left out of the JSON when None: existing versions files and G1 outputs stay byte-identical
         d: dict[str, Any] = handler(self)
-        if d.get("note") is None:
-            d.pop("note", None)
+        for k in OPTIONAL_RECORD_FIELDS:
+            if d.get(k) is None:
+                d.pop(k, None)
         return d
 
     @model_validator(mode="after")
     def _current_has_no_history(self) -> VersionRecord:
         if self.is_current != (self.history_path is None):
             raise ValueError("the current version has no history_path; every older version has one")
+        if self.is_current and self.purged_at:
+            raise ValueError("the current version cannot be purged")
         return self
 
 

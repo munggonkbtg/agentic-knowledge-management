@@ -29,8 +29,8 @@ def test_a_blocked_upload_leaves_no_copy_of_the_value(upload_env, tmp_path: Path
 def test_a_value_the_scan_misses_stays_in_history_after_the_fix(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
     """Evidence for QA-020: a personal value that reaches docs/ (here: a Thai ID the scan now catches, let through
     by a mistaken override, decision 97; before QA-019 it was a value the scan missed) stays in _kb/history/ after
-    the page is fixed (every version is kept for rollback) and in the job folders; no command removes one value
-    everywhere. Once a DEPENDS round / G5 ran it is also in cache/llm.sqlite request_json and Neo4j."""
+    the page is fixed (every version is kept for rollback) and in the job folders until a person purges that
+    version (`depgraph-upload purge`, decision 101; tests/qa/test_purge.py)."""
     svc, _ = upload_env
     spaced = f"{TID[0]} {TID[1:5]} {TID[5:10]} {TID[10:12]} {TID[12]}"
     job = svc.create()

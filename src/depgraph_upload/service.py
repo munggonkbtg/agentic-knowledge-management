@@ -53,6 +53,7 @@ from depgraph_upload.jobs import (
 )
 from depgraph_upload.match import Library, find_matches
 from depgraph_upload.plan import PlanFile, PlanResult, plan_upload
+from depgraph_upload.purge import PurgeReport, check_purgeable, find, remove
 from depgraph_upload.runner import (
     RunStage,
     brief,
@@ -82,7 +83,8 @@ from depgraph_upload.versions import VersionChange, add_versions, current_by_doc
 
 UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
 DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
-STEPS = {"upload": UPLOAD_STEPS, "depends": DEPENDS_STEPS}
+PURGE_STEPS = ("purge", "g1", "g5", "finish")  # g1: the Version node shows the purge (decision 101)
+STEPS = {"upload": UPLOAD_STEPS, "depends": DEPENDS_STEPS, "purge": PURGE_STEPS}
 CHECKPOINT_THRESHOLD = 0.1  # G4's post-G4 checkpoint (g4_depends_cross.CHECKPOINT_MIN_EDGES_PER_SECTION)
 STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
 MB = 1024 * 1024
@@ -216,6 +218,10 @@ class UploadService:
         job = self.job(job_id)
         if job.status not in ("succeeded", "failed", "needs_decision"):
             raise UploadRejected(f"job {job_id} is {job.status}; it cannot be rolled back", status=409)
+        if job.kind == "purge":
+            raise UploadRejected(f"job {job_id} is a purge; a purge cannot be undone", status=409)
+        if job.purged_versions:  # its backup or snapshot held a purged version (decision 101)
+            raise UploadRejected(f"job {job_id} cannot be rolled back: {self._purged_text(job)}", status=409)
         later = [
             j
             for j in self.jobs()
@@ -229,6 +235,16 @@ class UploadService:
                 f"job {job_id} cannot be rolled back: its {missing} was removed (upload.keep_snapshots)", status=409
             )
         return job
+
+    def _purged_text(self, job: Job) -> str:
+        by_key = {f"{r.doc_id}@{r.order}": r for r in load_version_records(self.kb.versions)}
+        return (
+            "; ".join(
+                f"version {r.order} of {r.doc_id} was purged on {r.purged_at} (reason: {r.purge_reason})"
+                for r in (by_key[k] for k in job.purged_versions if k in by_key)
+            )
+            or f"it held a purged version ({', '.join(job.purged_versions)})"
+        )
 
     def _rollback_data_missing(self, job: Job) -> str | None:
         """What a rollback of `job` needs that is no longer on disk (old snapshots are pruned by _cleanup)."""
@@ -416,6 +432,52 @@ class UploadService:
         save_job(self.kb, job)
         return job
 
+    # ---------------------------------------------------------------- purge (decision 101)
+
+    def purge(self, doc_path: str, order: int, reason: str, execute: bool = False) -> PurgeReport | Job:
+        """Dry run (default): what a purge of version `order` of `doc_path` would remove. `execute`: run it as a job."""
+        if not reason.strip():
+            raise UploadRejected("a purge needs a reason", status=422)
+        doc_id = self.id_prefix + normalize_dest_path(doc_path)
+        check_purgeable(load_version_records(self.kb.versions), doc_id, order)
+        if not execute:
+            return self._purge_find(doc_id, order, reason.strip(), self.kb.kb / "purge_dry_run")[0]
+        require_idle(self.kb)
+        self._require_neo4j()
+        now = now_utc()
+        purge = {"doc_id": doc_id, "order": order, "reason": reason.strip()}
+        job = Job(job_id=new_job_id(self.kb), kind="purge", status="queued", created_at=now, updated_at=now,
+                  run_id=self.cfg.run_id, purge=purge)  # fmt: skip
+        save_job(self.kb, job)
+        return self._execute(job)
+
+    def _purge_find(self, doc_id: str, order: int, reason: str, work: Path) -> tuple[PurgeReport, Any, Any, Any]:
+        records = load_version_records(self.kb.versions)
+        v = next(r for r in records if r.doc_id == doc_id and r.order == order)
+        oldest_first = list(reversed(self.jobs()))
+        return find(self.kb, self.cfg, records, oldest_first, v, doc_id.removeprefix(self.id_prefix), reason, work)
+
+    def _purge_step(self, job: Job) -> None:
+        p = job.purge or {}
+        doc_id, order, reason = p["doc_id"], p["order"], p["reason"]
+        records = load_version_records(self.kb.versions)
+        v = next(r for r in records if r.doc_id == doc_id and r.order == order)
+        if not v.purged_by_job:  # a retry after this step finished finds it done
+            report, paths, llm, emb = self._purge_find(doc_id, order, reason, self.kb.job(job.job_id).preview)
+            key = f"{doc_id}@{order}"
+            for jid in report.jobs:  # marked first: from here no rollback can restore what is being removed
+                carrier = self.job(jid)
+                if key not in carrier.purged_versions:
+                    carrier.purged_versions.append(key)
+                    save_job(self.kb, carrier)
+            remove(self.cfg.paths.cache, paths, llm, emb)
+            purged = v.model_copy(update={"purged_at": now_utc(), "purge_reason": reason, "purged_by_job": job.job_id,
+                                          "heading_path": [], "sections_added": [], "sections_changed": [],
+                                          "sections_removed": []})  # fmt: skip
+            write_records(self.kb.versions, [purged if r is v else r for r in records])
+            job.diff = report.model_copy(update={"executed": True}).model_dump(mode="json")
+        save_job(self.kb, job)
+
     def _require_neo4j(self) -> None:
         neo = self._neo4j_check(self.cfg)
         if neo.get("ok") is not True:
@@ -478,7 +540,7 @@ class UploadService:
             transition(job, "running")
             job.error, job.retryable = None, False
             jp = self.kb.job(job_id)
-            if not job.snapshot_taken:
+            if not job.snapshot_taken and job.kind != "purge":  # a purge cannot be rolled back
                 backup_file(jp.backup, STATE_BACKUP, self.kb.state)
                 if job.kind == "upload":
                     backup_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
@@ -601,6 +663,8 @@ class UploadService:
     def _step(self, job: Job, step: str) -> None:
         if step == "commit":
             self._commit_files(job)
+        elif step == "purge":
+            self._purge_step(job)
         elif step in ("g0", "g1", "g2", "g3", "g4"):
             self._stage(job, step)
         elif step == "prune":
@@ -678,7 +742,7 @@ class UploadService:
             before = RunLayout(self.kb.job(job.job_id).snapshot / "run")
             d = graph_diff.node_diff(before.nodes, lay.nodes)
             job.diff = graph_diff.summary(before, lay, d, (job.diff or {}).get("depends_dropped", {}))
-        else:
+        elif job.kind == "depends":
             snap = self.kb.job(job.job_id).snapshot / "files"
             files = graph_diff.depends_files(lay)
             job.diff = {

@@ -146,7 +146,7 @@ export interface Decision {
 
 export interface Job {
   job_id: string;
-  kind: "upload" | "depends";
+  kind: "upload" | "depends" | "purge";
   status: JobStatus;
   step: string | null;
   created_at: string;
@@ -244,10 +244,16 @@ export const SHOWN_STEPS: Record<Job["kind"], { step: string; label: string }[]>
     { step: "g4", label: "Across documents" },
     { step: "g5", label: "Load graph" },
   ],
+  purge: [
+    { step: "purge", label: "Remove copies" },
+    { step: "g1", label: "Build structure" },
+    { step: "g5", label: "Load graph" },
+  ],
 };
 const ALL_STEPS: Record<Job["kind"], string[]> = {
   upload: ["commit", "g0", "g1", "g2", "prune", "g5", "finish"],
   depends: ["g3", "g4", "g5", "finish"],
+  purge: ["purge", "g1", "g5", "finish"],
 };
 
 export type StepState = "done" | "active" | "failed" | "waiting" | "pending";

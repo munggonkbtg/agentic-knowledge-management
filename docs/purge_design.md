@@ -1,6 +1,6 @@
 # Purge design (D1, QA-020), for the owner's yes
 
-Status: proposal, 2026-12-15. Nothing here is built yet.
+Status: approved by the owner 2026-12-15 (all four proposals); built, decision 101.
 
 ## What a purge is
 

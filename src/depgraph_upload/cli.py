@@ -6,6 +6,8 @@
     override JOB FILE_ID --reason TEXT      a person marks the scan's flags on a file as false alarms
     plan JOB                                dry-run: what the commit would change
     commit JOB                              preflight, then the upload round (g0, g1, g2, g5), synchronously
+    purge DOC_PATH VERSION --reason TEXT [--yes]
+                                            remove one stored (not current) version everywhere; dry run without --yes
     status JOB | list [--limit N] | state   job, jobs (newest first), knowledge base state
     retry JOB | rollback JOB | cancel JOB
     depends                                 the DEPENDS round (g3, g4, g5) on the whole corpus; needs the LLM server
@@ -97,6 +99,11 @@ def build_parser() -> argparse.ArgumentParser:
     ovr.add_argument("job")
     ovr.add_argument("file_id")
     ovr.add_argument("--reason", required=True, help="why the flagged text is not a secret or personal data")
+    pur = sub.add_parser("purge", help="remove one stored version of a document everywhere (dry run by default)")
+    pur.add_argument("doc_path")
+    pur.add_argument("version", type=int)
+    pur.add_argument("--reason", required=True)
+    pur.add_argument("--yes", action="store_true", help="remove; without it, only list what would go")
     lst = sub.add_parser("list")
     lst.add_argument("--limit", type=int, default=20)
     sub.add_parser("state")
@@ -118,6 +125,11 @@ def run(args: argparse.Namespace) -> int:
         return _add(svc, args)
     elif c == "override":
         _print(svc.override_file(args.job, args.file_id, args.reason).model_dump(mode="json"))
+    elif c == "purge":
+        out = svc.purge(args.doc_path, args.version, args.reason, execute=args.yes)
+        _print(_job_view(out) if isinstance(out, Job) else out.model_dump(mode="json"))
+        if not args.yes:
+            print("dry run: nothing was removed; add --yes to purge", file=sys.stderr)
     elif c == "plan":
         _print(_job_view(svc.plan(args.job)))
     elif c == "commit":

@@ -1,0 +1,107 @@
+"""Decision 101 (D1, QA-020): purge one stored version of a document from every copy this repository keeps."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from depgraph.shared.embedding import CACHE_FILE, CACHE_SCHEMA, cache_key
+from depgraph.shared.llm import SCHEMA
+from depgraph_upload.purge import PurgeReport
+from depgraph_upload.store import UploadRejected
+from depgraph_upload.versions import load_version_records
+from qa.harness import NEW_SETUP, SETUP, queue_upload
+from qa.test_pii_scanner import TID
+
+SPACED = f"{TID[0]} {TID[1:5]} {TID[5:10]} {TID[10:12]} {TID[12]}"
+LEAKED = NEW_SETUP + f"\nCard {SPACED} on file.\n"
+LEAKED_SECTION = f"## Install\n\nRun the new installer.\n\nCard {SPACED} on file."  # the section as G0 cuts it
+
+
+def holders(root: Path, needle: bytes) -> list[str]:
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and needle in p.read_bytes())
+
+
+def _leak_then_fix(svc) -> tuple[str, str]:  # type: ignore[no-untyped-def]
+    """Version 2 holds the value (let in by a mistaken override); version 3 is the corrected page."""
+    job = svc.create()
+    f = svc.add_file(job.job_id, "setup.md", LEAKED.encode())
+    svc.update_file(job.job_id, f.file_id, upload_as="existing_knowledge_update", dest_path=SETUP)
+    svc.override_file(job.job_id, f.file_id, "mistaken override")
+    svc.plan(job.job_id)
+    svc.run(svc.commit(job.job_id).job_id)
+    fixed = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
+    svc.run(fixed)
+    return job.job_id, fixed
+
+
+def _seed_caches(svc) -> None:  # type: ignore[no-untyped-def]
+    """A G3-style LLM row and a G2 vector for the leaked section, and a row of text that stays."""
+    cache = svc.cfg.paths.cache
+    cache.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(cache / "llm.sqlite")
+    db.executescript(SCHEMA)
+    for key, text in (("leak", f"Section:\n## Install\n\nRun the new installer.\n\nCard {SPACED} on file."),
+                      ("keep", "Section:\n## Install\n\nRun the new installer.")):  # fmt: skip
+        req = {"messages": [{"role": "user", "content": text}]}
+        row = (key, "p", "m", json.dumps(req, ensure_ascii=False), "{}", None, "{}", 1, 1, 0.1, "stop", "t")
+        db.execute("INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", row)
+    db.commit()
+    db.close()
+    db = sqlite3.connect(cache / CACHE_FILE)
+    db.execute(CACHE_SCHEMA)
+    for key in (cache_key(svc.cfg.embedding, LEAKED_SECTION), "unrelated"):
+        db.execute("INSERT INTO vectors VALUES (?, 1, ?)", (key, b"\0\0\0\0"))
+    db.commit()
+    db.close()
+
+
+def test_purge_removes_the_value_everywhere_and_blocks_rollback_across_it(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
+    svc, runner = upload_env
+    leaked, fixed = _leak_then_fix(svc)
+    _seed_caches(svc)
+    found = holders(tmp_path, SPACED.encode())
+    assert any("/_kb/history/" in "/" + p for p in found) and any("cache/llm.sqlite" in p for p in found), found
+
+    with pytest.raises(UploadRejected, match="current one; upload the corrected page first"):
+        svc.purge(SETUP, 3, "x")
+    with pytest.raises(UploadRejected, match="needs a reason"):
+        svc.purge(SETUP, 2, " ")
+
+    dry = svc.purge(SETUP, 2, "a citizen ID was uploaded")
+    assert isinstance(dry, PurgeReport) and not dry.executed
+    assert dry.jobs == [leaked, fixed] and dry.llm_rows == 1 and dry.embedding_rows == 1 and dry.not_reachable
+    assert any(p.startswith("_kb/history/") for p in dry.paths) and dry.bytes > 0
+    assert SPACED not in dry.model_dump_json()
+    assert holders(tmp_path, SPACED.encode()) == found  # a dry run removes nothing
+
+    runner.calls.clear()
+    job = svc.purge(SETUP, 2, "a citizen ID was uploaded", execute=True)
+    assert job.kind == "purge" and job.status == "succeeded" and runner.calls == ["g1", "g5"]
+    assert holders(tmp_path, SPACED.encode()) == []
+    db = sqlite3.connect(svc.cfg.paths.cache / "llm.sqlite")
+    assert [k for (k,) in db.execute("SELECT key FROM calls")] == ["keep"]
+    db.close()
+    db = sqlite3.connect(svc.cfg.paths.cache / CACHE_FILE)
+    assert [k for (k,) in db.execute("SELECT key FROM vectors")] == ["unrelated"]
+    db.close()
+
+    v2 = next(r for r in load_version_records(svc.kb.versions) if r.doc_id.endswith(SETUP) and r.order == 2)
+    assert v2.purged_at and v2.purge_reason == "a citizen ID was uploaded" and v2.purged_by_job == job.job_id
+    assert v2.heading_path == [] and v2.sections_changed == [] and v2.order == 2 and v2.content_hash
+    assert svc.state().kb_state in ("in_sync", "depends_pending")
+
+    for jid in (leaked, fixed):
+        with pytest.raises(UploadRejected, match="version 2 of .*setup.md was purged on .*a citizen ID"):
+            svc.check_rollback(jid)
+    with pytest.raises(UploadRejected, match="a purge cannot be undone"):
+        svc.check_rollback(job.job_id)
+    with pytest.raises(UploadRejected, match="already purged"):
+        svc.purge(SETUP, 2, "again")
+
+    later = queue_upload(svc, {SETUP: (NEW_SETUP + "\nMore.\n", "existing_knowledge_update")})
+    svc.run(later)
+    assert svc.check_rollback(later).job_id == later  # jobs after the replacing one still roll back

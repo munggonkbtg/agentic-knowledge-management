@@ -756,6 +756,23 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     `snapshot/` and `backup/` of `failed` jobs now count in the `upload.keep_snapshots` retention as finished ones
     do; a failed job beyond the newest N can then no longer be rolled back, as for finished ones.
 
+101. **A purge removes one stored version of a document from every copy this repository keeps** (D1, QA-020,
+    owner 2026-12-15, `docs/purge_design.md` approved with its four proposals). `depgraph-upload purge <doc_path>
+    <version> --reason "..."` is a dry run that lists what would go (paths, bytes, LLM and embedding cache row
+    counts, what cannot be reached; never the text); `--yes` runs a `purge` job under the lock: steps `purge`, `g1`,
+    `g5`. The current version cannot be purged (upload the corrected page first). The purge removes the history
+    file, the creator job's uploaded file and `preview/`, `snapshot/`, `backup/` of every upload job from the one
+    that created the version to the one that replaced it; `cache/llm.sqlite` rows whose prompt holds a line (8+
+    characters) of the version's sections that no staying text has (rows of unchanged sections stay); and
+    `cache/embeddings.sqlite` rows whose key, recomputed with the current embedding config, is a section of the
+    version that is not in the current corpus. Both cache files are vacuumed. The version record keeps its order,
+    time, job and hash, gets `purged_at`, `purge_reason`, `purged_by_job`, and loses its title and section lists
+    (a heading may hold the value). These fields are left out of the JSON when empty and are flat, so Version
+    nodes keep Neo4j-safe properties. Rollback is refused for a purge job and, naming the purged version, for every
+    job whose folders held it; later jobs still roll back. Not reached: copies outside the repository, other
+    machines' caches, Neo4j backups, LLM server logs, embeddings of G4 terms and of other embedding configs. CLI
+    only for now. Test: `tests/qa/test_purge.py` (no copy of the value is left under the test folder).
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

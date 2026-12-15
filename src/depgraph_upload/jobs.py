@@ -23,7 +23,7 @@ from depgraph.shared.schemas import UploadAs
 from depgraph_upload.match import Match
 from depgraph_upload.store import ContentCheck, KBPaths, UploadRejected, stage_bytes
 
-JobKind = Literal["upload", "depends"]
+JobKind = Literal["upload", "depends", "purge"]
 JobStatus = Literal[
     "draft", "planned", "queued", "running", "needs_decision", "failed", "succeeded", "cancelled", "rolled_back"
 ]
@@ -118,6 +118,8 @@ class Job(BaseModel):
     snapshot_taken: bool = False
     committed: bool = False  # docs/ and the versions file were changed
     reached_g5: bool = False  # Neo4j was loaded at least once by this job (rollback loads it again)
+    purge: dict[str, Any] | None = None  # a purge job: {doc_id, order, reason} (decision 101)
+    purged_versions: list[str] = Field(default_factory=list)  # `<doc_id>@<order>` purged from this job's folders
 
     def file(self, file_id: str) -> JobFile:
         for f in self.files:
