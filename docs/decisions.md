@@ -879,6 +879,18 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     outside the job folder has changed then, and a retry takes the snapshot again. Changed test:
     `test_crash_while_copying_the_snapshot_then_retry` (expected `queued`, now `failed`, then a retry).
 
+112. **A hand edit in `docs/` is caught at plan, named, and the message gives the way out that works**
+    (QA-010, 2026-12-15). Before, plan said "run `depgraph g0` and plan again"; doing that let the plan pass and
+    G1's version check then failed on that and every later upload, and rollback did not help. Now:
+    (1) when `docs/` differs from the run's corpus, plan names the files (up to five, then "and N more") and says:
+    to drop an edit put the file back; to keep it run `depgraph g0`, then add the file to the job as an update of
+    the same path (`existing_knowledge_update`), which records it as a new version. (2) After `g0`, plan compares
+    each page in `docs/` with the `content_hash` of its current version record and refuses, naming the pages, when
+    one differs and is not part of this job, with the same advice, so the job never reaches G1. A page added by hand
+    (no version record) is not checked here. Deleting `state.json` by hand (the other half of lead A9) is unchanged.
+    Changed tests: `test_a_hand_edit_is_caught_at_plan` (message) and the QA-010 evidence test in
+    `tests/qa/test_upload_manual.py`, now the old advice refused at plan.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

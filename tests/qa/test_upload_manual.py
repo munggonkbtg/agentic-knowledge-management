@@ -21,43 +21,35 @@ def test_a_hand_edit_is_caught_at_plan(upload_env):  # type: ignore[no-untyped-d
     job = svc.create()
     f = svc.add_file(job.job_id, "scale.md", NEW_PAGE.encode())
     svc.update_file(job.job_id, f.file_id, upload_as="new_knowledge", dest_path="guide/scale.md")
-    with pytest.raises(UploadRejected, match="run `depgraph g0` and plan again"):
+    # decision 112: the message names the file and the way out (before: "run `depgraph g0` and plan again")
+    with pytest.raises(
+        UploadRejected, match=r"README\.md \(edited by hand\?\)\. .* run `depgraph g0`, then add the file"
+    ):
         svc.plan(job.job_id)
 
 
-def _follow_the_advice(svc, runner) -> str:  # type: ignore[no-untyped-def]
-    _hand_edit_readme(svc)
-    assert runner("g0", ["--no-env"], svc.kb.kb / "g0.log", None).exit_code == 0  # "run depgraph g0"
-    return queue_upload(svc, {"guide/scale.md": (NEW_PAGE, "new_knowledge")})  # "and plan again": accepted
-
-
-@pytest.mark.xfail(strict=True, reason="QA-010")
 def test_following_the_hand_edit_advice_leads_to_a_working_upload(upload_env):  # type: ignore[no-untyped-def]
+    """QA-010 (decision 112): run g0, then add the hand-edited page to the job as an update of itself."""
     svc, runner = upload_env
-    job_id = _follow_the_advice(svc, runner)
+    _hand_edit_readme(svc)
+    assert runner("g0", ["--no-env"], svc.kb.kb / "g0.log", None).exit_code == 0
+    edited = (svc.kb.docs / "README.md").read_text(encoding="utf-8")
+    job_id = queue_upload(
+        svc, {"guide/scale.md": (NEW_PAGE, "new_knowledge"), "README.md": (edited, "existing_knowledge_update")}
+    )
     assert svc.run(job_id).status == "succeeded"
+    second = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
+    assert svc.run(second).status == "succeeded"  # later uploads work too
 
 
-def test_following_the_hand_edit_advice_fails_at_g1_and_again_after_rollback(upload_env):  # type: ignore[no-untyped-def]
-    """Evidence for QA-010: after g0 the plan passes, G1's version check fails (README's current version no longer
-    matches docs/), rollback keeps the hand edit, the next upload fails the same way. What does get out (re-upload
-    the hand-edited file as an update of itself, which records it as a version) is said nowhere."""
+def test_the_old_advice_is_refused_at_plan_naming_the_file(upload_env):  # type: ignore[no-untyped-def]
+    """Before decision 112: after g0 the plan passed and G1 failed on this and every later upload ("g1 exited
+    with code 3"), and rollback did not help."""
     svc, runner = upload_env
-    job_id = _follow_the_advice(svc, runner)
-    with pytest.raises(StageFailed):
-        svc.run(job_id)
-    job = svc.job(job_id)
-    assert job.step == "g1" and job.status == "failed"
-    print("ERROR SHOWN TO THE USER:", job.error)
-    svc.rollback(job_id)
-    job2 = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
-    with pytest.raises(StageFailed):
-        svc.run(job2)
-    assert svc.job(job2).step == "g1"
-    svc.rollback(job2)
-    same = (svc.kb.docs / "README.md").read_text(encoding="utf-8")
-    j3 = queue_upload(svc, {"README.md": (same, "existing_knowledge_update")})  # the undocumented way out
-    assert svc.run(j3).status == "succeeded"
+    _hand_edit_readme(svc)
+    assert runner("g0", ["--no-env"], svc.kb.kb / "g0.log", None).exit_code == 0
+    with pytest.raises(UploadRejected, match=r"README\.md in docs/ no longer match.* add the file to this job"):
+        queue_upload(svc, {"guide/scale.md": (NEW_PAGE, "new_knowledge")})
 
 
 def test_deleting_state_json_lifts_the_stale_block(upload_env):  # type: ignore[no-untyped-def]

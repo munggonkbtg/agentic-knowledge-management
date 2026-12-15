@@ -21,6 +21,7 @@ from depgraph.shared.files import iter_jsonl
 from depgraph.shared.ingest import run_ingest
 from depgraph.shared.ingest.dataset import SPEC_FILE, load_spec, matches
 from depgraph.shared.schemas import UploadAs
+from depgraph.shared.versions import load_version_records
 from depgraph_upload.match import Library, describe, find_matches
 from depgraph_upload.store import Detected, KBPaths, UploadRejected, check_destinations, detect, docs_sha256
 
@@ -174,6 +175,23 @@ def build_preview_dataset(kb: KBPaths, target: Path, files: Sequence[PlanFile]) 
 # ---------------------------------------------------------------- the plan
 
 
+# QA-010 (decision 112): the way out that works, said where the hand edit is found
+ADD_AS_UPDATE = (
+    "add the file to this job as an update of the same path (existing_knowledge_update): it is "
+    "recorded as a new version"
+)
+
+
+def _names(paths: list[str], most: int = 5) -> str:
+    return ", ".join(paths[:most]) + (f" and {len(paths) - most} more" if len(paths) > most else "")
+
+
+def hand_edited(kb: KBPaths, docs: dict[str, str], prefix: str) -> list[str]:
+    """Paths in docs/ whose bytes are not those of their current version (decision 112)."""
+    current = {r.doc_id: r.content_hash for r in load_version_records(kb.versions) if r.is_current}
+    return sorted(p for p, h in docs.items() if prefix + p in current and current[prefix + p] != h)
+
+
 def plan_upload(
     kb: KBPaths,
     current_corpus: Path,
@@ -192,13 +210,23 @@ def plan_upload(
         raise SetupError(f"STOP: no corpus in {current_corpus}; run `depgraph g0` first")
     old = _read_corpus(current_corpus)
     current = docs_sha256(kb.docs)
-    if old["manifest"]["inputs"] != current:
+    known: dict[str, str] = old["manifest"]["inputs"]
+    if known != current:
+        differ = sorted(p for p in set(known) | set(current) if known.get(p) != current.get(p))
         raise UploadRejected(
-            "docs/ differs from the run's corpus (edited by hand, or g0 not run since the last change); "
-            "run `depgraph g0` and plan again",
+            f"docs/ differs from the run's corpus: {_names(differ)} (edited by hand?). To drop an edit, put the "
+            f"file back as it was. To keep it, run `depgraph g0`, then {ADD_AS_UPDATE}",
             status=409,
         )
     prefix: str = old["manifest"]["dataset"]["spec"]["id_prefix"]
+    in_job = {f.dest_path for f in files}
+    drift = [p for p in hand_edited(kb, current, prefix) if p not in in_job]
+    if drift:  # G1 would refuse these on every upload (QA-010)
+        raise UploadRejected(
+            f"{_names(drift)} in docs/ no longer match their current version (edited by hand). To keep the edit, "
+            f"{ADD_AS_UPDATE}. To drop it, put the file back as it was",
+            status=409,
+        )
 
     collisions = {f.file_id: detect(f.dest_path, f.sha256, current) for f in files}
     dataset = build_preview_dataset(kb, preview / "dataset", [f for f in files if not collisions[f.file_id].unchanged])
