@@ -3,9 +3,13 @@ do (fake server only)."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
+from depgraph.cli import main as depgraph_main
 from depgraph.core.config import Config
+from depgraph.core.errors import StopRuleError
 from depgraph.g3_depends_within import run_g3
 from depgraph.shared import llm
 from depgraph.shared.files import read_jsonl, write_jsonl
@@ -25,36 +29,50 @@ def _install(monkeypatch: pytest.MonkeyPatch, judge) -> FakeServer:  # type: ign
     return fake
 
 
-@pytest.mark.xfail(strict=True, reason="QA-015")
-def test_garbage_after_the_stop_check_is_asked_again_once_the_server_is_fixed(g3_cfg, monkeypatch):  # type: ignore[no-untyped-def]
+def _flaky() -> object:
     calls = {"n": 0}
 
     def flaky(a: str, b: str) -> str:
         calls["n"] += 1
         return "no" if calls["n"] <= 2 else "garbage"  # the server breaks after the stop check (call 2)
 
-    _install(monkeypatch, flaky)
-    run_g3(g3_cfg)
-    fixed = _install(monkeypatch, lambda a, b: "no")
-    run_g3(g3_cfg)
-    assert len(fixed.chats) == 2  # correct: the two unparseable answers are asked again
+    return flaky
 
 
-def test_garbage_after_the_stop_check_passes_and_is_served_from_cache_for_ever(g3_cfg, monkeypatch):  # type: ignore[no-untyped-def]
-    """Evidence for QA-015: 50 % parse errors, exit 0; a fixed server is never asked; nothing but deleting rows
-    from cache/llm.sqlite by hand clears them."""
-    calls = {"n": 0}
+def test_garbage_after_the_stop_check_is_asked_again_once_the_server_is_fixed(g3_cfg, monkeypatch, capsys):  # type: ignore[no-untyped-def]
+    """QA-015 with the owner's D3 (decision 102): caching stays as it is; the stop rule is applied over the whole run
+    at the end of the step (exit 3), and `depgraph cache-clean --yes` removes the bad rows, so the fixed server is
+    asked again."""
+    _install(monkeypatch, _flaky())
+    with pytest.raises(StopRuleError, match="whole run") as e:
+        run_g3(g3_cfg)
+    assert e.value.exit_code == 3
+    stats = json.loads(g3_cfg.layout.stats("g3_depends_within").read_text(encoding="utf-8"))
+    assert stats["stop_rule"]["stopped"]["scope"] == "whole_run" and stats["stop_rule"]["all_calls"]["parse_error"] == 2
 
-    def flaky(a: str, b: str) -> str:
-        calls["n"] += 1
-        return "no" if calls["n"] <= 2 else "garbage"
+    args = ["--config", str(g3_cfg.config_file), "cache-clean"]
+    capsys.readouterr()
+    assert depgraph_main(args) == 0
+    listed = json.loads(capsys.readouterr().out)
+    assert listed["rows"] == 2 and not listed["deleted"] and listed["by"][0]["why"] == "not_parsed"
+    assert depgraph_main([*args, "--model", "no-such-model"]) == 0 and json.loads(capsys.readouterr().out)["rows"] == 0
+    assert depgraph_main([*args, "--yes"]) == 0 and json.loads(capsys.readouterr().out)["deleted"]
 
-    _install(monkeypatch, flaky)
-    stats = run_g3(g3_cfg)
-    assert stats["stop_rule"]["stopped"] is None and stats["parse_error"] == 2 and stats["directed_pairs_checked"] == 4
     fixed = _install(monkeypatch, lambda a, b: "no")
     again = run_g3(g3_cfg)
-    assert fixed.chats == [] and again["parse_error"] == 2 and again["cache_hits"] == 4
+    assert len(fixed.chats) == 2 and again["parse_error"] == 0 and again["cache_hits"] == 2
+
+
+def test_bad_answers_stay_cached_until_cache_clean(g3_cfg, monkeypatch):  # type: ignore[no-untyped-def]
+    """D3: unparsed answers are still cached (the key layout is pinned); without cache-clean the next run is served
+    the same garbage and stops again instead of passing (before decision 102 it passed with 50 % parse errors)."""
+    _install(monkeypatch, _flaky())
+    with pytest.raises(StopRuleError):
+        run_g3(g3_cfg)
+    fixed = _install(monkeypatch, lambda a, b: "no")
+    with pytest.raises(StopRuleError):
+        run_g3(g3_cfg)
+    assert fixed.chats == []
 
 
 def test_the_cache_key_ignores_the_server_url(make_config):  # type: ignore[no-untyped-def]

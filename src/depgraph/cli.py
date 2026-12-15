@@ -100,6 +100,24 @@ def _g5(args: argparse.Namespace, cfg: Config) -> int:
     return 0
 
 
+def _cache_clean(args: argparse.Namespace, cfg: Config) -> int:
+    from collections import Counter
+
+    from depgraph.shared.llm import bad_rows, delete_rows
+
+    path = cfg.paths.cache / "llm.sqlite"
+    rows = bad_rows(path, args.prompt_version, args.model)
+    groups = Counter((r[1], r[2], r[3]) for r in rows)
+    if args.yes and rows:
+        delete_rows(path, [r[0] for r in rows])
+    print(json.dumps({"cache": str(path), "rows": len(rows), "deleted": bool(args.yes and rows),
+                      "by": [{"prompt_version": p, "model": m, "why": w, "rows": n}
+                             for (p, m, w), n in sorted(groups.items())]}, indent=2, ensure_ascii=False))  # fmt: skip
+    if rows and not args.yes:
+        print("listed only; add --yes to delete these rows (the next run asks the LLM again)", file=sys.stderr)
+    return 0
+
+
 # ---------------------------------------------------------------- parser
 # set_defaults(handler=..., needs_config=...): with needs_config the handler gets (args, cfg), else (args).
 
@@ -122,7 +140,14 @@ def _add_stage_parsers(sub: argparse._SubParsersAction) -> None:
         "check-llm", help="check the LLM endpoint (VPN up? model served? one tiny call); exit 0 ok, 2 not ok"
     )
     g5 = sub.add_parser("g5", help="load this run into Neo4j (credentials from .env) and run the checks")
-    for parser, handler in ((g0, _g0), (g1, _g1), (g2, _g2), (g3, _g3), (g4, _g4), (llm, _check_llm), (g5, _g5)):
+    cc = sub.add_parser(
+        "cache-clean", help="list (or --yes: delete) cached LLM answers that did not parse or were cut at max_tokens"
+    )
+    cc.add_argument("--prompt-version", help="only rows of this prompt version (as stored, e.g. name@hash)")
+    cc.add_argument("--model", help="only rows of this model")
+    cc.add_argument("--yes", action="store_true", help="delete the rows; without it they are only listed")
+    stages = ((g0, _g0), (g1, _g1), (g2, _g2), (g3, _g3), (g4, _g4), (llm, _check_llm), (g5, _g5), (cc, _cache_clean))
+    for parser, handler in stages:
         parser.set_defaults(handler=handler, needs_config=True)
 
 

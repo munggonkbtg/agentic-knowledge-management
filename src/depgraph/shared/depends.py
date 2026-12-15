@@ -184,6 +184,18 @@ def stop_rule_hit(rates: dict[str, Any], cfg: Config, after_calls: int) -> dict[
     return None
 
 
+def whole_run_hit(rates: dict[str, Any], cfg: Config, calls: int, checked_at: int) -> dict[str, Any] | None:
+    """The same rule over every call of the step, at its end (QA-015, decision 102): answers that went bad after the
+    first-calls check stop the run too. Not checked again when the step had no more calls than the first check."""
+    if calls <= checked_at:
+        return None
+    hit = stop_rule_hit(rates, cfg, calls)
+    return {"scope": "whole_run", **hit} if hit else None
+
+
+STOP_MESSAGE = "parse failures or missing evidence over the limit (first calls or the whole run)"
+
+
 def usage_stats(results: Sequence[CallResult | Judgement]) -> dict[str, Any]:
     """Calls, cache hits, tokens and timing of a step's LLM calls (written into the G3 / G4 stats)."""
     new = sum(not r.cache_hit for r in results)

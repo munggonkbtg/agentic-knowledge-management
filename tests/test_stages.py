@@ -150,8 +150,10 @@ def test_g3_stop_rule_exits_3(make_config, llm_server, stop_check_calls: int):
     with pytest.raises(StopRuleError) as e:
         run_g3(cfg)
     assert e.value.exit_code == 3
-    assert str(e.value) == "STOP: parse failures or missing evidence over the limit in the first calls; see " + str(
-        cfg.out_dir / "stats" / "g3_depends_within.json"
+    assert str(e.value) == (  # wording changed by decision 102 (the rule also runs over the whole step)
+        "STOP: parse failures or missing evidence over the limit (first calls or the whole run); see "
+        + str(cfg.out_dir / "stats" / "g3_depends_within.json")
+        + "; `depgraph cache-clean` lists the cached bad answers"
     )
     stats = json.loads((cfg.out_dir / "stats" / "g3_depends_within.json").read_text(encoding="utf-8"))
     assert stats["stop_rule"]["stopped"]["parse_error_rate"] == 1.0

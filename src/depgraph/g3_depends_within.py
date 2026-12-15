@@ -31,12 +31,14 @@ from depgraph.shared.common import (
 )
 from depgraph.shared.depends import (
     PROMPT_NAME,
+    STOP_MESSAGE,
     Judgement,
     call_stats,
     failure_rates,
     judge,
     stop_check_at,
     stop_rule_hit,
+    whole_run_hit,
     window_pairs,
 )
 from depgraph.shared.files import write_jsonl
@@ -87,6 +89,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
                 stopped = stop_rule_hit(failure_rates(js), cfg, check_at)
                 if stopped:
                     break
+        stopped = stopped or whole_run_hit(failure_rates(js), cfg, len(js), check_at)
 
     edges = [to_edge(j, cfg.run_id, dist[(j.source, j.target)], cfg.depends.prompt) for j in js if j.outcome == "edge"]
     unsure = [j.record() | {"window_distance": dist[(j.source, j.target)]} for j in js if j.outcome == "unsure"]
@@ -127,6 +130,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
             "checked_after": check_at,
             "limit": cfg.depends.stop_max_rate,
             "first_calls": failure_rates(js[: cfg.depends.stop_check_calls]),
+            "all_calls": failure_rates(js),
             "stopped": stopped,
         },
     }
@@ -134,8 +138,8 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     record_stage(cfg, "g3", {"edges": len(edges), "calls": len(js), "stopped": bool(stopped)})
     if stopped:
         raise StopRuleError(
-            "STOP: parse failures or missing evidence over the limit in the first calls; "
-            f"see {lay.stats('g3_depends_within')}",
+            f"STOP: {STOP_MESSAGE}; see {lay.stats('g3_depends_within')}; "
+            "`depgraph cache-clean` lists the cached bad answers",
             3,
         )
     return stats

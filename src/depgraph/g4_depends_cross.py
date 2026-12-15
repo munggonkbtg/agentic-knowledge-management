@@ -44,6 +44,7 @@ from depgraph.shared.common import (
 from depgraph.shared.depends import (
     DEF_USE_PROMPT,
     PROMPT_NAME,
+    STOP_MESSAGE,
     Judgement,
     call_stats,
     failure_rates,
@@ -52,6 +53,7 @@ from depgraph.shared.depends import (
     stop_check_at,
     stop_rule_hit,
     usage_stats,
+    whole_run_hit,
 )
 from depgraph.shared.embedding import embed_texts, load_section_embeddings
 from depgraph.shared.files import write_jsonl
@@ -104,6 +106,10 @@ def extract_def_use(
                 # key order as before decision 62 (the stdout summary is not sorted)
                 stopped = {"step": "def_use", "after_calls": n_check, **rates, "limit": cfg.depends.stop_max_rate}
                 break
+    if not stopped and rows:
+        rates = {"parse_error": parse_fail, "parse_error_rate": round(parse_fail / len(rows), 4)}
+        hit = whole_run_hit(rates, cfg, len(rows), n_check)
+        stopped = {"step": "def_use", **hit} if hit else None
     stats = {
         **usage_stats(results),
         "parse_error": parse_fail,
@@ -188,7 +194,7 @@ def _finish(cfg: Config, stats: dict[str, Any], t_start: float, code: int | None
         reason = (
             f"post-G4 checkpoint: fewer than {CHECKPOINT_MIN_EDGES_PER_SECTION} cross-document DEPENDS per section"
             if code == 4
-            else "parse failures or missing evidence over the limit in the first calls"
+            else f"{STOP_MESSAGE}; `depgraph cache-clean` lists the cached bad answers"
         )
         raise StopRuleError(f"STOP: {reason}; see {cfg.layout.stats('g4_depends_cross')}", code)
     return stats
@@ -264,6 +270,8 @@ def _counterfactual_phase(
                 if hit:
                     stopped = {"step": "counterfactual", **hit}
                     break
+        hit = None if stopped else whole_run_hit(failure_rates(js), cfg, len(js), check_at)
+        stopped = stopped or ({"step": "counterfactual", **hit} if hit else None)
     return js, stopped, prompt.version
 
 

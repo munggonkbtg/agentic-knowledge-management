@@ -773,6 +773,19 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     machines' caches, Neo4j backups, LLM server logs, embeddings of G4 terms and of other embedding configs. CLI
     only for now. Test: `tests/qa/test_purge.py` (no copy of the value is left under the test folder).
 
+102. **The stop rule also runs over the whole step; `depgraph cache-clean` removes bad cached answers** (QA-015, D3,
+    owner 2026-12-15). Caching is unchanged: unparsed answers are still stored under the same keys
+    (`tests/test_llm_client.py` pins them). Each LLM step (G3 judgements, G4 def-use, G4 counterfactual) checks the
+    rule at `stop_check_calls` as before and again at its end over all calls, when it had more calls than the first
+    check (`shared/depends.whole_run_hit`); over the limit means exit 3, the stop record says `scope: whole_run`, and
+    G3's stats add `stop_rule.all_calls`. In an upload / DEPENDS job exit 3 stops before G5, so no edges are loaded.
+    `depgraph cache-clean [--prompt-version V] [--model M]` lists rows with no parsed answer or `done_reason`
+    `length` (counts per prompt version, model and why; never the text); `--yes` deletes them, so the next run asks
+    the LLM again. Changed tests: `test_def_use_goes_on_at_the_limit` (2 of 5 now stops at the end of the step) and
+    `test_g3_stop_rule_exits_3` (message wording); the QA-015 evidence test now shows that a run with bad cached
+    answers stops again until cache-clean. G3 and G4 have no stage version string, so there is nothing to bump; their
+    edge files do not change for a run that passes.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

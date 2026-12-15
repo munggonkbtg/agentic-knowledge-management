@@ -259,6 +259,32 @@ CREATE TABLE IF NOT EXISTS calls (
 """
 
 
+def bad_rows(cache_file: Path, prompt_version: str | None = None, model: str | None = None) -> list[tuple[str, ...]]:
+    """(key, prompt_version, model, why) of cached answers that never parsed or were cut at max_tokens (QA-015,
+    decision 102). They stay cached on purpose (the key layout is pinned); `depgraph cache-clean` removes them."""
+    if not cache_file.is_file():
+        return []
+    db = sqlite3.connect(cache_file)
+    try:
+        sql = (
+            "SELECT key, prompt_version, model, CASE WHEN parsed_json IS NULL THEN 'not_parsed' ELSE 'length' END "
+            "FROM calls WHERE (parsed_json IS NULL OR done_reason = 'length')"
+            " AND (? IS NULL OR prompt_version = ?) AND (? IS NULL OR model = ?) ORDER BY key"
+        )
+        return [tuple(r) for r in db.execute(sql, (prompt_version, prompt_version, model, model))]
+    finally:
+        db.close()
+
+
+def delete_rows(cache_file: Path, keys: list[str]) -> None:
+    db = sqlite3.connect(cache_file)
+    try:
+        db.executemany("DELETE FROM calls WHERE key = ?", [(k,) for k in keys])
+        db.commit()
+    finally:
+        db.close()
+
+
 @dataclass
 class CallResult:
     key: str
