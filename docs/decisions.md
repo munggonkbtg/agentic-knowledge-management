@@ -1002,6 +1002,22 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     export, all without dataset.yaml). Not done: Jekyll `{% link %}` and MDX `<Link>` (a dialect each), mentions
     without a link (G4's job), glossary tooltips with no glossary pages.
 
+119. **No block begins inside a Hugo comment or tag** (QA NEW-01, 2026-12-16). A section's text is rendered whole,
+    its blocks one by one. Markdown can see a new block inside one Hugo construct: a list inside
+    `{{< comment >}}...{{< /comment >}}`, or a tag split over two lines whose second line starts with `>}}` (read as a
+    quote). Rendered in pieces, the tag stayed unmatched, so blocks and passages held hidden or broken text that the
+    section did not, and G1's `sections_text_not_covered_by_passages` stopped the run. An upload had already
+    written docs/ by then (the plan runs ingest only), which left the knowledge base `stale` until a rollback.
+    `Dialect.unsplittable` now gives the ranges no block may begin inside (Hugo: comments, tags, escaped tags; none
+    in CommonMark), and `parse_document` joins such a block to the one before it. A match that holds a second opener
+    is an unclosed tag that ran into the next one; rendering drops the text between, so it is left out and G1 still
+    stops there instead of losing text silently. `ingest-v5`. Measured on the 419 K8s pages: only
+    `security-context.md`, `declarative-config.md` and `imperative-command.md` change (19,433 -> 19,424 units,
+    21,332 -> 21,323 edges, all CONTAINS; REFERENCES unchanged), and G1 passes on all 419 (it refused these three).
+    Golden K8s corpus unchanged. Tests: `tests/test_markdown.py`, `tests/qa/decisions/test_new_findings.py`. Not
+    done: a heading inside a comment still starts a section and its hidden text stays; an HTML comment that begins
+    mid-paragraph and runs past a blank line is still refused by G1; the plan still cannot foresee a G1 failure.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

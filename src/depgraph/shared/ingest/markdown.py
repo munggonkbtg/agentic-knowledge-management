@@ -12,6 +12,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import accumulate
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
@@ -472,6 +473,9 @@ def parse_document(
 
         # ---- blocks of this section
         inner = [b for b in blocks if b.kind != "heading" and s <= b.start < e and not (level and b.start == s)]
+        if whole := dialect.unsplittable(raw):  # a block that begins inside one belongs to the block before it
+            at = list(accumulate(map(len, lines[s:e]), initial=0))
+            inner = [b for b in inner if not any(x < at[b.start - s] < y for x, y in whole)]
         spans: list[tuple[int, int, str]] = []
         for k, b in enumerate(inner):
             be = inner[k + 1].start if k + 1 < len(inner) else e

@@ -14,7 +14,7 @@ scratch folder with `--out` where the command has it.
   `uv run depgraph ingest --dataset tests/fixtures/datasets/mini-hugo --out <tmp>`
 - Real-page golden test: `tests/test_golden_k8s.py` (13 K8s pages, expected corpus in `tests/fixtures/golden/k8s/`).
 - Full K8s T0: `uv run depgraph ingest --dataset ../kms-dataset/kubernetes --out <tmp>`. Expected: 419
-  documents, 19,433 units, 21,332 edges (21,321 before decision 118), 698 unresolved links (links to pages outside the 419). To compare with
+  documents, 19,424 units, 21,323 edges (19,433 and 21,332 before decision 119), 698 unresolved links (links to pages outside the 419). To compare with
   v0.2: `git -C ../kms-dataset show legacy/kmsdata:data/processed/k8s/documents.jsonl` plus `units`/`edges` from a
   v0.2 build, drop `n_tokens` from the v0.2 records (ingest-v2 writes none, decision 86), then compare record by
   record; `tests/test_golden_k8s.py` does this for 13 pages.

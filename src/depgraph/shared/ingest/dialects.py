@@ -35,6 +35,7 @@ class Dialect:
     extract_links: Callable[[str, dict[str, Any]], list[Link]]  # (raw markdown, reference defs) -> links
     resolve: Callable[[str, str, str], tuple[str | None, str]]  # (kind, href, source doc_id) -> (doc_id, method)
     anchor_of: Callable[[Link], str | None]  # the #fragment a link points at, if it names a section
+    unsplittable: Callable[[str], list[tuple[int, int]]] = lambda raw: []  # (start, end) no block may begin inside
     learn: Callable[[list[str]], dict[str, int]] = lambda hrefs: {}  # every link's href, before resolving -> stats
 
 

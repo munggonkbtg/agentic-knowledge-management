@@ -27,6 +27,7 @@ _PARAM_RE = re.compile(r'([A-Za-z_][\w\-]*)\s*=\s*"([^"]*)"')
 _POS_PARAM_RE = re.compile(r'"([^"]*)"')
 _ESCAPED_RE = re.compile(r"\{\{([<%])/\*(.*?)\*/([>%])\}\}", re.S)
 _COMMENT_RE = re.compile(r"\{\{<\s*comment\s*>\}\}.*?\{\{<\s*/comment\s*>\}\}", re.S)
+_COMMENT_OPEN_RE = re.compile(r"\{\{<\s*comment\s*>\}\}")
 REF_SC_RE = re.compile(r'\{\{[<%]\s*(rel)?ref\s+"([^"]*)"\s*[>%]\}\}')
 
 
@@ -117,6 +118,17 @@ def tag_only(raw: str, wrappers: set[str]) -> bool:
 def only_closers(raw: str) -> bool:
     rest = SHORTCODE_RE.sub(lambda m: "" if m.group(2) else m.group(0), raw)
     return not rest.strip() and "{{" in raw
+
+
+def unsplittable(raw: str) -> list[tuple[int, int]]:
+    """(start, end) of each comment and tag: markdown may see a new block inside one (a list in a comment, a line
+    starting with `>}}`), but rendered in pieces it would stay in the text (decision 119).
+
+    A match that holds a second opener is an unclosed tag that ran into the next one. It is left out, so G1's
+    coverage check still stops on the text rendering would drop there."""
+    found = [m for m in _COMMENT_RE.finditer(raw) if len(_COMMENT_OPEN_RE.findall(m.group(0))) == 1]
+    found += [m for r in (SHORTCODE_RE, _ESCAPED_RE) for m in r.finditer(raw) if m.group(0).count("{{") == 1]
+    return [m.span() for m in found]
 
 
 def parse_i18n(text: str | None) -> dict[str, str]:
@@ -351,6 +363,7 @@ def build(site: SiteData) -> Dialect:
         render=lambda text, stats: render_shortcodes(text, i18n, opts, stats),
         tag_only=lambda raw: tag_only(raw, wrappers),
         only_closers=only_closers,
+        unsplittable=unsplittable,
         extract_links=lambda raw, refs: extract_links(raw, refs, opts),
         resolve=resolver.resolve,
         anchor_of=anchor_of,

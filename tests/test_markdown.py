@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from depgraph.shared.ingest import hugo as hd
 from depgraph.shared.ingest.dataset import DatasetSpec, HugoOptions
 from depgraph.shared.ingest.dialects import SiteData, build_dialect
@@ -208,3 +210,21 @@ def test_a_stray_backtick_does_not_hide_a_link_and_reference_links_in_headings_k
     src = 'Press the ` key.\n\nSee <a href="b.md">B</a>.\n\nRun `ls` now.\n'
     assert [ln["href"] for ln in markdown_and_html_links(src, {}, lambda h: ("relative", h, h))] == ["b.md"]
     assert heading_anchor(MD_LINK_RE.sub(r"\1", "Install [Helm][helm]")) == "install-helm"
+
+
+@pytest.mark.parametrize(
+    ("body", "want"),
+    [
+        ("A\n\n{{< comment >}}\nTODO: x\n\n- hidden\n\n{{< /comment >}}\n\nMore.", ["A", "More."]),
+        ("A\n\n{{< comment >}}\nTODO: x\n\n- hidden\n\n{{< /comment >}}", ["A"]),
+        ("A {{< comment >}}x\n\n- hidden\n\n{{< /comment >}} tail\n\n- shown", ["A tail", "- shown"]),
+        ('A [x](/docs/{{< param "v"\n>}}/#a) b.\n\nMore.', ['A [x](/docs/[[param "v"]]/#a) b.', "More."]),
+        # an unclosed tag runs into the next one and rendering drops the text between: the blocks keep it, so G1 stops
+        ('A {{< param "x"\n\nKept.\n\nB {{< param "y" >}}.', ['A {{< param "x"', "Kept.", 'B [[param "y"]].']),
+        ("{{< comment >}}\nA\n\nKept.\n\n{{< comment >}}\nx\n{{< /comment >}}", ["[[comment]]\nA", "Kept."]),
+    ],
+)
+def test_no_block_begins_inside_a_hugo_comment_or_tag(body, want):
+    """NEW-01 (decision 119): such a block kept the tag or hidden text that its section's text does not have."""
+    _, units = parse_document("d.md", f"## S\n\n{body}\n", None, dialect())
+    assert [u["text"] for u in units if u["unit_type"] not in ("document", "section")] == want
