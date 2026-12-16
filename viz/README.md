@@ -128,8 +128,7 @@ cd web && npm run dev          # UI on http://localhost:5173, /api proxied to :8
 
 With `DEPGRAPH_VIZ_UPLOAD_CONFIG=config/data.yaml` the viewer also uploads documents into that config's dataset
 (docs/upload_plan.md). The routes are added only when that config has `upload.enabled: true` **and** the host is
-`127.0.0.1` or `localhost`; otherwise the server logs why and serves the read-only viewer. Vercel never ships the
-upload package (`vercel.json` excludes `src/depgraph_upload/**`).
+`127.0.0.1` or `localhost`; otherwise the server logs why and serves the read-only viewer.
 
 ```
 $env:DEPGRAPH_VIZ_UPLOAD_CONFIG = "config/data.yaml"; uv run depgraph-viz
@@ -159,7 +158,7 @@ the LLM server not reachable).
 
 ```
 uv run pytest tests/test_viz.py tests/test_upload_api.py   # viewer and upload API (no Neo4j needed)
-uv run ruff check src tests && uv run mypy
+uv run ruff check . && uv run ruff format --check src tests experiments && uv run mypy
 cd web && npm run typecheck && npm test && npm run build
 ```
 
@@ -174,38 +173,6 @@ cd web && npm run typecheck && npm test && npm run build
 - Responses carry `Content-Security-Policy` (scripts and styles only from the app itself), `X-Content-Type-Options`,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; API responses are `Cache-Control: no-store`.
 - Neo4j errors reach the client as a generic 502 / 503; the driver's message stays in the server log.
-
-## Deploy on Vercel
-
-The repository deploys as one Vercel project (decision 65 in `docs/decisions.md`):
-
-| file | role |
-| --- | --- |
-| `index.py` | entrypoint: the FastAPI `app` (`create_app()` with `src/` on the path) |
-| `pyproject.toml` / `uv.lock` | Vercel installs the base dependencies from `uv.lock` (FastAPI is one of them; no extras, so no torch) |
-| `vercel.json` | builds `web/` into `web/dist` (the app's StaticFiles mount, which Vercel serves from its CDN), keeps tests and data out of the function, security headers for the static files |
-
-Before the first deploy:
-
-1. **Read-only Neo4j user.** Create a user with the `reader` role (Aura: Security → Users). Never deploy with the G5
-   user, which can write.
-2. **Access control.** A Vercel deployment is public by default and the viewer has no login of its own. Turn on
-   Deployment Protection (Project → Settings → Deployment Protection, Vercel Authentication or SSO) for production
-   as well as previews.
-3. **Environment variables** (Project → Settings → Environment Variables): `NEO4J_URI`, `NEO4J_USERNAME`,
-   `NEO4J_PASSWORD` of the read-only user; optionally `DEPGRAPH_VIZ_DATABASE` and the limits in [Configure](#configure).
-   There is no `.env` on Vercel; the viewer reads these from the environment.
-
-Then import the GitHub repository in Vercel with the root directory as the project root (Framework Preset: FastAPI
-if it is not detected), or from a terminal: `npx vercel` (preview) and `npx vercel --prod`.
-
-The build log shows `Installing required dependencies from uv.lock` and then the `web/` build
-(`vite build`), with no `FastAPI static file collection failed` warning.
-After the deploy, `/api/health` should answer `{"status": "ok", "neo4j": true}`. Environment variables added after
-a deploy take effect only after a redeploy.
-
-Locally, `uv run depgraph-viz` is unchanged. To try the Vercel entrypoint: `npm --prefix web run build`, then
-`uv run --extra viz uvicorn index:app`.
 
 ## Limits
 

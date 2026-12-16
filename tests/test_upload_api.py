@@ -5,7 +5,6 @@ conditions under which the routes are attached at all. Stages are the FakeRunner
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -266,11 +265,6 @@ def test_settings_read_the_upload_config(monkeypatch: pytest.MonkeyPatch):
     assert Settings.from_env().upload_config == Path("config/data.yaml")
     monkeypatch.delenv("DEPGRAPH_VIZ_UPLOAD_CONFIG")
     assert Settings.from_env().upload_config is None
-
-
-def test_vercel_never_ships_the_upload_package():
-    vercel = json.loads((Path(__file__).parents[1] / "vercel.json").read_text(encoding="utf-8"))
-    assert "src/depgraph_upload/**" in vercel["functions"]["index.py"]["excludeFiles"]
 
 
 def test_override_a_flagged_file_through_the_api(api):  # type: ignore[no-untyped-def]

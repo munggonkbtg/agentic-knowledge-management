@@ -1049,6 +1049,14 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     usable while DEPENDS is pending. `check_content` refuses (415) a text that starts with `%PDF-` after a BOM or
     blanks; an all-ASCII PDF passed the NUL and UTF-8 checks. `/api/node` and `/api/neighbours` carry no such status.
 
+122. **CI and the Vercel deployment removed for now** (user decision, 2026-12-16). Deleted `.github/workflows/ci.yml`,
+    `vercel.json`, the root `index.py`, the three tests that read the Vercel files, and "Deploy on Vercel" in
+    `viz/README.md`. Replaces 65, 67 and 116, and the Vercel parts of 66 and 115. FastAPI stays a base dependency,
+    and the loopback Host check and the app's CSP are unchanged. Run the checks by hand:
+    the commands are in `viz/README.md`, plus `uv run pytest` for the whole suite.
+    Deleting the files does not disconnect a Vercel project from the repository: do that in Vercel (Project →
+    Settings → Git). To bring either back, restore the files and tests from commit `0113249`.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

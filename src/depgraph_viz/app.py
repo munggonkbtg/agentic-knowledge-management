@@ -20,8 +20,7 @@ from depgraph_viz.settings import Settings
 log = logging.getLogger("depgraph_viz")
 
 # The page loads scripts and styles only from itself; Cytoscape draws on canvas and sets inline styles; PNG export
-# makes a data:/blob: URL. /api/docs (Swagger UI from a CDN) is left without this policy. vercel.json repeats it for
-# the files Vercel's CDN serves (a test keeps the two equal).
+# makes a data:/blob: URL. /api/docs (Swagger UI from a CDN) is left without this policy.
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
@@ -31,7 +30,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")  # uploads write files: never on a 
 
 def _attach_uploads(app: FastAPI, cfg: Settings, service: Any) -> None:
     """Add the upload routes when DEPGRAPH_VIZ_UPLOAD_CONFIG (or a test's `service`) asks for them, the host is
-    loopback, and the config has upload.enabled. depgraph_upload is imported only then (Vercel ships without it)."""
+    loopback, and the config has upload.enabled. depgraph_upload is imported only then."""
     if service is None and cfg.upload_config is None:
         return
     if cfg.host not in LOOPBACK:

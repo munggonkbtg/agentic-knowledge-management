@@ -85,5 +85,5 @@ cd web && npm ci && npm run build && cd ..
 uv run depgraph-viz                  # http://127.0.0.1:8765
 ```
 
-For the Upload button in the viewer, start it with `DEPGRAPH_VIZ_UPLOAD_CONFIG=config/data.yaml`. Settings and
-deploying on Vercel: [`viz/README.md`](viz/README.md).
+For the Upload button in the viewer, start it with `DEPGRAPH_VIZ_UPLOAD_CONFIG=config/data.yaml`. Settings:
+[`viz/README.md`](viz/README.md).

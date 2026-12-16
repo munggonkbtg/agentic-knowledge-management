@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from depgraph.shared.neo4j_http import HttpDriver  # noqa: E402
 from depgraph_viz import queries as q  # noqa: E402
-from depgraph_viz.app import CSP, create_app  # noqa: E402
+from depgraph_viz.app import create_app  # noqa: E402
 from depgraph_viz.db import Database, DatabaseUnavailable, QueryFailed, open_driver  # noqa: E402
 from depgraph_viz.repository import GraphRepository, NotFound  # noqa: E402
 from depgraph_viz.serialize import degree, props, to_edge, to_node  # noqa: E402
@@ -231,6 +231,7 @@ def test_api_graph_and_headers() -> None:
     assert res.status_code == 200
     assert res.json()["nodes"][0]["id"] == DOC
     assert res.headers["x-content-type-options"] == "nosniff"
+    assert "script-src 'self';" in res.headers["content-security-policy"]
     assert "default-src 'self'" in res.headers["content-security-policy"]
     assert res.headers["cache-control"] == "no-store"
 
@@ -290,15 +291,8 @@ def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
         Settings.from_env()
 
 
-def test_vercel_config_matches_app() -> None:
-    """vercel.json repeats the app's CSP for CDN-served files."""
-    cfg = json.loads((REPO / "vercel.json").read_text(encoding="utf-8"))
-    headers = {h["key"]: h["value"] for rule in cfg["headers"] for h in rule["headers"]}
-    assert headers["Content-Security-Policy"] == CSP
-
-
 def test_viewer_runtime_is_in_base_dependencies() -> None:
-    """Vercel installs only the base dependencies from uv.lock (decision 66), so FastAPI must be one of them."""
+    """The viewer app imports without the `viz` extra (decision 66), so FastAPI must be a base dependency."""
     deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     names = {re.split(r"[<>=!~\[ ]", d, maxsplit=1)[0] for d in deps}
     assert {"fastapi", "neo4j", "pydantic", "python-dotenv"} <= names

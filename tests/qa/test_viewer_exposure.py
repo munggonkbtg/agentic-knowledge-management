@@ -29,7 +29,7 @@ def test_every_api_route_refuses_a_foreign_host_on_loopback(path: str) -> None:
 
 
 def test_a_server_not_on_loopback_answers_any_host() -> None:
-    """Vercel (index.py) and a deliberate 0.0.0.0 bind serve other names; the check is only for a loopback bind."""
+    """A deliberate 0.0.0.0 bind serves other names; the check is only for a loopback bind."""
     from dataclasses import replace
 
     from fastapi.testclient import TestClient
@@ -39,7 +39,7 @@ def test_a_server_not_on_loopback_answers_any_host() -> None:
 
     r, _ = repo(FULL)
     c = TestClient(create_app(replace(SETTINGS, host="0.0.0.0"), repository=r))
-    res = c.get("/api/node", params={"run_id": RUN, "node_id": SEC}, headers={"host": "kms.vercel.app"})
+    res = c.get("/api/node", params={"run_id": RUN, "node_id": SEC}, headers={"host": "kms.example"})
     assert res.status_code == 200
 
 
@@ -50,18 +50,3 @@ def test_upload_guard_refuses_a_foreign_host() -> None:
 
     req = Request({"type": "http", "method": "GET", "path": "/api/kb", "headers": [(b"host", b"attacker.example")]})
     assert cross_site_reason(req) is not None
-
-
-def test_the_vercel_entry_point_answers_its_own_domain() -> None:
-    """index.py is what Vercel runs (decision 115): its app must not apply the loopback check."""
-    import importlib.util
-    from pathlib import Path
-
-    from fastapi.testclient import TestClient
-
-    spec = importlib.util.spec_from_file_location("vercel_index", Path(__file__).parents[2] / "index.py")
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    res = TestClient(mod.app).get("/api/openapi.json", headers={"host": "kms-viewer.vercel.app"})
-    assert res.status_code == 200 and res.json()["info"]["title"] == "depgraph viewer"

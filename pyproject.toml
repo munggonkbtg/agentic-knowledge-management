@@ -13,8 +13,7 @@ dependencies = [
     "tokenizers>=0.21",
     "numpy>=1.26",
     "markdown-it-py>=4.3,<5",
-    # graph viewer (src/depgraph_viz). A base dependency, not part of the `viz` extra, because Vercel installs only
-    # the base dependencies from uv.lock (decision 66).
+    # graph viewer (src/depgraph_viz). A base dependency, not part of the `viz` extra (decision 66).
     "fastapi>=0.115",
 ]
 
