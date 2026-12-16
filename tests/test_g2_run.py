@@ -14,6 +14,7 @@ from depgraph.core.config import Config
 from depgraph.core.errors import DepgraphError
 from depgraph.core.layout import RunLayout
 from depgraph.g2_related import run_g2
+from depgraph.shared.common import wrong_stage_files
 from depgraph.shared.files import read_jsonl, write_jsonl
 
 # five sections in two documents; vectors chosen so cosines spread over the 0.9 threshold and the top-5 ranks
@@ -94,6 +95,19 @@ def test_run_g2_reuses_matching_embeddings_and_force_re_embeds(g2_cfg: Config, e
     assert second["criteria"] == first["criteria"]
     run_g2(g2_cfg, force=True)
     assert len(embed_calls) == 2
+
+
+def test_run_g2_records_its_files_and_embeds_again_when_they_were_changed(g2_cfg: Config, embed_calls):
+    """Decision 125: the fingerprint is of the texts, so it cannot see a changed embeddings.npy."""
+    lay = g2_cfg.layout
+    run_g2(g2_cfg)
+    good = lay.embeddings.read_bytes()
+    assert wrong_stage_files(g2_cfg, "g2_related") == []
+    np.save(lay.embeddings, np.load(lay.embeddings)[::-1])  # right shape, rows of other sections
+    assert wrong_stage_files(g2_cfg, "g2_related") == [lay.rel(lay.embeddings)]
+    run_g2(g2_cfg)
+    assert len(embed_calls) == 2 and lay.embeddings.read_bytes() == good
+    assert wrong_stage_files(g2_cfg, "g2_related") == []
 
 
 def test_run_g2_unknown_load_criterion_stops_after_writing_edges(make_config, embed_calls):

@@ -96,6 +96,17 @@ def write_json(path: Path, obj: Any) -> None:
     replace_file(tmp, path)
 
 
+def sha256_by_name(root: Path, paths: Iterable[Path]) -> dict[str, str | None]:
+    """{path relative to `root`: sha256, or None for a file that is not there}."""
+    return {p.relative_to(root).as_posix(): sha256_file(p) if p.is_file() else None for p in paths}
+
+
+def changed_files(root: Path, recorded: dict[str, str | None]) -> list[str]:
+    """The names whose file is no longer the one `sha256_by_name` recorded."""
+    now = sha256_by_name(root, [root / name for name in recorded])
+    return [name for name, sha in recorded.items() if now[name] != sha]
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:

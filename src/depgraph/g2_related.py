@@ -31,7 +31,7 @@ from depgraph.core.config import Config
 from depgraph.core.errors import DepgraphError
 from depgraph.shared.common import MEASURED_DATA, load_nodes, quantiles, record_stage, sections_of, stats_header
 from depgraph.shared.embedding import cosine_matrix, embed_texts
-from depgraph.shared.files import replace_file, sha256_text, write_json, write_jsonl
+from depgraph.shared.files import replace_file, sha256_by_name, sha256_file, sha256_text, write_json, write_jsonl
 from depgraph.shared.related import Pair, Rule, check_load_criterion, criteria, min_rank
 from depgraph.shared.schemas import Edge, edge_id
 
@@ -220,7 +220,8 @@ def _embeddings(cfg: Config, sections: list[dict], fp: str, force: bool) -> tupl
         not force
         and emb_path.exists()
         and ids_path.exists()
-        and json.loads(ids_path.read_text(encoding="utf-8")).get("fingerprint") == fp
+        and (ids := json.loads(ids_path.read_text(encoding="utf-8"))).get("fingerprint") == fp
+        and ids.get("sha256") in (None, sha256_file(emb_path))  # None: written before the hash was kept
     ):
         return np.load(emb_path), {"skipped": "embeddings already match nodes; use --force to re-embed"}
     vecs, embed_info = embed_texts(cfg, [s["text"] for s in sections])
@@ -232,6 +233,7 @@ def _embeddings(cfg: Config, sections: list[dict], fp: str, force: bool) -> tupl
         ids_path,
         {
             "fingerprint": fp,
+            "sha256": sha256_file(emb_path),
             "model": cfg.embedding.model,
             "revision": cfg.embedding.revision,
             "dtype": cfg.embedding.dtype,
@@ -279,6 +281,7 @@ def _cosine_summary(upper: np.ndarray, histogram_step: float) -> dict[str, Any]:
 
 def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     lay = cfg.layout
+    read = sha256_by_name(lay.root, [lay.nodes])
     nodes = load_nodes(cfg)
     sections = sections_of(nodes)
     ids = [s["node_id"] for s in sections]
@@ -334,6 +337,8 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
         "sections_without_pairs_too_short": [s["node_id"] for s in sections if s.get("n_tokens", 0) < rel.min_tokens],
         "criteria": criterion_stats(pairs, doc_of, rules),
         "files": {lay.rel(lay.edges_related): n_edges, lay.rel(lay.related_sample): len(sample)},
+        "inputs_sha256": read,
+        "outputs_sha256": sha256_by_name(lay.root, [lay.embeddings, lay.embedding_ids, lay.edges_related]),
         "sample_per_band": dict(Counter(r["band"] for r in sample)),
         "load_criterion": rel.load_criterion,
     }

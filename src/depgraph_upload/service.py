@@ -24,8 +24,9 @@ from typing import Any, TypeVar
 from depgraph.core.config import Config
 from depgraph.core.errors import CheckFailed, SetupError
 from depgraph.core.layout import RunLayout
+from depgraph.shared.common import wrong_stage_files
 from depgraph.shared.envcheck import check_llm, check_neo4j
-from depgraph.shared.files import iter_jsonl, now_utc
+from depgraph.shared.files import changed_files, iter_jsonl, now_utc
 from depgraph.shared.ingest.corpus import wrong_g1_files
 from depgraph.shared.ingest.dataset import load_spec
 from depgraph.shared.schemas import UploadAs, VersionRecord
@@ -100,6 +101,7 @@ DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
 PURGE_STEPS = ("purge", "g1", "g5", "finish")  # g1: the Version node shows the purge (decision 101)
 STEPS = {"upload": UPLOAD_STEPS, "depends": DEPENDS_STEPS, "purge": PURGE_STEPS}
 CHECKPOINT_THRESHOLD = 0.1  # G4's post-G4 checkpoint (g4_depends_cross.CHECKPOINT_MIN_EDGES_PER_SECTION)
+STAGE_STATS = {"g1": "g1_structural", "g2": "g2_related", "g3": "g3_depends_within", "g4": "g4_depends_cross"}
 STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
 MB = 1024 * 1024
 VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
@@ -692,6 +694,7 @@ class UploadService:
         log = jp.logs / f"{stage}.log"
         if log.exists():  # a retry keeps the earlier attempt's log
             log.replace(log.with_name(f"{stage}.{len([s for s in job.stages if s.stage == stage])}.log"))
+        before = self._stats_written(stage)
         res = self._runner(job)(stage, STAGE_ARGS.get(stage, []), log, on_progress)
         last_line = res.stderr_tail.strip().splitlines()[-1] if res.stderr_tail.strip() else ""
         rec = StageRecord(
@@ -703,13 +706,37 @@ class UploadService:
         )
         job.stages.append(rec)
         job.progress = None
-        if res.exit_code == 4 and job.kind == "depends" and stage == "g4":
+        asks = res.exit_code == 4 and job.kind == "depends" and stage == "g4"
+        if res.exit_code == 0 or asks:
+            self._check_files(stage, before)
+        if asks:
             self._needs_decision(job)
         if res.exit_code != 0:
             kind = outcome(res.exit_code)
             self._fail(job, f"{stage} exited with code {res.exit_code}: {last_line}", retryable=kind == "retry")
             raise StageFailed(job)
         save_job(self.kb, job)
+
+    def _stats_written(self, stage: str) -> tuple[int, int] | None:
+        """Which stats file the stage has now: each run of G2, G3 and G4 replaces it."""
+        path = self.cfg.layout.stats(STAGE_STATS.get(stage, stage))
+        return (path.stat().st_mtime_ns, path.stat().st_ino) if path.exists() else None
+
+    def _check_files(self, stage: str, before: tuple[int, int] | None) -> None:
+        """A stage can say exit 0 and leave wrong files (QA CR-08, decisions 124 and 125). Found here, before G5,
+        Neo4j still has the old graph. Raises CheckFailed."""
+        if stage not in STAGE_STATS:
+            return
+        wrong = wrong_g1_files(self.cfg) if stage == "g1" else wrong_stage_files(self.cfg, STAGE_STATS[stage])
+        if stage != "g1" and self._stats_written(stage) == before:  # G1 may skip: its files already match
+            wrong.append("the stage wrote no new results")
+        for earlier, name in STAGE_STATS.items():  # a retry reads damaged input and records it as its own
+            if earlier == stage:
+                break
+            # a run made before the hashes were kept has none; only the outputs: a purge rewrites nodes.jsonl after G2
+            wrong += changed_files(self.cfg.layout.root, self._stats(name).get("outputs_sha256", {}))
+        if wrong:
+            raise CheckFailed(f"STOP: files are not what the stages wrote: {', '.join(dict.fromkeys(wrong))}")
 
     def _needs_decision(self, job: Job) -> None:
         """G4's checkpoint failed: keep its files, stop before G5, and let a person decide (decision 80)."""
@@ -776,9 +803,6 @@ class UploadService:
             self._purge_step(job)
         elif step in ("g0", "g1", "g2", "g3", "g4"):
             self._stage(job, step)
-            # a stage can say exit 0 and leave wrong files (QA CR-08); found here, Neo4j still has the old graph
-            if step == "g1" and (wrong := wrong_g1_files(self.cfg)):
-                raise CheckFailed(f"STOP: files are not what g0 / g1 wrote: {', '.join(wrong)}")
         elif step == "prune":
             self._prune(job)
         elif step == "g5":

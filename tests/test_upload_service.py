@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from conftest import fake_tokenizer
+from conftest import fake_tokenizer, leave_record
 from depgraph.cli import main as depgraph_main
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
@@ -56,6 +56,8 @@ class FakeRunner:
         if stage in self.effects:
             self.effects[stage]()
         scripted = self.codes.get(stage)
+        if stage in ("g2", "g3", "g4") and (not scripted or scripted[0] == 4):
+            leave_record(self.cfg, stage)
         if scripted:
             return StageRun(exit_code=scripted.pop(0), seconds=0.0, stderr_tail=f"STOP: {stage} scripted failure")
         if stage in ("g0", "g1"):
@@ -585,3 +587,73 @@ def test_wrong_g1_files_stop_the_job_and_a_retry_rebuilds_them(env):  # type: ig
     assert "g5" not in runner.calls and svc.state().kb_state == "stale"
     svc._run_stage = real
     assert svc.retry(job_id).status == "succeeded" and len(nodes.read_text().splitlines()) > 2
+
+
+def _cut(path: Path) -> None:
+    rows = path.read_text().splitlines(keepends=True)
+    path.write_text("".join(rows[: len(rows) // 2]))
+
+
+@pytest.mark.parametrize("stage", ["g2", "g3", "g4"])
+@pytest.mark.parametrize("fault", ["writes nothing", "file cut", "nodes changed"])
+def test_g2_to_g4_with_wrong_files_stop_before_neo4j(env, stage: str, fault: str):  # type: ignore[no-untyped-def]
+    """Decision 125: the stage says exit 0, its files are wrong. A cut DEPENDS file would lose edges and clear the
+    sections that wait for the round."""
+    svc, runner = env
+    lay = svc.cfg.layout
+    runner.effects = {
+        "g2": lambda: write_jsonl(lay.edges_related, [WITHIN, CROSS], None, "edge_id"),
+        "g3": _g3_writes(svc, [WITHIN, CROSS], 0),
+        "g4": _g4_writes(svc, [WITHIN, CROSS], 0.5),
+    }
+    if stage != "g2":
+        svc.run(upload(svc, TWO_FILES))
+        svc.run(svc.create_depends().job_id)  # an earlier good round: its stats must not pass for this one's
+        svc.run(upload(svc, {"guide/more.md": ("# More\n\nText.\n", "new_knowledge")}))
+    job_id = upload(svc, TWO_FILES) if stage == "g2" else svc.create_depends().job_id
+    pending, real = svc.state().pending_sections, svc._run_stage
+    written = {"g2": lay.edges_related, "g3": lay.edges_depends_within, "g4": lay.edges_depends_cross}[stage]
+
+    def broken(s, *args):  # type: ignore[no-untyped-def]
+        if s == stage and fault == "writes nothing":
+            return StageRun(exit_code=0, seconds=0.0)
+        r = real(s, *args)
+        if s == stage:
+            _cut(written if fault == "file cut" else lay.nodes)
+        return r
+
+    runner.calls.clear()
+    svc._run_stage = broken
+    with pytest.raises(StageFailed) as e:
+        svc.run(job_id)
+    job = e.value.job
+    assert job.status == "failed" and job.retryable and job.step == stage and "not what the stages wrote" in job.error
+    assert "g5" not in runner.calls and svc.state().kb_state == "stale"
+    assert set(pending) <= set(svc.state().pending_sections)  # nothing was marked as judged
+    svc._run_stage = real
+    if fault != "nodes changed":  # the stage's own files come back with a retry
+        assert svc.retry(job_id).status == "succeeded"
+    else:  # a retry would read the cut nodes.jsonl and record it as right
+        with pytest.raises(StageFailed):
+            svc.retry(job_id)
+        assert "g5" not in runner.calls
+        assert svc.rollback(job_id).status == "rolled_back"
+
+
+def test_a_g4_that_asks_for_a_decision_is_checked_first(env):  # type: ignore[no-untyped-def]
+    svc, runner = env
+    svc.run(upload(svc, TWO_FILES))
+    runner.effects = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [CROSS, WITHIN], 0.05)}
+    runner.fail("g4", 4)
+    real = svc._run_stage
+
+    def broken(s, *args):  # type: ignore[no-untyped-def]
+        r = real(s, *args)
+        if s == "g4":
+            _cut(svc.cfg.layout.edges_depends_cross)
+        return r
+
+    svc._run_stage = broken
+    with pytest.raises(StageFailed) as e:
+        svc.run(svc.create_depends().job_id)
+    assert e.value.job.status == "failed" and "edges_depends_cross.jsonl" in (e.value.job.error or "")

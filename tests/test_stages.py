@@ -21,6 +21,7 @@ from depgraph.core.errors import StopRuleError
 from depgraph.g3_depends_within import run_g3
 from depgraph.g4_depends_cross import run_g4
 from depgraph.shared import llm
+from depgraph.shared.common import wrong_stage_files
 from depgraph.shared.files import read_jsonl, write_jsonl
 
 TEXTS = {
@@ -122,6 +123,9 @@ def test_g3_keeps_yes_with_found_quotes_and_resumes_from_cache(run_cfg: Config, 
     assert edge["attrs"]["window_distance"] == 1 and edge["cross_document"] is False
     assert len(read_jsonl(run_cfg.out_dir / "depends_within_judgements.jsonl")) == 4
     assert (run_cfg.run_dir / "stats_g3.json").exists()
+    assert wrong_stage_files(run_cfg, "g3_depends_within") == []
+    (run_cfg.out_dir / "edges_depends_within.jsonl").write_text("")
+    assert wrong_stage_files(run_cfg, "g3_depends_within") == ["edges_depends_within.jsonl"]
 
     again = llm_server(lambda a, b: pytest.fail("a cached call was sent again"))  # type: ignore[arg-type, return-value]
     assert run_g3(run_cfg)["cache_hits"] == 4 and again.chats == []
@@ -194,6 +198,7 @@ def test_g4_cross_edge_and_checkpoint_pass(g4_inputs: Config, llm_server):
     assert (edge["source"], edge["target"], edge["cross_document"]) == ("d2#a", "d1#a", True)
     assert edge["attrs"]["matched_term"] == "Pod" and edge["attrs"]["match"] == "exact"
     assert stats["edges_per_section"] == 0.25 and stats["post_g4_checkpoint"]["passed"]
+    assert wrong_stage_files(g4_inputs, "g4_depends_cross") == []
 
 
 def test_g4_stop_rule_with_one_candidate(g4_inputs: Config, llm_server):
@@ -211,6 +216,7 @@ def test_g4_checkpoint_fails_with_exit_4(g4_inputs: Config, llm_server):
     with pytest.raises(StopRuleError) as e:
         run_g4(g4_inputs)
     assert e.value.exit_code == 4
+    assert wrong_stage_files(g4_inputs, "g4_depends_cross") == []  # a person may still accept these edges
     assert str(e.value) == (
         "STOP: post-G4 checkpoint: fewer than 0.1 cross-document DEPENDS per section; see "
         + str(g4_inputs.out_dir / "stats" / "g4_depends_cross.json")

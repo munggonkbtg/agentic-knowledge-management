@@ -56,7 +56,7 @@ from depgraph.shared.depends import (
     whole_run_hit,
 )
 from depgraph.shared.embedding import embed_texts, load_section_embeddings
-from depgraph.shared.files import write_jsonl
+from depgraph.shared.files import sha256_by_name, write_jsonl
 from depgraph.shared.llm import CallResult, LLMClient, load_prompt
 from depgraph.shared.schemas import Edge, edge_id
 
@@ -312,6 +312,8 @@ def _edge_stats(
 
 
 def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
+    lay = cfg.layout
+    read = sha256_by_name(lay.root, [lay.nodes, lay.embeddings, lay.embedding_ids])
     nodes = load_nodes(cfg)
     sections = sections_of(nodes)
     doc_of = {s["node_id"]: s["doc_id"] for s in sections}
@@ -355,6 +357,9 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     if stopped:
         stats["stopped"] = stopped
         return _finish(cfg, stats, t_start, 3)
+    outputs = [lay.def_use, lay.candidates, lay.edges_depends_cross, lay.depends_cross_judgements]
+    stats["inputs_sha256"] = read
+    stats["outputs_sha256"] = sha256_by_name(lay.root, [*outputs, lay.depends_cross_unsure])
     stats["post_g4_checkpoint"] = {
         "rule": f"cross-document DEPENDS per section >= {CHECKPOINT_MIN_EDGES_PER_SECTION}",
         "value": stats["edges_per_section"],

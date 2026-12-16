@@ -41,7 +41,7 @@ from depgraph.shared.depends import (
     whole_run_hit,
     window_pairs,
 )
-from depgraph.shared.files import write_jsonl
+from depgraph.shared.files import sha256_by_name, write_jsonl
 from depgraph.shared.llm import LLMClient, load_prompt
 from depgraph.shared.schemas import Edge, edge_id
 
@@ -69,6 +69,7 @@ def to_edge(j: Judgement, run_id: str, distance: int, prompt: str = PROMPT_NAME)
 
 def run_g3(cfg: Config) -> dict[str, Any]:
     lay = cfg.layout
+    read = sha256_by_name(lay.root, [lay.nodes])
     nodes = load_nodes(cfg)
     sections = sections_of(nodes)
     pairs = window_pairs(sections, cfg.depends.window, cfg.depends.min_tokens)
@@ -137,6 +138,9 @@ def run_g3(cfg: Config) -> dict[str, Any]:
             "stopped": stopped,
         },
     }
+    if not stopped:
+        outputs = [lay.edges_depends_within, lay.depends_within_unsure, lay.depends_within_judgements]
+        stats |= {"inputs_sha256": read, "outputs_sha256": sha256_by_name(lay.root, outputs)}
     write_stage_stats(cfg, "g3_depends_within", "stats_g3", stats)
     record_stage(cfg, "g3", {"edges": len(edges), "calls": len(js), "stopped": bool(stopped)})
     lay.running("g3").unlink(missing_ok=True)

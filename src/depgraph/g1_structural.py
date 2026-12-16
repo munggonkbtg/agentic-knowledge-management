@@ -34,7 +34,7 @@ from typing import Any
 from depgraph.core.config import Config, PassageConfig
 from depgraph.core.errors import CheckFailed
 from depgraph.shared.common import MEASURED_DATA, quantiles, record_stage, stats_header
-from depgraph.shared.files import sha256_file, sha256_text, write_json, write_jsonl
+from depgraph.shared.files import sha256_by_name, sha256_text, write_json, write_jsonl
 from depgraph.shared.ingest.corpus import corpus_inputs, load_corpus, read_manifest, wrong_g1_files
 from depgraph.shared.passages import PASSAGE_VERSION, build_passages, coverage_ok, passage_edges
 from depgraph.shared.schemas import Edge, Node, OutOfScopeLink, Passage, Version, edge_id
@@ -642,7 +642,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
         "scope": {**cfg.scope.model_dump(), "n_documents": len(corpus.scope_docs)},
         "files": files,
         "inputs": inputs,
-        "outputs_sha256": {name: sha256_file(lay.root / name) for name in files},
+        "outputs_sha256": sha256_by_name(lay.root, [lay.root / name for name in files]),
         "nodes": {
             "Document": nt["Document"],
             "Section": nt["Section"],

@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from conftest import leave_record
 from depgraph.cli import main as depgraph_main
 from depgraph.core.config import Config
 from depgraph_upload.runner import StageRun
@@ -40,6 +41,8 @@ class Runner:
         if stage in self.before:
             self.before[stage]()
         scripted = self.codes.get(stage)
+        if stage in ("g2", "g3", "g4") and (not scripted or scripted[0] == 4):
+            leave_record(self.cfg, stage)
         if scripted:
             return StageRun(exit_code=scripted.pop(0), seconds=0.0, stderr_tail=f"STOP: {stage} scripted")
         if stage in ("g0", "g1"):

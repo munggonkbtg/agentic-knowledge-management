@@ -13,7 +13,7 @@ from typing import Any
 
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
-from depgraph.shared.files import iter_jsonl, sha256_file
+from depgraph.shared.files import changed_files, iter_jsonl, sha256_file
 from depgraph.shared.ingest import CORPUS_FILES
 from depgraph.shared.ingest.dataset import matches
 
@@ -86,17 +86,13 @@ def wrong_g1_files(cfg: Config) -> list[str]:
     try:
         manifest = read_manifest(cfg)
         g1 = json.loads(cfg.layout.stats("g1_structural").read_text(encoding="utf-8"))
-        wrong = [f"corpus/{n}" for n, sha in manifest["outputs"].items() if _sha(cfg.corpus_dir / n) != sha]
-        wrong += [n for n, sha in g1["outputs_sha256"].items() if _sha(cfg.layout.root / n) != sha]
+        wrong = [f"corpus/{n}" for n in changed_files(cfg.corpus_dir, manifest["outputs"])]
+        wrong += changed_files(cfg.layout.root, g1["outputs_sha256"])
         if g1["inputs"] != corpus_inputs(cfg):
             wrong.append("g1 has not read the current corpus")
     except (OSError, ValueError, KeyError) as e:  # no stats, or stats from before the hashes were kept
         return [f"the record of g0 / g1 cannot be read ({type(e).__name__})"]
     return wrong
-
-
-def _sha(path: Path) -> str | None:
-    return sha256_file(path) if path.is_file() else None
 
 
 def corpus_inputs(cfg: Config) -> dict[str, Any]:

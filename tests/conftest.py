@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from depgraph.core.config import EMBEDDING_ENV_KEYS, LLM_ENV_KEYS, LLM_KEY_VAR, Config, load_config
+from depgraph.shared.files import sha256_by_name, write_json
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -58,6 +59,20 @@ def isolate(mp: pytest.MonkeyPatch, git: bool = False) -> None:
         mp.delenv(name, raising=False)
     if not git:
         mp.setattr("depgraph.shared.common.git_info", lambda repo: {"commit": None, "tag": None, "dirty": None})
+
+
+def leave_record(cfg: Config, stage: str) -> None:
+    """What a faked G2, G3 or G4 must leave like the real one: stats that record its files (decision 125)."""
+    lay = cfg.layout
+    name, outputs = {
+        "g2": ("g2_related", [lay.edges_related]),
+        "g3": ("g3_depends_within", [lay.edges_depends_within]),
+        "g4": ("g4_depends_cross", [lay.edges_depends_cross]),
+    }[stage]
+    old = json.loads(lay.stats(name).read_text(encoding="utf-8")) if lay.stats(name).exists() else {}
+    record = {"inputs_sha256": sha256_by_name(lay.root, [lay.nodes]),
+              "outputs_sha256": sha256_by_name(lay.root, outputs)}  # fmt: skip
+    write_json(lay.stats(name), {**old, **record})
 
 
 @pytest.fixture(autouse=True)

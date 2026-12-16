@@ -1082,8 +1082,21 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     it says "outputs already match inputs", so a retry builds damaged files again; stats from before this change have
     no hashes, so G1 runs once more for such a run (its node and edge files come out the same). Rejected: building the
     graph a second time and comparing it: slower, the upload package may not import a stage (62), and the same code
-    would repeat the same mistake. Not covered: G2, G3 and G4 that say exit 0 with files missing, a mistake in the logic
-    of G0 or G1, and a corpus damaged after G0, for which a retry fails again and the job must be rolled back.
+    would repeat the same mistake. Not covered: G2, G3 and G4 that say exit 0 with files missing (done in 125), a mistake
+    in the logic of G0 or G1, and a corpus damaged after G0, for which a retry fails again and the job must be rolled
+    back.
+
+125. **The same check for G2, G3 and G4** (owner, 2026-12-16; QA CR-08). Their stats now hold `inputs_sha256`, taken
+    before the stage reads, and `outputs_sha256`. After exit 0, and after G4's exit 4 before a person is asked (80), the
+    upload job fails when a file differs from that record, or when the stage did not replace its stats file (it wrote
+    nothing, and the old results would pass as new). It also compares the files of the earlier stages with their own
+    records: a retry of G2 would otherwise read a cut `nodes.jsonl` and record that as right. Such a job fails again and
+    must be rolled back. So Neo4j keeps the old graph, and the sections that wait for DEPENDS keep waiting. The
+    fingerprint in `embeddings_ids.json` is of the texts and cannot see a damaged `embeddings.npy`, so the file's sha256
+    is kept too and G2 embeds again when it differs. For a run made before this change, earlier stages without hashes
+    are not compared. Not covered: a mistake in the logic of a stage, damage that happens while the stage writes and
+    before it takes the hash, files changed between the last check and G5, and a stage run by hand from the CLI, where
+    only G1 and the embeddings are checked.
 
 ## Observations to carry forward
 

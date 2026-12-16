@@ -17,7 +17,7 @@ from typing import Any
 
 from depgraph.core.config import Config
 from depgraph.core.errors import DepgraphError
-from depgraph.shared.files import now_utc, read_jsonl, sha256_file, write_json
+from depgraph.shared.files import changed_files, now_utc, read_jsonl, sha256_file, write_json
 
 log = logging.getLogger("depgraph")
 
@@ -66,6 +66,15 @@ def write_stage_stats(cfg: Config, name: str, run_name: str, stats: dict[str, An
 
 # ---------------------------------------------------------------- run record
 # runs/<run_id>/config.json: effective config, code commit and dataset folder (+ its git commit, if any).
+
+
+def wrong_stage_files(cfg: Config, stats_name: str) -> list[str]:
+    """Files that G2, G3 or G4 read or wrote and that are no longer the ones its stats record (decision 125)."""
+    try:
+        stats = json.loads(cfg.layout.stats(stats_name).read_text(encoding="utf-8"))
+        return changed_files(cfg.layout.root, {**stats["inputs_sha256"], **stats["outputs_sha256"]})
+    except (OSError, ValueError, KeyError) as e:  # no stats, or of a stage that stopped before it wrote its files
+        return [f"{stats_name}.json has no record of its files ({type(e).__name__})"]
 
 
 def _git(repo: Path, *args: str) -> str | None:
