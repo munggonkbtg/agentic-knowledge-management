@@ -277,7 +277,11 @@ def test_ai_08_wrong_declared_type(case, make_env):
             p = env.plan({dest: text}, kind=kind)
             own = [w for w in p["warnings"] if "marked" not in w]
             files = [{k: v for k, v in f.items() if k not in ("file_id", "upload_as", "warnings")} for f in p["files"]]
-            plans[eid, kind] = json.dumps({**p, "warnings": own, "files": files}, sort_keys=True, default=str)
+            ask = [
+                r for r in p["reviews"] if r["rule"] != "R8"
+            ]  # R8 asks about the declared type itself (decision 120)
+            facts_ = {**p, "warnings": own, "files": files, "reviews": ask}
+            plans[eid, kind] = json.dumps(facts_, sort_keys=True, default=str)
         return plans[eid, kind]
 
     for rate in (10, 25, 50):

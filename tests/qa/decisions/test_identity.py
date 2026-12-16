@@ -13,6 +13,7 @@ from qa.decisions.common import (
     PODS,
     UPDATE,
     add_sentence,
+    asks,
     h2_blocks,
     raw_links,
     refused,
@@ -20,6 +21,7 @@ from qa.decisions.common import (
     set_fm,
     sha,
     split_fm,
+    unconfirmed,
 )
 
 DIS, INIT, LIFE, EPH = (PODS + n for n in ("disruptions.md", "init-containers.md", "pod-lifecycle.md",
@@ -33,9 +35,8 @@ def test_id_01_misspelled_name(case, make_env):
     case.must("the original is the first suggestion, likely", m and m[0].path == DIS and m[0].level == "likely", m[:1])
     plan = env.plan({PODS + "distruptions.md": text})
     case.must("the plan names the original page", says(plan, DIS), plan["warnings"])
+    case.gap("a likely duplicate needs a confirmation (Q2)", unconfirmed(env, {PODS + "distruptions.md": text}))
     env.up({PODS + "distruptions.md": text})
-    case.gap("a likely duplicate needs a confirmation (Q2)", len(env.search("Voluntary and involuntary")) == 1,
-             "committed without one; two current pages on the topic")  # fmt: skip
     case.done()
 
 
@@ -88,21 +89,23 @@ def test_id_05_other_subject_on_same_path(case, make_env):
     before, nodes = docs_sha256(env.docs), env.content()
     old = {k for k, n in env.nodes().items() if n["node_type"] == "Section" and env.rel(n["doc_id"]) == vol}
     plan = env.plan({vol: env.read(sec)})
-    case.bug("warned: none of the old sections stay (NEW-02)", says(plan, "keeps none"), plan["warnings"])
+    case.bug("warned: none of the old sections stay (NEW-02)", asks(plan, "R4"), plan["warnings"])
     # ids both pages have (`_intro`, `whats-next`) stay as "changed"; every other old section must be listed
     shared = old & {k.replace(sec, vol) for k in env.nodes() if env.rel(k).startswith(sec)}
     case.must("sections_removed = every old section whose id the new page lacks",
               set(plan["files"][0]["sections"]["removed"]) == old - shared, (len(old), sorted(shared)))  # fmt: skip
-    anchored = [x for x in raw_links(env.docs, vol) if "#" in x[1]]
+    # one link names an anchor the page never had (#csi-migration-5): it loses nothing
+    anchored = [x for x in raw_links(env.docs, vol) if "#" in x[1] and "csi-migration-5" not in x[1]]
     case.bug("links into the vanished sections are reported", len(plan["newly_broken_links"]) >= len(anchored),
              f"{len(plan['newly_broken_links'])} reported, {len(anchored)} anchored links in")  # fmt: skip
     job_id = env.draft({vol: env.read(sec)})
     for f in env.svc.job(job_id).files:  # the page's own examples trip the secret scan
         env.svc.override_file(job_id, f.file_id, "public Kubernetes example")
     env.svc.plan(job_id)
-    env.svc.commit(job_id)
+    e = refused(lambda: env.svc.commit(job_id))
+    case.gap("committing needs a confirmation (Q2)", e is not None and e.status == 409, e)
+    env.svc.commit(job_id, "qa")
     job = env.svc.run(job_id)
-    case.gap("committing needs a confirmation (Q2)", False, "committed with the warning only")
     env.svc.rollback(job.job_id)
     case.must("rollback restores every byte", docs_sha256(env.docs) == before and env.content() == nodes)
     case.done()
@@ -118,12 +121,17 @@ def test_id_06_declared_type_against_path(case, make_env):
             clash = (kind == NEW) == exists
             case.must(f"{kind} on {'existing' if exists else 'new'} path: warned = {clash}",
                       bool(says(plan, f"marked {kind}")) == clash, plan["warnings"])  # fmt: skip
+            old = env.read(dest) if exists else ""
+            job = env.draft({dest: text}, kind=kind)
+            env.svc.plan(job)
+            e = refused(lambda job=job, env=env: env.svc.commit(job)) if kind == NEW and exists else None
+            untouched = exists and env.read(dest) == old
             env.up({dest: text}, kind=kind)
             r = env.current(dest)[0]
             case.must("both types recorded", r.upload_as == kind and r.detected_as == (UPDATE if exists else NEW), r)
             if kind == NEW and exists:
                 case.bug("new_knowledge never overwrites an existing page by itself (H4)",
-                         "Pod garbage" in env.read(dest), "the 22 KB page was replaced, warning only")  # fmt: skip
+                         e is not None and untouched, e)  # fmt: skip
     case.done()
 
 
@@ -222,8 +230,8 @@ def test_id_12_wrong_folder(case, make_env):
     src, dst = "concepts/storage/persistent-volumes.md", "tasks/persistent-volumes.md"
     plan = env.plan({dst: add_sentence(env.read(src), "Zebra.")})
     case.must("the plan names the original path", says(plan, src), plan["warnings"])
+    case.gap("needs a confirmation (Q2)", unconfirmed(env, {dst: add_sentence(env.read(src), "Zebra.")}))
     env.up({dst: add_sentence(env.read(src), "Zebra.")})
-    case.gap("needs a confirmation (Q2)", False, "committed with the warning only; two current pages")
     case.done()
 
 
@@ -268,7 +276,7 @@ def test_id_15_file_replaced_under_same_row(case, make_env):
     case.must("the old plan is dropped", j.status == "draft" and j.plan is None, j.status)
     case.must("suggestions are for the new bytes", g.matches and g.matches[0].path == DIS, g.matches)
     plan = env.svc.plan(job).plan
-    case.bug("the plan warns that the target is another document (NEW-02)", says(plan, "keeps none"), plan["warnings"])
+    case.bug("the plan warns that the target is another document (NEW-02)", asks(plan, "R4"), plan["warnings"])
     secret = "password: " + "x9" * 8
     k = env.svc.create().job_id
     s = env.svc.add_file(k, "a.md", f"# A\n\n{secret}\n".encode())

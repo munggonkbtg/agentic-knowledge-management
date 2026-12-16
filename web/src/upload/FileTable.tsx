@@ -21,7 +21,7 @@ interface Props {
   folders: readonly string[];
   progress: Record<string, number>;
   disabled: boolean;
-  onChange(fileId: string, change: { upload_as?: UploadAs; dest_path?: string }): void;
+  onChange(fileId: string, change: { upload_as?: UploadAs; dest_path?: string; base_version?: number }): void;
   onRemove(fileId: string): void;
   onOverride(fileId: string, reason: string): void;
 }
@@ -68,6 +68,8 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
         const p = previews?.find((x) => x.file_id === f.file_id);
         const mismatch = p && p.detected_as !== p.upload_as && DETECTED[p.detected_as];
         // hidden once the uploader chose an update target; only their click sets it (decision 78)
+        // version 1 is the only one it can come from; after that the uploader says which (decision 120)
+        const current = f.upload_as === "existing_knowledge_update" ? (tree.find((d) => d.path === f.dest_path)?.version ?? 1) : 1;
         const matches = f.upload_as === "existing_knowledge_update" ? [] : (f.matches ?? []);
         return (
           <div key={f.file_id} className="file-row">
@@ -121,6 +123,25 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
                 }}
               />
             </label>
+            {current > 1 && (
+              <label className="field">
+                <span className="small muted">Edited from version</span>
+                <select
+                  value={f.base_version ?? ""}
+                  disabled={disabled}
+                  onChange={(e) => onChange(f.file_id, { base_version: Number(e.target.value) })}
+                >
+                  <option value="" disabled>
+                    Choose…
+                  </option>
+                  {Array.from({ length: current }, (_, i) => current - i).map((v) => (
+                    <option key={v} value={v}>
+                      {v === current ? `${v} (current)` : v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {progress[f.file_id] !== undefined && progress[f.file_id] < 1 && (
               <progress value={progress[f.file_id]} max={1} aria-label={`Sending ${f.filename}`} />
             )}

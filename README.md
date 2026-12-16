@@ -65,10 +65,14 @@ Instead of copying files, upload them with version history and rollback. Run `in
 uv run depgraph-upload --config config/data.yaml init
 uv run depgraph-upload --config config/data.yaml add new.md --as new_knowledge --dir guide
 uv run depgraph-upload --config config/data.yaml plan <job_id>       # dry-run
-uv run depgraph-upload --config config/data.yaml commit <job_id>     # runs g0, g1, g2, g5
+uv run depgraph-upload --config config/data.yaml commit <job_id>     # runs g0, g1, g2, g5; --confirm "why" if the plan lists reviews
 uv run depgraph-upload --config config/data.yaml depends             # runs g3, g4, g5
 uv run depgraph-upload --config config/data.yaml rollback <job_id>
 ```
+
+High-risk changes (much text lost, an older version, links of other pages broken) are listed under `reviews` in the
+plan and need `--confirm` with a reason. When you update a page that already has version 2 or later, say which version
+you edited: `add page.md --as existing_knowledge_update --dest guide/page.md --base 2`.
 
 Files that look like they hold secrets or personal data are refused at commit. Details:
 [`docs/upload_plan.md`](docs/upload_plan.md).

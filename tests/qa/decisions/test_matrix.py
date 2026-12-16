@@ -36,7 +36,7 @@ T = "guide/target.md"
 NAMES = {"เหมือน": "target", "สะกดผิด": "targte", "เติม suffix": "target-v2", "ต่าง": "zebra"}
 TITLES = {"เหมือน": "Target page", "เปลี่ยน": "Brand new words", "ตรงกับหน้าอื่น": "Other topic", "หาย": None}
 SAYS = {"ชนิดไม่ตรง path": "marked", "ลิงก์ไม่ resolve": "do not resolve", "same bytes": "same bytes", "ไม่เหลือ section เดิม": "keeps none"}  # fmt: skip  # noqa: E501
-seen: dict[str, tuple[dict[str, str], str, list[str]]] = {}
+seen: dict[str, tuple[dict[str, str], str, list[str], list[str]]] = {}
 
 
 def page(title: str | None = "Target page", heads: list[str] | None = None, body: str = "must", extra: str = "") -> str:
@@ -94,7 +94,8 @@ def test_matrix_row(r, make_env):
     )
     words = [k for k, w in SAYS.items() if says(plan, w)]
     likely = bool(says(plan, "looks like"))
-    seen[r["id"]] = (r, action, words + ["likely"] * likely)
+    rules = [x["rule"] for x in plan["reviews"]]
+    seen[r["id"]] = (r, action, words + ["likely"] * likely, rules)
     want = [k for k in SAYS if k in r["current"]]
     assert (action, sorted(words)) == (r["current"].split()[0], sorted(want)), plan["warnings"]
 
@@ -104,16 +105,18 @@ def test_matrix_summary():
     if len(seen) < len(ROWS):
         pytest.skip("needs the whole table")
     case = Case("MATRIX")
-    maybe = [i for i, (r, _, _) in seen.items() if "likely" in r["current"]]
+    maybe = [i for i, (r, _, _, _) in seen.items() if "likely" in r["current"]]
     case.note(
         "rows where a `likely` suggestion was expected to be possible / given",
         f"{len(maybe)} / {[i for i in maybe if 'likely' in seen[i][2]]}",
     )
-    review = {i: w for i, (r, _, w) in seen.items() if "REVIEW" in r["wanted"]}
+    review = {i: w for i, (r, _, _, w) in seen.items() if "REVIEW" in r["wanted"]}
     silent = {i: seen[i][0]["rule"] for i, w in review.items() if not w}
     case.gap(
-        "every row that needs a person says something",
+        "every row that needs a person asks for a confirmation (decision 120)",
         not silent,
         f"silent in {len(silent)} of {len(review)}: {silent}",
     )
+    asked = {i: w for i, (r, _, _, w) in seen.items() if "REVIEW" not in r["wanted"] and w}
+    case.gap("no other row asks a person (decision 120)", not asked, asked)
     case.done()

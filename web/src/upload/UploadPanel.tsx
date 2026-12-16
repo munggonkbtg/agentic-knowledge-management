@@ -5,6 +5,7 @@ import {
   defaultDest,
   folders as folderList,
   putFile,
+  reviewKey,
   RUNNING,
   uploads,
   type Capabilities,
@@ -47,6 +48,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [dragging, setDragging] = useState(false);
+  const [reason, setReason] = useState("");
   const input = useRef<HTMLInputElement>(null);
   // the status a job had when this panel started work on it in the background (rollback, retry, decision): the
   // server may keep that status until the work ends, so poll until it changes
@@ -138,6 +140,8 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
   const deletes = j?.deletes ?? [];
   const ready = editable && j.files.length + deletes.length > 0 && j.files.every((f) => f.upload_as && f.dest_path);
   const plan = j?.status === "planned" ? j.plan : null;
+  const reviews = plan?.reviews ?? [];
+  const shown = new Set(reviews.map((r) => r.text)); // reviews are warnings too: list each once
   const committable = !!plan && (plan.files.some((f) => !f.unchanged) || (plan.deletes?.length ?? 0) > 0);
 
   // decision 117: a delete needs a job; the first one starts it
@@ -243,7 +247,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
             folders={folders}
             progress={progress}
             disabled={busy}
-            onChange={(id, change: { upload_as?: UploadAs; dest_path?: string }) =>
+            onChange={(id, change: { upload_as?: UploadAs; dest_path?: string; base_version?: number }) =>
               void act(() => uploads.updateFile(j.job_id, id, change))
             }
             onRemove={(id) => void act(() => uploads.removeFile(j.job_id, id))}
@@ -266,17 +270,43 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
                 {plan.sections.changed.length + plan.sections.removed.length > 0 && (
                   <li>Their DEPENDS edges are dropped until the next DEPENDS round.</li>
                 )}
-                {plan.warnings.map((w) => (
+                {plan.warnings.filter((w) => !shown.has(w)).map((w) => (
                   <li key={w} className="warn">
                     {w}
                   </li>
                 ))}
               </ul>
+              {plan.newly_broken_links.length > 0 && (
+                <details className="small">
+                  <summary>{plan.newly_broken_links.length} links of other pages break or change target</summary>
+                  <ul className="plain">
+                    {plan.newly_broken_links.map((k, i) => (
+                      <li key={`${k.doc_id}-${k.href}-${i}`}>
+                        {k.doc_id}: <code>{k.href}</code> {k.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {reviews.length > 0 && (
+                <div className="warn small" role="group" aria-label="Confirm before upload">
+                  <p>Read these before you upload:</p>
+                  <ul>
+                    {reviews.map((r) => (
+                      <li key={reviewKey(r)}>{r.text}</li>
+                    ))}
+                  </ul>
+                  <label className="field">
+                    <span>Why it is all right to go ahead</span>
+                    <input type="text" value={reason} maxLength={2000} disabled={busy} onChange={(e) => setReason(e.target.value)} />
+                  </label>
+                </div>
+              )}
             </section>
           )}
           <div className="actions">
             {!plan && (
-              <button type="button" className="primary" disabled={!ready || busy} onClick={() => void act(() => uploads.plan(j.job_id))}>
+              <button type="button" className="primary" disabled={!ready || busy} onClick={() => void act(async () => (setReason(""), await uploads.plan(j.job_id)))}>
                 Check
               </button>
             )}
@@ -284,9 +314,16 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
               <button
                 type="button"
                 className="primary"
-                disabled={!committable || busy || flagged.length > 0}
+                disabled={!committable || busy || flagged.length > 0 || (reviews.length > 0 && !reason.trim())}
                 title={flagged.length > 0 ? "A flagged file has no override" : undefined}
-                onClick={() => void act(() => uploads.commit(j.job_id))}
+                onClick={() =>
+                  void act(() =>
+                    uploads.commit(
+                      j.job_id,
+                      reviews.length > 0 ? { reason: reason.trim(), reviews: reviews.map(reviewKey) } : undefined,
+                    ),
+                  )
+                }
               >
                 Upload
               </button>

@@ -20,9 +20,10 @@ from depgraph.core.errors import SetupError
 from depgraph.shared.files import iter_jsonl
 from depgraph.shared.ingest import run_ingest
 from depgraph.shared.ingest.dataset import SPEC_FILE, load_spec, matches
-from depgraph.shared.schemas import UploadAs
+from depgraph.shared.schemas import UploadAs, VersionRecord
 from depgraph.shared.versions import load_version_records
-from depgraph_upload.match import Library, describe, find_matches
+from depgraph_upload.match import Known, Library, describe, find_matches, name_key, profile
+from depgraph_upload.review import Review, history_reviews, parts, update_reviews
 from depgraph_upload.store import Detected, KBPaths, UploadRejected, check_destinations, detect, docs_sha256
 
 
@@ -37,6 +38,7 @@ class PlanFile(BaseModel):
     sha256: str
     incoming: Path
     sensitive: dict[str, int] = Field(default_factory=dict)  # store.ContentCheck.sensitive
+    base_version: int | None = None  # the version it was edited from, as the uploader says (decision 120)
     overridden: bool = False  # a person overrode every flagged kind with a reason (decision 97)
 
 
@@ -56,7 +58,7 @@ class Link(BaseModel):
     doc_id: str
     unit_id: str
     href: str
-    reason: str | None = None  # why it does not resolve (ingest's unresolved_links.jsonl)
+    reason: str | None = None  # why it does not resolve (ingest's unresolved_links.jsonl), or what it reaches now
 
 
 class SectionDiff(BaseModel):
@@ -116,9 +118,10 @@ class PlanResult(BaseModel):
     documents_updated: list[str]
     sections: SectionDiff  # over the whole corpus
     newly_resolved_links: list[Link]  # links of other documents that resolve once the files are in
-    newly_broken_links: list[Link]  # links of other documents that stop resolving
+    newly_broken_links: list[Link]  # links of other documents that stop resolving or change their target
     warnings: list[str]
     deletes: list[DeletePreview] = Field(default_factory=list)  # decision 117
+    reviews: list[Review] = Field(default_factory=list)  # to confirm before commit (decision 120); all in warnings too
 
     def committable(self) -> list[FilePreview]:
         return [f for f in self.files if not f.unchanged]
@@ -267,6 +270,7 @@ def plan_upload(
         )
 
     check_deletes(kb, deletes, files, current, prefix)
+    _check_bases(kb, files, prefix)
     removed = [d.dest_path for d in deletes]
     collisions = {f.file_id: detect(f.dest_path, f.sha256, current) for f in files}
     for f in files:
@@ -284,7 +288,11 @@ def plan_upload(
     titles = doc_titles(new)
     uploaded = {prefix + f.dest_path for f in files} | {prefix + p for p in removed}
     library = Library.from_units(old["units"], prefix)
+    records: dict[str, list[VersionRecord]] = defaultdict(list)
+    for r in sorted(load_version_records(kb.versions), key=lambda r: r.order):
+        records[r.doc_id].append(r)
     previews: list[FilePreview] = []
+    reviews: list[Review] = []
     for f in files:
         c = collisions[f.file_id]
         doc_id = prefix + f.dest_path
@@ -310,8 +318,11 @@ def plan_upload(
             if new["unit_doc"].get(e["target"]) == doc_id and new["unit_doc"].get(e["source"]) != doc_id
         )
         p.links_unresolved = [_link(r) for r in new["unresolved"] if r["doc_id"] == doc_id]
-        p.warnings = _file_warnings(f, p) + _target_warnings(f, p, library, old_sec.get(doc_id, {}))
+        found = _reviews(kb, f, p, library, old_sec.get(doc_id, {}), records[doc_id], removed)
+        p.warnings = _file_warnings(f, p) + [text for _, text in found]
+        reviews += [Review(rule=rule, file_id=f.file_id, text=text) for rule, text in found]
         previews.append(p)
+    twins = _twins(files, previews, library)
 
     def outside(rows: list[dict[str, Any]]) -> set[tuple[str, str, str, str | None]]:
         return {(r["doc_id"], r["unit_id"], r["href"], r.get("reason")) for r in rows if r["doc_id"] not in uploaded}
@@ -324,12 +335,19 @@ def plan_upload(
     all_docs = sorted(set(old_sec) | set(new_sec))
     broken = links(after - before)
     gone = [_delete_preview(d, prefix, old, old_sec, doc_titles(old), broken) for d in deletes]
-    warnings = [w for p in previews for w in p.warnings] + [
-        f"{g.dest_path}: deleting it breaks {len(g.links_broken)} link(s) from other pages"
-        + (f"; they could point to {g.replaced_by}" if g.replaced_by else "")
-        for g in gone
-        if g.links_broken
-    ]
+    moved = _moved_links(old, new, uploaded, {prefix + p for p in removed})
+    lost_targets = _moved_reviews(moved, {p.doc_id: p.file_id for p in previews}, prefix)
+    reviews += twins + lost_targets
+    warnings = (
+        [w for p in previews for w in p.warnings]
+        + [r.text for r in twins + lost_targets]
+        + [
+            f"{g.dest_path}: deleting it breaks {len(g.links_broken)} link(s) from other pages"
+            + (f"; they could point to {g.replaced_by}" if g.replaced_by else "")
+            for g in gone
+            if g.links_broken
+        ]
+    )
     warnings += _reuse_warnings(kb, files, prefix)
     same_rules_code = old["manifest"].get("ingest_version") == new["manifest"].get("ingest_version")
     if same_rules_code and set(old["learned"]) != set(new["learned"]):  # an older corpus learned nothing yet
@@ -350,9 +368,10 @@ def plan_upload(
         documents_updated=sorted(p.doc_id for p in previews if p.doc_id in old_docs and not p.unchanged),
         sections=_merge([diff_sections(old_sec.get(d, {}), new_sec.get(d, {})) for d in all_docs]),
         newly_resolved_links=links(before - after),
-        newly_broken_links=broken,
+        newly_broken_links=broken + [k for _, k in moved if k.reason and k.reason.startswith(REACHES)],
         warnings=warnings,
         deletes=gone,
+        reviews=reviews,
     )
 
 
@@ -383,6 +402,15 @@ def check_deletes(
         if r is not None and (r == d.dest_path or r in paths or (r not in docs and r not in written)):
             raise UploadRejected(
                 f"{d.dest_path}: replaced_by {r} must be another page that is in docs/ after this job", status=409
+            )
+
+
+def _check_bases(kb: KBPaths, files: Sequence[PlanFile], prefix: str) -> None:
+    known = {(r.doc_id, r.order) for r in load_version_records(kb.versions)}
+    for f in files:
+        if f.base_version is not None and (prefix + f.dest_path, f.base_version) not in known:
+            raise UploadRejected(
+                f"{f.dest_path} has no version {f.base_version}; base_version must be one of its versions"
             )
 
 
@@ -425,25 +453,130 @@ def _reuse_warnings(kb: KBPaths, files: Sequence[PlanFile], prefix: str) -> list
     return out
 
 
-def _target_warnings(f: PlanFile, p: FilePreview, library: Library, old_sections: dict[str, str]) -> list[str]:
-    """Is the destination the document the uploader means (decision 95)? A new path that looks like a current
-    document, or an update that keeps none of the current version's sections."""
+def _reviews(
+    kb: KBPaths,
+    f: PlanFile,
+    p: FilePreview,
+    library: Library,
+    old_sections: dict[str, str],
+    records: Sequence[VersionRecord],
+    removed: Sequence[str],
+) -> list[tuple[str, str]]:
+    """(rule, text) of what a person confirms about one file (decision 120; rules in review.py)."""
     if p.unchanged:
         return []
     text = f.incoming.read_text(encoding="utf-8")
     if p.detected_as == "new_knowledge":
-        likely = [m for m in find_matches(f.dest_path, text, library, skip=f.dest_path) if m.level == "likely"]
-        return [
-            f"{f.dest_path}: a new path, but it looks like an update of {describe(m)}; set that path to add a version"
-            for m in likely
-        ]
-    if old_sections and not set(old_sections) - set(p.sections.removed):
-        # section ids follow the heading path, so a new top heading renames them all: same title or headings = same doc
-        target = replace(library, docs=[k for k in library.docs if k.path == f.dest_path])
-        if any({"same_title", "same_headings"} & set(m.reasons) for m in find_matches(f.dest_path, text, target)):
+        # a page this job deletes is no rival: adding the new path and deleting the old one is how to rename
+        same = [x for x in p.same_content_at if x not in removed]
+        if same:
+            return [("R10", f"{f.dest_path}: same bytes as {', '.join(same)}; to rename a page, also delete the old "
+                            "path in this job (replaced_by)")]  # fmt: skip
+        found = [m for m in find_matches(f.dest_path, text, library, skip=f.dest_path) if m.path not in removed]
+        likely = any(m.level == "likely" for m in found)
+        if not likely and len(found) < 2:
             return []
-        return [f"{f.dest_path}: keeps none of the current version's sections; is this the right document?"]
-    return []
+        what = "it looks like an update of" if likely else "several pages are similar:"
+        return [("R12" if len(found) > 1 else "R11",
+                 f"{f.dest_path}: a new path, but {what} {' or '.join(map(describe, found))}; set that path to add "
+                 "a version")]  # fmt: skip
+    out: list[tuple[str, str]] = []
+    if f.upload_as == "new_knowledge":
+        out.append(("R8", f"{f.dest_path}: marked new_knowledge, but this page exists and would be replaced"))
+    # `_intro` (text before the first heading) is in nearly every page, so it does not tell documents apart (NEW-02)
+    own = {s for s in old_sections if not s.endswith("#_intro")}
+    target = replace(library, docs=[k for k in library.docs if k.path == f.dest_path])
+    mine = {r for m in find_matches(f.dest_path, text, target) for r in m.reasons}
+    why = []
+    if own and own <= set(p.sections.removed) and not mine & {"same_title", "same_headings"}:
+        # section ids follow the heading path, so a new top heading renames them all: same title or headings = same doc
+        why.append("keeps none of the current version's sections")
+    if p.same_content_at:
+        why.append(f"has the bytes of {', '.join(p.same_content_at)}")
+    elif "same_title" not in mine:  # pages of one series have the same headings, but not the title of another page
+        others = find_matches(f.dest_path, text, library, skip=f.dest_path)
+        why += [f"looks like {describe(m)}" for m in others if m.level == "likely" and "same_title" in m.reasons]
+    if why:
+        out.append(("R4", f"{f.dest_path}: {' and '.join(why)}; is this the right document?"))
+    stored = [kb.history / r.history_path for r in records if r.history_path and not r.purged_at]
+    versions = [parts(x.read_text(encoding="utf-8"))[0].get("version") for x in stored if x.is_file()]
+    old = (kb.docs / f.dest_path).read_text(encoding="utf-8")
+    versions.append(parts(old)[0].get("version"))
+    out += update_reviews(f.dest_path, old, text, len(p.sections.removed), len(old_sections), versions)
+    return out + history_reviews(f.dest_path, f.sha256, f.base_version, records)
+
+
+def _twins(files: Sequence[PlanFile], previews: Sequence[FilePreview], library: Library) -> list[Review]:
+    """R15: a file that looks like an earlier file of the same job, unless both update pages that exist."""
+    out: list[Review] = []
+    rows = [(f, p) for f, p in zip(files, previews, strict=True) if not p.unchanged]
+    texts = [f.incoming.read_text(encoding="utf-8") for f, _ in rows]
+    known = [Known(f.dest_path, *_titled(f.dest_path, t)) for (f, _), t in zip(rows, texts, strict=True)]
+    title_docs = library.title_docs + Counter(t for k in known for t in k.titles)
+    name_docs = library.name_docs + Counter(k.name for k in known if k.name)
+    for i, (f, p) in enumerate(rows):
+        before = [j for j in range(i) if "new_knowledge" in (p.detected_as, rows[j][1].detected_as)]
+        same = [rows[j][0].dest_path for j in before if rows[j][0].sha256 == f.sha256]
+        lib = replace(library, docs=[known[j] for j in before], title_docs=title_docs, name_docs=name_docs)
+        like = [m for m in find_matches(f.dest_path, texts[i], lib) if m.level == "likely" and m.path not in same]
+        said = [f"has the same bytes as {_names(same)}"] if same else []
+        said += [f"looks like another version of {' or '.join(map(describe, like))}"] if like else []
+        if said:
+            text = f"{f.dest_path}: {' and '.join(said)} in this job"
+            out.append(Review(rule="R15", file_id=f.file_id, text=text))
+    return out
+
+
+def _titled(path: str, text: str) -> tuple[set[str], str, set[str]]:
+    titles, headings = profile(text)
+    return titles, name_key(path), headings
+
+
+REACHES = "now reaches "
+
+
+def _moved_links(
+    old: dict[str, Any], new: dict[str, Any], uploaded: set[str], removed: set[str]
+) -> list[tuple[str, Link]]:
+    """(document reached before, link) for each link of a page outside the job that resolved and now breaks, goes to
+    another page, or lost its section (it falls back to the page). Links into deleted pages are in `deletes`."""
+    pairs = {(e["source"], e["target"]) for e in new["edges"]}
+    now = {(e["source"], e["evidence"].get("raw_link")): e["target"] for e in new["edges"]}
+    dead: dict[str, set[str]] = defaultdict(set)
+    for r in new["unresolved"]:
+        dead[r["unit_id"]].add(r["href"])
+    out = []
+    for e in old["edges"]:
+        src, was = old["unit_doc"][e["source"]], old["unit_doc"][e["target"]]
+        if src in uploaded or was in removed or (e["source"], e["target"]) in pairs:
+            continue
+        raw = str(e["evidence"].get("raw_link"))
+        to = now.get((e["source"], raw))
+        if to is not None and new["unit_doc"][to] == was and (to != was or e["target"] == was):
+            continue  # still a section of the same page (its id changed), or the page itself
+        why = None  # no longer resolves
+        # a wikilink or shortcode is kept whole as raw_link; its href is the page it names
+        if not any(h == raw or (raw[:2] in ("[[", "{{") and h in raw) for h in dead[e["source"]]):
+            # edges of one block to one target are joined, so a link may have no edge of its own
+            why = REACHES + (to or (was if (e["source"], was) in pairs else "another page"))
+        out.append((was, Link(doc_id=src, unit_id=e["source"], href=raw, reason=why)))
+    return out
+
+
+def _moved_reviews(moved: Sequence[tuple[str, Link]], files: dict[str, str], prefix: str) -> list[Review]:
+    """R18, one per uploaded page that loses links, and one for the links of every other page."""
+    by_file: dict[str | None, list[Link]] = defaultdict(list)
+    for was, link in moved:
+        by_file[was if was in files else None].append(link)
+    out = []
+    for doc, links in sorted(by_file.items(), key=lambda x: x[0] or ""):
+        said = [f"{k.doc_id.removeprefix(prefix)} {k.href} ({(k.reason or 'no longer resolves').replace(prefix, '')})"
+                for k in links]  # fmt: skip
+        what = "lose their target there" if doc else "break or change target"
+        where = doc.removeprefix(prefix) if doc else "links"
+        text = f"{where}: {len(links)} link(s) of other pages {what}: {_names(said, 3)}"
+        out.append(Review(rule="R18", file_id=files[doc] if doc else None, text=text))
+    return out
 
 
 UNRESOLVED_WORDS = {  # ingest's unresolved_links.jsonl reasons, for a person
@@ -457,7 +590,7 @@ def _file_warnings(f: PlanFile, p: FilePreview) -> list[str]:
     w: list[str] = []
     if p.unchanged:
         w.append(f"{f.dest_path}: same bytes as the file in docs/; it will be skipped")
-    elif f.upload_as != p.detected_as:
+    elif f.upload_as == "existing_knowledge_update" != p.detected_as:  # the other way round is review R8
         w.append(f"{f.dest_path}: marked {f.upload_as}, but the path suggests {p.detected_as}")
     if f.sensitive:
         kinds = ", ".join(f"{k} x{n}" for k, n in sorted(f.sensitive.items()))
@@ -468,7 +601,7 @@ def _file_warnings(f: PlanFile, p: FilePreview) -> list[str]:
                 f"{f.dest_path}: looks like it holds secrets or personal data ({kinds}); remove it, or if it is a "
                 f'false alarm override it with a reason: `depgraph-upload override <job_id> {f.file_id} --reason "..."`'
             )
-    if p.same_content_at:
+    if p.same_content_at and p.unchanged:  # else review R10 or R4
         w.append(f"{f.dest_path}: same bytes as {', '.join(p.same_content_at)}")
     if not p.in_scope:
         w.append(f"{f.dest_path}: not a document of the graph ({p.out_of_scope_reason})")

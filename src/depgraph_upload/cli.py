@@ -1,13 +1,15 @@
 """Command line: `depgraph-upload --config config/data.yaml <command>` (docs/upload_plan.md 4.5, 4.6).
 
     init                                    version 1 of every document in the run's corpus (once)
-    add FILE... --as TYPE (--dest PATH | --dir FOLDER) [--job ID] [--note TEXT]
-                                            stage files in a new job (or --job) with their settings
+    add FILE... --as TYPE (--dest PATH [--base N] | --dir FOLDER) [--job ID] [--note TEXT]
+                                            stage files in a new job (or --job) with their settings;
+                                            --base: the version an update was edited from
     override JOB FILE_ID --reason TEXT      a person marks the scan's flags on a file as false alarms
     delete JOB PATH --reason TEXT [--replaced-by PATH]
                                             remove a document from docs/ when the job is committed
     plan JOB                                dry-run: what the commit would change
-    commit JOB                              preflight, then the upload round (g0, g1, g2, g5), synchronously
+    commit JOB [--confirm TEXT]             preflight, then the upload round (g0, g1, g2, g5), synchronously;
+                                            --confirm: why the plan's `reviews` are all right
     purge DOC_PATH VERSION --reason TEXT [--yes]
                                             remove one stored (not current) version everywhere; dry run without --yes
     status JOB | list [--limit N] | state   job, jobs (newest first), knowledge base state
@@ -45,7 +47,8 @@ def _job_view(job: Job, full: bool = False) -> dict[str, Any]:
     plan = d.get("plan")
     if full or not plan:
         return d
-    keep = ("documents_new", "documents_updated", "sections", "newly_resolved_links", "newly_broken_links", "warnings")
+    keep = ("documents_new", "documents_updated", "sections", "newly_resolved_links", "newly_broken_links", "warnings",
+            "reviews")  # fmt: skip
     per_file = ("dest_path", "detected_as", "unchanged", "in_scope", "links_resolved")
     d["plan"] = {k: plan[k] for k in keep} | {
         "files": [{k: f[k] for k in per_file} | {"links_unresolved": len(f["links_unresolved"])} for f in plan["files"]]
@@ -57,19 +60,22 @@ def _add(svc: UploadService, args: argparse.Namespace) -> int:
     paths = [Path(p) for p in args.files]
     if args.dest and len(paths) != 1:
         raise DepgraphError("--dest names one file; use --dir for several")
+    if args.base is not None and not args.dest:
+        raise DepgraphError("--base is the version of one page; use it with --dest")
     if not args.dest and args.dir is None:
         raise DepgraphError("say where each file goes in docs/: --dest PATH (one file) or --dir FOLDER")
     job = svc.job(args.job) if args.job else svc.create()
     for p in paths:
         f = svc.add_file(job.job_id, p.name, p.read_bytes())
         dest = args.dest or (f"{args.dir.strip('/')}/{f.filename}" if args.dir.strip("/") else f.filename)
-        svc.update_file(job.job_id, f.file_id, upload_as=args.upload_as, dest_path=dest, note=args.note)
+        svc.update_file(job.job_id, f.file_id, upload_as=args.upload_as, dest_path=dest, note=args.note,
+                        base_version=args.base)  # fmt: skip
     _print(_job_view(svc.job(job.job_id)))
     return 0
 
 
 def _commit(svc: UploadService, args: argparse.Namespace) -> int:
-    job = svc.commit(args.job)
+    job = svc.commit(args.job, args.confirm)
     print(f"job {job.job_id}: running the upload round (g0, g1, g2, g5)...", file=sys.stderr)
     _print(_job_view(svc.run(job.job_id)))
     return 0
@@ -95,7 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--dir", help="folder under docs/; each file keeps its name ('' = docs/ itself)")
     add.add_argument("--job", help="add to this draft job instead of a new one")
     add.add_argument("--note")
-    for name in ("plan", "commit", "status", "retry", "rollback", "cancel"):
+    add.add_argument("--base", type=int, help="the version of the page this update was edited from")
+    com = sub.add_parser("commit")
+    com.add_argument("job")
+    com.add_argument("--confirm", metavar="REASON", help="why the plan's `reviews` are all right")
+    for name in ("plan", "status", "retry", "rollback", "cancel"):
         sub.add_parser(name).add_argument("job")
     ovr = sub.add_parser("override", help="mark the kinds the scan flagged in a file as false alarms")
     ovr.add_argument("job")

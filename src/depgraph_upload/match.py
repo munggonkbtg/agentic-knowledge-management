@@ -2,7 +2,8 @@
 
 The system decides "update" from the path alone (`store.detect`), so `distruptions.md`, `disruptions-v2.md` or
 `agent-101-20270103.md` would each become a new document. This module only suggests: it never sets `upload_as` or
-`dest_path` (decision 78), and it never blocks a commit. Four signals, each checked against every current document:
+`dest_path` (decision 78). The plan asks a person to confirm a new path that looks like a page (decision 120). Four
+signals, each checked against every current document:
 
 - same_name: the file names are equal once version / date / copy suffixes are cut (`disruptions-v2` = `disruptions`)
 - similar_name: difflib ratio of those names >= 0.85 (`distruptions` / `disruptions` = 0.957)

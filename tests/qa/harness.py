@@ -80,7 +80,7 @@ def queue_upload(svc: UploadService, files: dict[str, tuple[str, str]]) -> str:
         f = svc.add_file(job.job_id, dest.rsplit("/", 1)[-1], text.encode())
         svc.update_file(job.job_id, f.file_id, upload_as=kind, dest_path=dest)  # type: ignore[arg-type]
     svc.plan(job.job_id)
-    svc.commit(job.job_id)
+    svc.commit(job.job_id, "test")  # NEW_SETUP drops most of the page: the plan asks (decision 120)
     return job.job_id
 
 

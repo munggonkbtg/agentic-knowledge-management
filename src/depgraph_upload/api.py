@@ -47,6 +47,15 @@ class FileSettings(BaseModel):
     upload_as: UploadAs | None = None
     dest_path: str | None = None
     note: str | None = None
+    base_version: int | None = Field(default=None, ge=1)
+
+
+class Confirm(BaseModel):
+    """The plan's reviews as the client showed them, and why the person goes ahead (decision 120)."""
+
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=1, max_length=2000)
+    reviews: list[str] = Field(max_length=1000)
 
 
 class Override(BaseModel):
@@ -172,7 +181,7 @@ def build_router(svc: UploadService, worker: Worker) -> APIRouter:
 
     @r.patch("/uploads/{job_id}/files/{file_id}")
     def patch_file(job_id: str, file_id: str, body: FileSettings) -> dict[str, Any]:
-        f = svc.update_file(job_id, file_id, upload_as=body.upload_as, dest_path=body.dest_path, note=body.note)
+        f = svc.update_file(job_id, file_id, **body.model_dump())
         return f.model_dump(mode="json")
 
     @r.post("/uploads/{job_id}/files/{file_id}/override")
@@ -196,8 +205,9 @@ def build_router(svc: UploadService, worker: Worker) -> APIRouter:
         return _job(svc.plan(job_id))
 
     @r.post("/uploads/{job_id}/commit", status_code=202)
-    def commit(job_id: str) -> JSONResponse:
-        return start(lambda: svc.commit(job_id), lambda job: svc.run(job.job_id))
+    def commit(job_id: str, body: Annotated[Confirm | None, Body()] = None) -> JSONResponse:
+        seen = (body.reason, body.reviews) if body else (None, None)
+        return start(lambda: svc.commit(job_id, *seen), lambda job: svc.run(job.job_id))
 
     @r.post("/uploads/{job_id}/cancel")
     def cancel(job_id: str) -> dict[str, Any]:

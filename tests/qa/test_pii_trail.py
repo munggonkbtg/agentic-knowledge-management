@@ -38,7 +38,7 @@ def test_a_value_the_scan_misses_stays_in_history_after_the_fix(upload_env, tmp_
     svc.update_file(job.job_id, f.file_id, upload_as="existing_knowledge_update", dest_path=SETUP)
     svc.override_file(job.job_id, f.file_id, "mistaken override")
     svc.plan(job.job_id)
-    svc.run(svc.commit(job.job_id).job_id)
+    svc.run(svc.commit(job.job_id, "test").job_id)
     svc.run(queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")}))
     assert spaced not in (svc.kb.docs / SETUP).read_text(encoding="utf-8")
     found = holders(tmp_path, spaced.encode())

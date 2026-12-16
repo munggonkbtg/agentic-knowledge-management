@@ -55,6 +55,12 @@ def draft(client: TestClient, files: dict[str, tuple[str, str]]) -> str:
     return job_id
 
 
+def confirm(client: TestClient, job_id: str) -> dict[str, Any]:
+    """The commit body of a person who read the plan's reviews (decision 120)."""
+    plan = client.get(f"{UPLOAD}/{job_id}").json()["plan"]
+    return {"reason": "test", "reviews": [f"{r['file_id'] or 'job'}:{r['rule']}" for r in plan["reviews"]]}
+
+
 def test_capabilities_and_kb_reads(api):  # type: ignore[no-untyped-def]
     client, svc, _, _ = api
     cap = client.get("/api/capabilities").json()
@@ -79,6 +85,10 @@ def test_upload_through_the_api(api):  # type: ignore[no-untyped-def]
     assert plan["status"] == "planned" and plan["plan"]["documents_new"] == ["guide/scale.md"]
 
     r = client.post(f"{UPLOAD}/{job_id}/commit")
+    assert r.status_code == 409 and "confirm" in r.json()["detail"]  # NEW_SETUP drops most of the page
+    stale = {"reason": "test", "reviews": ["f1:R3"]}  # another tab planned again: not what this client showed
+    assert client.post(f"{UPLOAD}/{job_id}/commit", json=stale).status_code == 409
+    r = client.post(f"{UPLOAD}/{job_id}/commit", json=confirm(client, job_id))
     assert r.status_code == 202 and r.json()["status"] in ("queued", "running", "succeeded")
     worker.wait()
     job = client.get(f"{UPLOAD}/{job_id}").json()
@@ -261,7 +271,7 @@ def test_override_a_flagged_file_through_the_api(api):  # type: ignore[no-untype
     f = client.post(url, json={"reason": "a shared team mailbox"}).json()
     assert f["override"]["kinds"] == ["email_address"] and f["override"]["reason"] == "a shared team mailbox"
     assert client.post(f"{UPLOAD}/{job_id}/plan").status_code == 200
-    assert client.post(f"{UPLOAD}/{job_id}/commit").status_code == 202
+    assert client.post(f"{UPLOAD}/{job_id}/commit", json=confirm(client, job_id)).status_code == 202
     worker.wait()
     assert client.get(f"{UPLOAD}/{job_id}").json()["status"] == "succeeded"
     v2 = client.get("/api/kb/versions", params={"doc_path": SETUP}).json()[-1]

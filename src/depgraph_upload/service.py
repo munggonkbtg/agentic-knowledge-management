@@ -17,7 +17,7 @@ import functools
 import json
 import shutil
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -34,6 +34,7 @@ from depgraph_upload.jobs import (
     FINISHED,
     ROLLBACK_STEP,
     TRANSITIONS,
+    Confirmation,
     DeleteEntry,
     Job,
     JobFile,
@@ -117,10 +118,16 @@ def _serial(method: F) -> F:
     return wrapper  # type: ignore[return-value]
 
 
-def _override_note(f: JobFile) -> str | None:
-    """The override reason, kept in the version record so it outlives the job folder."""
-    o = f.override
-    return f"sensitive-data override ({', '.join(o.kinds)}, {o.at}): {o.reason}" if o else None
+def _version_note(job: Job, plan: PlanResult, f: JobFile) -> str | None:
+    """Why a person let this file through (scan override, reviews), kept in the version record so it outlives the
+    job folder."""
+    notes = []
+    if o := f.override:
+        notes.append(f"sensitive-data override ({', '.join(o.kinds)}, {o.at}): {o.reason}")
+    rules = [r.rule for r in plan.reviews if r.file_id in (None, f.file_id)]
+    if rules and (c := job.confirmation):
+        notes.append(f"confirmed ({', '.join(rules)}, {c.at}): {c.reason}")
+    return "; ".join(notes) or None
 
 
 class StageFailed(Exception):
@@ -335,6 +342,7 @@ class UploadService:
         upload_as: UploadAs | None = None,
         dest_path: str | None = None,
         note: str | None = None,
+        base_version: int | None = None,
     ) -> JobFile:
         job = self._editable(job_id)
         f = job.file(file_id)
@@ -343,7 +351,12 @@ class UploadService:
                 raise UploadRejected("upload_as must be new_knowledge or existing_knowledge_update")
             f.upload_as = upload_as
         if dest_path is not None:
-            f.dest_path = normalize_dest_path(dest_path)
+            path = normalize_dest_path(dest_path)
+            if path != f.dest_path:
+                f.base_version = None  # it named a version of the other page
+            f.dest_path = path
+        if base_version is not None:
+            f.base_version = base_version
         if note is not None:
             f.note = note
         save_job(self.kb, job)
@@ -415,6 +428,7 @@ class UploadService:
                 upload_as=f.upload_as,  # type: ignore[arg-type]
                 sha256=f.sha256,
                 incoming=jp.incoming_file(f.file_id),
+                base_version=f.base_version,
                 sensitive=f.sensitive,
                 overridden=not f.blocked_kinds(),
             )
@@ -460,8 +474,9 @@ class UploadService:
         for d in result.deletes:
             d.depends_dropped, d.related_dropped = depends.get(d.dest_path, 0), related.get(d.dest_path, 0)
 
-    def commit(self, job_id: str) -> Job:
-        """Preflight, then queue the job (run() does the work)."""
+    def commit(self, job_id: str, reason: str | None = None, reviews: Sequence[str] | None = None) -> Job:
+        """Preflight, then queue the job (run() does the work). A plan with reviews needs a person's `reason`
+        (decision 120); `reviews`: the keys that person was shown (None: the whole plan)."""
         job = self.job(job_id)
         if job.status != "planned" or job.plan is None:
             raise UploadRejected(f"job {job_id} is {job.status}; plan it first", status=409)
@@ -486,7 +501,18 @@ class UploadService:
             )
         if docs_sha256(self.kb.docs) != plan.docs_sha256:
             raise UploadRejected("docs/ changed since the plan; plan the job again", status=409)
+        keys = [r.key for r in plan.reviews]
+        if reviews is not None and set(reviews) != set(keys):  # another tab planned the job again
+            raise UploadRejected("the plan changed since it was shown; read it again before you confirm", status=409)
+        if keys and not (reason or "").strip():
+            raise UploadRejected(
+                f"{len(keys)} thing(s) to confirm with a reason before commit: "
+                + "; ".join(r.text for r in plan.reviews),
+                status=409,
+            )
         self._require_neo4j()
+        if keys:
+            job.confirmation = Confirmation(reviews=keys, reason=(reason or "").strip(), at=now_utc())
         transition(job, "queued")
         save_job(self.kb, job)
         return job
@@ -777,7 +803,7 @@ class UploadService:
                     sections_added=p.sections.added,
                     sections_changed=p.sections.changed,
                     sections_removed=p.sections.removed,
-                    note=_override_note(files[p.file_id]),
+                    note=_version_note(job, plan, files[p.file_id]),
                 )
                 for p in plan.committable()
             ]

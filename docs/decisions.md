@@ -1018,6 +1018,28 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     done: a heading inside a comment still starts a section and its hidden text stays; an HTML comment that begins
     mid-paragraph and runs past a blank line is still refused by G1; the plan still cannot foresee a G1 failure.
 
+120. **High-risk uploads need a person's reason before commit; the uploader names the base version** (owner's
+    answers Q2-Q4 in `docs/qa/upload_decisions/README.md`, 2026-12-16; changes "nothing blocks a commit" of decision
+    95). The plan lists `reviews` (`depgraph_upload/review.py`, rule numbers of the matrix in `catalog.md`): R3 at
+    least 30 % of the words go, R4 no section stays (`_intro` no longer counts as one, NEW-02) or
+    the bytes or title are another page's, R5 the bytes of an
+    older version, R6 edited from another version, R7 version / date / status goes back, R8 marked new but the page
+    exists, R10 same bytes as another page, R11 / R12 looks like one / several pages, R15 two files of the job look
+    alike, R17 a line differs only by a negation, R18 links of other pages break, change page or lose their section,
+    R19 only front matter changes. Commit refuses (409, the job stays planned) without a reason: `commit JOB
+    --confirm TEXT`, the API body `{reason, reviews}` or the panel. `reviews` names what the client showed, so a
+    different list is refused. The reason and rules go into the version record's `note`. Every other warning stays a
+    warning.
+    Q4: `base_version` (CLI `add --base N`, the panel's "Edited from version") says what the file was edited from;
+    while only version 1 exists nothing is asked, because no one's work can be lost. Metadata never decides what is
+    newer; it only raises R7. Q3: loss is counted in words, not lines: 32 dev updates of K8s pages lose at most 15 %
+    (52 % of lines), and of 353 pages cut to 60 % the rule finds 99 %. Partial files are not merged.
+    Adding the new path and deleting the old one in the same job is a rename and raises neither R10 nor R11.
+    `newly_broken_links` now also has links that still resolve but change target. The texts quote no body text and no
+    metadata values except version, date and status, because job.json keeps them. Tests: `tests/test_upload_review.py`,
+    `tests/qa/decisions/`. Not done: contradictions in other words (R14 and the rest of R17 need a classifier), the
+    80-90 % truncations, and a second tab that changes only the destination of a file with nothing to confirm.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

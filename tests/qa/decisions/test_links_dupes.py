@@ -13,6 +13,7 @@ from qa.decisions.common import (
     NEW,
     PODS,
     add_sentence,
+    asks,
     dev_events,
     edit_once,
     event,
@@ -21,6 +22,7 @@ from qa.decisions.common import (
     refused,
     says,
     sha,
+    unconfirmed,
 )
 
 DIS, INIT, LIFE, EPH = (PODS + n for n in ("disruptions.md", "init-containers.md", "pod-lifecycle.md",
@@ -34,12 +36,8 @@ def test_dk_01_exact_copy_elsewhere(case, make_env):
     dst = "concepts/copy/ephemeral-containers.md"
     plan = env.plan({dst: env.read(EPH)})
     case.must("the plan names the original", says(plan, "same bytes as " + EPH), plan["warnings"])
+    case.gap("needs a confirmation (Q2)", unconfirmed(env, {dst: env.read(EPH)}))
     env.up({dst: env.read(EPH)})
-    case.gap(
-        "needs a confirmation (Q2)",
-        False,
-        f"two current copies; search returns {sorted(env.search('ephemeral containers api'))}",
-    )
     case.done()
 
 
@@ -152,7 +150,7 @@ def label_case(case, make_env, suffix):
             if f.blocked_kinds():
                 env.svc.override_file(job, f.file_id, "synthetic example")
                 env.svc.plan(job)
-        env.svc.commit(job)
+        env.svc.commit(job, "qa")
         env.svc.run(job)
         after = docs_sha256(env.docs)
         case.must(f"{eid}: no other page changed by itself", {p for p in after if after[p] != before.get(p)} == {dest})
@@ -225,7 +223,7 @@ def test_dk_10_same_shape_other_subject(case, make_env):
     env.up({a: keep["t"]})
     case.must("the memory page is untouched", sha((env.docs / b).read_bytes()) == h)
     plan = env.plan({b: keep["t"]})
-    case.bug("CPU text over the memory page is warned", says(plan, "keeps none", "right document"), plan["warnings"])
+    case.bug("CPU text over the memory page is warned", asks(plan, "R4"), plan["warnings"])
     case.done()
 
 

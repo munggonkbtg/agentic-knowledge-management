@@ -74,7 +74,8 @@ def test_update_reports_changed_added_and_removed_sections(tmp_path: Path):
     text = "---\ntitle: Setup\n---\n\nRewritten intro.\n\n## Install\n\nRun it.\n\n## Brand new\n\nNew part.\n"
     res = Job(tmp_path).add("guide/setup.md", text, "existing_knowledge_update").plan(kb, corpus)
     f = by_dest(res, "guide/setup.md")
-    assert f.detected_as == "existing_knowledge_update" and f.warnings == []
+    assert f.detected_as == "existing_knowledge_update"
+    assert [r.rule for r in res.reviews] == ["R3", "R18"]  # most of the text goes, and #configure was linked to
     assert f.sections.added == ["guide/setup.md#brand-new"]
     assert f.sections.removed == ["guide/setup.md#configure"]
     assert "guide/setup.md#install" in f.sections.changed
@@ -135,12 +136,12 @@ def test_a_wrong_looking_destination_is_a_warning(tmp_path: Path):
         "guide/setup-v2.md: a new path, but it looks like an update of guide/setup.md (same file name, same title); "
         "set that path to add a version"
     ]
-    assert by_dest(res, "guide/deploy.md").warnings == [
+    assert by_dest(res, "guide/deploy.md").warnings[0] == (
         "guide/deploy.md: keeps none of the current version's sections; is this the right document?"
-    ]
+    )
     assert by_dest(res, "guide/scale.md").warnings == []
     kept = Job(tmp_path).add("guide/deploy.md", "# Deploy\n\nShip it.\n", "existing_knowledge_update").plan(kb, corpus)
-    assert by_dest(kept, "guide/deploy.md").warnings == []  # the Deploy section is still there
+    assert [r.rule for r in kept.reviews] == ["R3", "R18"]  # not R4: the Deploy section is still there
     old = (kb.docs / "guide/setup.md").read_text(encoding="utf-8")
     h1 = old.replace("---\n\n", "---\n# Setup\n\n", 1)  # a new top heading renames every section id
     renamed = Job(tmp_path).add("guide/setup.md", h1, "existing_knowledge_update").plan(kb, corpus)

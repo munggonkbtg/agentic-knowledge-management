@@ -215,7 +215,7 @@ def test_st_06_hundreds_of_random_updates(case, make_env):
                 if f.blocked_kinds():
                     env.svc.override_file(job, f.file_id, "public Kubernetes example")
                     env.svc.plan(job)
-            env.svc.commit(job)
+            env.svc.commit(job, "qa")
             env.svc.run(job)
             last = job
         done[op] = done.get(op, 0) + 1
@@ -329,10 +329,14 @@ def test_cr_01_lost_update(case, make_env):
     plan = env.plan({LIFE: b})
     case.bug("B is told that the file is based on version 1, not on A's version 2 (H1, Q4)",
              says(plan, "version 1", "version 2", "based on", "older"), plan["warnings"])  # fmt: skip
+    job = env.draft({LIFE: b})
+    env.svc.plan(job)
+    e = refused(lambda: env.svc.commit(job))
+    kept = env.search("Work of A.")
     env.up({LIFE: b})
     case.note("after B: A's sentence, B's sentence found in", f"{env.search('Work of A')}, {env.search('Work of B')}")
     case.bug(
-        "A's work is still current, or B confirmed its loss", env.search("Work of A."), "gone; both jobs succeeded"
+        "A's work stays current until B confirms its loss", e is not None and e.status == 409 and kept, f"{e}; {kept}"
     )
     case.done()
 
@@ -375,6 +379,8 @@ def test_cr_03_upload_pressed_twice(case, make_env, client_of):
     with client:
         for i in range(50):
             job = env.draft({DIS: add_sentence(env.read(DIS), f"Round {i}.")})
+            f = env.svc.job(job).files[0].file_id
+            env.svc.update_file(job, f, base_version=env.current(DIS)[0].order)
             env.svc.plan(job)
             env.runner.calls.clear()
             codes: list[int] = []
@@ -496,7 +502,7 @@ def test_cr_06_crash_at_every_boundary(case, make_env, monkeypatch):
     count2 = make_env()
     j = count2.draft(*three(count2))
     count2.svc.plan(j)
-    count2.svc.commit(j)
+    count2.svc.commit(j, "qa")
     saves["n"] = 0
     count2.svc.run(j)
     monkeypatch.undo()
@@ -509,7 +515,7 @@ def test_cr_06_crash_at_every_boundary(case, make_env, monkeypatch):
             before = kb_picture(env.svc)
             job = env.draft(*three(env))
             env.svc.plan(job)
-            env.svc.commit(job)
+            env.svc.commit(job, "qa")
             boom = KeyboardInterrupt()
             if what == "copy":
                 monkeypatch.setattr(store, "_copy_atomic", boom_after(store._copy_atomic, boom, i))
@@ -562,7 +568,7 @@ def test_cr_07_retry_three_times(case, make_env):
         env = make_env()
         job = env.draft({DIS: add_sentence(env.read(DIS), "Zebra.")})
         env.svc.plan(job)
-        env.svc.commit(job)
+        env.svc.commit(job, "qa")
         env.runner.codes[stage] = [2, 2, 2]
         snap = []
         for i in range(4):

@@ -7,7 +7,7 @@ import itertools
 import pytest
 
 from depgraph_upload.service import StageFailed
-from qa.decisions.common import CORPORA, NEW_01_PAGES, PODS, add_sentence, says
+from qa.decisions.common import CORPORA, NEW_01_PAGES, PODS, add_sentence, asks, says
 
 
 def test_new_01_pages_that_pass_the_plan_and_stop_g1(case, make_env):
@@ -27,7 +27,7 @@ def test_new_01_pages_that_pass_the_plan_and_stop_g1(case, make_env):
             if f.blocked_kinds():
                 env.svc.override_file(job, f.file_id, "public Kubernetes example")
                 plan = env.svc.plan(job).plan
-        env.svc.commit(job)
+        env.svc.commit(job, "qa")
         try:
             env.svc.run(job)
             failed = None
@@ -49,7 +49,7 @@ def test_new_02_wrong_document_warning(case, make_env):
     silent, n = [], 0
     for a, b in itertools.permutations(pages, 2):
         n += 1
-        if not says(env.plan({a: env.read(b)}), "keeps none", "looks like"):
+        if not asks(env.plan({a: env.read(b)}), "R3", "R4"):
             silent.append((a.rsplit("/", 1)[-1], b.rsplit("/", 1)[-1]))
     case.bug("every page replaced by another page is warned", not silent, f"silent for {len(silent)} of {n} swaps")
     case.done()

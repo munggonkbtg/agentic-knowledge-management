@@ -510,12 +510,16 @@ def test_vr_10_versions_out_of_order(case, make_env):
     warned = []
     for i in (3, 1, 2):
         warned.append(bool(says(env.plan({DIS: v[i]}), "version:", "older")))
+        if i == 1:
+            job = env.draft({DIS: v[i]})
+            env.svc.plan(job)
+            e = refused(lambda job=job: env.svc.commit(job))
+            highest = env.search("Release 3 zebra")
         env.up({DIS: v[i]})
     case.bug(
         "going back from 3.0 to 1.0, and staying under 3.0 at 2.0, is warned (Q4)", warned[1] and warned[2], warned
     )
-    case.bug("current is the highest version unless confirmed (Q4)", env.search("Release 3 zebra"),
-             "current holds release 2")  # fmt: skip
+    case.bug("current is the highest version unless confirmed (Q4)", e is not None and highest, f"{e}; {highest}")
     case.done()
 
 

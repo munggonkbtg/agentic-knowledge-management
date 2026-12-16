@@ -32,7 +32,7 @@ def _leak_then_fix(svc) -> tuple[str, str]:  # type: ignore[no-untyped-def]
     svc.update_file(job.job_id, f.file_id, upload_as="existing_knowledge_update", dest_path=SETUP)
     svc.override_file(job.job_id, f.file_id, "mistaken override")
     svc.plan(job.job_id)
-    svc.run(svc.commit(job.job_id).job_id)
+    svc.run(svc.commit(job.job_id, "test").job_id)
     fixed = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
     svc.run(fixed)
     return job.job_id, fixed

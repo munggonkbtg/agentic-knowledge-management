@@ -248,7 +248,7 @@ def run_a(svc: UploadService, event: Event) -> dict[str, Any]:
     item = (planned.plan or {})["files"][0]
     if not item.get("in_scope", True):
         raise SystemExit(f"STOP: {event.event_id}: {event.dest_path} is outside the run's scope")
-    svc.commit(job.job_id)
+    svc.commit(job.job_id, reason="experiment: no person reviews a replayed event")  # decision 120
     upload = svc.run(job.job_id)
     dep = svc.create_depends()
     exit4 = False

@@ -56,6 +56,16 @@ class SensitiveOverride(BaseModel):
     at: str
 
 
+class Confirmation(BaseModel):
+    """A person's go-ahead for the plan's reviews, given with the commit (decision 120)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reviews: list[str]  # review.Review.key
+    reason: str
+    at: str
+
+
 class DeleteEntry(BaseModel):
     """A document this upload job removes from docs/ (decision 117)."""
 
@@ -76,6 +86,7 @@ class JobFile(BaseModel):
     sensitive: dict[str, int] = Field(default_factory=dict)
     upload_as: UploadAs | None = None  # required before plan; never preset (researcher, 2026-12-09)
     dest_path: str | None = None  # under docs/; required before plan
+    base_version: int | None = None  # the version it was edited from, as the uploader says (decision 120)
     note: str | None = None
     # current documents this file probably updates (match.py, decision 95): a suggestion, never applied by itself
     matches: list[Match] = Field(default_factory=list)
@@ -121,6 +132,7 @@ class Job(BaseModel):
     files: list[JobFile] = Field(default_factory=list)
     deletes: list[DeleteEntry] = Field(default_factory=list)  # decision 117
     plan: dict[str, Any] | None = None  # plan.PlanResult as JSON
+    confirmation: Confirmation | None = None
     commit: dict[str, Any] | None = None  # store.CommitResult as JSON
     stages: list[StageRecord] = Field(default_factory=list)
     progress: Progress | None = None

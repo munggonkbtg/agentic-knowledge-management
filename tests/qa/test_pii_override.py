@@ -34,7 +34,7 @@ def test_a_flagged_file_commits_only_after_an_override_with_a_reason(upload_env)
     assert f.override is not None and f.override.kinds == ["email_address"] and f.override.at
     assert svc.job(job_id).status == "draft"  # the plan is made again after an override
     svc.plan(job_id)
-    svc.run(svc.commit(job_id).job_id)
+    svc.run(svc.commit(job_id, "test").job_id)
     current = [r for r in load_version_records(svc.kb.versions) if r.doc_id.endswith("setup.md") and r.is_current]
     note = current[0].note
     assert note and "team mailbox, public on the website" in note and "email_address" in note and FAKE not in note

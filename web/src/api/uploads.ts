@@ -47,6 +47,7 @@ export interface JobFile {
   sensitive: Record<string, number>;
   upload_as: UploadAs | null;
   dest_path: string | null;
+  base_version?: number | null; // the version it was edited from (decision 120)
   note: string | null;
   matches?: Match[]; // absent in jobs made before decision 95
   override?: { kinds: string[]; reason: string; at: string } | null; // decision 97; absent in older jobs
@@ -117,15 +118,26 @@ export interface DeletePreview extends DeleteEntry {
   related_dropped: number;
 }
 
+/** Something a person confirms, with a reason, before commit (depgraph_upload/review.py, decision 120). */
+export interface Review {
+  rule: string;
+  file_id: string | null;
+  text: string; // also one of the plan's warnings
+}
+
+/** What the commit sends back: it names what this page showed, so a plan another tab made is refused. */
+export const reviewKey = (r: Review) => `${r.file_id ?? "job"}:${r.rule}`;
+
 export interface Plan {
   documents_new: string[];
   documents_updated: string[];
   sections: SectionDiff;
   newly_resolved_links: unknown[];
-  newly_broken_links: unknown[];
+  newly_broken_links: { doc_id: string; href: string; reason: string | null }[];
   warnings: string[];
   files: FilePreview[];
   deletes?: DeletePreview[]; // absent in plans made before decision 117
+  reviews?: Review[]; // absent in plans made before decision 120
 }
 
 export interface StageRecord {
@@ -232,7 +244,7 @@ export const uploads = {
   job: (id: string) => get<Job>(job(id)),
   list: (limit = 20) => get<Job[]>("/api/uploads", { limit }),
   create: () => send<Job>("POST", "/api/uploads"),
-  updateFile: (id: string, fileId: string, body: { upload_as?: UploadAs; dest_path?: string; note?: string }) =>
+  updateFile: (id: string, fileId: string, body: { upload_as?: UploadAs; dest_path?: string; note?: string; base_version?: number }) =>
     send<JobFile>("PATCH", `${job(id)}/files/${fileId}`, body),
   removeFile: (id: string, fileId: string) => send<Job>("DELETE", `${job(id)}/files/${fileId}`),
   overrideFile: (id: string, fileId: string, reason: string) =>
@@ -241,7 +253,7 @@ export const uploads = {
     send<Job>("POST", `${job(id)}/deletes`, body),
   removeDelete: (id: string, path: string) => send<Job>("DELETE", `${job(id)}/deletes?path=${encodeURIComponent(path)}`),
   plan: (id: string) => send<Job>("POST", `${job(id)}/plan`),
-  commit: (id: string) => send<Job>("POST", `${job(id)}/commit`),
+  commit: (id: string, confirm?: { reason: string; reviews: string[] }) => send<Job>("POST", `${job(id)}/commit`, confirm),
   cancel: (id: string) => send<Job>("POST", `${job(id)}/cancel`),
   retry: (id: string) => send<Job>("POST", `${job(id)}/retry`),
   rollback: (id: string) => send<Job>("POST", `${job(id)}/rollback`),

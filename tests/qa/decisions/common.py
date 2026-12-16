@@ -159,7 +159,7 @@ class Env:
            kind: str | None = None) -> Any:  # fmt: skip
         job = self.draft(files, deletes, kind)
         self.svc.plan(job)
-        self.svc.commit(job)
+        self.svc.commit(job, "qa")  # a person confirms the plan's reviews (decision 120)
         return self.svc.run(job)
 
     def matches(self, name: str, text: str | bytes) -> list[Any]:
@@ -335,6 +335,19 @@ def paragraphs(text: str) -> list[str]:
 def says(plan: dict[str, Any], *words: str) -> list[str]:
     """The plan's warnings that hold one of `words` (case ignored)."""
     return [w for w in plan["warnings"] if any(x.lower() in w.lower() for x in words)]
+
+
+def asks(plan: dict[str, Any], *rules: str) -> list[str]:
+    """The plan's reviews of these rules (decision 120): commit is refused until a person confirms them."""
+    return [r["text"] for r in plan["reviews"] if r["rule"] in rules]
+
+
+def unconfirmed(env: Env, files: dict[str, str | bytes]) -> bool:
+    """A commit of `files` without a reason is refused (409) and leaves docs/ as it is."""
+    job, before = env.draft(files), docs_sha256(env.docs)
+    env.svc.plan(job)
+    e = refused(lambda: env.svc.commit(job))
+    return e is not None and e.status == 409 and docs_sha256(env.docs) == before
 
 
 def refused(fn: Callable[[], Any]) -> UploadRejected | None:

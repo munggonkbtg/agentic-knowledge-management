@@ -245,7 +245,7 @@ Router อยู่ใน `src/depgraph_upload/api.py` และถูกต่�
 | `PATCH /api/uploads/{job_id}/files/{file_id}` | `upload_as`, `dest_path`, `note` |
 | `DELETE /api/uploads/{job_id}/files/{file_id}` | เอาไฟล์ออก |
 | `POST /api/uploads/{job_id}/plan` | dry-run |
-| `POST /api/uploads/{job_id}/commit` | ยืนยัน เข้าคิว |
+| `POST /api/uploads/{job_id}/commit` | ยืนยัน เข้าคิว; ถ้าแผนมี `reviews` ต้องส่ง `{reason, reviews}` (decision 120) |
 | `POST /api/kb/depends` | สร้างและเริ่ม job รอบ DEPENDS |
 | `GET /api/uploads/{job_id}`, `GET /api/uploads?limit=` | สถานะและประวัติ (ทั้งสองชนิด) |
 | `POST /api/uploads/{job_id}/cancel`, `retry`, `rollback`, `decision` | ควบคุม job |
