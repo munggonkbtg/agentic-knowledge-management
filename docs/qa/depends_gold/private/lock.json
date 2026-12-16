@@ -1,0 +1,16 @@
+{
+ "seed": 20261217,
+ "frame": {
+  "within": {
+   "pairs": 17456,
+   "pages": 272
+  },
+  "linked": {
+   "pairs": 526,
+   "pages": 183
+  }
+ },
+ "sample_sha256": "f05ef9fb5b2e62ec966eeb7f640d25966b9d34799fad8fb324f323308dd69148",
+ "nodes_sha256": "a8b90d5425b23260db4d5f62ae95ed6efa55e1064e542009f1b2259e4ef93a18",
+ "edges_structural_sha256": "4d4e1f28b9e7132f1da25ac085abebd55e38c3d6c6f693e646fd78eee7f0f1e3"
+}

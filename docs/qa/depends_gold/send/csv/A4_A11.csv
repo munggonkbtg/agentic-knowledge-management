@@ -1,0 +1,2740 @@
+﻿item,reviewer,A_heading,A_text,B_heading,B_text,depends,note
+A4-01,A11,Troubleshoot Applications | Troubleshoot Applications,"This guide is to help users debug applications that are deployed into Kubernetes and not behaving correctly.
+This is *not* a guide for people who want to debug their cluster. For that you should check out
+[this guide](/docs/tasks/debug-application-cluster/debug-cluster).",Troubleshoot Clusters | Troubleshoot Clusters,"This doc is about cluster troubleshooting; we assume you have already ruled out your application as the root cause of the
+problem you are experiencing. See
+the [application troubleshooting guide](/docs/tasks/debug-application-cluster/debug-application) for tips on application debugging.
+You may also visit [troubleshooting document](/docs/tasks/debug-application-cluster/troubleshooting/) for more information.",,
+A4-02,A11,Advanced contributing | Advanced contributing,"This page assumes that you understand how to
+[contribute to new content](/docs/contribute/new-content/overview) and
+[review others' work](/docs/contribute/review/reviewing-prs/), and are ready
+to learn about more ways to contribute. You need to use the Git command line
+client and other tools for some of these tasks.",Advanced contributing | Advanced contributing > Serve as a SIG Co-chair,"## Serve as a SIG Co-chair
+
+SIG Docs [approvers](/docs/contribute/participate/roles-and-responsibilities/#approvers)
+can serve a term as a co-chair of SIG Docs.",,
+A4-03,A11,Extend kubectl with plugins | Extend kubectl with plugins,"This guide demonstrates how to install and write extensions for [kubectl](/docs/reference/kubectl/kubectl/). By thinking of core `kubectl` commands as essential building blocks for interacting with a Kubernetes cluster, a cluster administrator can think
+of plugins as a means of utilizing these building blocks to create more complex behavior. Plugins extend `kubectl` with new sub-commands, allowing for new and custom features not included in the main distribution of `kubectl`.",kubectl | kubectl > Synopsis,"## Synopsis
+
+kubectl controls the Kubernetes cluster manager.
+
+ Find more information at: https://kubernetes.io/docs/reference/kubectl/overview/
+
+```
+kubectl [flags]
+```",,
+A4-04,A11,Localizing Kubernetes documentation | Localizing Kubernetes documentation > Branching strategy,"## Branching strategy
+
+Because localization projects are highly collaborative efforts, we encourage teams to work in shared development branches.
+
+To collaborate on a development branch:
+
+1. A team member of [@kubernetes/website-maintainers](https://github.com/orgs/kubernetes/teams/website-maintainers) opens a development branch from a source branch on https://github.com/kubernetes/website.
+
+    Your team approvers joined the `@kubernetes/website-maintainers` team when you [added your localization team](#add-your-localization-team-in-github) to the [`kubernetes/org`](https://github.com/kubernetes/org) repository.
+
+    We recommend the following branch naming scheme:
+
+    `dev-<source version>-<language code>.<team milestone>`
+
+    For example, an approver on a German localization team opens the development branch `dev-1.12-de.1` directly against the k/website repository, based on the source branch for Kubernetes v1.12.
+
+2. Individual contributors open feature branches based on the development branch.
+
+    For example, a German contributor opens a pull request with changes to `kubernetes:dev-1.12-de.1` from `username:local-branch-name`.
+
+3. Approvers review and merge feature branches into the development branch.
+
+4. Periodically, an approver merges the development branch to its source branch by opening and approving a new pull request. Be sure to squash the commits before approving the pull request.
+
+Repeat steps 1-4 as needed until the localization is complete. For example, subsequent German development branches would be: `dev-1.12-de.2`, `dev-1.12-de.3`, etc.
+
+Teams must merge localized content into the same release branch from which the content was sourced. For example, a development branch sourced from [[release-branch]] must be based on [[release-branch]].
+
+An approver must maintain a development branch by keeping it current with its source branch and resolving merge conflicts. The longer a development branch stays open, the more maintenance it typically requires. Consider periodically merging development branches and opening new ones, rather than maintaining one extremely long-running development branch.
+
+At the beginning of every team milestone, it's helpful to open an issue [comparing upstream changes](https://github.com/kubernetes/website/blob/master/scripts/upstream_changes.py) between the previous development branch and the current development branch.
+
+ While only approvers can open a new development branch and merge pull requests, anyone can open a pull request for a new development branch. No special permissions are required.
+
+For more information about working from forks or directly from the repository, see [""fork and clone the repo""](#fork-and-clone-the-repo).",Localizing Kubernetes documentation | Localizing Kubernetes documentation > Minimum required content > Setting up the OWNERS files,"### Setting up the OWNERS files
+
+To set the roles of each user contributing to the localization, create an `OWNERS` file inside the language-specific subdirectory with:
+
+- **reviewers**: A list of kubernetes teams with reviewer roles, in this case, the `sig-docs-**-reviews` team created in [Add your localization team in GitHub](#add-your-localization-team-in-github).
+- **approvers**: A list of kubernetes teams with approvers roles, in this case, the `sig-docs-**-owners` team created in [Add your localization team in GitHub](#add-your-localization-team-in-github).
+- **labels**: A list of GitHub labels to automatically apply to a PR, in this case, the language label created in [Configure the workflow](#configure-the-workflow).
+
+More information about the `OWNERS` file can be found at [go.k8s.io/owners](https://go.k8s.io/owners).
+
+The [Spanish OWNERS file](https://git.k8s.io/website/content/es/OWNERS), with language code `es`, looks like:
+
+```yaml
+# See the OWNERS docs at https://go.k8s.io/owners
+
+# This is the localization project for Spanish.
+# Teams and members are visible at https://github.com/orgs/kubernetes/teams.
+
+reviewers:
+- sig-docs-es-reviews
+
+approvers:
+- sig-docs-es-owners
+
+labels:
+- language/es
+```
+
+After adding the language-specific `OWNERS` file, update the [root `OWNERS_ALIASES`](https://git.k8s.io/website/OWNERS_ALIASES) file with the new Kubernetes teams for the localization, `sig-docs-**-owners` and `sig-docs-**-reviews`.
+
+For each team, add the list of GitHub users requested in [Add your localization team in GitHub](#add-your-localization-team-in-github), in alphabetical order.
+
+```diff
+--- a/OWNERS_ALIASES
++++ b/OWNERS_ALIASES
+@@ -48,6 +48,14 @@ aliases:
+     - stewart-yu
+     - xiangpengzhao
+     - zhangxiaoyu-zidif
++ sig-docs-es-owners: # Admins for Spanish content
++ - alexbrand
++ - raelga
++ sig-docs-es-reviews: # PR reviews for Spanish content
++ - alexbrand
++ - electrocucaracha
++ - glo-pena
++ - raelga
+   sig-docs-fr-owners: # Admins for French content
+     - perriea
+     - remyleone
+```",,
+A4-05,A11,Reserve Compute Resources for System Daemons | Reserve Compute Resources for System Daemons > Node Allocatable > Eviction Thresholds,"### Eviction Thresholds
+
+- **Kubelet Flag**: `--eviction-hard=[memory.available<500Mi]`
+
+Memory pressure at the node level leads to System OOMs which affects the entire
+node and all pods running on it. Nodes can go offline temporarily until memory
+has been reclaimed. To avoid (or reduce the probability of) system OOMs kubelet
+provides [`Out of Resource`](/docs/tasks/administer-cluster/out-of-resource/) management. Evictions are
+supported for `memory` and `ephemeral-storage` only. By reserving some memory via
+`--eviction-hard` flag, the `kubelet` attempts to `evict` pods whenever memory
+availability on the node drops below the reserved value. Hypothetically, if
+system daemons did not exist on a node, pods cannot use more than `capacity -
+eviction-hard`. For this reason, resources reserved for evictions are not
+available for pods.",Configure Out of Resource Handling | Configure Out of Resource Handling,"This page explains how to configure out of resource handling with `kubelet`.
+
+The `kubelet` needs to preserve node stability when available compute resources
+are low. This is especially important when dealing with incompressible
+compute resources, such as memory or disk space. If such resources are exhausted,
+nodes become unstable.",,
+A4-06,A11,Scale a StatefulSet | Scale a StatefulSet > Before you begin,"## Before you begin
+
+* StatefulSets are only available in Kubernetes version 1.5 or later.
+  To check your version of Kubernetes, run `kubectl version`.
+
+* Not all stateful applications scale nicely. If you are unsure about whether to scale your StatefulSets, see [StatefulSet concepts](/docs/concepts/workloads/controllers/statefulset/) or [StatefulSet tutorial](/docs/tutorials/stateful-application/basic-stateful-set/) for further information.
+
+* You should perform scaling only when you are confident that your stateful application
+  cluster is completely healthy.",StatefulSet Basics | StatefulSet Basics,"This tutorial provides an introduction to managing applications with
+StatefulSets.
+It demonstrates how to create, delete, scale, and update the Pods of StatefulSets.",,
+A4-07,A11,"Externalizing config using MicroProfile, ConfigMaps and Secrets | Externalizing config using MicroProfile, ConfigMaps and Secrets > Before you begin > Creating Kubernetes ConfigMaps & Secrets","### Creating Kubernetes ConfigMaps & Secrets
+There are several ways to set environment variables for a Docker container in Kubernetes, including: Dockerfile, kubernetes.yml, Kubernetes ConfigMaps, and Kubernetes Secrets. In the tutorial, you will learn how to use the latter two for setting your environment variables whose values will be injected into your microservices. One of the benefits for using ConfigMaps and Secrets is that they can be re-used across multiple containers, including being assigned to different environment variables for the different containers.
+
+ConfigMaps are API Objects that store non-confidential key-value pairs. In the Interactive Tutorial you will learn how to use a ConfigMap to store the application's name. For more information regarding ConfigMaps, you can find the documentation [here](/docs/tasks/configure-pod-container/configure-pod-configmap/).
+
+Although Secrets are also used to store key-value pairs, they differ from ConfigMaps in that they're intended for confidential/sensitive information and are stored using Base64 encoding. This makes secrets the appropriate choice for storing such things as credentials, keys, and tokens, the former of which you'll do in the Interactive Tutorial. For more information on Secrets, you can find the documentation [here](/docs/concepts/configuration/secret/).",Configure a Pod to Use a ConfigMap | Configure a Pod to Use a ConfigMap,ConfigMaps allow you to decouple configuration artifacts from image content to keep containerized applications portable. This page provides a series of usage examples demonstrating how to create ConfigMaps and configure Pods using data stored in ConfigMaps.,,
+A4-08,A11,Generating Reference Pages for Kubernetes Components and Tools | Generating Reference Pages for Kubernetes Components and Tools > What's next,"## What's next
+
+* [Generating Reference Documentation Quickstart](/docs/contribute/generate-ref-docs/quickstart/)
+* [Generating Reference Documentation for kubectl Commands](/docs/contribute/generate-ref-docs/kubectl/)
+* [Generating Reference Documentation for the Kubernetes API](/docs/contribute/generate-ref-docs/kubernetes-api/)
+* [Contributing to the Upstream Kubernetes Project for Documentation](/docs/contribute/generate-ref-docs/contribute-upstream/)",Generating Reference Pages for Kubernetes Components and Tools | Generating Reference Pages for Kubernetes Components and Tools > Before you begin,"## Before you begin
+
+Start with the [Prerequisites section](/docs/contribute/generate-ref-docs/quickstart/#before-you-begin)
+in the Reference Documentation Quickstart guide.
+
+Follow the [Reference Documentation Quickstart](/docs/contribute/generate-ref-docs/quickstart/)
+to generate the Kubernetes component and tool reference pages.",,
+A4-09,A11,Generating Reference Documentation for kubectl Commands | Generating Reference Documentation for kubectl Commands > Locally test the documentation,"## Locally test the documentation
+
+Build the Kubernetes documentation in your local `<web-base>`.
+
+```shell
+cd <web-base>
+git submodule update --init --recursive --depth 1 # if not already done
+make container-serve
+```
+
+View the [local preview](https://localhost:1313/docs/reference/generated/kubectl/kubectl-commands/).",Generating Reference Documentation for kubectl Commands | Generating Reference Documentation for kubectl Commands > What's next,"## What's next
+
+* [Generating Reference Documentation Quickstart](/docs/contribute/generate-ref-docs/quickstart/)
+* [Generating Reference Documentation for Kubernetes Components and Tools](/docs/contribute/generate-ref-docs/kubernetes-components/)
+* [Generating Reference Documentation for the Kubernetes API](/docs/contribute/generate-ref-docs/kubernetes-api/)",,
+A4-10,A11,Configure Out of Resource Handling | Configure Out of Resource Handling > Reclaiming node level resources > With `imagefs`,"#### With `imagefs`
+
+If `nodefs` filesystem has met eviction thresholds, `kubelet` frees up disk space by deleting the dead Pods and their containers.
+
+If `imagefs` filesystem has met eviction thresholds, `kubelet` frees up disk space by deleting all unused images.",Configure Out of Resource Handling | Configure Out of Resource Handling > Minimum eviction reclaim,"### Minimum eviction reclaim
+
+In certain scenarios, eviction of Pods could result in reclamation of small amount of resources. This can result in
+`kubelet` hitting eviction thresholds in repeated successions. In addition to that, eviction of resources like `disk`, is time consuming.
+
+To mitigate these issues, `kubelet` can have a per-resource `minimum-reclaim`. Whenever `kubelet` observes
+resource pressure, `kubelet` attempts to reclaim at least `minimum-reclaim` amount of resource below
+the configured eviction threshold.
+
+For example, with the following configuration:
+
+```
+--eviction-hard=memory.available<500Mi,nodefs.available<1Gi,imagefs.available<100Gi
+--eviction-minimum-reclaim=""memory.available=0Mi,nodefs.available=500Mi,imagefs.available=2Gi""`
+```
+
+If an eviction threshold is triggered for `memory.available`, the `kubelet` works to ensure
+that `memory.available` is at least `500Mi`. For `nodefs.available`, the `kubelet` works
+to ensure that `nodefs.available` is at least `1.5Gi`, and for `imagefs.available` it
+works to ensure that `imagefs.available` is at least `102Gi` before no longer reporting pressure
+on their associated resources.
+
+The default `eviction-minimum-reclaim` is `0` for all resources.",,
+A4-11,A11,Weave Net for NetworkPolicy | Weave Net for NetworkPolicy > What's next,"## What's next
+
+Once you have installed the Weave Net addon, you can follow the
+[Declare Network Policy](/docs/tasks/administer-cluster/declare-network-policy/)
+to try out Kubernetes NetworkPolicy. If you have any question, contact us at
+[#weave-community on Slack or Weave User Group](https://github.com/weaveworks/weave#getting-help).",Weave Net for NetworkPolicy | Weave Net for NetworkPolicy > Test the installation,"## Test the installation
+
+Verify that the weave works.
+
+Enter the following command:
+
+```shell
+kubectl get pods -n kube-system -o wide
+```
+
+The output is similar to this:
+
+```
+NAME READY STATUS RESTARTS AGE IP NODE
+weave-net-1t1qg 2/2 Running 0 9d 192.168.2.10 worknode3
+weave-net-231d7 2/2 Running 1 7d 10.2.0.17 worknodegpu
+weave-net-7nmwt 2/2 Running 3 9d 192.168.2.131 masternode
+weave-net-pmw8w 2/2 Running 0 9d 192.168.2.216 worknode2
+```
+
+Each Node has a weave Pod, and all Pods are `Running` and `2/2 READY`. (`2/2` means that each Pod has `weave` and `weave-npc`.)",,
+A4-12,A11,Coarse Parallel Processing Using a Work Queue | Coarse Parallel Processing Using a Work Queue > Alternatives,"## Alternatives
+
+This approach has the advantage that you
+do not need to modify your ""worker"" program to be aware that there is a work queue.
+
+It does require that you run a message queue service.
+If running a queue service is inconvenient, you may
+want to consider one of the other [job patterns](/docs/concepts/workloads/controllers/job/#job-patterns).
+
+This approach creates a pod for every work item. If your work items only take a few seconds,
+though, creating a Pod for every work item may add a lot of overhead. Consider another
+[example](/docs/tasks/job/fine-parallel-processing-work-queue/), that executes multiple work items per Pod.
+
+In this example, we use the `amqp-consume` utility to read the message
+from the queue and run our actual program. This has the advantage that you
+do not need to modify your program to be aware of the queue.
+A [different example](/docs/tasks/job/fine-parallel-processing-work-queue/), shows how to
+communicate with the work queue using a client library.",Fine Parallel Processing Using a Work Queue | Fine Parallel Processing Using a Work Queue,"In this example, we will run a Kubernetes Job with multiple parallel
+worker processes in a given pod.
+
+In this example, as each pod is created, it picks up one unit of work
+from a task queue, processes it, and repeats until the end of the queue is reached.
+
+Here is an overview of the steps in this example:
+
+1. **Start a storage service to hold the work queue.** In this example, we use Redis to store
+   our work items. In the previous example, we used RabbitMQ. In this example, we use Redis and
+   a custom work-queue client library because AMQP does not provide a good way for clients to
+   detect when a finite-length work queue is empty. In practice you would set up a store such
+   as Redis once and reuse it for the work queues of many jobs, and other things.
+1. **Create a queue, and fill it with messages.** Each message represents one task to be done. In
+   this example, a message is just an integer that we will do a lengthy computation on.
+1. **Start a Job that works on tasks from the queue**. The Job starts several pods. Each pod takes
+   one task from the message queue, processes it, and repeats until the end of the queue is reached.",,
+A4-13,A11,Configure a Pod to Use a ConfigMap | Configure a Pod to Use a ConfigMap > Create a ConfigMap > Create a ConfigMap from generator,"### Create a ConfigMap from generator
+`kubectl` supports `kustomization.yaml` since 1.14.
+You can also create a ConfigMap from generators and then apply it to create the object on
+the Apiserver. The generators
+should be specified in a `kustomization.yaml` inside a directory.",Configure a Pod to Use a ConfigMap | Configure a Pod to Use a ConfigMap > Create a ConfigMap > Create a ConfigMap Using kubectl create configmap > Create ConfigMaps from directories,"#### Create ConfigMaps from directories
+
+You can use `kubectl create configmap` to create a ConfigMap from multiple files in the same directory. When you are creating a ConfigMap based on a directory, kubectl identifies files whose basename is a valid key in the directory and packages each of those files into the new ConfigMap. Any directory entries except regular files are ignored (e.g. subdirectories, symlinks, devices, pipes, etc).
+
+For example:
+
+```shell
+# Create the local directory
+mkdir -p configure-pod-container/configmap/
+
+# Download the sample files into `configure-pod-container/configmap/` directory
+wget https://kubernetes.io/examples/configmap/game.properties -O configure-pod-container/configmap/game.properties
+wget https://kubernetes.io/examples/configmap/ui.properties -O configure-pod-container/configmap/ui.properties
+
+# Create the configmap
+kubectl create configmap game-config --from-file=configure-pod-container/configmap/
+```
+
+The above command packages each file, in this case, `game.properties` and `ui.properties` in the `configure-pod-container/configmap/` directory into the game-config ConfigMap. You can display details of the ConfigMap using the following command:
+
+```shell
+kubectl describe configmaps game-config
+```
+
+The output is similar to this:
+```
+Name: game-config
+Namespace: default
+Labels: <none>
+Annotations: <none>
+
+Data
+====
+game.properties:
+----
+enemies=aliens
+lives=3
+enemies.cheat=true
+enemies.cheat.level=noGoodRotten
+secret.code.passphrase=UUDDLRLRBABAS
+secret.code.allowed=true
+secret.code.lives=30
+ui.properties:
+----
+color.good=purple
+color.bad=yellow
+allow.textmode=true
+how.nice.to.look=fairlyNice
+```
+
+The `game.properties` and `ui.properties` files in the `configure-pod-container/configmap/` directory are represented in the `data` section of the ConfigMap.
+
+```shell
+kubectl get configmaps game-config -o yaml
+```
+The output is similar to this:
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  creationTimestamp: 2016-02-18T18:52:05Z
+  name: game-config
+  namespace: default
+  resourceVersion: ""516""
+  uid: b4952dc3-d670-11e5-8cd0-68f728db1985
+data:
+  game.properties: |
+    enemies=aliens
+    lives=3
+    enemies.cheat=true
+    enemies.cheat.level=noGoodRotten
+    secret.code.passphrase=UUDDLRLRBABAS
+    secret.code.allowed=true
+    secret.code.lives=30
+  ui.properties: |
+    color.good=purple
+    color.bad=yellow
+    allow.textmode=true
+    how.nice.to.look=fairlyNice
+```",,
+A4-14,A11,Managing Secret using Configuration File | Managing Secret using Configuration File > Clean Up,"## Clean Up
+
+To delete the Secret you have just created:
+
+```shell
+kubectl delete secret db-user-pass
+```",Managing Secret using Configuration File | Managing Secret using Configuration File > What's next,"## What's next
+
+- Read more about the [Secret concept](/docs/concepts/configuration/secret/)
+- Learn how to [manage Secret with the `kubectl` command](/docs/tasks/configmap-secret/managing-secret-using-kubectl/)
+- Learn how to [manage Secret using kustomize](/docs/tasks/configmap-secret/managing-secret-using-kustomize/)",,
+A4-15,A11,Using RBAC Authorization | Using RBAC Authorization > Upgrading from ABAC > Parallel authorizers,"### Parallel authorizers
+
+Run both the RBAC and ABAC authorizers, and specify a policy file that contains
+the [legacy ABAC policy](/docs/reference/access-authn-authz/abac/#policy-file-format):
+
+```
+--authorization-mode=...,RBAC,ABAC --authorization-policy-file=mypolicy.json
+```
+
+To explain that first command line option in detail: if earlier authorizers, such as Node,
+deny a request, then the RBAC authorizer attempts to authorize the API request. If RBAC
+also denies that API request, the ABAC authorizer is then run. This means that any request
+allowed by *either* the RBAC or ABAC policies is allowed.
+
+When the kube-apiserver is run with a log level of 5 or higher for the RBAC component
+(`--vmodule=rbac*=5` or `--v=5`), you can see RBAC denials in the API server log
+(prefixed with `RBAC`).
+You can use that information to determine which roles need to be granted to which users, groups, or service accounts.
+
+Once you have [granted roles to service accounts](#service-account-permissions) and workloads
+are running with no RBAC denial messages in the server logs, you can remove the ABAC authorizer.",Using ABAC Authorization | Using ABAC Authorization > Policy File Format,"## Policy File Format
+
+To enable `ABAC` mode, specify `--authorization-policy-file=SOME_FILENAME` and `--authorization-mode=ABAC` on startup.
+
+The file format is [one JSON object per line](https://jsonlines.org/). There
+should be no enclosing list or map, just one map per line.
+
+Each line is a ""policy object"", where each such object is a map with the following
+properties:
+
+  - Versioning properties:
+    - `apiVersion`, type string; valid values are ""abac.authorization.kubernetes.io/v1beta1"". Allows versioning and conversion of the policy format.
+    - `kind`, type string: valid values are ""Policy"". Allows versioning and conversion of the policy format.
+  - `spec` property set to a map with the following properties:
+    - Subject-matching properties:
+      - `user`, type string; the user-string from `--token-auth-file`. If you specify `user`, it must match the username of the authenticated user.
+      - `group`, type string; if you specify `group`, it must match one of the groups of the authenticated user. `system:authenticated` matches all authenticated requests. `system:unauthenticated` matches all unauthenticated requests.
+    - Resource-matching properties:
+      - `apiGroup`, type string; an API group.
+        - Ex: `extensions`
+        - Wildcard: `*` matches all API groups.
+      - `namespace`, type string; a namespace.
+        - Ex: `kube-system`
+        - Wildcard: `*` matches all resource requests.
+      - `resource`, type string; a resource type
+        - Ex: `pods`
+        - Wildcard: `*` matches all resource requests.
+    - Non-resource-matching properties:
+      - `nonResourcePath`, type string; non-resource request paths.
+        - Ex: `/version` or `/apis`
+        - Wildcard:
+          - `*` matches all non-resource requests.
+          - `/foo/*` matches all subpaths of `/foo/`.
+    - `readonly`, type boolean, when true, means that the Resource-matching policy only applies to get, list, and watch operations, Non-resource-matching policy only applies to get operation.
+
+Note:
+An unset property is the same as a property set to the zero value for its type
+(e.g. empty string, 0, false). However, unset should be preferred for
+readability.
+
+In the future, policies may be expressed in a JSON format, and managed via a
+REST interface.",,
+A4-16,A11,Namespaces Walkthrough | Namespaces Walkthrough > Create new namespaces,"## Create new namespaces
+
+For this exercise, we will create two additional Kubernetes namespaces to hold our content.
+
+Let's imagine a scenario where an organization is using a shared Kubernetes cluster for development and production use cases.
+
+The development team would like to maintain a space in the cluster where they can get a view on the list of Pods, Services, and Deployments
+they use to build and run their application. In this space, Kubernetes resources come and go, and the restrictions on who can or cannot modify resources
+are relaxed to enable agile development.
+
+The operations team would like to maintain a space in the cluster where they can enforce strict procedures on who can or cannot manipulate the set of
+Pods, Services, and Deployments that run the production site.
+
+One pattern this organization could follow is to partition the Kubernetes cluster into two namespaces: `development` and `production`.
+
+Let's create two new namespaces to hold our work.
+
+Use the file [`namespace-dev.json`](/examples/admin/namespace-dev.json) which describes a `development` namespace:
+
+[[codenew file=""admin/namespace-dev.json"" language=""json""]]
+
+Create the `development` namespace using kubectl.
+
+```shell
+kubectl create -f https://k8s.io/examples/admin/namespace-dev.json
+```
+
+Save the following contents into file [`namespace-prod.json`](/examples/admin/namespace-prod.json) which describes a `production` namespace:
+
+[[codenew file=""admin/namespace-prod.json"" language=""json""]]
+
+And then let's create the `production` namespace using kubectl.
+
+```shell
+kubectl create -f https://k8s.io/examples/admin/namespace-prod.json
+```
+
+To be sure things are right, let's list all of the namespaces in our cluster.
+
+```shell
+kubectl get namespaces --show-labels
+```
+```
+NAME STATUS AGE LABELS
+default Active 32m <none>
+development Active 29s name=development
+production Active 23s name=production
+```",Namespaces Walkthrough | Namespaces Walkthrough > Before you begin,"## Before you begin
+
+[[include ""task-tutorial-prereqs.md""]] [[version-check]]",,
+A4-17,A11,Contributing to the Upstream Kubernetes Code | Contributing to the Upstream Kubernetes Code,"This page shows how to contribute to the upstream `kubernetes/kubernetes` project.
+You can fix bugs found in the Kubernetes API documentation or the content of
+the Kubernetes components such as `kubeadm`, `kube-apiserver`, and `kube-controller-manager`.
+
+If you instead want to regenerate the reference documentation for the Kubernetes
+API or the `kube-*` components from the upstream code, see the following instructions:
+
+- [Generating Reference Documentation for the Kubernetes API](/docs/contribute/generate-ref-docs/kubernetes-api/)
+- [Generating Reference Documentation for the Kubernetes Components and Tools](/docs/contribute/generate-ref-docs/kubernetes-components/)",Generating Reference Documentation for the Kubernetes API | Generating Reference Documentation for the Kubernetes API,"This page shows how to update the Kubernetes API reference documentation.
+
+The Kubernetes API reference documentation is built from the
+[Kubernetes OpenAPI spec](https://github.com/kubernetes/kubernetes/blob/master/api/openapi-spec/swagger.json)
+using the [kubernetes-sigs/reference-docs](https://github.com/kubernetes-sigs/reference-docs) generation code.
+
+If you find bugs in the generated documentation, you need to
+[fix them upstream](/docs/contribute/generate-ref-docs/contribute-upstream/).
+
+If you need only to regenerate the reference documentation from the [OpenAPI](https://github.com/OAI/OpenAPI-Specification)
+spec, continue reading this page.",,
+A4-18,A11,Set up a High Availability etcd cluster with kubeadm | Set up a High Availability etcd cluster with kubeadm,"Note:
+While kubeadm is being used as the management tool for external etcd nodes
+in this guide, please note that kubeadm does not plan to support certificate rotation
+or upgrades for such nodes. The long term plan is to empower the tool
+[etcdadm](https://github.com/kubernetes-sigs/etcdadm) to manage these
+aspects.
+
+Kubeadm defaults to running a single member etcd cluster in a static pod managed
+by the kubelet on the control plane node. This is not a high availability setup
+as the etcd cluster contains only one member and cannot sustain any members
+becoming unavailable. This task walks through the process of creating a high
+availability etcd cluster of three members that can be used as an external etcd
+when using kubeadm to set up a kubernetes cluster.",Set up a High Availability etcd cluster with kubeadm | Set up a High Availability etcd cluster with kubeadm > Before you begin,"## Before you begin
+
+* Three hosts that can talk to each other over ports 2379 and 2380. This
+  document assumes these default ports. However, they are configurable through
+  the kubeadm config file.
+* Each host must [have docker, kubelet, and kubeadm installed](/docs/setup/production-environment/tools/kubeadm/install-kubeadm/).
+* Each host should have access to the Kubernetes container image registry (`k8s.gcr.io`) or list/pull the required etcd image using
+`kubeadm config images list/pull`. This guide will setup etcd instances as
+[static pods](/docs/tasks/configure-pod-container/static-pod/) managed by a kubelet.
+* Some infrastructure to copy files between hosts. For example `ssh` and `scp`
+  can satisfy this requirement.",,
+A4-19,A11,Set up High-Availability Kubernetes Masters | Set up High-Availability Kubernetes Masters > Implementation notes > Clustering etcd,"### Clustering etcd
+
+To allow etcd clustering, ports needed to communicate between etcd instances will be opened (for inside cluster communication).
+To make such deployment secure, communication between etcd instances is authorized using SSL.",Set up High-Availability Kubernetes Masters | Set up High-Availability Kubernetes Masters > Implementation notes > Master service & kubelets,"### Master service & kubelets
+
+Instead of trying to keep an up-to-date list of Kubernetes apiserver in the Kubernetes service,
+the system directs all traffic to the external IP:
+
+* in one master cluster the IP points to the single master,
+
+* in multi-master cluster the IP points to the load balancer in-front of the masters.
+
+Similarly, the external IP will be used by kubelets to communicate with master.",,
+A4-20,A11,Access Clusters Using the Kubernetes API | Access Clusters Using the Kubernetes API > Accessing the Kubernetes API > Programmatic access to the API > Haskell client,"#### Haskell client
+
+See [https://github.com/kubernetes-client/haskell/releases](https://github.com/kubernetes-client/haskell/releases) to see which versions are supported.
+
+The [Haskell client](https://github.com/kubernetes-client/haskell) can use the same [kubeconfig file](/docs/concepts/configuration/organize-cluster-access-kubeconfig/)
+as the kubectl CLI does to locate and authenticate to the API server. See this [example](https://github.com/kubernetes-client/haskell/blob/master/kubernetes-client/example/App.hs):
+
+```haskell
+exampleWithKubeConfig :: IO ()
+exampleWithKubeConfig = do
+    oidcCache <- atomically $ newTVar $ Map.fromList []
+    (mgr, kcfg) <- mkKubeClientConfig oidcCache $ KubeConfigFile ""/path/to/kubeconfig""
+    dispatchMime
+            mgr
+            kcfg
+            (CoreV1.listPodForAllNamespaces (Accept MimeJSON))
+        >>= print
+```",Organizing Cluster Access Using kubeconfig Files | Organizing Cluster Access Using kubeconfig Files,"Use kubeconfig files to organize information about clusters, users, namespaces, and
+authentication mechanisms. The `kubectl` command-line tool uses kubeconfig files to
+find the information it needs to choose a cluster and communicate with the API server
+of a cluster.
+
+Note:
+A file that is used to configure access to clusters is called
+a *kubeconfig file*. This is a generic way of referring to configuration files.
+It does not mean that there is a file named `kubeconfig`.
+
+By default, `kubectl` looks for a file named `config` in the `$HOME/.kube` directory.
+You can specify other kubeconfig files by setting the `KUBECONFIG` environment
+variable or by setting the
+[`--kubeconfig`](/docs/reference/generated/kubectl/kubectl/) flag.
+
+For step-by-step instructions on creating and specifying kubeconfig files, see
+[Configure Access to Multiple Clusters](/docs/tasks/access-application-cluster/configure-access-multiple-clusters).",,
+A4-21,A11,Using CoreDNS for Service Discovery | Using CoreDNS for Service Discovery > Migrating to CoreDNS > Upgrading an existing cluster with kubeadm,"### Upgrading an existing cluster with kubeadm
+
+In Kubernetes version 1.10 and later, you can also move to CoreDNS when you use `kubeadm` to upgrade
+a cluster that is using `kube-dns`. In this case, `kubeadm` will generate the CoreDNS configuration
+(""Corefile"") based upon the `kube-dns` ConfigMap, preserving configurations for federation,
+stub domains, and upstream name server.
+
+If you are moving from kube-dns to CoreDNS, make sure to set the `CoreDNS` feature gate to `true`
+during an upgrade. For example, here is what a `v1.11.0` upgrade would look like:
+```
+kubeadm upgrade apply v1.11.0 --feature-gates=CoreDNS=true
+```
+
+In Kubernetes version 1.13 and later the `CoreDNS` feature gate is removed and CoreDNS
+is used by default. Follow the guide outlined [here](/docs/reference/setup-tools/kubeadm/kubeadm-init-phase#cmd-phase-addon) if you want
+your upgraded cluster to use kube-dns.
+
+In versions prior to 1.11 the Corefile will be **overwritten** by the one created during upgrade.
+**You should save your existing ConfigMap if you have customized it.** You may re-apply your
+customizations after the new ConfigMap is up and running.
+
+If you are running CoreDNS in Kubernetes version 1.11 and later, during upgrade,
+your existing Corefile will be retained.",kubeadm init phase | kubeadm init phase > kubeadm init phase addon,"## kubeadm init phase addon {#cmd-phase-addon}
+
+You can install all the available addons with the `all` subcommand, or
+install them selectively.
+
+To use kube-dns instead of CoreDNS you have to pass a configuration file:
+
+```bash
+# for installing a DNS addon only
+kubeadm init phase addon coredns --config=someconfig.yaml
+```
+
+The file has to contain a [`dns`](https://godoc.org/k8s.io/kubernetes/cmd/kubeadm/app/apis/kubeadm/v1beta2#DNS) field in[`ClusterConfiguration`](https://godoc.org/k8s.io/kubernetes/cmd/kubeadm/app/apis/kubeadm/v1beta2#ClusterConfiguration)
+and also a type for the addon - `kube-dns` (default value is `CoreDNS`).
+
+```yaml
+apiVersion: kubeadm.k8s.io/v1beta2
+kind: ClusterConfiguration
+dns:
+  type: ""kube-dns""
+```
+
+Please note that kube-dns usage with kubeadm is deprecated as of v1.18 and will be removed in a future release.
+
+For more details on each field in the `v1beta2` configuration you can navigate to our
+[API reference pages.] (https://godoc.org/k8s.io/kubernetes/cmd/kubeadm/app/apis/kubeadm/v1beta2)",,
+A4-22,A11,Declare Network Policy | Declare Network Policy > Before you begin,"## Before you begin
+
+[[include ""task-tutorial-prereqs.md""]] [[version-check]]
+
+Make sure you've configured a network provider with network policy support. There are a number of network providers that support NetworkPolicy, including:
+
+* [Calico](/docs/tasks/administer-cluster/network-policy-provider/calico-network-policy/)
+* [Cilium](/docs/tasks/administer-cluster/network-policy-provider/cilium-network-policy/)
+* [Kube-router](/docs/tasks/administer-cluster/network-policy-provider/kube-router-network-policy/)
+* [Romana](/docs/tasks/administer-cluster/network-policy-provider/romana-network-policy/)
+* [Weave Net](/docs/tasks/administer-cluster/network-policy-provider/weave-network-policy/)",Declare Network Policy | Declare Network Policy,"This document helps you get started using the Kubernetes [NetworkPolicy API](/docs/concepts/services-networking/network-policies/) to declare network policies that govern how pods communicate with each other.
+
+[[thirdparty-content]]",,
+A4-23,A11,kubeadm join | kubeadm join > Discovering what cluster CA to trust > File or HTTPS-based discovery,"#### File or HTTPS-based discovery
+
+This provides an out-of-band way to establish a root of trust between the control-plane node
+and bootstrapping nodes. Consider using this mode if you are building automated provisioning
+using kubeadm. The format of the discovery file is a regular Kubernetes
+[kubeconfig](/docs/tasks/access-application-cluster/configure-access-multiple-clusters/) file.
+
+In case the discovery file does not contain credentials, the TLS discovery token will be used.
+
+**Example `kubeadm join` commands:**
+
+- `kubeadm join --discovery-file path/to/file.conf` (local file)
+
+- `kubeadm join --discovery-file https://url/file.conf` (remote HTTPS URL)
+
+**Advantages:**
+
+- Allows bootstrapping nodes to securely discover a root of trust for the
+  control-plane node even if the network or other worker nodes are compromised.
+
+**Disadvantages:**
+
+- Requires that you have some way to carry the discovery information from
+  the control-plane node to the bootstrapping nodes. If the discovery file contains credentials
+  you must keep it secret and transfer it over a secure channel. This might be possible with your
+  cloud provider or provisioning tool.",Configure Access to Multiple Clusters | Configure Access to Multiple Clusters,"This page shows how to configure access to multiple clusters by using
+configuration files. After your clusters, users, and contexts are defined in
+one or more configuration files, you can quickly switch between clusters by using the
+`kubectl config use-context` command.
+
+Note:
+A file that is used to configure access to a cluster is sometimes called
+a *kubeconfig file*. This is a generic way of referring to configuration files.
+It does not mean that there is a file named `kubeconfig`.",,
+A4-24,A11,Hello Minikube | Hello Minikube > Create a Service,"## Create a Service
+
+By default, the Pod is only accessible by its internal IP address within the
+Kubernetes cluster. To make the `hello-node` Container accessible from outside the
+Kubernetes virtual network, you have to expose the Pod as a
+Kubernetes [*Service*](/docs/concepts/services-networking/service/).
+
+1. Expose the Pod to the public internet using the `kubectl expose` command:
+
+    ```shell
+    kubectl expose deployment hello-node --type=LoadBalancer --port=8080
+    ```
+
+    The `--type=LoadBalancer` flag indicates that you want to expose your Service
+    outside of the cluster.
+
+    The application code inside the image `k8s.gcr.io/echoserver` only listens on TCP port 8080. If you used
+    `kubectl expose` to expose a different port, clients could not connect to that other port.
+
+2. View the Service you just created:
+
+    ```shell
+    kubectl get services
+    ```
+
+    The output is similar to:
+
+    ```
+    NAME TYPE CLUSTER-IP EXTERNAL-IP PORT(S) AGE
+    hello-node LoadBalancer 10.108.144.78 <pending> 8080:30369/TCP 21s
+    kubernetes ClusterIP 10.96.0.1 <none> 443/TCP 23m
+    ```
+
+    On cloud providers that support load balancers,
+    an external IP address would be provisioned to access the Service. On minikube,
+    the `LoadBalancer` type makes the Service accessible through the `minikube service`
+    command.
+
+3. Run the following command:
+
+    ```shell
+    minikube service hello-node
+    ```
+
+4. Katacoda environment only: Click the plus sign, and then click **Select port to view on Host 1**.
+
+5. Katacoda environment only: Note the 5 digit port number displayed opposite to `8080` in services output. This port number is randomly generated and it can be different for you. Type your number in the port number text box, then click Display Port. Using the example from earlier, you would type `30369`.
+
+    This opens up a browser window that serves your app and shows the app's response.",Hello Minikube | Hello Minikube > Objectives,"## Objectives
+
+* Deploy a sample application to minikube.
+* Run the app.
+* View application logs.",,
+A4-25,A11,Containers | Containers > What's next,"## What's next
+
+* Read about [container images](/docs/concepts/containers/images/)
+* Read about [Pods](/docs/concepts/workloads/pods/)",Containers | Containers > Container runtimes,"## Container runtimes
+
+[[glossary_definition length=""all"" term_id=""container-runtime""]]",,
+A4-26,A11,Guide for scheduling Windows containers in Kubernetes | Guide for scheduling Windows containers in Kubernetes > Before you begin,"## Before you begin
+
+* Create a Kubernetes cluster that includes a [master and a worker node running Windows Server](/docs/tasks/administer-cluster/kubeadm/adding-windows-nodes)
+* It is important to note that creating and deploying services and workloads on Kubernetes behaves in much the same way for Linux and Windows containers. [Kubectl commands](/docs/reference/kubectl/overview/) to interface with the cluster are identical. The example in the section below is provided simply to jumpstart your experience with Windows containers.",Overview of kubectl | Overview of kubectl,"The kubectl command line tool lets you control Kubernetes clusters.
+For configuration, `kubectl` looks for a file named `config` in the `$HOME/.kube` directory.
+You can specify other [kubeconfig](/docs/concepts/configuration/organize-cluster-access-kubeconfig/)
+files by setting the KUBECONFIG environment variable or by setting the
+[`--kubeconfig`](/docs/concepts/configuration/organize-cluster-access-kubeconfig/) flag.
+
+This overview covers `kubectl` syntax, describes the command operations, and provides common examples.
+For details about each command, including all the supported flags and subcommands, see the
+[kubectl](/docs/reference/generated/kubectl/kubectl-commands/) reference documentation.
+For installation instructions see [installing kubectl](/docs/tasks/tools/install-kubectl/).",,
+A4-27,A11,Configure GMSA for Windows Pods and containers | Configure GMSA for Windows Pods and containers > Before you begin > Install the GMSACredentialSpec CRD,"### Install the GMSACredentialSpec CRD
+A [CustomResourceDefinition](/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/)(CRD) for GMSA credential spec resources needs to be configured on the cluster to define the custom resource type `GMSACredentialSpec`. Download the GMSA CRD [YAML](https://github.com/kubernetes-sigs/windows-gmsa/blob/master/admission-webhook/deploy/gmsa-crd.yml) and save it as gmsa-crd.yaml.
+Next, install the CRD with `kubectl apply -f gmsa-crd.yaml`",Extend the Kubernetes API with CustomResourceDefinitions | Extend the Kubernetes API with CustomResourceDefinitions,"This page shows how to install a
+[custom resource](/docs/concepts/extend-kubernetes/api-extension/custom-resources/)
+into the Kubernetes API by creating a
+[CustomResourceDefinition](/docs/reference/generated/kubernetes-api/[[param ""version""]]/#customresourcedefinition-v1-apiextensions-k8s-io).",,
+A4-28,A11,Documenting a feature for a release | Documenting a feature for a release > For developers or other SIG members > All PRs reviewed and ready to merge,"### All PRs reviewed and ready to merge
+
+If your PR has not yet been merged into the `dev-[[skew]]` branch by the release deadline, work with the
+docs person managing the release to get it in by the deadline. If your feature needs
+documentation and the docs are not ready, the feature may be removed from the
+milestone.",Documenting a feature for a release | Documenting a feature for a release > For developers or other SIG members > PR ready for review,"### PR ready for review
+
+When ready, populate your placeholder PR with feature documentation and change
+the state of the PR from draft to **ready for review**. To mark a pull request
+as ready for review, navigate to the merge box and click **Ready for review**.
+
+Do your best to describe your feature and how to use it. If you need help structuring your documentation, ask in the `#sig-docs` slack channel.
+
+When you complete your content, the documentation person assigned to your feature reviews it.
+To ensure technical accuracy, the content may also require a technical review from corresponding SIG(s).
+Use their suggestions to get the content to a release ready state.
+
+If your feature is an Alpha or Beta feature and is behind a feature gate,
+make sure you add it to [Alpha/Beta Feature gates](/docs/reference/command-line-tools-reference/feature-gates/#feature-gates-for-alpha-or-beta-features)
+table as part of your pull request. With new feature gates, a description of
+the feature gate is also required. If your feature is GA'ed or deprecated,
+make sure to move it from that table to [Feature gates for graduated or deprecated features](/docs/reference/command-line-tools-reference/feature-gates/#feature-gates-for-graduated-or-deprecated-features)
+table with Alpha and Beta history intact.
+
+If your feature needs documentation and the first draft
+content is not received, the feature may be removed from the milestone.",,
+A4-29,A11,Tutorials | Tutorials > Stateful Applications,"## Stateful Applications
+
+* [StatefulSet Basics](/docs/tutorials/stateful-application/basic-stateful-set/)
+
+* [Example: WordPress and MySQL with Persistent Volumes](/docs/tutorials/stateful-application/mysql-wordpress-persistent-volume/)
+
+* [Example: Deploying Cassandra with Stateful Sets](/docs/tutorials/stateful-application/cassandra/)
+
+* [Running ZooKeeper, A CP Distributed System](/docs/tutorials/stateful-application/zookeeper/)","Running ZooKeeper, A Distributed System Coordinator | Running ZooKeeper, A Distributed System Coordinator","This tutorial demonstrates running [Apache Zookeeper](https://zookeeper.apache.org) on
+Kubernetes using [StatefulSets](/docs/concepts/workloads/controllers/statefulset/),
+[PodDisruptionBudgets](/docs/concepts/workloads/pods/disruptions/#pod-disruption-budget),
+and [PodAntiAffinity](/docs/concepts/scheduling-eviction/assign-pod-node/#affinity-and-anti-affinity).",,
+A4-30,A11,Control Topology Management Policies on a node | Control Topology Management Policies on a node > Topology Manager Scopes and Policies,"## Topology Manager Scopes and Policies
+
+The Topology Manager currently:
+ - Aligns Pods of all QoS classes.
+ - Aligns the requested resources that Hint Provider provides topology hints for.
+
+If these conditions are met, the Topology Manager will align the requested resources.
+
+In order to customise how this alignment is carried out, the Topology Manager provides two distinct knobs: `scope` and `policy`.
+
+The `scope` defines the granularity at which you would like resource alignment to be performed (e.g. at the `pod` or `container` level). And the `policy` defines the actual strategy used to carry out the alignment (e.g. `best-effort`, `restricted`, `single-numa-node`, etc.).
+
+Details on the various `scopes` and `policies` available today can be found below.
+
+Note:
+To align CPU resources with other requested resources in a Pod Spec, the CPU Manager should be enabled and proper CPU Manager policy should be configured on a Node. See [control CPU Management Policies](/docs/tasks/administer-cluster/cpu-management-policies/).",Control CPU Management Policies on the Node | Control CPU Management Policies on the Node,"[[feature-state for_k8s_version=""v1.12"" state=""beta""]]
+
+Kubernetes keeps many aspects of how pods execute on nodes abstracted
+from the user. This is by design.  However, some workloads require
+stronger guarantees in terms of latency and/or performance in order to operate
+acceptably. The kubelet provides methods to enable more complex workload
+placement policies while keeping the abstraction free from explicit placement
+directives.",,
+A4-31,A11,Fine Parallel Processing Using a Work Queue | Fine Parallel Processing Using a Work Queue > Create an Image > Push the image,"### Push the image
+
+For the [Docker Hub](https://hub.docker.com/), tag your app image with
+your username and push to the Hub with the below commands. Replace
+`<username>` with your Hub username.
+
+```shell
+docker tag job-wq-2 <username>/job-wq-2
+docker push <username>/job-wq-2
+```
+
+You need to push to a public repository or [configure your cluster to be able to access
+your private repository](/docs/concepts/containers/images/).
+
+If you are using [Google Container
+Registry](https://cloud.google.com/tools/container-registry/), tag
+your app image with your project ID, and push to GCR. Replace
+`<project>` with your project ID.
+
+```shell
+docker tag job-wq-2 gcr.io/<project>/job-wq-2
+gcloud docker -- push gcr.io/<project>/job-wq-2
+```",Images | Images,"A container image represents binary data that encapsulates an application and all its
+software dependencies. Container images are executable software bundles that can run
+standalone and that make very well defined assumptions about their runtime environment.
+
+You typically create a container image of your application and push it to a registry
+before referring to it in a
+Pod
+
+This page provides an outline of the container image concept.",,
+A4-32,A11,Force Delete StatefulSet Pods | Force Delete StatefulSet Pods > Before you begin,"## Before you begin
+
+* This is a fairly advanced task and has the potential to violate some of the properties inherent to StatefulSet.
+* Before proceeding, make yourself familiar with the considerations enumerated below.",Force Delete StatefulSet Pods | Force Delete StatefulSet Pods > Delete Pods > Force Deletion,"### Force Deletion
+
+Force deletions **do not** wait for confirmation from the kubelet that the Pod has been terminated. Irrespective of whether a force deletion is successful in killing a Pod, it will immediately free up the name from the apiserver. This would let the StatefulSet controller create a replacement Pod with that same identity; this can lead to the duplication of a still-running Pod, and if said Pod can still communicate with the other members of the StatefulSet, will violate the at most one semantics that StatefulSet is designed to guarantee.
+
+When you force delete a StatefulSet pod, you are asserting that the Pod in question will never again make contact with other Pods in the StatefulSet and its name can be safely freed up for a replacement to be created.
+
+If you want to delete a Pod forcibly using kubectl version >= 1.5, do the following:
+
+```shell
+kubectl delete pods <pod> --grace-period=0 --force
+```
+
+If you're using any version of kubectl <= 1.4, you should omit the `--force` option and use:
+
+```shell
+kubectl delete pods <pod> --grace-period=0
+```
+
+If even after these commands the pod is stuck on `Unknown` state, use the following command to remove the pod from the cluster:
+
+```shell
+kubectl patch pod <pod> -p '{""metadata"":{""finalizers"":null}}'
+```
+
+Always perform force deletion of StatefulSet Pods carefully and with complete knowledge of the risks involved.",,
+A4-33,A11,Dynamic Admission Control | Dynamic Admission Control > Experimenting with admission webhooks > Prerequisites,"### Prerequisites
+
+* Ensure that the Kubernetes cluster is at least as new as v1.16 (to use `admissionregistration.k8s.io/v1`),
+  or v1.9 (to use `admissionregistration.k8s.io/v1beta1`).
+
+* Ensure that MutatingAdmissionWebhook and ValidatingAdmissionWebhook
+  admission controllers are enabled.
+  [Here](/docs/reference/access-authn-authz/admission-controllers/#is-there-a-recommended-set-of-admission-controllers-to-use)
+  is a recommended set of admission controllers to enable in general.
+
+* Ensure that the `admissionregistration.k8s.io/v1` or `admissionregistration.k8s.io/v1beta1` API is enabled.",Using Admission Controllers | Using Admission Controllers > Is there a recommended set of admission controllers to use?,"## Is there a recommended set of admission controllers to use?
+
+Yes. For Kubernetes version 1.10 and later, the recommended admission controllers are enabled by default (shown [here](/docs/reference/command-line-tools-reference/kube-apiserver/#options)), so you do not need to explicitly specify them. You can enable additional admission controllers beyond the default set using the `--enable-admission-plugins` flag (**order doesn't matter**).
+
+Note:
+`--admission-control` was deprecated in 1.10 and replaced with `--enable-admission-plugins`.
+
+For Kubernetes 1.9 and earlier, we recommend running the following set of admission controllers using the `--admission-control` flag (**order matters**).
+
+* v1.9
+
+  ```shell
+  --admission-control=NamespaceLifecycle,LimitRanger,ServiceAccount,DefaultStorageClass,DefaultTolerationSeconds,MutatingAdmissionWebhook,ValidatingAdmissionWebhook,ResourceQuota
+  ```
+
+  * It's worth reiterating that in 1.9, these happen in a mutating phase
+and a validating phase, and that for example `ResourceQuota` runs in the validating
+phase, and therefore is the last admission controller to run.
+`MutatingAdmissionWebhook` appears before it in this list, because it runs
+in the mutating phase.
+
+    For earlier versions, there was no concept of validating versus mutating and the
+admission controllers ran in the exact order specified.",,
+A4-34,A11,Use an HTTP Proxy to Access the Kubernetes API | Use an HTTP Proxy to Access the Kubernetes API > Before you begin,"## Before you begin
+
+[[include ""task-tutorial-prereqs.md""]] [[version-check]]
+
+If you do not already have an application running in your cluster, start
+a Hello world application by entering this command:
+
+```shell
+kubectl create deployment node-hello --image=gcr.io/google-samples/node-hello:1.0 --port=8080
+```",Use an HTTP Proxy to Access the Kubernetes API | Use an HTTP Proxy to Access the Kubernetes API > Exploring the Kubernetes API,"## Exploring the Kubernetes API
+
+When the proxy server is running, you can explore the API using `curl`, `wget`,
+or a browser.
+
+Get the API versions:
+
+    curl http://localhost:8080/api/
+
+The output should look similar to this:
+
+    {
+      ""kind"": ""APIVersions"",
+      ""versions"": [
+        ""v1""
+      ],
+      ""serverAddressByClientCIDRs"": [
+        {
+          ""clientCIDR"": ""0.0.0.0/0"",
+          ""serverAddress"": ""10.0.2.15:8443""
+        }
+      ]
+    }
+
+Get a list of pods:
+
+    curl http://localhost:8080/api/v1/namespaces/default/pods
+
+The output should look similar to this:
+
+    {
+      ""kind"": ""PodList"",
+      ""apiVersion"": ""v1"",
+      ""metadata"": {
+        ""resourceVersion"": ""33074""
+      },
+      ""items"": [
+        {
+          ""metadata"": {
+            ""name"": ""kubernetes-bootcamp-2321272333-ix8pt"",
+            ""generateName"": ""kubernetes-bootcamp-2321272333-"",
+            ""namespace"": ""default"",
+            ""uid"": ""ba21457c-6b1d-11e6-85f7-1ef9f1dab92b"",
+            ""resourceVersion"": ""33003"",
+            ""creationTimestamp"": ""2016-08-25T23:43:30Z"",
+            ""labels"": {
+              ""pod-template-hash"": ""2321272333"",
+              ""run"": ""kubernetes-bootcamp""
+            },
+            ...
+    }",,
+A4-35,A11,Managing Secret using Kustomize | Managing Secret using Kustomize,"Since Kubernetes v1.14, `kubectl` supports
+[managing objects using Kustomize](/docs/tasks/manage-kubernetes-objects/kustomization/).
+Kustomize provides resource Generators to create Secrets and ConfigMaps. The
+Kustomize generators should be specified in a `kustomization.yaml` file inside
+a directory. After generating the Secret, you can create the Secret on the API
+server with `kubectl apply`.",Declarative Management of Kubernetes Objects Using Kustomize | Declarative Management of Kubernetes Objects Using Kustomize,"[Kustomize](https://github.com/kubernetes-sigs/kustomize) is a standalone tool
+to customize Kubernetes objects
+through a [kustomization file](https://kubernetes-sigs.github.io/kustomize/api-reference/glossary/#kustomization).
+
+Since 1.14, Kubectl also
+supports the management of Kubernetes objects using a kustomization file.
+To view Resources found in a directory containing a kustomization file, run the following command:
+
+```shell
+kubectl kustomize <kustomization_directory>
+```
+
+To apply those Resources, run `kubectl apply` with `--kustomize` or `-k` flag:
+
+```shell
+kubectl apply -k <kustomization_directory>
+```",,
+A4-36,A11,"Upgrading kubeadm clusters | Upgrading kubeadm clusters > Upgrading control plane nodes > Call ""kubeadm upgrade""","### Call ""kubeadm upgrade""
+
+**For the first control plane node**
+
+- Upgrade kubeadm:
+
+    # replace x in [[skew]].x-00 with the latest patch version
+    apt-mark unhold kubeadm && \
+    apt-get update && apt-get install -y kubeadm=[[skew]].x-00 && \
+    apt-mark hold kubeadm
+    -
+    # since apt-get version 1.1 you can also use the following method
+    apt-get update && \
+    apt-get install -y --allow-change-held-packages kubeadm=[[skew]].x-00
+
+    # replace x in [[skew]].x-0 with the latest patch version
+    yum install -y kubeadm-[[skew]].x-0 --disableexcludes=kubernetes
+
+- Verify that the download works and has the expected version:
+
+    ```shell
+    kubeadm version
+    ```
+
+- Verify the upgrade plan:
+
+    ```shell
+    kubeadm upgrade plan
+    ```
+
+    This command checks that your cluster can be upgraded, and fetches the versions you can upgrade to.
+    It also shows a table with the component config version states.
+
+Note:
+`kubeadm upgrade` also automatically renews the certificates that it manages on this node.
+To opt-out of certificate renewal the flag `--certificate-renewal=false` can be used.
+For more information see the [certificate management guide](/docs/tasks/administer-cluster/kubeadm/kubeadm-certs).
+
+Note:
+If `kubeadm upgrade plan` shows any component configs that require manual upgrade, users must provide
+a config file with replacement configs to `kubeadm upgrade apply` via the `--config` command line flag.
+Failing to do so will cause `kubeadm upgrade apply` to exit with an error and not perform an upgrade.
+
+- Choose a version to upgrade to, and run the appropriate command. For example:
+
+    ```shell
+    # replace x with the patch version you picked for this upgrade
+    sudo kubeadm upgrade apply v[[skew]].x
+    ```
+
+    Once the command finishes you should see:
+
+    ```
+    [upgrade/successful] SUCCESS! Your cluster was upgraded to ""v[[skew]].x"". Enjoy!
+
+    [upgrade/kubelet] Now that your control plane is upgraded, please proceed with upgrading your kubelets if you haven't already done so.
+    ```
+
+- Manually upgrade your CNI provider plugin.
+
+    Your Container Network Interface (CNI) provider may have its own upgrade instructions to follow.
+    Check the [addons](/docs/concepts/cluster-administration/addons/) page to
+    find your CNI provider and see whether additional upgrade steps are required.
+
+    This step is not required on additional control plane nodes if the CNI provider runs as a DaemonSet.
+
+**For the other control plane nodes**
+
+Same as the first control plane node but use:
+
+```
+sudo kubeadm upgrade node
+```
+
+instead of:
+
+```
+sudo kubeadm upgrade apply
+```
+
+Also calling `kubeadm upgrade plan` and upgrading the CNI provider plugin is no longer needed.",Installing Addons | Installing Addons,"[[thirdparty-content]]
+
+Add-ons extend the functionality of Kubernetes.
+
+This page lists some of the available add-ons and links to their respective installation instructions.",,
+A4-37,A11,kubectl Usage Conventions | kubectl Usage Conventions > Best Practices > `kubectl run` > Generators,"#### Generators
+You can generate the following resources with a kubectl command, `kubectl create --dry-run=client -o yaml`:
+```
+  clusterrole Create a ClusterRole.
+  clusterrolebinding Create a ClusterRoleBinding for a particular ClusterRole.
+  configmap Create a configmap from a local file, directory or literal value.
+  cronjob Create a cronjob with the specified name.
+  deployment Create a deployment with the specified name.
+  job Create a job with the specified name.
+  namespace Create a namespace with the specified name.
+  poddisruptionbudget Create a pod disruption budget with the specified name.
+  priorityclass Create a priorityclass with the specified name.
+  quota Create a quota with the specified name.
+  role Create a role with single rule.
+  rolebinding Create a RoleBinding for a particular Role or ClusterRole.
+  secret Create a secret using specified subcommand.
+  service Create a service using specified subcommand.
+  serviceaccount Create a service account with the specified name.
+```",kubectl Usage Conventions | kubectl Usage Conventions > Best Practices > `kubectl apply`,"### `kubectl apply`
+
+* You can use `kubectl apply` to create or update resources. For more information about using kubectl apply to update resources, see [Kubectl Book](https://kubectl.docs.kubernetes.io).",,
+A4-38,A11,Manage TLS Certificates in a Cluster | Manage TLS Certificates in a Cluster > Create a Certificate Signing Request object to send to the Kubernetes API,"## Create a Certificate Signing Request object to send to the Kubernetes API
+
+Generate a CSR yaml blob and send it to the apiserver by running the following
+command:
+
+```shell
+cat <<EOF | kubectl apply -f -
+apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  name: my-svc.my-namespace
+spec:
+  request: $(cat server.csr | base64 | tr -d '\n')
+  signerName: kubernetes.io/kubelet-serving
+  usages:
+  - digital signature
+  - key encipherment
+  - server auth
+EOF
+```
+
+Notice that the `server.csr` file created in step 1 is base64 encoded
+and stashed in the `.spec.request` field. We are also requesting a
+certificate with the ""digital signature"", ""key encipherment"", and ""server
+auth"" key usages, signed by the `kubernetes.io/kubelet-serving` signer.
+A specific `signerName` must be requested.
+View documentation for [supported signer names](/docs/reference/access-authn-authz/certificate-signing-requests/#signers)
+for more information.
+
+The CSR should now be visible from the API in a Pending state. You can see
+it by running:
+
+```shell
+kubectl describe csr my-svc.my-namespace
+```
+
+```none
+Name: my-svc.my-namespace
+Labels: <none>
+Annotations: <none>
+CreationTimestamp: Tue, 21 Mar 2017 07:03:51 -0700
+Requesting User: yourname@example.com
+Status: Pending
+Subject:
+        Common Name: my-svc.my-namespace.svc.cluster.local
+        Serial Number:
+Subject Alternative Names:
+        DNS Names: my-svc.my-namespace.svc.cluster.local
+        IP Addresses: 192.0.2.24
+                        10.0.34.2
+Events: <none>
+```",Certificate Signing Requests | Certificate Signing Requests > Signers,"## Signers
+
+All signers should provide information about how they work so that clients can predict what will happen to their CSRs.
+This includes:
+
+1. **Trust distribution**: how trust (CA bundles) are distributed.
+1. **Permitted subjects**: any restrictions on and behavior when a disallowed subject is requested.
+1. **Permitted x509 extensions**: including IP subjectAltNames, DNS subjectAltNames, Email subjectAltNames, URI subjectAltNames etc, and behavior when a disallowed extension is requested.
+1. **Permitted key usages / extended key usages**: any restrictions on and behavior when usages different than the signer-determined usages are specified in the CSR.
+1. **Expiration/certificate lifetime**: whether it is fixed by the signer, configurable by the admin, determined by the CSR object etc
+   and the behavior when an expiration is different than the signer-determined expiration that is specified in the CSR.
+1. **CA bit allowed/disallowed**: and behavior if a CSR contains a request a for a CA certificate when the signer does not permit it.
+
+Commonly, the `status.certificate` field contains a single PEM-encoded X.509
+certificate once the CSR is approved and the certificate is issued. Some
+signers store multiple certificates into the `status.certificate` field. In
+that case, the documentation for the signer should specify the meaning of
+additional certificates; for example, this might be the certificate plus
+intermediates to be presented during TLS handshakes.
+
+The PKCS#10 signing request format doesn't allow to specify a certificate
+expiration or lifetime. The expiration or lifetime therefore has to be set
+through e.g. an annotation on the CSR object. While it's theoretically
+possible for a signer to use that expiration date, there is currently no
+known implementation that does. (The built-in signers all use the same
+`ClusterSigningDuration` configuration option, which defaults to 1 year,
+and can be changed with the `--cluster-signing-duration` command-line
+flag of the kube-controller-manager.)",,
+A4-39,A11,"Running ZooKeeper, A Distributed System Coordinator | Running ZooKeeper, A Distributed System Coordinator > Before you begin","## Before you begin
+
+Before starting this tutorial, you should be familiar with the following
+Kubernetes concepts.
+
+- [Pods](/docs/concepts/workloads/pods/)
+- [Cluster DNS](/docs/concepts/services-networking/dns-pod-service/)
+- [Headless Services](/docs/concepts/services-networking/service/#headless-services)
+- [PersistentVolumes](/docs/concepts/storage/persistent-volumes/)
+- [PersistentVolume Provisioning](https://github.com/kubernetes/examples/tree/[[param ""githubbranch""]]/staging/persistent-volume-provisioning/)
+- [StatefulSets](/docs/concepts/workloads/controllers/statefulset/)
+- [PodDisruptionBudgets](/docs/concepts/workloads/pods/disruptions/#pod-disruption-budget)
+- [PodAntiAffinity](/docs/concepts/scheduling-eviction/assign-pod-node/#affinity-and-anti-affinity)
+- [kubectl CLI](/docs/reference/kubectl/kubectl/)
+
+You will require a cluster with at least four nodes, and each node requires at least 2 CPUs and 4 GiB of memory. In this tutorial you will cordon and drain the cluster's nodes. **This means that the cluster will terminate and evict all Pods on its nodes, and the nodes will temporarily become unschedulable.** You should use a dedicated cluster for this tutorial, or you should ensure that the disruption you cause will not interfere with other tenants.
+
+This tutorial assumes that you have configured your cluster to dynamically provision
+PersistentVolumes. If your cluster is not configured to do so, you
+will have to manually provision three 20 GiB volumes before starting this
+tutorial.","Running ZooKeeper, A Distributed System Coordinator | Running ZooKeeper, A Distributed System Coordinator > Creating a ZooKeeper Ensemble","## Creating a ZooKeeper Ensemble
+
+The manifest below contains a
+[Headless Service](/docs/concepts/services-networking/service/#headless-services),
+a [Service](/docs/concepts/services-networking/service/),
+a [PodDisruptionBudget](/docs/concepts/workloads/pods/disruptions/#pod-disruption-budgets),
+and a [StatefulSet](/docs/concepts/workloads/controllers/statefulset/).
+
+[[codenew file=""application/zookeeper/zookeeper.yaml""]]
+
+Open a terminal, and use the
+[`kubectl apply`](/docs/reference/generated/kubectl/kubectl-commands/#apply) command to create the
+manifest.
+
+```shell
+kubectl apply -f https://k8s.io/examples/application/zookeeper/zookeeper.yaml
+```
+
+This creates the `zk-hs` Headless Service, the `zk-cs` Service,
+the `zk-pdb` PodDisruptionBudget, and the `zk` StatefulSet.
+
+```
+service/zk-hs created
+service/zk-cs created
+poddisruptionbudget.policy/zk-pdb created
+statefulset.apps/zk created
+```
+
+Use [`kubectl get`](/docs/reference/generated/kubectl/kubectl-commands/#get) to watch the
+StatefulSet controller create the StatefulSet's Pods.
+
+```shell
+kubectl get pods -w -l app=zk
+```
+
+Once the `zk-2` Pod is Running and Ready, use `CTRL-C` to terminate kubectl.
+
+```
+NAME READY STATUS RESTARTS AGE
+zk-0 0/1 Pending 0 0s
+zk-0 0/1 Pending 0 0s
+zk-0 0/1 ContainerCreating 0 0s
+zk-0 0/1 Running 0 19s
+zk-0 1/1 Running 0 40s
+zk-1 0/1 Pending 0 0s
+zk-1 0/1 Pending 0 0s
+zk-1 0/1 ContainerCreating 0 0s
+zk-1 0/1 Running 0 18s
+zk-1 1/1 Running 0 40s
+zk-2 0/1 Pending 0 0s
+zk-2 0/1 Pending 0 0s
+zk-2 0/1 ContainerCreating 0 0s
+zk-2 0/1 Running 0 19s
+zk-2 1/1 Running 0 40s
+```
+
+The StatefulSet controller creates three Pods, and each Pod has a container with
+a [ZooKeeper](https://www-us.apache.org/dist/zookeeper/stable/) server.",,
+A4-40,A11,Enabling Service Topology | Enabling Service Topology > Introduction,"## Introduction
+
+_Service Topology_ enables a service to route traffic based upon the Node
+topology of the cluster. For example, a service can specify that traffic be
+preferentially routed to endpoints that are on the same Node as the client, or
+in the same availability zone.",Enabling Service Topology | Enabling Service Topology > Prerequisites,"## Prerequisites
+
+The following prerequisites are needed in order to enable topology aware service
+routing:
+
+   * Kubernetes 1.17 or later
+   * Kube-proxy running in iptables mode or IPVS mode
+   * Enable [Endpoint Slices](/docs/concepts/services-networking/endpoint-slices/)",,
+A4-41,A11,Installing Kubernetes with Kubespray | Installing Kubernetes with Kubespray,"This quickstart helps to install a Kubernetes cluster hosted on GCE, Azure, OpenStack, AWS, vSphere, Packet (bare metal), Oracle Cloud Infrastructure (Experimental) or Baremetal with [Kubespray](https://github.com/kubernetes-sigs/kubespray).
+
+Kubespray is a composition of [Ansible](https://docs.ansible.com/) playbooks, [inventory](https://github.com/kubernetes-sigs/kubespray/blob/master/docs/ansible.md), provisioning tools, and domain knowledge for generic OS/Kubernetes clusters configuration management tasks. Kubespray provides:
+
+* a highly available cluster
+* composable attributes
+* support for most popular Linux distributions
+  * Ubuntu 16.04, 18.04, 20.04
+  * CentOS/RHEL/Oracle Linux 7, 8
+  * Debian Buster, Jessie, Stretch, Wheezy
+  * Fedora 31, 32
+  * Fedora CoreOS
+  * openSUSE Leap 15
+  * Flatcar Container Linux by Kinvolk
+* continuous integration tests
+
+To choose a tool which best fits your use case, read [this comparison](https://github.com/kubernetes-sigs/kubespray/blob/master/docs/comparisons.md) to
+[kubeadm](/docs/reference/setup-tools/kubeadm/kubeadm/) and [kops](/docs/setup/production-environment/tools/kops/).",Installing Kubernetes with kops | Installing Kubernetes with kops,"This quickstart shows you how to easily install a Kubernetes cluster on AWS.
+It uses a tool called [`kops`](https://github.com/kubernetes/kops).
+
+kops is an automated provisioning system:
+
+* Fully automated installation
+* Uses DNS to identify clusters
+* Self-healing: everything runs in Auto-Scaling Groups
+* Multiple OS support (Debian, Ubuntu 16.04 supported, CentOS & RHEL, Amazon Linux and CoreOS) - see the [images.md](https://github.com/kubernetes/kops/blob/master/docs/operations/images.md)
+* High-Availability support - see the [high_availability.md](https://github.com/kubernetes/kops/blob/master/docs/operations/high_availability.md)
+* Can directly provision, or generate terraform manifests - see the [terraform.md](https://github.com/kubernetes/kops/blob/master/docs/terraform.md)",,
+A4-42,A11,Reference | Reference > Components Reference,"## Components Reference
+
+* [kubelet](/docs/reference/command-line-tools-reference/kubelet/) - The primary *node agent* that runs on each node. The kubelet takes a set of PodSpecs and ensures that the described containers are running and healthy.
+* [kube-apiserver](/docs/reference/command-line-tools-reference/kube-apiserver/) - REST API that validates and configures data for API objects such as pods, services, replication controllers.
+* [kube-controller-manager](/docs/reference/command-line-tools-reference/kube-controller-manager/) - Daemon that embeds the core control loops shipped with Kubernetes.
+* [kube-proxy](/docs/reference/command-line-tools-reference/kube-proxy/) - Can do simple TCP/UDP stream forwarding or round-robin TCP/UDP forwarding across a set of back-ends.
+* [kube-scheduler](/docs/reference/command-line-tools-reference/kube-scheduler/) - Scheduler that manages availability, performance, and capacity.
+  * [kube-scheduler Policies](/docs/reference/scheduling/policies)
+  * [kube-scheduler Profiles](/docs/reference/scheduling/config#profiles)",Scheduler Configuration | Scheduler Configuration > Profiles,"## Profiles
+
+A scheduling Profile allows you to configure the different stages of scheduling
+in the kube-scheduler.
+Each stage is exposed in an [extension point](#extension-points).
+[Plugins](#scheduling-plugins) provide scheduling behaviors by implementing one
+or more of these extension points.
+
+You can configure a single instance of `kube-scheduler` to run
+[multiple profiles](#multiple-profiles).",,
+A4-43,A11,Submitting blog posts and case studies | Submitting blog posts and case studies > The Kubernetes Blog > Guidelines and expectations,"### Guidelines and expectations
+
+- Blog posts should not be vendor pitches.
+  - Articles must contain content that applies broadly to the Kubernetes community. For example, a submission should focus on upstream Kubernetes as opposed to vendor-specific configurations. Check the [Documentation style guide](/docs/contribute/style/content-guide/#what-s-allowed) for what is typically allowed on Kubernetes properties.
+  - Links should primarily be to the official Kubernetes documentation. When using external references, links should be diverse - For example a submission shouldn't contain only links back to a single company's blog.
+  - Sometimes this is a delicate balance. The [blog team](https://kubernetes.slack.com/messages/sig-docs-blog/) is there to give guidance on whether a post is appropriate for the Kubernetes blog, so don't hesitate to reach out.
+- Blog posts are not published on specific dates.
+    - Articles are reviewed by community volunteers. We'll try our best to accommodate specific timing, but we make no guarantees.
+  - Many core parts of the Kubernetes projects submit blog posts during release windows, delaying publication times. Consider submitting during a quieter period of the release cycle.
+  - If you are looking for greater coordination on post release dates, coordinating with [CNCF marketing](https://www.cncf.io/about/contact/) is a more appropriate choice than submitting a blog post.
+  - Sometimes reviews can get backed up. If you feel your review isn't getting the attention it needs, you can reach out to the blog team via [this slack channel](https://kubernetes.slack.com/messages/sig-docs-blog/) to ask in real time.
+- Blog posts should be relevant to Kubernetes users.
+  - Topics related to participation in or results of Kubernetes SIGs activities are always on topic (see the work in the [Upstream Marketing Team](https://github.com/kubernetes/community/blob/master/communication/marketing-team/blog-guidelines.md#upstream-marketing-blog-guidelines) for support on these posts).
+  - The components of Kubernetes are purposely modular, so tools that use existing integration points like CNI and CSI are on topic.
+  - Posts about other CNCF projects may or may not be on topic. We recommend asking the blog team before submitting a draft.
+    - Many CNCF projects have their own blog. These are often a better choice for posts. There are times of major feature or milestone for a CNCF project that users would be interested in reading on the Kubernetes blog.
+- Blog posts should be original content
+    - The official blog is not for repurposing existing content from a third party as new content.
+    - The [license](https://github.com/kubernetes/website/blob/master/LICENSE) for the blog does allow commercial use of the content for commercial purposes, just not the other way around.
+- Blog posts should aim to be future proof
+  - Given the development velocity of the project, we want evergreen content that won't require updates to stay accurate for the reader.
+  - It can be a better choice to add a tutorial or update official documentation than to write a high level overview as a blog post.
+    - Consider concentrating the long technical content as a call to action of the blog post, and focus on the problem space or why readers should care.",Documentation Content Guide | Documentation Content Guide,"This page contains guidelines for Kubernetes documentation.
+
+If you have questions about what's allowed, join the #sig-docs channel in
+[Kubernetes Slack](https://slack.k8s.io/) and ask!
+
+You can register for Kubernetes Slack at https://slack.k8s.io/.
+
+For information on creating new content for the Kubernetes
+docs, follow the [style guide](/docs/contribute/style/style-guide).",,
+A4-44,A11,Install Service Catalog using Helm | Install Service Catalog using Helm > Before you begin,"## Before you begin
+
+* Understand the key concepts of [Service Catalog](/docs/concepts/extend-kubernetes/service-catalog/).
+* Service Catalog requires a Kubernetes cluster running version 1.7 or higher.
+* You must have a Kubernetes cluster with cluster DNS enabled.
+    * If you are using a cloud-based Kubernetes cluster or Minikube, you may already have cluster DNS enabled.
+    * If you are using `hack/local-up-cluster.sh`, ensure that the `KUBE_ENABLE_CLUSTER_DNS` environment variable is set, then run the install script.
+* [Install and setup kubectl](/docs/tasks/tools/install-kubectl/) v1.7 or higher. Make sure it is configured to connect to the Kubernetes cluster.
+* Install [Helm](https://helm.sh/) v2.7.0 or newer.
+    * Follow the [Helm install instructions](https://helm.sh/docs/intro/install/).
+    * If you already have an appropriate version of Helm installed, execute `helm init` to install Tiller, the server-side component of Helm.",Install and Set Up kubectl | Install and Set Up kubectl,"The Kubernetes command-line tool, [kubectl](/docs/reference/kubectl/kubectl/), allows
+you to run commands against Kubernetes clusters.
+You can use kubectl to deploy applications, inspect and manage cluster resources,
+and view logs. For a complete list of kubectl operations, see
+[Overview of kubectl](/docs/reference/kubectl/overview/).",,
+A4-45,A11,Set Kubelet parameters via a config file | Set Kubelet parameters via a config file > Relationship to Dynamic Kubelet Config,"## Relationship to Dynamic Kubelet Config
+
+If you are using the [Dynamic Kubelet Configuration](/docs/tasks/administer-cluster/reconfigure-kubelet)
+feature, the combination of configuration provided via `--config` and any flags which override these values
+is considered the default ""last known good"" configuration by the automatic rollback mechanism.",Reconfigure a Node's Kubelet in a Live Cluster | Reconfigure a Node's Kubelet in a Live Cluster,"[[feature-state for_k8s_version=""v1.11"" state=""beta""]]
+
+[Dynamic Kubelet Configuration](https://github.com/kubernetes/enhancements/issues/281)
+allows you to change the configuration of each
+kubelet in a running Kubernetes cluster,
+by deploying a ConfigMap and configuring
+each node to use it.
+
+Warning:
+All kubelet configuration parameters can be changed dynamically,
+but this is unsafe for some parameters. Before deciding to change a parameter
+dynamically, you need a strong understanding of how that change will affect your
+cluster's behavior. Always carefully test configuration changes on a small set
+of nodes before rolling them out cluster-wide. Advice on configuring specific
+fields is available in the inline `KubeletConfiguration`
+[type documentation](https://github.com/kubernetes/kubernetes/blob/release-1.11/pkg/kubelet/apis/kubeletconfig/v1beta1/types.go).",,
+A4-46,A11,Kubernetes Scheduler | Kubernetes Scheduler > kube-scheduler > Node selection in kube-scheduler,"### Node selection in kube-scheduler {#kube-scheduler-implementation}
+
+kube-scheduler selects a node for the pod in a 2-step operation:
+
+1. Filtering
+1. Scoring
+
+The _filtering_ step finds the set of Nodes where it's feasible to
+schedule the Pod. For example, the PodFitsResources filter checks whether a
+candidate Node has enough available resource to meet a Pod's specific
+resource requests. After this step, the node list contains any suitable
+Nodes; often, there will be more than one. If the list is empty, that
+Pod isn't (yet) schedulable.
+
+In the _scoring_ step, the scheduler ranks the remaining nodes to choose
+the most suitable Pod placement. The scheduler assigns a score to each Node
+that survived filtering, basing this score on the active scoring rules.
+
+Finally, kube-scheduler assigns the Pod to the Node with the highest ranking.
+If there is more than one node with equal scores, kube-scheduler selects
+one of these at random.
+
+There are two supported ways to configure the filtering and scoring behavior
+of the scheduler:
+
+1. [Scheduling Policies](/docs/reference/scheduling/policies) allow you to configure _Predicates_ for filtering and _Priorities_ for scoring.
+1. [Scheduling Profiles](/docs/reference/scheduling/config/#profiles) allow you to configure Plugins that implement different scheduling stages, including: `QueueSort`, `Filter`, `Score`, `Bind`, `Reserve`, `Permit`, and others. You can also configure the kube-scheduler to run different profiles.",Scheduling Policies | Scheduling Policies,"A scheduling Policy can be used to specify the *predicates* and *priorities*
+that the kube-scheduler
+runs to [filter and score nodes](/docs/concepts/scheduling-eviction/kube-scheduler/#kube-scheduler-implementation),
+respectively.
+
+You can set a scheduling policy by running
+`kube-scheduler --policy-config-file <filename>` or
+`kube-scheduler --policy-configmap <ConfigMap>`
+and using the [Policy type](https://pkg.go.dev/k8s.io/kube-scheduler@v0.18.0/config/v1?tab=doc#Policy).",,
+A4-47,A11,Create an External Load Balancer | Create an External Load Balancer > Finding your IP address,"## Finding your IP address
+
+You can find the IP address created for your service by getting the service
+information through `kubectl`:
+
+```bash
+kubectl describe services example-service
+```
+
+which should produce output like this:
+
+```bash
+    Name: example-service
+    Namespace: default
+    Labels: <none>
+    Annotations: <none>
+    Selector: app=example
+    Type: LoadBalancer
+    IP: 10.67.252.103
+    LoadBalancer Ingress: 192.0.2.89
+    Port: <unnamed> 80/TCP
+    NodePort: <unnamed> 32445/TCP
+    Endpoints: 10.64.0.4:80,10.64.1.5:80,10.64.2.4:80
+    Session Affinity: None
+    Events: <none>
+```
+
+The IP address is listed next to `LoadBalancer Ingress`.
+
+Note:
+If you are running your service on Minikube, you can find the assigned IP address and port with:
+
+```bash
+minikube service example-service --url
+```",Create an External Load Balancer | Create an External Load Balancer > Configuration file,"## Configuration file
+
+To create an external load balancer, add the following line to your
+[service configuration file](/docs/concepts/services-networking/service/#loadbalancer):
+
+```yaml
+    type: LoadBalancer
+```
+
+Your configuration file might look like:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: example-service
+spec:
+  selector:
+    app: example
+  ports:
+    - port: 8765
+      targetPort: 9376
+  type: LoadBalancer
+```",,
+A4-48,A11,API Access Control | API Access Control,"For an introduction to how Kubernetes implements and controls API access,
+read [Controlling Access to the Kubernetes API](/docs/concepts/security/controlling-access/).
+
+Reference documentation:
+
+- [Authenticating](/docs/reference/access-authn-authz/authentication/)
+   - [Authenticating with Bootstrap Tokens](/docs/reference/access-authn-authz/bootstrap-tokens/)
+- [Admission Controllers](/docs/reference/access-authn-authz/admission-controllers/)
+   - [Dynamic Admission Control](/docs/reference/access-authn-authz/extensible-admission-controllers/)
+- [Authorization](/docs/reference/access-authn-authz/authorization/)
+   - [Role Based Access Control](/docs/reference/access-authn-authz/rbac/)
+   - [Attribute Based Access Control](/docs/reference/access-authn-authz/abac/)
+   - [Node Authorization](/docs/reference/access-authn-authz/node/)
+   - [Webhook Authorization](/docs/reference/access-authn-authz/webhook/)
+- [Certificate Signing Requests](/docs/reference/access-authn-authz/certificate-signing-requests/)
+   - including [CSR approval](/docs/reference/access-authn-authz/certificate-signing-requests/#approval-rejection)
+     and [certificate signing](/docs/reference/access-authn-authz/certificate-signing-requests/#signing)
+- Service accounts
+  - [Developer guide](/docs/tasks/configure-pod-container/configure-service-account/)
+  - [Administration](/docs/reference/access-authn-authz/service-accounts-admin/)",Authorization Overview | Authorization Overview,"Learn more about Kubernetes authorization, including details about creating
+policies using the supported authorization modules.
+
+In Kubernetes, you must be authenticated (logged in) before your request can be
+authorized (granted permission to access). For information about authentication,
+see [Controlling Access to the Kubernetes API](/docs/concepts/security/controlling-access/).
+
+Kubernetes expects attributes that are common to REST API requests. This means
+that Kubernetes authorization works with existing organization-wide or
+cloud-provider-wide access control systems which may handle other APIs besides
+the Kubernetes API.",,
+A4-49,A11,Reconfigure a Node's Kubelet in a Live Cluster | Reconfigure a Node's Kubelet in a Live Cluster > Reconfiguring the kubelet on a running node in your cluster > Generating a file that contains the current configuration,"### Generating a file that contains the current configuration
+
+The Dynamic Kubelet Configuration feature allows you to provide an override for
+the entire configuration object, rather than a per-field overlay. This is a
+simpler model that makes it easier to trace the source of configuration values
+and debug issues. The compromise, however, is that you must start with knowledge
+of the existing configuration to ensure that you only change the fields you
+intend to change.
+
+The kubelet loads settings from its configuration file, but you can set command
+line flags to override the configuration in the file. This means that if you
+only know the contents of the configuration file, and you don't know the
+command line overrides, then you do not know the running configuration either.
+
+Because you need to know the running configuration in order to override it,
+you can fetch the running configuration from the kubelet. You can generate a
+config file containing a Node's current configuration by accessing the kubelet's
+`configz` endpoint, through `kubectl proxy`. The next section explains how to
+do this.
+
+Caution:
+The kubelet's `configz` endpoint is there to help with debugging, and is not
+a stable part of kubelet behavior.
+Do not rely on the behavior of this endpoint for production scenarios or for
+use with automated tools.
+
+For more information on configuring the kubelet via a configuration file, see
+[Set kubelet parameters via a config file](/docs/tasks/administer-cluster/kubelet-config-file)).",Set Kubelet parameters via a config file | Set Kubelet parameters via a config file,"[[feature-state for_k8s_version=""v1.10"" state=""beta""]]
+
+A subset of the Kubelet's configuration parameters may be
+set via an on-disk config file, as a substitute for command-line flags.
+This functionality is considered beta in v1.10.
+
+Providing parameters via a config file is the recommended approach because
+it simplifies node deployment and configuration management.",,
+A4-50,A11,Create static Pods | Create static Pods > Create a static pod,"## Create a static pod {#static-pod-creation}
+
+You can configure a static Pod with either a [file system hosted configuration file](/docs/tasks/configure-pod-container/static-pod/#configuration-files) or a [web hosted configuration file](/docs/tasks/configure-pod-container/static-pod/#pods-created-via-http).",Create static Pods | Create static Pods > Observe static pod behavior,"## Observe static pod behavior {#behavior-of-static-pods}
+
+When the kubelet starts, it automatically starts all defined static Pods. As you have
+defined a static Pod and restarted the kubelet, the new static Pod should
+already be running.
+
+You can view running containers (including static Pods) by running (on the node):
+```shell
+# Run this command on the node where the kubelet is running
+docker ps
+```
+
+The output might be something like:
+
+```
+CONTAINER ID IMAGE COMMAND CREATED STATUS PORTS NAMES
+f6d05272b57e nginx:latest ""nginx"" 8 minutes ago Up 8 minutes k8s_web.6f802af4_static-web-fk-node1_default_67e24ed9466ba55986d120c867395f3c_378e5f3c
+```
+
+You can see the mirror Pod on the API server:
+
+```shell
+kubectl get pods
+```
+```
+NAME READY STATUS RESTARTS AGE
+static-web-my-node1 1/1 Running 0 2m
+```
+
+Note:
+Make sure the kubelet has permission to create the mirror Pod in the API server. If not, the creation request is rejected by the API server. See
+[PodSecurityPolicy](/docs/concepts/policy/pod-security-policy/).
+
+Labels from the static Pod are
+propagated into the mirror Pod. You can use those labels as normal via
+selectors, etc.
+
+If you try to use `kubectl` to delete the mirror Pod from the API server,
+the kubelet _doesn't_ remove the static Pod:
+
+```shell
+kubectl delete pod static-web-my-node1
+```
+```
+pod ""static-web-my-node1"" deleted
+```
+You can see that the Pod is still running:
+```shell
+kubectl get pods
+```
+```
+NAME READY STATUS RESTARTS AGE
+static-web-my-node1 1/1 Running 0 12s
+```
+
+Back on your node where the kubelet is running, you can try to stop the Docker
+container manually.
+You'll see that, after a time, the kubelet will notice and will restart the Pod
+automatically:
+
+```shell
+# Run these commands on the node where the kubelet is running
+docker stop f6d05272b57e # replace with the ID of your container
+sleep 20
+docker ps
+```
+```
+CONTAINER ID IMAGE COMMAND CREATED ...
+5b920cbaf8b1 nginx:latest ""nginx -g 'daemon of 2 seconds ago ...
+```",,
+A4-51,A11,Creating a cluster with kubeadm | Creating a cluster with kubeadm > Instructions > Installing kubeadm on your hosts,"### Installing kubeadm on your hosts
+
+See [""Installing kubeadm""](/docs/setup/production-environment/tools/kubeadm/install-kubeadm/).
+
+Note:
+If you have already installed kubeadm, run `apt-get update &&
+apt-get upgrade` or `yum update` to get the latest version of kubeadm.
+
+When you upgrade, the kubelet restarts every few seconds as it waits in a crashloop for
+kubeadm to tell it what to do. This crashloop is expected and normal.
+After you initialize your control-plane, the kubelet runs normally.",Installing kubeadm | Installing kubeadm,"<img src=""https://raw.githubusercontent.com/kubernetes/kubeadm/master/logos/stacked/color/kubeadm-stacked-color.png"" align=""right"" width=""150px"">This page shows how to install the `kubeadm` toolbox.
+For information how to create a cluster with kubeadm once you have performed this installation process, see the [Using kubeadm to Create a Cluster](/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/) page.",,
+A4-52,A11,Configuring your kubernetes cluster to self-host the control plane | Configuring your kubernetes cluster to self-host the control plane > Self-hosting the Kubernetes control plane > Process,"#### Process
+
+The self-hosting bootstrap process is documented in the [kubeadm design
+document](https://github.com/kubernetes/kubeadm/blob/master/docs/design/design_v1.9.md#optional-self-hosting).
+
+In summary, `kubeadm alpha selfhosting` works as follows:
+
+  1. Waits for this bootstrap static control plane to be running and
+    healthy. This is identical to the `kubeadm init` process without self-hosting.
+
+  1. Uses the static control plane Pod manifests to construct a set of
+    DaemonSet manifests that will run the self-hosted control plane.
+    It also modifies these manifests where necessary, for example adding new volumes
+    for secrets.
+
+  1. Creates DaemonSets in the `kube-system` namespace and waits for the
+     resulting Pods to be running.
+
+  1. Once self-hosted Pods are operational, their associated static Pods are deleted
+     and kubeadm moves on to install the next component. This triggers kubelet to
+     stop those static Pods.
+
+  1. When the original static control plane stops, the new self-hosted control
+    plane is able to bind to listening ports and become active.",Configuring your kubernetes cluster to self-host the control plane | Configuring your kubernetes cluster to self-host the control plane > Self-hosting the Kubernetes control plane > Caveats,"#### Caveats
+
+Caution:
+This feature pivots your cluster into an unsupported state, rendering kubeadm unable
+to manage you cluster any longer. This includes `kubeadm upgrade`.
+
+1. Self-hosting in 1.8 and later has some important limitations. In particular, a
+  self-hosted cluster _cannot recover from a reboot of the control-plane node_
+  without manual intervention.
+
+1. By default, self-hosted control plane Pods rely on credentials loaded from
+  [`hostPath`](/docs/concepts/storage/volumes/#hostpath)
+  volumes. Except for initial creation, these credentials are not managed by
+  kubeadm.
+
+1. The self-hosted portion of the control plane does not include etcd,
+  which still runs as a static Pod.",,
+A4-53,A11,Authenticating | Authenticating > Authentication strategies > OpenID Connect Tokens > Using kubectl > Option 2 - Use the `--token` Option,"##### Option 2 - Use the `--token` Option
+
+The `kubectl` command lets you pass in a token using the `--token` option. Simply copy and paste the `id_token` into this option:
+
+```bash
+kubectl --token=eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL21sYi50cmVtb2xvLmxhbjo4MDQzL2F1dGgvaWRwL29pZGMiLCJhdWQiOiJrdWJlcm5ldGVzIiwiZXhwIjoxNDc0NTk2NjY5LCJqdGkiOiI2RDUzNXoxUEpFNjJOR3QxaWVyYm9RIiwiaWF0IjoxNDc0NTk2MzY5LCJuYmYiOjE0NzQ1OTYyNDksInN1YiI6Im13aW5kdSIsInVzZXJfcm9sZSI6WyJ1c2VycyIsIm5ldy1uYW1lc3BhY2Utdmlld2VyIl0sImVtYWlsIjoibXdpbmR1QG5vbW9yZWplZGkuY29tIn0.f2As579n9VNoaKzoF-dOQGmXkFKf1FMyNV0-va_B63jn-_n9LGSCca_6IVMP8pO-Zb4KvRqGyTP0r3HkHxYy5c81AnIh8ijarruczl-TK_yF5akjSTHFZD-0gRzlevBDiH8Q79NAr-ky0P4iIXS8lY9Vnjch5MF74Zx0c3alKJHJUnnpjIACByfF2SCaYzbWFMUNat-K1PaUk5-ujMBG7yYnr95xD-63n8CO8teGUAAEMx6zRjzfhnhbzX-ajwZLGwGUBT4WqjMs70-6a7_8gZmLZb2az1cZynkFRj2BaCkVT3A2RrjeEwZEtGXlMqKJ1_I2ulrOVsYx01_yD35-rw get nodes
+```",Authenticating | Authenticating > Authentication strategies > Service Account Tokens,"### Service Account Tokens
+
+A service account is an automatically enabled authenticator that uses signed
+bearer tokens to verify requests. The plugin takes two optional flags:
+
+* `--service-account-key-file` A file containing a PEM encoded key for signing bearer tokens.
+If unspecified, the API server's TLS private key will be used.
+* `--service-account-lookup` If enabled, tokens which are deleted from the API will be revoked.
+
+Service accounts are usually created automatically by the API server and
+associated with pods running in the cluster through the `ServiceAccount`
+[Admission Controller](/docs/reference/access-authn-authz/admission-controllers/). Bearer tokens are
+mounted into pods at well-known locations, and allow in-cluster processes to
+talk to the API server. Accounts may be explicitly associated with pods using the
+`serviceAccountName` field of a `PodSpec`.
+
+Note:
+`serviceAccountName` is usually omitted because this is done automatically.
+
+```yaml
+apiVersion: apps/v1 # this apiVersion is relevant as of Kubernetes 1.9
+kind: Deployment
+metadata:
+  name: nginx-deployment
+  namespace: default
+spec:
+  replicas: 3
+  template:
+    metadata:
+    # ...
+    spec:
+      serviceAccountName: bob-the-bot
+      containers:
+      - name: nginx
+        image: nginx:1.14.2
+```
+
+Service account bearer tokens are perfectly valid to use outside the cluster and
+can be used to create identities for long standing jobs that wish to talk to the
+Kubernetes API. To manually create a service account, simply use the `kubectl
+create serviceaccount (NAME)` command. This creates a service account in the
+current namespace and an associated secret.
+
+```bash
+kubectl create serviceaccount jenkins
+```
+
+```none
+serviceaccount ""jenkins"" created
+```
+
+Check an associated secret:
+
+```bash
+kubectl get serviceaccounts jenkins -o yaml
+```
+
+```yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  # ...
+secrets:
+- name: jenkins-token-1yvwg
+```
+
+The created secret holds the public CA of the API server and a signed JSON Web
+Token (JWT).
+
+```bash
+kubectl get secret jenkins-token-1yvwg -o yaml
+```
+
+```yaml
+apiVersion: v1
+data:
+  ca.crt: (APISERVER'S CA BASE64 ENCODED)
+  namespace: ZGVmYXVsdA==
+  token: (BEARER TOKEN BASE64 ENCODED)
+kind: Secret
+metadata:
+  # ...
+type: kubernetes.io/service-account-token
+```
+
+Note:
+Values are base64 encoded because secrets are always base64 encoded.
+
+The signed JWT can be used as a bearer token to authenticate as the given service
+account. See [above](#putting-a-bearer-token-in-a-request) for how the token is included
+in a request. Normally these secrets are mounted into pods for in-cluster access to
+the API server, but can be used from outside the cluster as well.
+
+Service accounts authenticate with the username `system:serviceaccount:(NAMESPACE):(SERVICEACCOUNT)`,
+and are assigned to the groups `system:serviceaccounts` and `system:serviceaccounts:(NAMESPACE)`.
+
+WARNING: Because service account tokens are stored in secrets, any user with
+read access to those secrets can authenticate as the service account. Be cautious
+when granting permissions to service accounts and read capabilities for secrets.",,
+A4-54,A11,Limit Storage Consumption | Limit Storage Consumption > Before you begin,"## Before you begin
+
+* [[include ""task-tutorial-prereqs.md""]] [[version-check]]",Limit Storage Consumption | Limit Storage Consumption > Summary,"## Summary
+
+A limit range can put a ceiling on how much storage is requested while a resource quota can effectively cap the storage
+consumed by a namespace through claim counts and cumulative storage capacity. The allows a cluster-admin to plan their
+cluster's storage budget without risk of any one project going over their allotment.",,
+A4-55,A11,Access Services Running on Clusters | Access Services Running on Clusters > Accessing services running on the cluster > Ways to connect,"### Ways to connect
+
+You have several options for connecting to nodes, pods and services from outside the cluster:
+
+  - Access services through public IPs.
+    - Use a service with type `NodePort` or `LoadBalancer` to make the service reachable outside
+      the cluster. See the [services](/docs/concepts/services-networking/service/) and
+      [kubectl expose](/docs/reference/generated/kubectl/kubectl-commands/#expose) documentation.
+    - Depending on your cluster environment, this may just expose the service to your corporate network,
+      or it may expose it to the internet. Think about whether the service being exposed is secure.
+      Does it do its own authentication?
+    - Place pods behind services. To access one specific pod from a set of replicas, such as for debugging,
+      place a unique label on the pod and create a new service which selects this label.
+    - In most cases, it should not be necessary for application developer to directly access
+      nodes via their nodeIPs.
+  - Access services, nodes, or pods using the Proxy Verb.
+    - Does apiserver authentication and authorization prior to accessing the remote service.
+      Use this if the services are not secure enough to expose to the internet, or to gain
+      access to ports on the node IP, or for debugging.
+    - Proxies may cause problems for some web applications.
+    - Only works for HTTP/HTTPS.
+    - Described [here](#manually-constructing-apiserver-proxy-urls).
+  - Access from a node or pod in the cluster.
+    - Run a pod, and then connect to a shell in it using [kubectl exec](/docs/reference/generated/kubectl/kubectl-commands/#exec).
+      Connect to other nodes, pods, and services from that shell.
+    - Some clusters may allow you to ssh to a node in the cluster. From there you may be able to
+      access cluster services. This is a non-standard method, and will work on some clusters but
+      not others. Browsers and other tools may or may not be installed. Cluster DNS may not work.",Access Services Running on Clusters | Access Services Running on Clusters > Accessing services running on the cluster > Discovering builtin services > Manually constructing apiserver proxy URLs,"#### Manually constructing apiserver proxy URLs
+
+As mentioned above, you use the `kubectl cluster-info` command to retrieve the service's proxy URL. To create proxy URLs that include service endpoints, suffixes, and parameters, you simply append to the service's proxy URL:
+`http://`*`kubernetes_master_address`*`/api/v1/namespaces/`*`namespace_name`*`/services/`*`[https:]service_name[:port_name]`*`/proxy`
+
+If you haven't specified a name for your port, you don't have to specify *port_name* in the URL.",,
+A4-56,A11,Tutorials | Tutorials > Configuration,"## Configuration
+
+* [Configuring Redis Using a ConfigMap](/docs/tutorials/configuration/configure-redis-using-configmap/)",Tutorials | Tutorials > What's next,"## What's next
+
+If you would like to write a tutorial, see
+[Content Page Types](/docs/contribute/style/page-content-types/)
+for information about the tutorial page type.",,
+A4-57,A11,Proxies in Kubernetes | Proxies in Kubernetes > Proxies,"## Proxies
+
+There are several different proxies you may encounter when using Kubernetes:
+
+1. The [kubectl proxy](/docs/tasks/access-application-cluster/access-cluster/#directly-accessing-the-rest-api):
+
+    - runs on a user's desktop or in a pod
+    - proxies from a localhost address to the Kubernetes apiserver
+    - client to proxy uses HTTP
+    - proxy to apiserver uses HTTPS
+    - locates apiserver
+    - adds authentication headers
+
+1. The [apiserver proxy](/docs/tasks/access-application-cluster/access-cluster/#discovering-builtin-services):
+
+    - is a bastion built into the apiserver
+    - connects a user outside of the cluster to cluster IPs which otherwise might not be reachable
+    - runs in the apiserver processes
+    - client to proxy uses HTTPS (or http if apiserver so configured)
+    - proxy to target may use HTTP or HTTPS as chosen by proxy using available information
+    - can be used to reach a Node, Pod, or Service
+    - does load balancing when used to reach a Service
+
+1. The [kube proxy](/docs/concepts/services-networking/service/#ips-and-vips):
+
+    - runs on each node
+    - proxies UDP, TCP and SCTP
+    - does not understand HTTP
+    - provides load balancing
+    - is just used to reach services
+
+1. A Proxy/Load-balancer in front of apiserver(s):
+
+    - existence and implementation varies from cluster to cluster (e.g. nginx)
+    - sits between all clients and one or more apiservers
+    - acts as load balancer if there are several apiservers.
+
+1. Cloud Load Balancers on external services:
+
+    - are provided by some cloud providers (e.g. AWS ELB, Google Cloud Load Balancer)
+    - are created automatically when the Kubernetes service has type `LoadBalancer`
+    - usually supports UDP/TCP only
+    - SCTP support is up to the load balancer implementation of the cloud provider
+    - implementation varies by cloud provider.
+
+Kubernetes users will typically not need to worry about anything other than the first two types. The cluster admin
+will typically ensure that the latter types are setup correctly.",Accessing Clusters | Accessing Clusters > Accessing services running on the cluster > Discovering builtin services,"### Discovering builtin services
+
+Typically, there are several services which are started on a cluster by kube-system. Get a list of these
+with the `kubectl cluster-info` command:
+
+```shell
+kubectl cluster-info
+```
+
+The output is similar to this:
+
+```
+Kubernetes master is running at https://104.197.5.247
+elasticsearch-logging is running at https://104.197.5.247/api/v1/namespaces/kube-system/services/elasticsearch-logging/proxy
+kibana-logging is running at https://104.197.5.247/api/v1/namespaces/kube-system/services/kibana-logging/proxy
+kube-dns is running at https://104.197.5.247/api/v1/namespaces/kube-system/services/kube-dns/proxy
+grafana is running at https://104.197.5.247/api/v1/namespaces/kube-system/services/monitoring-grafana/proxy
+heapster is running at https://104.197.5.247/api/v1/namespaces/kube-system/services/monitoring-heapster/proxy
+```
+
+This shows the proxy-verb URL for accessing each service.
+For example, this cluster has cluster-level logging enabled (using Elasticsearch), which can be reached
+at `https://104.197.5.247/api/v1/namespaces/kube-system/services/elasticsearch-logging/proxy/` if suitable credentials are passed. Logging can also be reached through a kubectl proxy, for example at:
+`http://localhost:8080/api/v1/namespaces/kube-system/services/elasticsearch-logging/proxy/`.
+(See [Access Clusters Using the Kubernetes API](/docs/tasks/administer-cluster/access-cluster-api/) for how to pass credentials or use kubectl proxy.)",,
+A4-58,A11,Authenticating | Authenticating > Users in Kubernetes,"## Users in Kubernetes
+
+All Kubernetes clusters have two categories of users: service accounts managed
+by Kubernetes, and normal users.
+
+It is assumed that a cluster-independent service manages normal users in the following ways:
+
+- an administrator distributing private keys
+- a user store like Keystone or Google Accounts
+- a file with a list of usernames and passwords
+
+In this regard, _Kubernetes does not have objects which represent normal user
+accounts._ Normal users cannot be added to a cluster through an API call.
+
+Even though a normal user cannot be added via an API call, any user that
+presents a valid certificate signed by the cluster's certificate authority
+(CA) is considered authenticated. In this configuration, Kubernetes determines
+the username from the common name field in the 'subject' of the cert (e.g.,
+""/CN=bob""). From there, the role based access control (RBAC) sub-system would
+determine whether the user is authorized to perform a specific operation on a
+resource. For more details, refer to the normal users topic in
+[certificate request](/docs/reference/access-authn-authz/certificate-signing-requests/#normal-user)
+for more details about this.
+
+In contrast, service accounts are users managed by the Kubernetes API. They are
+bound to specific namespaces, and created automatically by the API server or
+manually through API calls. Service accounts are tied to a set of credentials
+stored as `Secrets`, which are mounted into pods allowing in-cluster processes
+to talk to the Kubernetes API.
+
+API requests are tied to either a normal user or a service account, or are treated
+as [anonymous requests](#anonymous-requests). This means every process inside or outside the cluster, from
+a human user typing `kubectl` on a workstation, to `kubelets` on nodes, to members
+of the control plane, must authenticate when making requests to the API server,
+or be treated as an anonymous user.",Certificate Signing Requests | Certificate Signing Requests > Normal user,"## Normal user
+
+A few steps are required in order to get a normal user to be able to
+authenticate and invoke an API. First, this user must have certificate issued
+by the Kubernetes cluster, and then present that Certificate to the API call
+as the Certificate Header or through the kubectl.",,
+A4-59,A11,List All Container Images Running in a Cluster | List All Container Images Running in a Cluster > List Container images using a go-template instead of jsonpath,"## List Container images using a go-template instead of jsonpath
+
+As an alternative to jsonpath, Kubectl supports using [go-templates](https://golang.org/pkg/text/template/)
+for formatting the output:
+
+```shell
+kubectl get pods --all-namespaces -o go-template --template=""{{range .items}}{{range .spec.containers}}{{.image}} {{end}}{{end}}""
+```",List All Container Images Running in a Cluster | List All Container Images Running in a Cluster > Before you begin,"## Before you begin
+
+[[include ""task-tutorial-prereqs.md""]] [[version-check]]
+
+In this exercise you will use kubectl to fetch all of the Pods
+running in a cluster, and format the output to pull out the list
+of Containers for each.",,
+A4-60,A11,Managing Resources | Managing Resources > Bulk operations in kubectl,"## Bulk operations in kubectl
+
+Resource creation isn't the only operation that `kubectl` can perform in bulk. It can also extract resource names from configuration files in order to perform other operations, in particular to delete the same resources you created:
+
+```shell
+kubectl delete -f https://k8s.io/examples/application/nginx-app.yaml
+```
+
+```shell
+deployment.apps ""my-nginx"" deleted
+service ""my-nginx-svc"" deleted
+```
+
+In the case of just two resources, it's also easy to specify both on the command line using the resource/name syntax:
+
+```shell
+kubectl delete deployments/my-nginx services/my-nginx-svc
+```
+
+For larger numbers of resources, you'll find it easier to specify the selector (label query) specified using `-l` or `--selector`, to filter resources by their labels:
+
+```shell
+kubectl delete deployment,services -l app=nginx
+```
+
+```shell
+deployment.apps ""my-nginx"" deleted
+service ""my-nginx-svc"" deleted
+```
+
+Because `kubectl` outputs resource names in the same syntax it accepts, it's easy to chain operations using `$()` or `xargs`:
+
+```shell
+kubectl get $(kubectl create -f docs/concepts/cluster-administration/nginx/ -o name | grep service)
+```
+
+```shell
+NAME TYPE CLUSTER-IP EXTERNAL-IP PORT(S) AGE
+my-nginx-svc LoadBalancer 10.0.0.208 <pending> 80/TCP 0s
+```
+
+With the above commands, we first create resources under `examples/application/nginx/` and print the resources created with `-o name` output format
+(print each resource as resource/name). Then we `grep` only the ""service"", and then print it with `kubectl get`.
+
+If you happen to organize your resources across several subdirectories within a particular directory, you can recursively perform the operations on the subdirectories also, by specifying `--recursive` or `-R` alongside the `--filename,-f` flag.
+
+For instance, assume there is a directory `project/k8s/development` that holds all of the manifests needed for the development environment, organized by resource type:
+
+```
+project/k8s/development
+├── configmap
+│   └── my-configmap.yaml
+├── deployment
+│   └── my-deployment.yaml
+└── pvc
+    └── my-pvc.yaml
+```
+
+By default, performing a bulk operation on `project/k8s/development` will stop at the first level of the directory, not processing any subdirectories. If we had tried to create the resources in this directory using the following command, we would have encountered an error:
+
+```shell
+kubectl apply -f project/k8s/development
+```
+
+```shell
+error: you must provide one or more resources by argument or filename (.json|.yaml|.yml|stdin)
+```
+
+Instead, specify the `--recursive` or `-R` flag with the `--filename,-f` flag as such:
+
+```shell
+kubectl apply -f project/k8s/development --recursive
+```
+
+```shell
+configmap/my-config created
+deployment.apps/my-deployment created
+persistentvolumeclaim/my-pvc created
+```
+
+The `--recursive` flag works with any operation that accepts the `--filename,-f` flag such as: `kubectl {create,get,delete,describe,rollout}` etc.
+
+The `--recursive` flag also works when multiple `-f` arguments are provided:
+
+```shell
+kubectl apply -f project/k8s/namespaces -f project/k8s/development --recursive
+```
+
+```shell
+namespace/development created
+namespace/staging created
+configmap/my-config created
+deployment.apps/my-deployment created
+persistentvolumeclaim/my-pvc created
+```
+
+If you're interested in learning more about `kubectl`, go ahead and read [kubectl Overview](/docs/reference/kubectl/overview/).",Overview of kubectl | Overview of kubectl,"The kubectl command line tool lets you control Kubernetes clusters.
+For configuration, `kubectl` looks for a file named `config` in the `$HOME/.kube` directory.
+You can specify other [kubeconfig](/docs/concepts/configuration/organize-cluster-access-kubeconfig/)
+files by setting the KUBECONFIG environment variable or by setting the
+[`--kubeconfig`](/docs/concepts/configuration/organize-cluster-access-kubeconfig/) flag.
+
+This overview covers `kubectl` syntax, describes the command operations, and provides common examples.
+For details about each command, including all the supported flags and subcommands, see the
+[kubectl](/docs/reference/generated/kubectl/kubectl-commands/) reference documentation.
+For installation instructions see [installing kubectl](/docs/tasks/tools/install-kubectl/).",,
+A4-61,A11,Upgrading Windows nodes | Upgrading Windows nodes,"[[feature-state for_k8s_version=""v1.18"" state=""beta""]]
+
+This page explains how to upgrade a Windows node [created with kubeadm](/docs/tasks/administer-cluster/kubeadm/adding-windows-nodes).",Upgrading Windows nodes | Upgrading Windows nodes > Upgrading worker nodes > Upgrade the kubelet configuration,"### Upgrade the kubelet configuration
+
+1. From the Windows node, call the following command to sync new kubelet configuration:
+
+    ```powershell
+    kubeadm upgrade node
+    ```",,
+A4-62,A11,Configure Pod Initialization | Configure Pod Initialization > What's next,"## What's next
+
+* Learn more about
+[communicating between Containers running in the same Pod](/docs/tasks/access-application-cluster/communicate-containers-same-pod-shared-volume/).
+* Learn more about [Init Containers](/docs/concepts/workloads/pods/init-containers/).
+* Learn more about [Volumes](/docs/concepts/storage/volumes/).
+* Learn more about [Debugging Init Containers](/docs/tasks/debug-application-cluster/debug-init-containers/)",Configure Pod Initialization | Configure Pod Initialization,"This page shows how to use an Init Container to initialize a Pod before an
+application Container runs.",,
+A4-63,A11,Container Environment | Container Environment > Container environment > Container information,"### Container information
+
+The *hostname* of a Container is the name of the Pod in which the Container is running.
+It is available through the `hostname` command or the
+[`gethostname`](https://man7.org/linux/man-pages/man2/gethostname.2.html)
+function call in libc.
+
+The Pod name and namespace are available as environment variables through the
+[downward API](/docs/tasks/inject-data-application/downward-api-volume-expose-pod-information/).
+
+User defined environment variables from the Pod definition are also available to the Container,
+as are any environment variables specified statically in the Docker image.",Expose Pod Information to Containers Through Files | Expose Pod Information to Containers Through Files,"This page shows how a Pod can use a DownwardAPIVolumeFile to expose information
+about itself to Containers running in the Pod. A DownwardAPIVolumeFile can expose
+Pod fields and Container fields.",,
+A4-64,A11,Localizing Kubernetes documentation | Localizing Kubernetes documentation > Translating content,"## Translating content
+
+Localizing *all* of the Kubernetes documentation is an enormous task. It's okay to start small and expand over time.
+
+At a minimum, all localizations must include:
+
+Description | URLs
+-----|-----
+Home | [All heading and subheading URLs](/docs/home/)
+Setup | [All heading and subheading URLs](/docs/setup/)
+Tutorials | [Kubernetes Basics](/docs/tutorials/kubernetes-basics/), [Hello Minikube](/docs/tutorials/hello-minikube/)
+Site strings | [All site strings in a new localized TOML file](https://github.com/kubernetes/website/tree/master/i18n)
+
+Translated documents must reside in their own `content/**/` subdirectory, but otherwise follow the same URL path as the English source. For example, to prepare the [Kubernetes Basics](/docs/tutorials/kubernetes-basics/) tutorial for translation into German, create a subfolder under the `content/de/` folder and copy the English source:
+
+```shell
+mkdir -p content/de/docs/tutorials
+cp content/en/docs/tutorials/kubernetes-basics.md content/de/docs/tutorials/kubernetes-basics.md
+```
+
+Translation tools can speed up the translation process. For example, some editors offers plugins to quickly translate text.
+
+Caution:
+Machine-generated translation is insufficient on its own. Localization requires extensive human review to meet minimum standards of quality.
+
+To ensure accuracy in grammar and meaning, members of your localization team should carefully review all machine-generated translations before publishing.",Getting started | Getting started,"This section lists the different ways to set up and run Kubernetes.
+When you install Kubernetes, choose an installation type based on: ease of maintenance, security,
+control, available resources, and expertise required to operate and manage a cluster.
+
+You can deploy a Kubernetes cluster on a local machine, cloud, on-prem datacenter, or choose a managed Kubernetes cluster. There are also custom solutions across a wide range of cloud providers, or bare metal environments.",,
+A4-65,A11,Update API Objects in Place Using kubectl patch | Update API Objects in Place Using kubectl patch > Use strategic merge patch to update a Deployment using the retainKeys strategy,"## Use strategic merge patch to update a Deployment using the retainKeys strategy
+
+Here's the configuration file for a Deployment that uses the `RollingUpdate` strategy:
+
+[[codenew file=""application/deployment-retainkeys.yaml""]]
+
+Create the deployment:
+
+```shell
+kubectl apply -f https://k8s.io/examples/application/deployment-retainkeys.yaml
+```
+
+At this point, the deployment is created and is using the `RollingUpdate` strategy.
+
+Create a file named `patch-file-no-retainkeys.yaml` that has this content:
+
+```yaml
+spec:
+  strategy:
+    type: Recreate
+```
+
+Patch your Deployment:
+
+{
+kubectl patch deployment retainkeys-demo --patch ""$(cat patch-file-no-retainkeys.yaml)""
+
+kubectl patch deployment retainkeys-demo --patch $(Get-Content patch-file-no-retainkeys.yaml -Raw)
+}
+
+In the output, you can see that it is not possible to set `type` as `Recreate` when a value is defined for `spec.strategy.rollingUpdate`:
+
+```shell
+The Deployment ""retainkeys-demo"" is invalid: spec.strategy.rollingUpdate: Forbidden: may not be specified when strategy `type` is 'Recreate'
+```
+
+The way to remove the value for `spec.strategy.rollingUpdate` when updating the value for `type` is to use the `retainKeys` strategy for the strategic merge.
+
+Create another file named `patch-file-retainkeys.yaml` that has this content:
+
+```yaml
+spec:
+  strategy:
+    $retainKeys:
+    - type
+    type: Recreate
+```
+
+With this patch, we indicate that we want to retain only the `type` key of the `strategy` object. Thus, the `rollingUpdate` will be removed during the patch operation.
+
+Patch your Deployment again with this new patch:
+
+{
+kubectl patch deployment retainkeys-demo --patch ""$(cat patch-file-retainkeys.yaml)""
+
+kubectl patch deployment retainkeys-demo --patch $(Get-Content patch-file-retainkeys.yaml -Raw)
+}
+
+Examine the content of the Deployment:
+
+```shell
+kubectl get deployment retainkeys-demo --output yaml
+```
+
+The output shows that the strategy object in the Deployment does not contain the `rollingUpdate` key anymore:
+
+```shell
+spec:
+  strategy:
+    type: Recreate
+  template:
+```",Update API Objects in Place Using kubectl patch | Update API Objects in Place Using kubectl patch > Use a strategic merge patch to update a Deployment,"## Use a strategic merge patch to update a Deployment
+
+Here's the configuration file for a Deployment that has two replicas. Each replica
+is a Pod that has one container:
+
+[[codenew file=""application/deployment-patch.yaml""]]
+
+Create the Deployment:
+
+```shell
+kubectl apply -f https://k8s.io/examples/application/deployment-patch.yaml
+```
+
+View the Pods associated with your Deployment:
+
+```shell
+kubectl get pods
+```
+
+The output shows that the Deployment has two Pods. The `1/1` indicates that
+each Pod has one container:
+
+```
+NAME READY STATUS RESTARTS AGE
+patch-demo-28633765-670qr 1/1 Running 0 23s
+patch-demo-28633765-j5qs3 1/1 Running 0 23s
+```
+
+Make a note of the names of the running Pods. Later, you will see that these Pods
+get terminated and replaced by new ones.
+
+At this point, each Pod has one Container that runs the nginx image. Now suppose
+you want each Pod to have two containers: one that runs nginx and one that runs redis.
+
+Create a file named `patch-file.yaml` that has this content:
+
+```yaml
+spec:
+  template:
+    spec:
+      containers:
+      - name: patch-demo-ctr-2
+        image: redis
+```
+
+Patch your Deployment:
+
+{
+kubectl patch deployment patch-demo --patch ""$(cat patch-file.yaml)""
+
+kubectl patch deployment patch-demo --patch $(Get-Content patch-file.yaml -Raw)
+}
+
+View the patched Deployment:
+
+```shell
+kubectl get deployment patch-demo --output yaml
+```
+
+The output shows that the PodSpec in the Deployment has two Containers:
+
+```shell
+containers:
+- image: redis
+  imagePullPolicy: Always
+  name: patch-demo-ctr-2
+  ...
+- image: nginx
+  imagePullPolicy: Always
+  name: patch-demo-ctr
+  ...
+```
+
+View the Pods associated with your patched Deployment:
+
+```shell
+kubectl get pods
+```
+
+The output shows that the running Pods have different names from the Pods that
+were running previously. The Deployment terminated the old Pods and created two
+new Pods that comply with the updated Deployment spec. The `2/2` indicates that
+each Pod has two Containers:
+
+```
+NAME READY STATUS RESTARTS AGE
+patch-demo-1081991389-2wrn5 2/2 Running 0 1m
+patch-demo-1081991389-jmg7b 2/2 Running 0 1m
+```
+
+Take a closer look at one of the patch-demo Pods:
+
+```shell
+kubectl get pod <your-pod-name> --output yaml
+```
+
+The output shows that the Pod has two Containers: one running nginx and one running redis:
+
+```
+containers:
+- image: redis
+  ...
+- image: nginx
+  ...
+```",,
+A4-66,A11,Troubleshooting kubeadm | Troubleshooting kubeadm > kubeadm blocks when removing managed containers,"## kubeadm blocks when removing managed containers
+
+The following could happen if Docker halts and does not remove any Kubernetes-managed containers:
+
+```bash
+sudo kubeadm reset
+[preflight] Running pre-flight checks
+[reset] Stopping the kubelet service
+[reset] Unmounting mounted directories in ""/var/lib/kubelet""
+[reset] Removing kubernetes-managed containers
+(block)
+```
+
+A possible solution is to restart the Docker service and then re-run `kubeadm reset`:
+
+```bash
+sudo systemctl restart docker.service
+sudo kubeadm reset
+```
+
+Inspecting the logs for docker may also be useful:
+
+```sh
+journalctl -u docker
+```",Troubleshooting kubeadm | Troubleshooting kubeadm > Pods are not accessible via their Service IP,"## Pods are not accessible via their Service IP
+
+- Many network add-ons do not yet enable [hairpin mode](/docs/tasks/debug-application-cluster/debug-service/#a-pod-cannot-reach-itself-via-service-ip)
+  which allows pods to access themselves via their Service IP. This is an issue related to
+  [CNI](https://github.com/containernetworking/cni/issues/476). Please contact the network
+  add-on provider to get the latest status of their support for hairpin mode.
+
+- If you are using VirtualBox (directly or via Vagrant), you will need to
+  ensure that `hostname -i` returns a routable IP address. By default the first
+  interface is connected to a non-routable host-only network. A work around
+  is to modify `/etc/hosts`, see this [Vagrantfile](https://github.com/errordeveloper/k8s-playground/blob/22dd39dfc06111235620e6c4404a96ae146f26fd/Vagrantfile#L11)
+  for an example.",,
+A4-67,A11,Pod Overhead | Pod Overhead > Verify Pod cgroup limits > Observability,"### Observability
+
+A `kube_pod_overhead` metric is available in [kube-state-metrics](https://github.com/kubernetes/kube-state-metrics)
+to help identify when PodOverhead is being utilized and to help observe stability of workloads
+running with a defined Overhead. This functionality is not available in the 1.9 release of
+kube-state-metrics, but is expected in a following release. Users will need to build kube-state-metrics
+from source in the meantime.",Pod Overhead | Pod Overhead > Usage example,"## Usage example
+
+To use the PodOverhead feature, you need a RuntimeClass that defines the `overhead` field. As
+an example, you could use the following RuntimeClass definition with a virtualizing container runtime
+that uses around 120MiB per Pod for the virtual machine and the guest OS:
+
+```yaml
+---
+kind: RuntimeClass
+apiVersion: node.k8s.io/v1
+metadata:
+    name: kata-fc
+handler: kata-fc
+overhead:
+    podFixed:
+        memory: ""120Mi""
+        cpu: ""250m""
+```
+
+Workloads which are created which specify the `kata-fc` RuntimeClass handler will take the memory and
+cpu overheads into account for resource quota calculations, node scheduling, as well as Pod cgroup sizing.
+
+Consider running the given example workload, test-pod:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-pod
+spec:
+  runtimeClassName: kata-fc
+  containers:
+  - name: busybox-ctr
+    image: busybox
+    stdin: true
+    tty: true
+    resources:
+      limits:
+        cpu: 500m
+        memory: 100Mi
+  - name: nginx-ctr
+    image: nginx
+    resources:
+      limits:
+        cpu: 1500m
+        memory: 100Mi
+```
+
+At admission time the RuntimeClass [admission controller](/docs/reference/access-authn-authz/admission-controllers/)
+updates the workload's PodSpec to include the `overhead` as described in the RuntimeClass. If the PodSpec already has this field defined,
+the Pod will be rejected. In the given example, since only the RuntimeClass name is specified, the admission controller mutates the Pod
+to include an `overhead`.
+
+After the RuntimeClass admission controller, you can check the updated PodSpec:
+
+```bash
+kubectl get pod test-pod -o jsonpath='{.spec.overhead}'
+```
+
+The output is:
+```
+map[cpu:250m memory:120Mi]
+```
+
+If a ResourceQuota is defined, the sum of container requests as well as the
+`overhead` field are counted.
+
+When the kube-scheduler is deciding which node should run a new Pod, the scheduler considers that Pod's
+`overhead` as well as the sum of container requests for that Pod. For this example, the scheduler adds the
+requests and the overhead, then looks for a node that has 2.25 CPU and 320 MiB of memory available.
+
+Once a Pod is scheduled to a node, the kubelet on that node creates a new cgroup
+for the Pod. It is within this pod that the underlying container runtime will create containers.
+
+If the resource has a limit defined for each container (Guaranteed QoS or Bustrable QoS with limits defined),
+the kubelet will set an upper limit for the pod cgroup associated with that resource (cpu.cfs_quota_us for CPU
+and memory.limit_in_bytes memory). This upper limit is based on the sum of the container limits plus the `overhead`
+defined in the PodSpec.
+
+For CPU, if the Pod is Guaranteed or Burstable QoS, the kubelet will set `cpu.shares` based on the sum of container
+requests plus the `overhead` defined in the PodSpec.
+
+Looking at our example, verify the container requests for the workload:
+```bash
+kubectl get pod test-pod -o jsonpath='{.spec.containers[*].resources.limits}'
+```
+
+The total container requests are 2000m CPU and 200MiB of memory:
+```
+map[cpu: 500m memory:100Mi] map[cpu:1500m memory:100Mi]
+```
+
+Check this against what is observed by the node:
+```bash
+kubectl describe node | grep test-pod -B2
+```
+
+The output shows 2250m CPU and 320MiB of memory are requested, which includes PodOverhead:
+```
+  Namespace Name CPU Requests CPU Limits Memory Requests Memory Limits AGE
+  --------- ---- ------------ ---------- --------------- ------------- ---
+  default test-pod 2250m (56%) 2250m (56%) 320Mi (1%) 320Mi (1%) 36m
+```",,
+A4-68,A11,Using Source IP | Using Source IP > Source IP for Services with `Type=NodePort`,"## Source IP for Services with `Type=NodePort`
+
+Packets sent to Services with
+[`Type=NodePort`](/docs/concepts/services-networking/service/#nodeport)
+are source NAT'd by default. You can test this by creating a `NodePort` Service:
+
+```shell
+kubectl expose deployment source-ip-app --name=nodeport --port=80 --target-port=8080 --type=NodePort
+```
+The output is:
+```
+service/nodeport exposed
+```
+
+```shell
+NODEPORT=$(kubectl get -o jsonpath=""{.spec.ports[0].nodePort}"" services nodeport)
+NODES=$(kubectl get nodes -o jsonpath='{ $.items[*].status.addresses[?(@.type==""InternalIP"")].address }')
+```
+
+If you're running on a cloud provider, you may need to open up a firewall-rule
+for the `nodes:nodeport` reported above.
+Now you can try reaching the Service from outside the cluster through the node
+port allocated above.
+
+```shell
+for node in $NODES; do curl -s $node:$NODEPORT | grep -i client_address; done
+```
+The output is similar to:
+```
+client_address=10.180.1.1
+client_address=10.240.0.5
+client_address=10.240.0.3
+```
+
+Note that these are not the correct client IPs, they're cluster internal IPs. This is what happens:
+
+* Client sends packet to `node2:nodePort`
+* `node2` replaces the source IP address (SNAT) in the packet with its own IP address
+* `node2` replaces the destination IP on the packet with the pod IP
+* packet is routed to node 1, and then to the endpoint
+* the pod's reply is routed back to node2
+* the pod's reply is sent back to the client
+
+Visually:
+
+graph LR;
+  client(client)-->node2[Node 2];
+  node2-->client;
+  node2-. SNAT .->node1[Node 1];
+  node1-. SNAT .->node2;
+  node1-->endpoint(Endpoint);
+
+  classDef plain fill:#ddd,stroke:#fff,stroke-width:4px,color:#000;
+  classDef k8s fill:#326ce5,stroke:#fff,stroke-width:4px,color:#fff;
+  class node1,node2,endpoint k8s;
+  class client plain;
+
+To avoid this, Kubernetes has a feature to
+[preserve the client source IP](/docs/tasks/access-application-cluster/create-external-load-balancer/#preserving-the-client-source-ip).
+If you set `service.spec.externalTrafficPolicy` to the value `Local`,
+kube-proxy only proxies proxy requests to local endpoints, and does not
+forward traffic to other nodes. This approach preserves the original
+source IP address. If there are no local endpoints, packets sent to the
+node are dropped, so you can rely on the correct source-ip in any packet
+processing rules you might apply a packet that make it through to the
+endpoint.
+
+Set the `service.spec.externalTrafficPolicy` field as follows:
+
+```shell
+kubectl patch svc nodeport -p '{""spec"":{""externalTrafficPolicy"":""Local""}}'
+```
+The output is:
+```
+service/nodeport patched
+```
+
+Now, re-run the test:
+
+```shell
+for node in $NODES; do curl --connect-timeout 1 -s $node:$NODEPORT | grep -i client_address; done
+```
+The output is similar to:
+```
+client_address=198.51.100.79
+```
+
+Note that you only got one reply, with the *right* client IP, from the one node on which the endpoint pod
+is running.
+
+This is what happens:
+
+* client sends packet to `node2:nodePort`, which doesn't have any endpoints
+* packet is dropped
+* client sends packet to `node1:nodePort`, which *does* have endpoints
+* node1 routes packet to endpoint with the correct source IP
+
+Visually:
+
+graph TD;
+  client --> node1[Node 1];
+  client(client) --x node2[Node 2];
+  node1 --> endpoint(endpoint);
+  endpoint --> node1;
+
+  classDef plain fill:#ddd,stroke:#fff,stroke-width:4px,color:#000;
+  classDef k8s fill:#326ce5,stroke:#fff,stroke-width:4px,color:#fff;
+  class node1,node2,endpoint k8s;
+  class client plain;",Create an External Load Balancer | Create an External Load Balancer > Preserving the client source IP,"## Preserving the client source IP
+
+Due to the implementation of this feature, the source IP seen in the target
+container is *not the original source IP* of the client. To enable
+preservation of the client IP, the following fields can be configured in the
+service spec (supported in GCE/Google Kubernetes Engine environments):
+
+* `service.spec.externalTrafficPolicy` - denotes if this Service desires to route
+external traffic to node-local or cluster-wide endpoints. There are two available
+options: Cluster (default) and Local. Cluster obscures the client source
+IP and may cause a second hop to another node, but should have good overall
+load-spreading. Local preserves the client source IP and avoids a second hop
+for LoadBalancer and NodePort type services, but risks potentially imbalanced
+traffic spreading.
+* `service.spec.healthCheckNodePort` - specifies the health check node port
+(numeric port number) for the service. If `healthCheckNodePort` isn't specified,
+the service controller allocates a port from your cluster's NodePort range. You
+can configure that range by setting an API server command line option,
+`--service-node-port-range`. It will use the
+user-specified `healthCheckNodePort` value if specified by the client. It only has an
+effect when `type` is set to LoadBalancer and `externalTrafficPolicy` is set
+to Local.
+
+Setting `externalTrafficPolicy` to Local in the Service configuration file
+activates this feature.
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: example-service
+spec:
+  selector:
+    app: example
+  ports:
+    - port: 8765
+      targetPort: 9376
+  externalTrafficPolicy: Local
+  type: LoadBalancer
+```",,
+A4-69,A11,Configure Quality of Service for Pods | Configure Quality of Service for Pods,"This page shows how to configure Pods so that they will be assigned particular
+Quality of Service (QoS) classes. Kubernetes uses QoS classes to make decisions about
+scheduling and evicting Pods.",Configure Quality of Service for Pods | Configure Quality of Service for Pods > Create a Pod that gets assigned a QoS class of Guaranteed,"## Create a Pod that gets assigned a QoS class of Guaranteed
+
+For a Pod to be given a QoS class of Guaranteed:
+
+* Every Container, including init containers, in the Pod must have a memory limit and a memory request, and they must be the same.
+* Every Container, including init containers, in the Pod must have a CPU limit and a CPU request, and they must be the same.
+
+Here is the configuration file for a Pod that has one Container. The Container has a memory limit and a
+memory request, both equal to 200 MiB. The Container has a CPU limit and a CPU request, both equal to 700 milliCPU:
+
+[[codenew file=""pods/qos/qos-pod.yaml""]]
+
+Create the Pod:
+
+```shell
+kubectl apply -f https://k8s.io/examples/pods/qos/qos-pod.yaml --namespace=qos-example
+```
+
+View detailed information about the Pod:
+
+```shell
+kubectl get pod qos-demo --namespace=qos-example --output=yaml
+```
+
+The output shows that Kubernetes gave the Pod a QoS class of Guaranteed. The output also
+verifies that the Pod Container has a memory request that matches its memory limit, and it has
+a CPU request that matches its CPU limit.
+
+```yaml
+spec:
+  containers:
+    ...
+    resources:
+      limits:
+        cpu: 700m
+        memory: 200Mi
+      requests:
+        cpu: 700m
+        memory: 200Mi
+    ...
+status:
+  qosClass: Guaranteed
+```
+
+Note:
+If a Container specifies its own memory limit, but does not specify a memory request, Kubernetes
+automatically assigns a memory request that matches the limit. Similarly, if a Container specifies its own
+CPU limit, but does not specify a CPU request, Kubernetes automatically assigns a CPU request that matches
+the limit.
+
+Delete your Pod:
+
+```shell
+kubectl delete pod qos-demo --namespace=qos-example
+```",,
+A4-70,A11,Imperative Management of Kubernetes Objects Using Configuration Files | Imperative Management of Kubernetes Objects Using Configuration Files > Migrating from imperative commands to imperative object configuration,"## Migrating from imperative commands to imperative object configuration
+
+Migrating from imperative commands to imperative object configuration involves
+several manual steps.
+
+1. Export the live object to a local object configuration file:
+
+    ```shell
+    kubectl get <kind>/<name> -o yaml > <kind>_<name>.yaml
+    ```
+
+1. Manually remove the status field from the object configuration file.
+
+1. For subsequent object management, use `replace` exclusively.
+
+    ```shell
+    kubectl replace -f <kind>_<name>.yaml
+    ```",Imperative Management of Kubernetes Objects Using Configuration Files | Imperative Management of Kubernetes Objects Using Configuration Files > Limitations,"## Limitations
+
+The `create`, `replace`, and `delete` commands work well when each object's
+configuration is fully defined and recorded in its configuration
+file. However when a live object is updated, and the updates are not merged
+into its configuration file, the updates will be lost the next time a `replace`
+is executed. This can happen if a controller, such as
+a HorizontalPodAutoscaler, makes updates directly to a live object. Here's
+an example:
+
+1. You create an object from a configuration file.
+1. Another source updates the object by changing some field.
+1. You replace the object from the configuration file. Changes made by
+the other source in step 2 are lost.
+
+If you need to support multiple writers to the same object, you can use
+`kubectl apply` to manage the object.",,
+A4-71,A11,Organizing Cluster Access Using kubeconfig Files | Organizing Cluster Access Using kubeconfig Files > What's next,"## What's next
+
+* [Configure Access to Multiple Clusters](/docs/tasks/access-application-cluster/configure-access-multiple-clusters/)
+* [`kubectl config`](/docs/reference/generated/kubectl/kubectl-commands#config)",Organizing Cluster Access Using kubeconfig Files | Organizing Cluster Access Using kubeconfig Files > The KUBECONFIG environment variable,"## The KUBECONFIG environment variable
+
+The `KUBECONFIG` environment variable holds a list of kubeconfig files.
+For Linux and Mac, the list is colon-delimited. For Windows, the list
+is semicolon-delimited. The `KUBECONFIG` environment variable is not
+required. If the `KUBECONFIG` environment variable doesn't exist,
+`kubectl` uses the default kubeconfig file, `$HOME/.kube/config`.
+
+If the `KUBECONFIG` environment variable does exist, `kubectl` uses
+an effective configuration that is the result of merging the files
+listed in the `KUBECONFIG` environment variable.",,
+A4-72,A11,Horizontal Pod Autoscaler | Horizontal Pod Autoscaler > Support for configurable scaling behavior > Scaling Policies,"### Scaling Policies
+
+One or more scaling policies can be specified in the `behavior` section of the spec.
+When multiple policies are specified the policy which allows the highest amount of
+change is the policy which is selected by default. The following example shows this behavior
+while scaling down:
+
+```yaml
+behavior:
+  scaleDown:
+    policies:
+    - type: Pods
+      value: 4
+      periodSeconds: 60
+    - type: Percent
+      value: 10
+      periodSeconds: 60
+```
+
+When the number of pods is more than 40 the second policy will be used for scaling down.
+For instance if there are 80 replicas and the target has to be scaled down to 10 replicas
+then during the first step 8 replicas will be reduced. In the next iteration when the number
+of replicas is 72, 10% of the pods is 7.2 but the number is rounded up to 8. On each loop of
+the autoscaler controller the number of pods to be change is re-calculated based on the number
+of current replicas. When the number of replicas falls below 40 the first policy _(Pods)_ is applied
+and 4 replicas will be reduced at a time.
+
+`periodSeconds` indicates the length of time in the past for which the policy must hold true.
+The first policy allows at most 4 replicas to be scaled down in one minute. The second policy
+allows at most 10% of the current replicas to be scaled down in one minute.
+
+The policy selection can be changed by specifying the `selectPolicy` field for a scaling
+direction. By setting the value to `Min` which would select the policy which allows the
+smallest change in the replica count. Setting the value to `Disabled` completely disables
+scaling in that direction.",Horizontal Pod Autoscaler | Horizontal Pod Autoscaler > Support for custom metrics,"## Support for custom metrics
+
+Note:
+Kubernetes 1.2 added alpha support for scaling based on application-specific metrics using special annotations.
+Support for these annotations was removed in Kubernetes 1.6 in favor of the new autoscaling API. While the old method for collecting
+custom metrics is still available, these metrics will not be available for use by the Horizontal Pod Autoscaler, and the former
+annotations for specifying which custom metrics to scale on are no longer honored by the Horizontal Pod Autoscaler controller.
+
+Kubernetes 1.6 adds support for making use of custom metrics in the Horizontal Pod Autoscaler.
+You can add custom metrics for the Horizontal Pod Autoscaler to use in the `autoscaling/v2beta2` API.
+Kubernetes then queries the new custom metrics API to fetch the values of the appropriate custom metrics.
+
+See [Support for metrics APIs](#support-for-metrics-apis) for the requirements.",,
+A4-73,A11,Share a Cluster with Namespaces | Share a Cluster with Namespaces > Before you begin,"## Before you begin
+
+* Have an [existing Kubernetes cluster](/docs/setup/).
+* You have a basic understanding of Kubernetes Pods, Services, and Deployments.",Getting started | Getting started,"This section lists the different ways to set up and run Kubernetes.
+When you install Kubernetes, choose an installation type based on: ease of maintenance, security,
+control, available resources, and expertise required to operate and manage a cluster.
+
+You can deploy a Kubernetes cluster on a local machine, cloud, on-prem datacenter, or choose a managed Kubernetes cluster. There are also custom solutions across a wide range of cloud providers, or bare metal environments.",,
+A4-74,A11,Schedule GPUs | Schedule GPUs > Clusters containing different types of GPUs,"## Clusters containing different types of GPUs
+
+If different nodes in your cluster have different types of GPUs, then you
+can use [Node Labels and Node Selectors](/docs/tasks/configure-pod-container/assign-pods-nodes/)
+to schedule pods to appropriate nodes.
+
+For example:
+
+```shell
+# Label your nodes with the accelerator type they have.
+kubectl label nodes <node-with-k80> accelerator=nvidia-tesla-k80
+kubectl label nodes <node-with-p100> accelerator=nvidia-tesla-p100
+```",Assign Pods to Nodes | Assign Pods to Nodes,"This page shows how to assign a Kubernetes Pod to a particular node in a
+Kubernetes cluster.",,
+A4-75,A11,Install Tools | Install Tools > kubectl,"## kubectl
+
+The Kubernetes command-line tool, `kubectl`, allows you to run commands against
+Kubernetes clusters. You can use `kubectl` to deploy applications, inspect and
+manage cluster resources, and view logs.
+
+See [Install and Set Up `kubectl`](/docs/tasks/tools/install-kubectl/) for
+information about how to download and install `kubectl` and set it up for
+accessing your cluster.
+
+<a class=""btn btn-primary"" href=""/docs/tasks/tools/install-kubectl/"" role=""button"" aria-label=""View kubectl Install and Set Up Guide"">View kubectl Install and Set Up Guide</a>
+
+You can also read the
+[`kubectl` reference documentation](/docs/reference/kubectl/).",Install and Set Up kubectl | Install and Set Up kubectl,"The Kubernetes command-line tool, [kubectl](/docs/reference/kubectl/kubectl/), allows
+you to run commands against Kubernetes clusters.
+You can use kubectl to deploy applications, inspect and manage cluster resources,
+and view logs. For a complete list of kubectl operations, see
+[Overview of kubectl](/docs/reference/kubectl/overview/).",,

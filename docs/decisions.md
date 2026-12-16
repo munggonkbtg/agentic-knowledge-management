@@ -1057,6 +1057,23 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     Deleting the files does not disconnect a Vercel project from the repository: do that in Vercel (Project →
     Settings → Git). To bring either back, restore the files and tests from commit `0113249`.
 
+123. **`config/data.yaml` uses DEPENDS prompt v3** (user decision, 2026-12-16; the other configs keep their prompt).
+    Replaces, for this config only, the rule of 93 that v3 must pass batch 4 first; it did not (94: precision 0.40,
+    recall 0.40, 2 of 5 yes). Reason: finding more of the dependencies matters more here than a few more wrong edges.
+    One round of each prompt on 299 new Kubernetes pairs, 26 labelled yes (`docs/qa/depends_gold/`, Qwen3.8-Flash-Next,
+    temperature 0.7), unweighted: v1 found 13 with 10 false yes (precision 0.57, recall 0.50), v3 found 18 with 13
+    false yes (0.58, 0.69). The gain is in pairs linked across pages (10 against 5 found); within a page both found 8
+    and v3 had 3 false yes against 1. This does not show that v3 is better: every 95% interval of v3 - v1 in the main
+    analysis contains 0, and on the 245 pairs where all three reviewers agreed both found 6 of 9. The labels are
+    provisional: Fleiss kappa is below 0.6 on three of the four forms (0.15, 0.63, 0.20, 0.43), and it is not confirmed
+    that people gave every answer without AI. Edges already built keep the v1 answers until G3 and G4 run again; the
+    prompt is part of the LLM cache key, so that round asks every pair again. To go back, set v1 and run G3 and G4.
+    Confirmed by the user on 2026-12-16, after G3 to G5 ran again on `data-01` (job `20261216T095100Z-0016`): DEPENDS
+    went from 18 to 68 edges, 54 of them new and 4 of the old ones gone. Three returned forms on the 54 call 25 right
+    by majority (46%, 95% interval 34 to 59%; within a page 17 of 28, across pages 8 of 26; Fleiss kappa 0.50), so the
+    wrong edges are more than "a few". These labels are not confirmed as human: the forms came back within 6.5 minutes
+    of being made, for about 18,800 words. The 14 kept edges and the 4 lost ones were not reviewed.
+
 124. **An upload checks the files of G0 and G1 before it goes on** (owner counts QA CR-08 as a defect, 2026-12-16). A
     stage could say exit 0 and leave cut, changed or old files; the job then succeeded with knowledge missing, because
     G5 compares only counts, and only with those files. G1 now writes `inputs` and `outputs_sha256` into its stats, and

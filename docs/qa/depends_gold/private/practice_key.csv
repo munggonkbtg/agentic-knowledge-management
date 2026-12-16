@@ -1,0 +1,21 @@
+﻿item,earlier_label,note,pair_id
+P-01,yes,A ใช้ความเป็น Declarative API เป็นเกณฑ์เลือก API aggregation แต่ไม่ได้อธิบายวิธีจำแนก; B ให้ลักษณะและเกณฑ์แยก declarative กับ imperative,mc-36
+P-02,yes,A ใช้ Pod P และเหตุการณ์ preemption เป็นฐานในการอธิบาย nominatedNodeName; B นิยาม P และอธิบายเงื่อนไขการขับ Pod ที่ priority ต่ำกว่าเพื่อให้ P ถูก schedule,mc-44
+P-03,yes,A กล่าวถึงสถานะคอนเทนเนอร์แต่แจกแจงเฉพาะเฟสของ Pod ส่วน B ระบุ Waiting กับ Running และ Terminated,mc-82
+P-04,no,A ยก NetworkPolicy เป็นตัวอย่าง API เท่านั้น เหตุผลที่แนะนำ API เข้าใจได้โดยไม่ต้องรู้กฎควบคุมการรับส่งข้อมูล,mc-78
+P-05,yes,A อ้างถึงกระบวนการยุติ Pod ตามปกติ ส่วน B ให้ลำดับ preStop การส่ง TERM และการบังคับหยุดเมื่อหมดเวลา,mc-87
+P-06,no,A อธิบาย managed-by label เพื่อแยกผู้จัดการ EndpointSlice แล้ว; B อธิบายปัญหา endpoint ซ้ำและ deduplication ซึ่งเป็นคนละกลไก,mc-63
+P-07,no,A ระบุสถานะของ ReplicationController ใน REST API; B เป็นรูปแบบการใช้งานร่วมกับ Service ไม่ใช่รายละเอียด API object,mc-32
+P-08,yes,A ใช้ labelSelector กำหนดว่า Pod ใดถูกนับ ส่วน B ระบุว่าเมื่อมีหลายเงื่อนไขต้องตรงทุกข้อ,mc-103
+P-09,no,A อธิบายว่า Deployment จัดการ ReplicaSet และอัปเดต Pod แทนผู้ใช้ได้อย่างไรแล้ว,mc-77
+P-10,no,B แสดง annotation เฉพาะของ Tencent โดยไม่ได้อธิบายกลไก Virtual IP ที่ A เกริ่นไว้,mc-131
+P-11,no,A แยก Job กับ ReplicationController ตามลักษณะการสิ้นสุดของ Pod ได้โดยไม่ต้องรู้กลไกรักษาจำนวน replica,mc-149
+P-12,yes,A ระบุว่า DNS เป็นวิธีเดียวในการเข้าถึง ExternalName แต่ไม่ได้อธิบายชนิดนี้; B ให้ความหมาย CNAME และการไม่ใช้ proxy ซึ่งทำให้เข้าใจข้อยกเว้นนี้ครบ,mc-19
+P-13,no,A อธิบาย auth และ RBAC ของ CRD/Aggregated API ได้เอง; B เป็นลิงก์ศึกษาเพิ่มเติม ไม่ได้ให้คำอธิบายหรือขั้นตอนที่ A ขาด,mc-65
+P-14,no,A ให้ YAML และข้อควรระวังของ hostPath; B เป็นการ mount storage ด้วย PVC ซึ่งไม่จำเป็นต่อ hostPath,mc-38
+P-15,no,A อธิบายการจำแนก request การแยก concurrency limit และ fair queuing แล้ว; B ขยายรายละเอียดการจัดสรร limit และตัวอย่าง priority levels,mc-47
+P-16,yes,A ระบุว่าการตั้งค่า handler ขึ้นกับ CRI; B ให้ข้อจำกัดสำคัญว่า dockershim ไม่รองรับ runtime handler จึงจำเป็นสำหรับผู้อ่านที่ใช้ CRI นี้,mc-07
+P-17,no,A ให้ขั้นตอน authorize policy ด้วย RBAC และตัวอย่าง binding ครบ; B กล่าวถึงการเปิด admission controller และแนะนำให้ authorize ก่อน จึงไม่ใช่สิ่งที่ต้องทำก่อนขั้นตอน A,mc-62
+P-18,no,A อธิบายประโยชน์และรูปแบบข้อความของ metrics แล้ว B เสริมวิธีเข้าถึงและรวบรวมข้อมูล,mc-145
+P-19,no,A ให้พารามิเตอร์ของ Azure Disk ครบแล้ว B ใช้พารามิเตอร์ของ Quobyte ซึ่งเป็นคนละระบบ,mc-147
+P-20,yes,การปิด in-tree plugin ใน A เป็นขั้นต่อจาก migration ใน B ซึ่งอธิบายการ redirect ไป CSI driver และ feature gates ที่ต้องเปิดก่อน,mc-15

@@ -1,0 +1,514 @@
+{
+ "outcomes": {
+  "v1": {
+   "no": 276,
+   "edge": 23,
+   "yes_evidence_missing": 1
+  },
+  "v3": {
+   "no": 266,
+   "edge": 31,
+   "yes_evidence_missing": 3
+  }
+ },
+ "all/within/weighted": {
+  "pairs": 149,
+  "gold_yes": 12,
+  "v1": {
+   "said_yes": 9,
+   "right": 8,
+   "precision": {
+    "value": 0.803,
+    "low": 0.425,
+    "high": 1.0,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.701,
+    "low": 0.366,
+    "high": 0.974,
+    "undefined_draws": 0
+   }
+  },
+  "v3": {
+   "said_yes": 11,
+   "right": 8,
+   "precision": {
+    "value": 0.847,
+    "low": 0.576,
+    "high": 1.0,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.743,
+    "low": 0.415,
+    "high": 0.97,
+    "undefined_draws": 0
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": 0.045,
+    "low": -0.341,
+    "high": 0.397,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.042,
+    "low": -0.183,
+    "high": 0.292,
+    "undefined_draws": 0
+   }
+  }
+ },
+ "all/within/unweighted": {
+  "pairs": 149,
+  "gold_yes": 12,
+  "v1": {
+   "said_yes": 9,
+   "right": 8,
+   "precision": {
+    "value": 0.889,
+    "low": 0.615,
+    "high": 1.0,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.667,
+    "low": 0.375,
+    "high": 0.923,
+    "undefined_draws": 0
+   }
+  },
+  "v3": {
+   "said_yes": 11,
+   "right": 8,
+   "precision": {
+    "value": 0.727,
+    "low": 0.429,
+    "high": 1.0,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.667,
+    "low": 0.375,
+    "high": 0.917,
+    "undefined_draws": 0
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": -0.162,
+    "low": -0.5,
+    "high": 0.167,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.0,
+    "low": -0.333,
+    "high": 0.333,
+    "undefined_draws": 0
+   }
+  }
+ },
+ "all/linked/weighted": {
+  "pairs": 150,
+  "gold_yes": 14,
+  "v1": {
+   "said_yes": 14,
+   "right": 5,
+   "precision": {
+    "value": 0.348,
+    "low": 0.082,
+    "high": 0.739,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.4,
+    "low": 0.1,
+    "high": 0.76,
+    "undefined_draws": 0
+   }
+  },
+  "v3": {
+   "said_yes": 20,
+   "right": 10,
+   "precision": {
+    "value": 0.556,
+    "low": 0.273,
+    "high": 0.795,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.625,
+    "low": 0.293,
+    "high": 0.97,
+    "undefined_draws": 0
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": 0.208,
+    "low": -0.183,
+    "high": 0.505,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.225,
+    "low": -0.154,
+    "high": 0.657,
+    "undefined_draws": 0
+   }
+  }
+ },
+ "all/linked/unweighted": {
+  "pairs": 150,
+  "gold_yes": 14,
+  "v1": {
+   "said_yes": 14,
+   "right": 5,
+   "precision": {
+    "value": 0.357,
+    "low": 0.111,
+    "high": 0.625,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.357,
+    "low": 0.111,
+    "high": 0.625,
+    "undefined_draws": 0
+   }
+  },
+  "v3": {
+   "said_yes": 20,
+   "right": 10,
+   "precision": {
+    "value": 0.5,
+    "low": 0.278,
+    "high": 0.727,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.714,
+    "low": 0.455,
+    "high": 0.933,
+    "undefined_draws": 0
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": 0.143,
+    "low": -0.125,
+    "high": 0.413,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.357,
+    "low": 0.0,
+    "high": 0.688,
+    "undefined_draws": 0
+   }
+  }
+ },
+ "all/both/unweighted": {
+  "pairs": 299,
+  "gold_yes": 26,
+  "v1": {
+   "said_yes": 23,
+   "right": 13,
+   "precision": {
+    "value": 0.565,
+    "low": 0.353,
+    "high": 0.767,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.5,
+    "low": 0.3,
+    "high": 0.692,
+    "undefined_draws": 0
+   }
+  },
+  "v3": {
+   "said_yes": 31,
+   "right": 18,
+   "precision": {
+    "value": 0.581,
+    "low": 0.4,
+    "high": 0.75,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.692,
+    "low": 0.5,
+    "high": 0.87,
+    "undefined_draws": 0
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": 0.015,
+    "low": -0.198,
+    "high": 0.222,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.192,
+    "low": -0.048,
+    "high": 0.44,
+    "undefined_draws": 0
+   }
+  }
+ },
+ "unanimous/within/weighted": {
+  "pairs": 130,
+  "gold_yes": 7,
+  "v1": {
+   "said_yes": 7,
+   "right": 6,
+   "precision": {
+    "value": 0.775,
+    "low": 0.364,
+    "high": 1.0,
+    "undefined_draws": 6
+   },
+   "recall": {
+    "value": 0.886,
+    "low": 0.556,
+    "high": 1.0,
+    "undefined_draws": 7
+   }
+  },
+  "v3": {
+   "said_yes": 6,
+   "right": 5,
+   "precision": {
+    "value": 0.928,
+    "low": 0.671,
+    "high": 1.0,
+    "undefined_draws": 15
+   },
+   "recall": {
+    "value": 0.88,
+    "low": 0.58,
+    "high": 1.0,
+    "undefined_draws": 7
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": 0.153,
+    "low": -0.237,
+    "high": 0.542,
+    "undefined_draws": 20
+   },
+   "recall": {
+    "value": -0.006,
+    "low": -0.385,
+    "high": 0.352,
+    "undefined_draws": 7
+   }
+  }
+ },
+ "unanimous/within/unweighted": {
+  "pairs": 130,
+  "gold_yes": 7,
+  "v1": {
+   "said_yes": 7,
+   "right": 6,
+   "precision": {
+    "value": 0.857,
+    "low": 0.5,
+    "high": 1.0,
+    "undefined_draws": 6
+   },
+   "recall": {
+    "value": 0.857,
+    "low": 0.5,
+    "high": 1.0,
+    "undefined_draws": 7
+   }
+  },
+  "v3": {
+   "said_yes": 6,
+   "right": 5,
+   "precision": {
+    "value": 0.833,
+    "low": 0.5,
+    "high": 1.0,
+    "undefined_draws": 15
+   },
+   "recall": {
+    "value": 0.714,
+    "low": 0.333,
+    "high": 1.0,
+    "undefined_draws": 7
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": -0.024,
+    "low": -0.5,
+    "high": 0.375,
+    "undefined_draws": 20
+   },
+   "recall": {
+    "value": -0.143,
+    "low": -0.667,
+    "high": 0.4,
+    "undefined_draws": 7
+   }
+  }
+ },
+ "unanimous/linked/weighted": {
+  "pairs": 115,
+  "gold_yes": 2,
+  "v1": {
+   "said_yes": 6,
+   "right": 0,
+   "precision": {
+    "value": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "undefined_draws": 25
+   },
+   "recall": {
+    "value": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "undefined_draws": 1330
+   }
+  },
+  "v3": {
+   "said_yes": 5,
+   "right": 1,
+   "precision": {
+    "value": 0.154,
+    "low": 0.0,
+    "high": 0.667,
+    "undefined_draws": 47
+   },
+   "recall": {
+    "value": 0.667,
+    "low": 0.0,
+    "high": 1.0,
+    "undefined_draws": 1330
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": 0.154,
+    "low": 0.0,
+    "high": 0.667,
+    "undefined_draws": 72
+   },
+   "recall": {
+    "value": 0.667,
+    "low": 0.0,
+    "high": 1.0,
+    "undefined_draws": 1330
+   }
+  }
+ },
+ "unanimous/linked/unweighted": {
+  "pairs": 115,
+  "gold_yes": 2,
+  "v1": {
+   "said_yes": 6,
+   "right": 0,
+   "precision": {
+    "value": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "undefined_draws": 25
+   },
+   "recall": {
+    "value": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "undefined_draws": 1330
+   }
+  },
+  "v3": {
+   "said_yes": 5,
+   "right": 1,
+   "precision": {
+    "value": 0.2,
+    "low": 0.0,
+    "high": 0.667,
+    "undefined_draws": 47
+   },
+   "recall": {
+    "value": 0.5,
+    "low": 0.0,
+    "high": 1.0,
+    "undefined_draws": 1330
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": 0.2,
+    "low": 0.0,
+    "high": 0.667,
+    "undefined_draws": 72
+   },
+   "recall": {
+    "value": 0.5,
+    "low": 0.0,
+    "high": 1.0,
+    "undefined_draws": 1330
+   }
+  }
+ },
+ "unanimous/both/unweighted": {
+  "pairs": 245,
+  "gold_yes": 9,
+  "v1": {
+   "said_yes": 13,
+   "right": 6,
+   "precision": {
+    "value": 0.462,
+    "low": 0.182,
+    "high": 0.75,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.667,
+    "low": 0.3,
+    "high": 1.0,
+    "undefined_draws": 0
+   }
+  },
+  "v3": {
+   "said_yes": 11,
+   "right": 6,
+   "precision": {
+    "value": 0.545,
+    "low": 0.25,
+    "high": 0.833,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.667,
+    "low": 0.333,
+    "high": 1.0,
+    "undefined_draws": 0
+   }
+  },
+  "v3-v1": {
+   "precision": {
+    "value": 0.084,
+    "low": -0.25,
+    "high": 0.414,
+    "undefined_draws": 0
+   },
+   "recall": {
+    "value": 0.0,
+    "low": -0.5,
+    "high": 0.5,
+    "undefined_draws": 0
+   }
+  }
+ }
+}
