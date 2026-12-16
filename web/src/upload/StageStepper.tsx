@@ -25,7 +25,9 @@ export function StageStepper({ job }: { job: Job }) {
                   ? `${record.seconds.toFixed(1)} s`
                   : state === "waiting"
                     ? "waiting for you"
-                    : ""}
+                    : state === "failed"
+                      ? "failed"
+                      : ""}
             </span>
           </li>
         );

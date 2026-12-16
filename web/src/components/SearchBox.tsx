@@ -57,7 +57,7 @@ export function SearchBox({ runId, onPick }: Props) {
                     <span className="result-title">{hit.node.title}</span>
                     <span className="result-sub">
                       {hit.node.heading_path.slice(0, -1).join(" › ") || hit.node.label}
-                      {hit.matched === "text" ? " · in text" : ""}
+                      {hit.matched === "text" ? ", in text" : ""}
                     </span>
                   </span>
                 </button>

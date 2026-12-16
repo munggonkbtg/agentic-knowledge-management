@@ -1,6 +1,6 @@
 import type cytoscape from "cytoscape";
 
-// Okabe-Ito colours: distinguishable with the common colour-vision deficiencies, readable on light and dark.
+// Okabe-Ito colours: distinguishable with the common colour-vision deficiencies, readable on the dark canvas.
 export const LABEL_COLORS: Record<string, string> = {
   Document: "#0072B2",
   Section: "#009E73",
@@ -14,7 +14,7 @@ export const TYPE_COLORS: Record<string, string> = {
   DEPENDS: "#D55E00",
   NEXT_PASSAGE: "#CC79A7",
   HAS_VERSION: "#B8A800",
-  SUPERSEDES: "#000000",
+  SUPERSEDES: "#C3C8CC",
 };
 const FALLBACK = "#999999";
 
@@ -35,9 +35,9 @@ export function readTheme(): Theme {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   return {
-    text: v("--fg", "#1f2328"),
-    textHalo: v("--bg", "#ffffff"),
-    selection: v("--accent", "#6c5ce7"),
+    text: v("--fg", "#eceff2"),
+    textHalo: v("--bg", "#0d1013"),
+    selection: v("--fg", "#eceff2"),
     font: v("--font", "system-ui, sans-serif"),
   };
 }
@@ -75,7 +75,7 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
     {
       selector: 'node[label = "Document"]',
       // same shape as sections, about twice the diameter, so pages read as hubs
-      style: { width: 44, height: 44, "font-size": 12, "font-weight": 600, "text-margin-y": 6 },
+      style: { width: 44, height: 44, "font-size": 12, "font-weight": 500, "text-margin-y": 6 },
     },
     {
       selector: 'node[label = "Passage"]',

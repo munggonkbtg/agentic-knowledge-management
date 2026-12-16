@@ -12,6 +12,7 @@ import {
   type JobStatus,
   type UploadAs,
 } from "../api/uploads";
+import { Icon } from "../components/Icon";
 import { DecisionView } from "./DecisionView";
 import { DeletePages } from "./DeletePages";
 import { FileTable } from "./FileTable";
@@ -28,15 +29,15 @@ interface Props {
 }
 
 const STEP_TITLE: Record<JobStatus, string> = {
-  draft: "2 · Review",
-  planned: "2 · Review",
-  queued: "3 · Processing",
-  running: "3 · Processing",
+  draft: "Step 2 of 4: review",
+  planned: "Step 2 of 4: review",
+  queued: "Step 3 of 4: processing",
+  running: "Step 3 of 4: processing",
   needs_decision: "Decision needed",
-  failed: "4 · Result",
-  succeeded: "4 · Result",
-  cancelled: "4 · Result",
-  rolled_back: "4 · Result",
+  failed: "Step 4 of 4: result",
+  succeeded: "Step 4 of 4: result",
+  cancelled: "Step 4 of 4: result",
+  rolled_back: "Step 4 of 4: result",
 };
 
 /** Upload documents: pick files → review (type and path for each, then a dry-run plan) → processing → result. */
@@ -197,13 +198,13 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
   return (
     <aside className="details upload-panel" aria-label="Upload documents">
       <button type="button" className="icon close" aria-label="Close upload" onClick={onClose}>
-        ×
+        <Icon name="close" />
       </button>
       <header className="details-head">
-        <span className="chip">{j ? STEP_TITLE[j.status] : "1 · Choose files"}</span>
+        <span className="chip">{j ? STEP_TITLE[j.status] : "Step 1 of 4: choose files"}</span>
         <h2>Upload documents</h2>
         <p className="crumbs">
-          into run {caps.run_id} · {j ? `job ${j.job_id}` : "new job"}
+          into run {caps.run_id}, {j ? `job ${j.job_id}` : "new job"}
         </p>
       </header>
 

@@ -1,4 +1,6 @@
-import { isLayoutName, LAYOUTS, type LayoutName } from "../graph/layouts";
+import { Icon, type IconName } from "./Icon";
+import { LAYOUTS, type LayoutName } from "../graph/layouts";
+import { Select } from "./Select";
 
 interface Props {
   disabled: boolean;
@@ -12,38 +14,26 @@ interface Props {
   onExport(): void;
 }
 
-const Btn = ({ label, icon, onClick, disabled }: { label: string; icon: string; onClick(): void; disabled?: boolean }) => (
+const Btn = ({ label, icon, onClick, disabled }: { label: string; icon: IconName; onClick(): void; disabled?: boolean }) => (
   <button type="button" className="icon" onClick={onClick} disabled={disabled} aria-label={label} title={label}>
-    <span aria-hidden>{icon}</span>
+    <Icon name={icon} />
   </button>
 );
 
+const LAYOUT_OPTIONS = LAYOUTS.map((l) => ({ value: l.name, label: l.label, title: l.hint }));
+
 export function Toolbar(p: Props) {
-  const current = LAYOUTS.find((l) => l.name === p.layout);
   return (
     <div className="toolbar" role="toolbar" aria-label="Canvas tools">
-      <label className="layout-picker" title={current?.hint}>
-        <span className="sr-only">Layout</span>
-        <select
-          value={p.layout}
-          onChange={(e) => isLayoutName(e.target.value) && p.onLayout(e.target.value)}
-          aria-label="Layout"
-        >
-          {LAYOUTS.map((l) => (
-            <option key={l.name} value={l.name}>
-              {l.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select label="Layout" value={p.layout} options={LAYOUT_OPTIONS} onChange={p.onLayout} />
       <span className="toolbar-sep" />
-      <Btn label="Zoom in" icon="+" onClick={p.onZoomIn} disabled={p.disabled} />
-      <Btn label="Zoom out" icon="−" onClick={p.onZoomOut} disabled={p.disabled} />
-      <Btn label="Fit to screen" icon="⤢" onClick={p.onFit} disabled={p.disabled} />
-      <Btn label="Run the layout again" icon="⟳" onClick={p.onRelayout} disabled={p.disabled} />
+      <Btn label="Zoom in" icon="plus" onClick={p.onZoomIn} disabled={p.disabled} />
+      <Btn label="Zoom out" icon="minus" onClick={p.onZoomOut} disabled={p.disabled} />
+      <Btn label="Fit to screen" icon="fit" onClick={p.onFit} disabled={p.disabled} />
+      <Btn label="Run the layout again" icon="relayout" onClick={p.onRelayout} disabled={p.disabled} />
       <span className="toolbar-sep" />
-      <Btn label="Reset to overview" icon="⌂" onClick={p.onReset} />
-      <Btn label="Export PNG" icon="⤓" onClick={p.onExport} disabled={p.disabled} />
+      <Btn label="Reset to overview" icon="overview" onClick={p.onReset} />
+      <Btn label="Export PNG" icon="download" onClick={p.onExport} disabled={p.disabled} />
     </div>
   );
 }

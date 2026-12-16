@@ -33,11 +33,13 @@ export interface RunOptions {
   fixed?: cytoscape.NodeCollection;
 }
 
+export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /** Run `name` over the visible elements. Returns the started layout. */
 export function runLayout(cy: cytoscape.Core, name: LayoutName, opts: RunOptions): cytoscape.Layouts {
   const visible = cy.elements(":visible");
   const nodes = visible.nodes();
-  const common = { animate: opts.animate, animationDuration: 500, animationEasing: "ease-out-cubic", padding: 40, fit: true };
+  const common = { animate: opts.animate && !reducedMotion(), animationDuration: 500, animationEasing: "ease-out-cubic", padding: 40, fit: true };
 
   if (name === "hierarchical") {
     // rank along CONTAINS (document -> section -> subsection); other edge types would tangle the ranks

@@ -13,8 +13,8 @@ An interactive web viewer for the graphs that G5 loads into Neo4j: one run at a 
   (1 and 2 DEPENDS hops); **Hide** removes a node from the screen
 - layout picker: Force (default), Hierarchical (dagre along CONTAINS), Concentric, Circle, Grid; the choice is kept
   in the browser
-- fit, re-layout, reset to overview, PNG export; the menu button shows / hides the sidebar; light / dark follows the
-  system; usable down to phone width
+- fit, re-layout, reset to overview, PNG export; the menu button shows / hides the sidebar; dark only; usable
+  down to phone width
 
 Decision: `docs/decisions.md` #64.
 
@@ -57,7 +57,7 @@ Neo4j (Aura) ── the graph G5 loaded (:DGNode:Document / :Section / :Passage,
 | React + TypeScript + Vite | typed UI, fast dev server, one static bundle that FastAPI serves |
 | Cytoscape.js + fcose / dagre | canvas renderer for thousands of elements; zoom / pan / drag built in; style by data selectors; incremental layout |
 | TanStack Query | caching, cancellation and retry for API calls |
-| plain CSS variables | no UI kit to keep up to date; light / dark and responsive layout in one file |
+| plain CSS variables | no UI kit to keep up to date; dark theme and responsive layout in one file |
 
 ## API
 
