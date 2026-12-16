@@ -22,10 +22,11 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from depgraph.core.config import Config
-from depgraph.core.errors import SetupError
+from depgraph.core.errors import CheckFailed, SetupError
 from depgraph.core.layout import RunLayout
 from depgraph.shared.envcheck import check_llm, check_neo4j
 from depgraph.shared.files import iter_jsonl, now_utc
+from depgraph.shared.ingest.corpus import wrong_g1_files
 from depgraph.shared.ingest.dataset import load_spec
 from depgraph.shared.schemas import UploadAs, VersionRecord
 from depgraph.shared.versions import load_version_records
@@ -775,6 +776,9 @@ class UploadService:
             self._purge_step(job)
         elif step in ("g0", "g1", "g2", "g3", "g4"):
             self._stage(job, step)
+            # a stage can say exit 0 and leave wrong files (QA CR-08); found here, Neo4j still has the old graph
+            if step == "g1" and (wrong := wrong_g1_files(self.cfg)):
+                raise CheckFailed(f"STOP: files are not what g0 / g1 wrote: {', '.join(wrong)}")
         elif step == "prune":
             self._prune(job)
         elif step == "g5":

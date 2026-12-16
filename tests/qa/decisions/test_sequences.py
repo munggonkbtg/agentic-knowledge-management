@@ -584,40 +584,52 @@ def test_cr_07_retry_three_times(case, make_env):
 
 
 def test_cr_08_stage_says_ok_but_is_wrong(case, make_env):
-    """The stage exits 0 and its files are wrong. G5's own count checks are real only in test_live.py."""
+    """The stage exits 0 and its files are wrong: the job must not succeed, and Neo4j must keep the old graph."""
 
-    def truncate(path):
-        rows = path.read_text().splitlines(keepends=True)
-        path.write_text("".join(rows[: len(rows) // 2]))
+    def edit(name, fn):
+        def run(env):
+            path = env.cfg.layout.root / name
+            path.write_text("".join(fn(path.read_text().splitlines(keepends=True))))
 
-    def no_refs(env):
-        p = env.cfg.layout.edges_structural
-        p.write_text("".join(x for x in p.read_text().splitlines(keepends=True) if '"REFERENCES"' not in x))
+        return run
 
+    half = lambda rows: rows[: len(rows) // 2]  # noqa: E731
     faults = {
         "g1 writes nothing": ("skip", "g1", None),
-        "g1 writes half of nodes.jsonl": ("after", "g1", lambda e: truncate(e.cfg.layout.nodes)),
-        "g1 writes no REFERENCES": ("after", "g1", no_refs),
+        "g1 writes half of nodes.jsonl": ("after", "g1", edit("nodes.jsonl", half)),
+        "g1 writes no REFERENCES": (
+            "after", "g1", edit("edges_structural.jsonl", lambda rows: [x for x in rows if '"REFERENCES"' not in x])),
+        "g1 changes one word": (
+            "after", "g1", edit("nodes.jsonl", lambda rows: [x.replace("Zebra", "Horse") for x in rows])),
+        "g1 writes half of passages.jsonl": ("after", "g1", edit("passages.jsonl", half)),
+        "g1 writes half of versions.jsonl": ("after", "g1", edit("versions.jsonl", half)),
         "g0 leaves the old corpus": ("skip", "g0", None),
-    }
+        "g0 writes half of units.jsonl": ("after", "g0", edit("corpus/units.jsonl", half)),
+    }  # fmt: skip
     for what, (how, stage, fn) in faults.items():
         env = make_env()
-        real = env.runner
+        real, broken, calls = env.runner, [True], []
 
-        def run(s, args, log, prog, how=how, stage=stage, fn=fn, env=env, real=real):
-            if how == "skip" and s == stage:
+        def run(s, args, log, prog, how=how, stage=stage, fn=fn, env=env, real=real, broken=broken, calls=calls):
+            calls.append(s)
+            if broken[0] and how == "skip" and s == stage:
                 return type(real("noop", [], log, prog))(exit_code=0, seconds=0.0, summary={})
             r = real(s, args, log, prog)
-            if how == "after" and s == stage:
+            if broken[0] and how == "after" and s == stage:
                 fn(env)
             return r
 
         env.svc = make_service(env.cfg, run)  # type: ignore[arg-type]
         try:
             job = env.up({DIS: add_sentence(env.read(DIS), "Zebra.")})
-            seen = f"job {job.status}, kb_state {env.svc.state().kb_state}, new text in graph: {bool(env.search('Zebra.'))}"  # noqa: E501
-            caught = False
+            seen, caught = f"job {job.status}, kb_state {env.svc.state().kb_state}", False
         except StageFailed as e:
-            seen, caught = e.job.error, True
-        case.gap(f"{what}: caught before the job succeeds (Q12)", caught, seen)
+            job, seen, caught = e.job, e.job.error, True
+        case.bug(f"{what}: caught before the job succeeds (Q12)", caught, seen)
+        case.bug(f"{what}: caught before Neo4j changes", "g5" not in calls, calls)
+        if caught and stage == "g1":
+            broken[0] = False
+            job = env.svc.retry(job.job_id)
+            case.must(f"{what}: a retry without the fault succeeds", job.status == "succeeded", job.error)
+            case.must(f"{what}: and the new text is there", bool(env.search("Zebra.")))
     case.done()

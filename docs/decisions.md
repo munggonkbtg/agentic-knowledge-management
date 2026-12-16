@@ -1057,6 +1057,17 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     Deleting the files does not disconnect a Vercel project from the repository: do that in Vercel (Project →
     Settings → Git). To bring either back, restore the files and tests from commit `0113249`.
 
+124. **An upload checks the files of G0 and G1 before it goes on** (owner counts QA CR-08 as a defect, 2026-12-16). A
+    stage could say exit 0 and leave cut, changed or old files; the job then succeeded with knowledge missing, because
+    G5 compares only counts, and only with those files. G1 now writes `inputs` and `outputs_sha256` into its stats, and
+    `wrong_g1_files` (`shared/ingest/corpus.py`) compares them, and the corpus manifest, with the files on disk. The
+    upload job does this right after G1, so Neo4j still has the old graph when it fails. G1 uses the same check before
+    it says "outputs already match inputs", so a retry builds damaged files again; stats from before this change have
+    no hashes, so G1 runs once more for such a run (its node and edge files come out the same). Rejected: building the
+    graph a second time and comparing it: slower, the upload package may not import a stage (62), and the same code
+    would repeat the same mistake. Not covered: G2, G3 and G4 that say exit 0 with files missing, a mistake in the logic
+    of G0 or G1, and a corpus damaged after G0, for which a retry fails again and the job must be rolled back.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

@@ -77,6 +77,28 @@ def load_corpus(cfg: Config) -> Corpus:
     return Corpus(units=units, edges=edges, masks=load_holdout(cfg), scope_docs=docs)
 
 
+def wrong_g1_files(cfg: Config) -> list[str]:
+    """What is wrong with the files of g0 / g1 on disk, by the sha256 each stage recorded when it wrote them
+    (decision 124, QA CR-08); empty when they are whole and G1's were made from this corpus.
+
+    Both stages check their result before they write it, so this only has to find files that were cut, changed or
+    left from an earlier run although the stage said exit 0."""
+    try:
+        manifest = read_manifest(cfg)
+        g1 = json.loads(cfg.layout.stats("g1_structural").read_text(encoding="utf-8"))
+        wrong = [f"corpus/{n}" for n, sha in manifest["outputs"].items() if _sha(cfg.corpus_dir / n) != sha]
+        wrong += [n for n, sha in g1["outputs_sha256"].items() if _sha(cfg.layout.root / n) != sha]
+        if g1["inputs"] != corpus_inputs(cfg):
+            wrong.append("g1 has not read the current corpus")
+    except (OSError, ValueError, KeyError) as e:  # no stats, or stats from before the hashes were kept
+        return [f"the record of g0 / g1 cannot be read ({type(e).__name__})"]
+    return wrong
+
+
+def _sha(path: Path) -> str | None:
+    return sha256_file(path) if path.is_file() else None
+
+
 def corpus_inputs(cfg: Config) -> dict[str, Any]:
     """What G1's outputs depend on: the corpus files, the holdout file and the versions file (for the resume
     fingerprint)."""

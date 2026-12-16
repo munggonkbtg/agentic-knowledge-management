@@ -34,8 +34,8 @@ from typing import Any
 from depgraph.core.config import Config, PassageConfig
 from depgraph.core.errors import CheckFailed
 from depgraph.shared.common import MEASURED_DATA, quantiles, record_stage, stats_header
-from depgraph.shared.files import sha256_text, write_json, write_jsonl
-from depgraph.shared.ingest.corpus import corpus_inputs, load_corpus, read_manifest
+from depgraph.shared.files import sha256_file, sha256_text, write_json, write_jsonl
+from depgraph.shared.ingest.corpus import corpus_inputs, load_corpus, read_manifest, wrong_g1_files
 from depgraph.shared.passages import PASSAGE_VERSION, build_passages, coverage_ok, passage_edges
 from depgraph.shared.schemas import Edge, Node, OutOfScopeLink, Passage, Version, edge_id
 from depgraph.shared.versions import (
@@ -552,7 +552,8 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
 
     lay = cfg.layout
     stats_path = lay.stats("g1_structural")
-    fp = _fingerprint(cfg, corpus_inputs(cfg))
+    inputs = corpus_inputs(cfg)
+    fp = _fingerprint(cfg, inputs)
     outputs = [lay.nodes, lay.edges_structural, lay.edges_out_of_scope]
     if cfg.passage.enabled:
         outputs += [lay.passages, lay.edges_passage]
@@ -561,7 +562,7 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
         outputs += [lay.versions, lay.edges_version]
     if not force and stats_path.exists() and all(p.exists() for p in outputs):
         old = json.loads(stats_path.read_text(encoding="utf-8"))
-        if old.get("fingerprint") == fp:
+        if old.get("fingerprint") == fp and not wrong_g1_files(cfg):  # a cut or changed file is built again
             old["skipped"] = "outputs already match inputs; use --force to rebuild"
             return old
 
@@ -640,6 +641,8 @@ def run_g1(cfg: Config, force: bool = False) -> dict[str, Any]:
         **stats_header(cfg, "G1", MEASURED_DATA, fingerprint=fp),
         "scope": {**cfg.scope.model_dump(), "n_documents": len(corpus.scope_docs)},
         "files": files,
+        "inputs": inputs,
+        "outputs_sha256": {name: sha256_file(lay.root / name) for name in files},
         "nodes": {
             "Document": nt["Document"],
             "Section": nt["Section"],

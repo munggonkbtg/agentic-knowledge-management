@@ -565,3 +565,23 @@ def test_a_rollback_that_stops_half_way_is_marked_failed_and_only_rolled_back_ag
     with pytest.raises(UploadRejected, match="roll it back again"):
         svc.run(job_id)
     assert svc.rollback(job_id).status == "rolled_back" and fingerprint(svc) == before
+
+
+def test_wrong_g1_files_stop_the_job_and_a_retry_rebuilds_them(env):  # type: ignore[no-untyped-def]
+    """QA CR-08: g1 says exit 0 but its file lost rows; the retry must not skip g1 as up to date."""
+    svc, runner = env
+    job_id, real, nodes = upload(svc, TWO_FILES), svc._run_stage, svc.cfg.layout.nodes
+
+    def cut(stage, *args):  # type: ignore[no-untyped-def]
+        r = real(stage, *args)
+        if stage == "g1":
+            nodes.write_text("".join(nodes.read_text().splitlines(keepends=True)[:2]))
+        return r
+
+    svc._run_stage = cut
+    with pytest.raises(StageFailed) as e:
+        svc.run(job_id)
+    assert "nodes.jsonl" in (e.value.job.error or "") and e.value.job.retryable
+    assert "g5" not in runner.calls and svc.state().kb_state == "stale"
+    svc._run_stage = real
+    assert svc.retry(job_id).status == "succeeded" and len(nodes.read_text().splitlines()) > 2

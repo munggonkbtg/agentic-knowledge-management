@@ -497,7 +497,7 @@ def test_cr_08_wrong_result_with_the_real_load(case, make_live):
             job = env.up({EPH: env.read(EPH) + "\nZebra.\n"})
         except StageFailed as e:
             job = e.job
-        case.gap(
+        case.bug(
             f"{fault}: caught before the job succeeds (Q12)",
             job.status != "succeeded",
             f"{job.status}; {str(job.error)[:160]}",
