@@ -4,7 +4,9 @@ import { api } from "../api/client";
 import type { Direction, GraphEdge } from "../api/types";
 import type { GraphState } from "../graph/merge";
 import { labelColor, typeColor } from "../graph/style";
+import { Icon } from "./Icon";
 import { PropertyTable } from "./PropertyTable";
+import { Select, type Option } from "./Select";
 
 export type Selection = { kind: "node"; id: string } | { kind: "edge"; id: string };
 
@@ -20,6 +22,12 @@ interface Props {
   onSelectNode(id: string): void;
   onClose(): void;
 }
+
+const DIRECTIONS: Option<Direction>[] = [
+  { value: "both", label: "both ways" },
+  { value: "out", label: "outgoing" },
+  { value: "in", label: "incoming" },
+];
 
 function Chip({ text, color }: { text: string; color: string }) {
   return (
@@ -55,11 +63,7 @@ function NodeDetails({ runId, id, busy, dependsPending, onExpand, onDependents, 
           <button type="button" className="primary" disabled={busy} onClick={() => onExpand(node.id, direction)}>
             Expand
           </button>
-          <select aria-label="Expand direction" value={direction} onChange={(e) => setDirection(e.target.value as Direction)}>
-            <option value="both">both ways</option>
-            <option value="out">outgoing</option>
-            <option value="in">incoming</option>
-          </select>
+          <Select<Direction> label="Expand direction" value={direction} options={DIRECTIONS} onChange={setDirection} />
         </div>
         <button type="button" disabled={busy || (!degree.DEPENDS && !dependsPending)} onClick={() => onDependents(node.id)}
           title={degree.DEPENDS ? "Highlight sections that depend on this one" : "No DEPENDS relationships"}>
@@ -108,9 +112,7 @@ function EdgeDetails({ edge, graph, onSelectNode }: { edge: GraphEdge; graph: Gr
         <Chip text={edge.type} color={typeColor(edge.type)} />
         <h2 className="endpoints">
           {end(edge.source)}
-          <span className="arrow" aria-label={edge.props.directed === false ? "related to" : "to"}>
-            {edge.props.directed === false ? "↔" : "→"}
-          </span>
+          <span className="arrow small">{edge.props.directed === false ? "related to" : "to"}</span>
           {end(edge.target)}
         </h2>
       </header>
@@ -136,7 +138,7 @@ export function DetailsPanel(props: Props) {
   return (
     <aside className="details" aria-label="Details">
       <button type="button" className="icon close" onClick={onClose} aria-label="Close details">
-        ×
+        <Icon name="close" />
       </button>
       {selection.kind === "node" && <NodeDetails {...props} id={selection.id} />}
       {selection.kind === "edge" && edge && <EdgeDetails edge={edge} graph={graph} onSelectNode={props.onSelectNode} />}

@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import { Icon } from "../components/Icon";
+import { Select } from "../components/Select";
 import { blockedKinds, matchReasons, type FilePreview, type JobFile, type KbDoc, type UploadAs } from "../api/uploads";
 
 const TYPES: { value: UploadAs; label: string }[] = [
@@ -86,28 +88,21 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
                 disabled={disabled}
                 onClick={() => onRemove(f.file_id)}
               >
-                ×
+                <Icon name="close" />
               </button>
             </div>
-            <label className="field">
+            <div className="field">
               <span className="small muted">Type</span>
-              <select
+              <Select
+                label={`Type of ${f.filename}`}
                 value={f.upload_as ?? ""}
-                required
+                options={TYPES}
+                placeholder="Choose…"
                 disabled={disabled}
-                aria-invalid={!f.upload_as}
-                onChange={(e) => onChange(f.file_id, { upload_as: e.target.value as UploadAs })}
-              >
-                <option value="" disabled>
-                  Choose…
-                </option>
-                {TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                invalid={!f.upload_as}
+                onChange={(upload_as) => onChange(f.file_id, { upload_as })}
+              />
+            </div>
             <label className="field">
               <span className="small muted">Path in docs/</span>
               <input
@@ -165,11 +160,11 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
               <p className="small muted">
                 {p.unchanged
                   ? "Same as the file already there: skipped."
-                  : `${p.sections.added.length} sections added · ${p.sections.changed.length} changed · ${p.sections.removed.length} removed · ${p.links_resolved} links found`}
+                  : `${p.sections.added.length} sections added, ${p.sections.changed.length} changed, ${p.sections.removed.length} removed, ${p.links_resolved} links found`}
               </p>
             )}
             {mismatch && <p className="warn small">This path looks like a {mismatch}; check the type.</p>}
-            {p && !p.in_scope && <p className="warn small">Outside the run's scope: it will not be in the graph.</p>}
+            {p && !p.in_scope && <p className="warn small">Outside the run’s scope: it will not be in the graph.</p>}
           </div>
         );
       })}

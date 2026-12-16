@@ -3,7 +3,7 @@ import dagre from "cytoscape-dagre";
 import fcose from "cytoscape-fcose";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { GraphEdge, GraphNode } from "../api/types";
-import { runLayout, type LayoutName } from "./layouts";
+import { reducedMotion, runLayout, type LayoutName } from "./layouts";
 import type { GraphState } from "./merge";
 import { buildStyle, readTheme, shortTitle, UNDIRECTED_TYPES } from "./style";
 
@@ -51,6 +51,7 @@ const edgeData = (e: GraphEdge) => ({
   directed: e.props.directed !== false && !UNDIRECTED_TYPES.has(e.type),
 });
 
+const ms = (duration: number) => (reducedMotion() ? 0 : duration);
 const MAX_FIXED = 800; // above this many nodes, new ones are placed around their anchor instead of a relayout
 
 function applyFilters(cy: cytoscape.Core, labels: ReadonlySet<string>, types: ReadonlySet<string>): void {
@@ -88,15 +89,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
     cy.on("dbltap", "node", (e) => latest.current.onExpand(e.target.id()));
     cyRef.current = cy;
 
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const restyle = () => cy.style(buildStyle(readTheme()));
-    media.addEventListener("change", restyle);
+    // canvas text is measured when drawn: draw it again once the web font is there
+    const { font } = readTheme();
+    void Promise.all([400, 500].map((w) => document.fonts.load(`${w} 12px ${font}`))).then(() => {
+      if (!cy.destroyed()) cy.style(buildStyle(readTheme()));
+    });
     // the sidebar, the details panel and window resizes change the container size; Cytoscape must be told
     const resize = new ResizeObserver(() => cy.resize());
     if (container.current) resize.observe(container.current);
     return () => {
       resize.disconnect();
-      media.removeEventListener("change", restyle);
       cy.destroy();
       cyRef.current = null;
     };
@@ -147,7 +149,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
     } else if (hadNodes <= MAX_FIXED) {
       runLayout(cy, layout, { animate: true, fixed: cy.nodes(":visible").difference(added.nodes()) });
     } else {
-      added.nodes().layout({ name: "concentric", animate: true, fit: false } as cytoscape.LayoutOptions).run();
+      added.nodes().layout({ name: "concentric", animate: !reducedMotion(), fit: false } as cytoscape.LayoutOptions).run();
     }
   }, [props.graph]);
 
@@ -192,7 +194,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
   useImperativeHandle(ref, () => ({
     fit: () => {
       const cy = cyRef.current;
-      cy?.stop(true, true).animate({ fit: { eles: cy.elements(":visible"), padding: 40 } }, { duration: 300 });
+      cy?.stop(true, true).animate({ fit: { eles: cy.elements(":visible"), padding: 40 } }, { duration: ms(300) });
     },
     zoom: (factor) => {
       const cy = cyRef.current;
@@ -200,7 +202,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
       // finish any running pan / focus first, otherwise the zoom centre drifts
       cy.stop(true, true).animate(
         { zoom: { level: cy.zoom() * factor, position: { x: cy.width() / 2, y: cy.height() / 2 } } } as cytoscape.AnimationOptions,
-        { duration: 150 },
+        { duration: ms(150) },
       );
     },
     relayout: () => {
@@ -213,7 +215,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
       if (!cy || !el || el.empty()) return;
       cy.elements(":selected").unselect();
       el.select();
-      cy.stop(true, true).animate({ center: { eles: el }, zoom: Math.max(cy.zoom(), 1.1) }, { duration: 350 });
+      cy.stop(true, true).animate({ center: { eles: el }, zoom: Math.max(cy.zoom(), 1.1) }, { duration: ms(350) });
     },
     png: () => {
       const cy = cyRef.current;

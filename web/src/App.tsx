@@ -6,6 +6,7 @@ import { uploads, type Job, type KbState } from "./api/uploads";
 import { DetailsPanel, type Selection } from "./components/DetailsPanel";
 import { FilterPanel } from "./components/FilterPanel";
 import { SearchBox } from "./components/SearchBox";
+import { Select } from "./components/Select";
 import { Toolbar } from "./components/Toolbar";
 import { GraphCanvas, type GraphCanvasHandle, type Highlight } from "./graph/GraphCanvas";
 import { isLayoutName, type LayoutName } from "./graph/layouts";
@@ -302,19 +303,20 @@ export default function App() {
           </span>
         </button>
         <h1 className="brand">Graph Explorer</h1>
-        <label className="run-picker">
+        <div className="run-picker">
           <span className="muted small">Run</span>
-          <select value={runId ?? ""} onChange={(e) => setRunId(e.target.value)} disabled={!runs.data?.length}>
-            {!runs.data?.length && <option value="">{runs.isLoading ? "Loading…" : "No runs"}</option>}
-            {runs.data?.map((r) => (
-              <option key={r.run_id} value={r.run_id}>
-                {r.run_id} ({r.nodes.toLocaleString()} nodes)
-              </option>
-            ))}
-          </select>
-        </label>
+          <Select
+            label="Run"
+            value={runId ?? ""}
+            options={(runs.data ?? []).map((r) => ({ value: r.run_id, label: `${r.run_id} (${r.nodes.toLocaleString()} nodes)` }))}
+            onChange={setRunId}
+            placeholder={runs.isLoading ? "Loading…" : "No runs"}
+            disabled={!runs.data?.length}
+          />
+        </div>
         <p className="stats muted small" aria-live="polite">
-          {graph.nodes.size.toLocaleString()} nodes · {graph.edges.size.toLocaleString()} relationships loaded
+          <span className="num">{graph.nodes.size.toLocaleString()}</span> nodes,{" "}
+          <span className="num">{graph.edges.size.toLocaleString()}</span> relationships loaded
         </p>
         {canUpload && caps.data?.kb_state && (
           <span
@@ -336,7 +338,6 @@ export default function App() {
         {canUpload && (
           <button
             type="button"
-            className="primary"
             aria-expanded={uploadOpen}
             onClick={() => {
               setSelection(null);
@@ -382,7 +383,10 @@ export default function App() {
             setSelection(id ? { kind: "node", id } : null);
             if (!id) setHighlight(null);
           }}
-          onSelectEdge={(id) => setSelection({ kind: "edge", id })}
+          onSelectEdge={(id) => {
+            setUploadOpen(false);
+            setSelection({ kind: "edge", id });
+          }}
           onExpand={(id) => void expand(id)}
         />
         <Toolbar
@@ -404,7 +408,7 @@ export default function App() {
         )}
         {highlight && (
           <button type="button" className="banner banner-action" onClick={() => setHighlight(null)}>
-            Showing dependents · clear highlight
+            Clear dependents highlight
           </button>
         )}
         {(loading || loadError || (empty && !loading)) && (
@@ -414,7 +418,12 @@ export default function App() {
               <div className="error-box">
                 <p>Could not load the graph.</p>
                 <p className="small">{(loadError as Error).message}</p>
-                <button type="button" onClick={() => void runs.refetch().then(() => overview.refetch())}>
+                <button type="button" onClick={() =>
+                    void runs.refetch().then(() => {
+                      if (schema.error) void schema.refetch();
+                      if (overview.error) void overview.refetch();
+                    })
+                  }>
                   Retry
                 </button>
               </div>

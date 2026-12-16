@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Select } from "../components/Select";
 import type { DeleteEntry, DeletePreview, KbDoc } from "../api/uploads";
 
 interface Props {
@@ -43,8 +44,8 @@ export function DeletePages({
             const p = previews?.find((x) => x.dest_path === d.dest_path);
             return (
               <li key={d.dest_path}>
-                <strong>{d.dest_path}</strong> — {d.reason}
-                {d.replaced_by && <> · replaced by {d.replaced_by}</>}{" "}
+                <strong>{d.dest_path}</strong>: {d.reason}
+                {d.replaced_by && <>, replaced by {d.replaced_by}</>}{" "}
                 <button
                   type="button"
                   disabled={disabled}
@@ -75,7 +76,7 @@ export function DeletePages({
         </ul>
       )}
       <form
-        className="small"
+        className="delete-form"
         onSubmit={(e) => {
           e.preventDefault();
           void onAdd({
@@ -90,44 +91,41 @@ export function DeletePages({
           });
         }}
       >
-        <label>
-          Page{" "}
-          <select
+        <div className="field">
+          <span className="small muted">Page</span>
+          <Select
+            label="Page to delete"
             value={path}
-            onChange={(e) => setPath(e.target.value)}
+            options={[
+              { value: "", label: "choose…" },
+              ...pages.map((d) => ({ value: d.path, label: d.path })),
+            ]}
+            onChange={setPath}
             disabled={disabled}
-          >
-            <option value="">choose…</option>
-            {pages.map((d) => (
-              <option key={d.path} value={d.path}>
-                {d.path}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Reason{" "}
+          />
+        </div>
+        <label className="field">
+          <span className="small muted">Reason</span>
           <input
+            type="text"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             disabled={disabled}
           />
-        </label>{" "}
-        <label>
-          Replaced by{" "}
-          <select
+        </label>
+        <div className="field">
+          <span className="small muted">Replaced by</span>
+          <Select
+            label="Replaced by"
             value={replacedBy}
-            onChange={(e) => setReplacedBy(e.target.value)}
+            options={[
+              { value: "", label: "none" },
+              ...targets.map((p) => ({ value: p, label: p })),
+            ]}
+            onChange={setReplacedBy}
             disabled={disabled}
-          >
-            <option value="">none</option>
-            {targets.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
+          />
+        </div>
         <button type="submit" disabled={disabled || !path || !reason.trim()}>
           Delete
         </button>
