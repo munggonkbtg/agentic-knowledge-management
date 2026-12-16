@@ -119,23 +119,20 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
               />
             </label>
             {current > 1 && (
-              <label className="field">
+              <div className="field">
                 <span className="small muted">Edited from version</span>
-                <select
-                  value={f.base_version ?? ""}
+                <Select
+                  label={`Version ${f.filename} was edited from`}
+                  value={f.base_version ? String(f.base_version) : ""}
+                  options={Array.from({ length: current }, (_, i) => current - i).map((v) => ({
+                    value: String(v),
+                    label: v === current ? `${v} (current)` : String(v),
+                  }))}
+                  placeholder="Choose…"
                   disabled={disabled}
-                  onChange={(e) => onChange(f.file_id, { base_version: Number(e.target.value) })}
-                >
-                  <option value="" disabled>
-                    Choose…
-                  </option>
-                  {Array.from({ length: current }, (_, i) => current - i).map((v) => (
-                    <option key={v} value={v}>
-                      {v === current ? `${v} (current)` : v}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onChange={(v) => onChange(f.file_id, { base_version: Number(v) })}
+                />
+              </div>
             )}
             {progress[f.file_id] !== undefined && progress[f.file_id] < 1 && (
               <progress value={progress[f.file_id]} max={1} aria-label={`Sending ${f.filename}`} />
