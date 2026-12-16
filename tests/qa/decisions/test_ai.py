@@ -5,6 +5,7 @@ $QA_LIVE_DIR (default: the test's own folder), never in the repository's `cache/
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import random
@@ -116,8 +117,19 @@ def test_ai_02_invented_quotes(case, make_env, cfg):
 
 
 def test_ai_03_quote_found_but_beside_the_point(case):
-    case.gap("2 people judged whether the quotes support the edge", False,
-             "BLOCKED: needs people; sheet with 14 edges: docs/qa/upload_decisions/ai03_sheet.csv")  # fmt: skip
+    """The two reviewers' answers to all 14 DEPENDS edges of dev-pods-01 (2026-12-16), each working alone."""
+    folder = REPO / "docs/qa/upload_decisions/ai03"
+    for who in ("R1", "R2"):
+        with open(folder / f"ai03_{who}.csv", encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        case.must(f"{who}: one answer per edge", len(rows) == 14, len(rows))
+        for q, what in (
+            ("a_depends_on_b", "the edge is right"),
+            ("quotes_support_edge", "the quotes support the edge"),
+        ):
+            yes = sum(r[q] == "yes" for r in rows)
+            case.gap(f"{who}: {what}, precision >= 0.6 (project's own bar)", yes / len(rows) >= 0.6,
+                     f"{yes}/{len(rows)} CI95 {wilson(yes, len(rows))}")  # fmt: skip
     case.done()
 
 

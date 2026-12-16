@@ -212,7 +212,7 @@ class ContentCheck(BaseModel):
 
 
 def check_content(data: bytes, max_bytes: int) -> ContentCheck:
-    """Size, strict UTF-8 (a leading BOM allowed), no NUL byte; and a scan for secrets / personal data."""
+    """Size, strict UTF-8 (a leading BOM allowed), no NUL byte, not a PDF; and a scan for secrets / personal data."""
     if len(data) > max_bytes:
         raise UploadRejected(f"file is {len(data):,} bytes; the limit is {max_bytes:,}", status=413)
     if not data.strip():
@@ -223,6 +223,8 @@ def check_content(data: bytes, max_bytes: int) -> ContentCheck:
         text = data.decode("utf-8")
     except UnicodeDecodeError as e:
         raise UploadRejected(f"file is not UTF-8 (byte {e.start})", status=415) from None
+    if text.lstrip("\ufeff \t\r\n").startswith("%PDF-"):  # an all-ASCII PDF passes the checks above (FM-02)
+        raise UploadRejected("file is a PDF, not markdown; convert it to .md first", status=415)
     found = {
         k: n
         for k, rx in SENSITIVE_PATTERNS.items()

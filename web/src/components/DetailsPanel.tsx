@@ -13,6 +13,7 @@ interface Props {
   selection: Selection;
   graph: GraphState;
   busy: boolean;
+  dependsPending: boolean; // DEPENDS edges may be missing, so a count of 0 proves nothing
   onExpand(id: string, direction: Direction): void;
   onDependents(id: string): void;
   onRemove(id: string): void;
@@ -29,7 +30,7 @@ function Chip({ text, color }: { text: string; color: string }) {
   );
 }
 
-function NodeDetails({ runId, id, busy, onExpand, onDependents, onRemove }: Props & { id: string }) {
+function NodeDetails({ runId, id, busy, dependsPending, onExpand, onDependents, onRemove }: Props & { id: string }) {
   const [direction, setDirection] = useState<Direction>("both");
   const { data, error, isLoading } = useQuery({
     queryKey: ["node", runId, id],
@@ -60,7 +61,7 @@ function NodeDetails({ runId, id, busy, onExpand, onDependents, onRemove }: Prop
             <option value="in">incoming</option>
           </select>
         </div>
-        <button type="button" disabled={busy || !degree.DEPENDS} onClick={() => onDependents(node.id)}
+        <button type="button" disabled={busy || (!degree.DEPENDS && !dependsPending)} onClick={() => onDependents(node.id)}
           title={degree.DEPENDS ? "Highlight sections that depend on this one" : "No DEPENDS relationships"}>
           Dependents
         </button>

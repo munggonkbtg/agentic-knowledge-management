@@ -110,6 +110,7 @@ def test_good_dest_path():
 def test_good_content():
     ok = check_content("\ufeff# Title\n\nสวัสดี\n".encode(), 1000)
     assert ok.size > 0 and len(ok.sha256) == 64 and ok.sensitive == {}
+    check_content(b"# PDF\n\nA file starts with `%PDF-1.4`.\n", 1000)  # a page about PDF is fine
 
 
 @pytest.mark.parametrize(
@@ -119,6 +120,8 @@ def test_good_content():
         ("# t\n".encode("utf-16"), 1000, 415),  # not UTF-8
         (b"# a\x00b", 1000, 415),  # a NUL byte
         (b"  \n", 1000, 422),  # blank
+        (b"%PDF-1.4\n1 0 obj\n<< >>\nendobj\n", 1000, 415),  # an all-ASCII PDF (FM-02)
+        (b"\xef\xbb\xbf\n%PDF-1.4\n", 1000, 415),  # the same after a BOM
     ],
 )
 def test_bad_content_is_refused(data: bytes, limit: int, status: int):

@@ -306,6 +306,8 @@ def attach(app: FastAPI, svc: UploadService) -> Worker:
     app.add_exception_handler(DepgraphError, setup_error)  # e.g. a corpus out of step with docs/
     app.include_router(build_router(svc, worker))
     app.state.upload_capabilities = capabilities(svc)
+    app.state.depends_gap = svc.depends_gap
+    app.state.upload_run_id = svc.cfg.run_id
     app.state.upload_worker = worker
     if svc.recovered:
         log.warning("jobs interrupted earlier, now failed: %s", ", ".join(svc.recovered))

@@ -1040,6 +1040,15 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     `tests/qa/decisions/`. Not done: contradictions in other words (R14 and the rest of R17 need a classifier), the
     80-90 % truncations, and a second tab that changes only the destination of a file with nothing to confirm.
 
+121. **`/api/dependents` says whether its list is complete; a PDF named .md is refused** (QA RT-03 and FM-02,
+    2026-12-16). The answer has `complete` and `reason`. `complete` is false while an update runs, after a failed job,
+    while any section waits for the DEPENDS round (a pending section may be one that depended on the node asked about,
+    so it counts for every node), and when the run has no DEPENDS file. It is null for a run this server does not
+    manage, because nothing is known about it. The state is read before the graph, so a round that ends in between
+    gives a false "incomplete", never a false "complete". The viewer shows the reason and keeps the Dependents button
+    usable while DEPENDS is pending. `check_content` refuses (415) a text that starts with `%PDF-` after a BOM or
+    blanks; an all-ASCII PDF passed the NUL and UTF-8 checks. `/api/node` and `/api/neighbours` carry no such status.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges

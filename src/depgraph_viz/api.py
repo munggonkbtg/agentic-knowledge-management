@@ -132,5 +132,11 @@ def neighbours(
 
 
 @router.get("/dependents", response_model=Dependents)
-def dependents(repo: Repo, run_id: RunId, node_id: NodeId) -> Dependents:
-    return repo.dependents(run_id, node_id)
+def dependents(request: Request, repo: Repo, run_id: RunId, node_id: NodeId) -> Dependents:
+    read = request.app.state.depends_gap
+    if read is None or request.app.state.upload_run_id != run_id:
+        complete, reason = None, "this server does not track the state of this run"
+    else:  # read before the graph, so that a round that ends in between is reported as not complete
+        reason = read()
+        complete = reason is None
+    return repo.dependents(run_id, node_id).model_copy(update={"complete": complete, "reason": reason})

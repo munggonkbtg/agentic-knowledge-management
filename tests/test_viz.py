@@ -212,6 +212,19 @@ def client(answers: dict[str, Any]) -> tuple[TestClient, FakeReader]:
     return TestClient(create_app(SETTINGS, repository=r), base_url="http://127.0.0.1"), fake  # loopback Host
 
 
+def test_api_dependents_says_whether_the_list_is_complete() -> None:
+    c, _ = client({q.NODES_BY_ID: lambda p: [{"node": node(i)} for i in p["ids"]], q.DEPENDENTS: []})
+    ask = lambda: c.get("/api/dependents", params={"run_id": RUN, "node_id": SEC}).json()  # noqa: E731
+    assert ask()["complete"] is None and ask()["reason"]  # no upload service: nothing is known
+    state = c.app.state  # type: ignore[attr-defined]
+    state.depends_gap, state.upload_run_id = (lambda: "2 section(s) wait"), RUN
+    assert (ask()["complete"], ask()["reason"], ask()["direct"]) == (False, "2 section(s) wait", [])
+    state.depends_gap = lambda: None
+    assert (ask()["complete"], ask()["reason"]) == (True, None)
+    state.upload_run_id = "another-run"
+    assert ask()["complete"] is None
+
+
 def test_api_graph_and_headers() -> None:
     c, _ = client({q.COUNT_NODES: [{"n": 1}], q.NODES: [{"node": node(DOC, "Document")}]})
     res = c.get("/api/graph", params={"run_id": RUN})

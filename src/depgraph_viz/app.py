@@ -111,6 +111,7 @@ def create_app(
 
     app.include_router(router)
     app.state.upload_capabilities = None
+    app.state.depends_gap = None  # set with the upload routes
     _attach_uploads(app, cfg, upload_service)
 
     if cfg.static_dir.is_dir():

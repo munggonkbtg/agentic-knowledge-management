@@ -73,7 +73,7 @@ are the `node_id` query parameter. OpenAPI: `http://127.0.0.1:8765/api/docs`.
 | `/api/search?run_id=&q=&limit=` | nodes (not Passages) whose heading, id or text contains `q` (case-insensitive), headings first |
 | `/api/node?run_id=&node_id=` | all properties (full text) and relationship count per type |
 | `/api/neighbours?run_id=&node_id=&types=&labels=&direction=out\|in\|both&limit=` | the node, up to `limit` (default 50) neighbours and the edges among them |
-| `/api/dependents?run_id=&node_id=` | sections that DEPENDS on the node directly and in two hops, with their subgraph |
+| `/api/dependents?run_id=&node_id=` | sections that DEPENDS on the node directly and in two hops, with their subgraph. `complete`: `false` while DEPENDS edges may be missing (`reason` says why), `null` when this server does not manage the run |
 
 `types` and `labels` repeat (`types=CONTAINS&types=DEPENDS`); unknown values are a 422.
 

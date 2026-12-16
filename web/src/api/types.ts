@@ -56,6 +56,8 @@ export interface Dependents {
   direct: string[];
   two_hop: string[];
   graph: GraphPayload;
+  complete: boolean | null; // false: DEPENDS may be missing now; null: the server cannot tell
+  reason: string | null;
 }
 
 export type Direction = "out" | "in" | "both";

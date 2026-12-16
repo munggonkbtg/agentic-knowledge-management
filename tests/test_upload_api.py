@@ -15,6 +15,7 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from depgraph_upload.jobs import KBState, save_state
 from depgraph_viz.app import create_app  # noqa: E402
 from depgraph_viz.settings import Settings  # noqa: E402
 from test_upload_service import (  # noqa: E402, F401 - env and no_tokenizers are fixtures
@@ -76,6 +77,23 @@ def test_capabilities_and_kb_reads(api):  # type: ignore[no-untyped-def]
     assert client.get("/api/kb/versions", params={"doc_path": SETUP}).json() == versions
 
 
+def test_depends_gap_names_each_reason(api):  # type: ignore[no-untyped-def]
+    _, svc, _, _ = api
+    edges = svc.cfg.layout.edges_depends_cross
+    edges.unlink(missing_ok=True)
+    svc.cfg.layout.edges_depends_within.unlink(missing_ok=True)
+    assert "not been computed" in svc.depends_gap()
+    edges.write_text("")
+    assert svc.depends_gap() is None
+    for state, pending, text in (
+        ("updating", [], "running"),
+        ("stale", [], "failed"),
+        ("depends_pending", ["a"], "1 "),
+    ):
+        save_state(svc.kb, KBState(kb_state=state, pending_sections=pending))
+        assert text in svc.depends_gap()
+
+
 def test_upload_through_the_api(api):  # type: ignore[no-untyped-def]
     client, svc, runner, worker = api
     job_id = draft(
@@ -94,6 +112,7 @@ def test_upload_through_the_api(api):  # type: ignore[no-untyped-def]
     job = client.get(f"{UPLOAD}/{job_id}").json()
     assert job["status"] == "succeeded" and runner.calls == ["g0", "g1", "g2", "g5"]
     assert client.get("/api/capabilities").json()["kb_state"] == "depends_pending"
+    assert "wait for the DEPENDS round" in (client.app.state.depends_gap() or "")  # RT-03
     assert [v["order"] for v in client.get("/api/kb/versions", params={"doc_path": SETUP}).json()] == [1, 2]
     assert client.get(UPLOAD, params={"limit": 5}).json()[0]["job_id"] == job_id
 

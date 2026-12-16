@@ -214,14 +214,17 @@ def test_rt_03_dependents_while_pending(case, make_live):
         state,
     )
     case.note("answer while pending", f"HTTP {r.status_code}, direct {r.json()['direct']}, fields {sorted(r.json())}")
-    case.bug("an empty answer is told apart from 'nobody depends on it' (H8)", r.json()["direct"] or {"complete", "pending", "state"} & set(r.json()),  # noqa: E501
-             "200 with empty lists and no status")  # fmt: skip
+    case.bug("an empty answer is told apart from 'nobody depends on it' (H8)", r.json().get("complete") is False and r.json()["reason"],  # noqa: E501
+             r.json().get("reason"))  # fmt: skip
     case.must("a section that is not pending keeps its answer", len(ask(other).json()["direct"]) == 1)
     env.runner.before["g4"] = write
     env.depends_round()
     case.must(
         "after the round the dependent is back",
         len(ask(asked).json()["direct"]) == 1 and env.svc.state().kb_state == "in_sync",
+    )
+    case.bug(
+        "after the round the answer says it is complete", ask(asked).json().get("complete") is True, ask(asked).json()
     )
     case.done()
 

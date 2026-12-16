@@ -211,7 +211,8 @@ export default function App() {
         setGraph((g) => mergeGraph(g, d.graph).graph);
         setHiddenTypes((h) => (h.has("DEPENDS") ? toggle(h, "DEPENDS") : h));
         setHighlight({ centre: id, direct: d.direct, twoHop: d.two_hop });
-        notify("info", `${d.direct.length} direct and ${d.two_hop.length} two-hop dependents.`);
+        const found = `${d.direct.length} direct and ${d.two_hop.length} two-hop dependents.`;
+        notify("info", d.complete === false ? `${found} This list may be incomplete: ${d.reason}.` : found);
       } catch (e) {
         notify("error", (e as Error).message);
       } finally {
@@ -448,6 +449,7 @@ export default function App() {
           graph={graph}
           busy={busy}
           onExpand={(id, dir) => void expand(id, dir)}
+          dependsPending={caps.data?.run_id === runId && caps.data?.kb_state !== "in_sync"}
           onDependents={(id) => void showDependents(id)}
           onRemove={(id) => {
             setGraph((g) => removeNodes(g, [id]));

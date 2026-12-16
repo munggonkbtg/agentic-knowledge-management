@@ -175,6 +175,20 @@ class UploadService:
     def state(self) -> KBState:
         return load_state(self.kb)
 
+    def depends_gap(self) -> str | None:
+        """Why the graph's DEPENDS edges may be incomplete now; None when they are complete (decision 121)."""
+        s = self.state()
+        if s.kb_state == "updating":
+            return "an update of the graph is running"
+        if s.kb_state == "stale":
+            return "the last job failed, so the graph may not match the documents"
+        if s.pending_sections:
+            return f"{len(s.pending_sections)} section(s) wait for the DEPENDS round"
+        lay = self.cfg.layout
+        if not (lay.edges_depends_within.exists() or lay.edges_depends_cross.exists()):
+            return "DEPENDS has not been computed for this run"
+        return None
+
     def job(self, job_id: str) -> Job:
         return load_job(self.kb, job_id)
 

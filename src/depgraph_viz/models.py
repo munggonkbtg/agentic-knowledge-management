@@ -60,6 +60,8 @@ class Dependents(BaseModel):
     direct: list[str]
     two_hop: list[str]
     graph: GraphPayload
+    complete: bool | None = None  # False: DEPENDS edges may be missing now; None: this server cannot tell
+    reason: str | None = None  # why `complete` is not True
 
 
 class Capabilities(BaseModel):
