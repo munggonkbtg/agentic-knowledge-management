@@ -105,7 +105,7 @@ Neo4j credentials come from the repository's `.env`, the same keys G5 uses (see 
 | `DEPGRAPH_VIZ_MAX_NODES` | `2000` | largest `limit` any request may ask for |
 | `DEPGRAPH_VIZ_MAX_EDGES` | `5000` | edges returned with one node set |
 | `DEPGRAPH_VIZ_PREVIEW_CHARS` | `280` | section text sent with graph nodes |
-| `DEPGRAPH_VIZ_UPLOAD_CONFIG` | unset | depgraph YAML with `upload.enabled: true`: turns on [uploads](#uploads) |
+| `DEPGRAPH_VIZ_UPLOAD_CONFIG` | `config/data.yaml` if it exists | depgraph YAML with `upload.enabled: true`: turns on [uploads](#uploads); set it empty to turn them off |
 
 ## Run
 
@@ -126,12 +126,13 @@ cd web && npm run dev          # UI on http://localhost:5173, /api proxied to :8
 
 ## Uploads
 
-With `DEPGRAPH_VIZ_UPLOAD_CONFIG=config/data.yaml` the viewer also uploads documents into that config's dataset
-(docs/upload_plan.md). The routes are added only when that config has `upload.enabled: true` **and** the host is
+`uv run depgraph-viz` also uploads documents into `config/data.yaml`'s dataset (docs/upload_plan.md); no second
+viewer is needed. `DEPGRAPH_VIZ_UPLOAD_CONFIG` names another config, or turns uploads off when set empty. The routes are added only when that config has `upload.enabled: true` **and** the host is
 `127.0.0.1` or `localhost`; otherwise the server logs why and serves the read-only viewer.
 
 ```
-$env:DEPGRAPH_VIZ_UPLOAD_CONFIG = "config/data.yaml"; uv run depgraph-viz
+uv run depgraph-viz                                            # uploads into config/data.yaml
+$env:DEPGRAPH_VIZ_UPLOAD_CONFIG = ""; uv run depgraph-viz      # read-only viewer
 ```
 
 In the page: **Upload** (top right) → drop or choose `.md` files → for each, a type (new document or update; never

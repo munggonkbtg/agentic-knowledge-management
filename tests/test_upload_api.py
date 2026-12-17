@@ -259,11 +259,17 @@ def test_routes_attach_only_with_config_enabled_and_loopback(env, tmp_path: Path
     assert "/api/uploads" not in _routes(disabled)
 
 
-def test_settings_read_the_upload_config(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("DEPGRAPH_VIZ_UPLOAD_CONFIG", "config/data.yaml")
-    assert Settings.from_env().upload_config == Path("config/data.yaml")
-    monkeypatch.delenv("DEPGRAPH_VIZ_UPLOAD_CONFIG")
+def test_settings_read_the_upload_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv("DEPGRAPH_VIZ_UPLOAD_CONFIG", "config/other.yaml")
+    assert Settings.from_env().upload_config == Path("config/other.yaml")
+    monkeypatch.setenv("DEPGRAPH_VIZ_UPLOAD_CONFIG", "")  # set but empty: off
     assert Settings.from_env().upload_config is None
+    monkeypatch.delenv("DEPGRAPH_VIZ_UPLOAD_CONFIG")
+    monkeypatch.chdir(tmp_path)  # unset, no config/data.yaml here: off
+    assert Settings.from_env().upload_config is None
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "data.yaml").write_text("")  # unset, and it exists: the default
+    assert Settings.from_env().upload_config == Path("config/data.yaml")
 
 
 def test_override_a_flagged_file_through_the_api(api):  # type: ignore[no-untyped-def]

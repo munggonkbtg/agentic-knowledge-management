@@ -32,6 +32,7 @@ def _attach_uploads(app: FastAPI, cfg: Settings, service: Any) -> None:
     """Add the upload routes when DEPGRAPH_VIZ_UPLOAD_CONFIG (or a test's `service`) asks for them, the host is
     loopback, and the config has upload.enabled. depgraph_upload is imported only then."""
     if service is None and cfg.upload_config is None:
+        log.info("uploads off: DEPGRAPH_VIZ_UPLOAD_CONFIG is empty, or unset with no config/data.yaml here")
         return
     if cfg.host not in LOOPBACK:
         log.warning("uploads off: host %s is not loopback (%s)", cfg.host, " or ".join(LOOPBACK))

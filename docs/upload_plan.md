@@ -233,7 +233,7 @@ Rollback ของรอบ DEPENDS: คืนไฟล์จาก snapshot แ
 ### 4.8 API
 
 Router อยู่ใน `src/depgraph_upload/api.py` และถูกต่อเข้า `depgraph_viz.app.create_app` เมื่อครบสามเงื่อนไข:
-ตั้ง `DEPGRAPH_VIZ_UPLOAD_CONFIG`, config นั้นมี `upload.enabled: true`, และ host เป็น `127.0.0.1` หรือ `localhost`
+ตั้ง `DEPGRAPH_VIZ_UPLOAD_CONFIG` (ถ้าไม่ตั้ง ใช้ `config/data.yaml` เมื่อมีไฟล์นี้; ตั้งเป็นค่าว่างเพื่อปิด), config นั้นมี `upload.enabled: true`, และ host เป็น `127.0.0.1` หรือ `localhost`
 
 | Method และ path | หน้าที่ |
 |---|---|
@@ -385,7 +385,7 @@ LLM server; จำนวน node และ edge ก่อนและหลั�
 - [x] test `web/src/api/uploads.test.ts`; `npm run typecheck`, `npm test`, `npm run build`
 - [x] `README.md`, `data/README.md`, `viz/README.md`: วิธีใช้และโครงสร้าง `data/_kb/`
 
-**หยุดรายงาน**: ทำ user journey ครบในเบราว์เซอร์ และยืนยันว่า viewer ที่ไม่ตั้ง `DEPGRAPH_VIZ_UPLOAD_CONFIG` ไม่มีปุ่ม Upload
+**หยุดรายงาน**: ทำ user journey ครบในเบราว์เซอร์ และยืนยันว่า viewer ที่ตั้ง `DEPGRAPH_VIZ_UPLOAD_CONFIG=""` ไม่มีปุ่ม Upload
 
 ### ระยะที่ 7: Cache ของ embedding
 

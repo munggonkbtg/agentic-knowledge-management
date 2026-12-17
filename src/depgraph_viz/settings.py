@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PREFIX = "DEPGRAPH_VIZ_"
+DEFAULT_UPLOAD_CONFIG = Path("config/data.yaml")  # the one config with upload.enabled (README); used when it exists
 
 
 def _int(name: str, default: int) -> int:
@@ -18,6 +19,13 @@ def _int(name: str, default: int) -> int:
         return int(raw)
     except ValueError:
         raise ValueError(f"{PREFIX}{name} must be an integer, got {raw!r}") from None
+
+
+def _upload_config(raw: str | None) -> Path | None:
+    """Unset: config/data.yaml when it exists, so one viewer also uploads. Set but empty: uploads off."""
+    if raw is None:
+        return DEFAULT_UPLOAD_CONFIG if DEFAULT_UPLOAD_CONFIG.is_file() else None
+    return Path(raw) if raw else None
 
 
 @dataclass(frozen=True)
@@ -47,5 +55,5 @@ class Settings:
             max_nodes=_int("MAX_NODES", d.max_nodes),
             max_edges=_int("MAX_EDGES", d.max_edges),
             preview_chars=_int("PREVIEW_CHARS", d.preview_chars),
-            upload_config=Path(env[PREFIX + "UPLOAD_CONFIG"]) if env.get(PREFIX + "UPLOAD_CONFIG") else None,
+            upload_config=_upload_config(env.get(PREFIX + "UPLOAD_CONFIG")),
         )
