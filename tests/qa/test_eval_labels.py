@@ -3,7 +3,6 @@ check ids; no method is run on any split)."""
 
 from __future__ import annotations
 
-import sys
 from collections import Counter
 from pathlib import Path
 
@@ -16,7 +15,6 @@ pytestmark = [pytest.mark.slow, pytest.mark.skipif(not (DATASET / "docs").is_dir
 
 @pytest.fixture(scope="module")
 def counts() -> dict[str, Counter]:
-    sys.path.insert(0, str(ROOT / "experiments"))
     from depgraph.shared.files import read_jsonl
     from depgraph.shared.ingest import build_corpus
     from depgraph.shared.ingest.dataset import open_source

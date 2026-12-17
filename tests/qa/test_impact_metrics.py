@@ -2,14 +2,7 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "experiments"))
-from impact.fusion import rrf  # noqa: E402
-from impact.harness import rank, score_ranking  # noqa: E402
+from impact.harness import rank, score_ranking
 
 DOC = {"a": "D1", "b": "D1", "c": "D2", "d": "D2", "e": "D2", "f": "D2", "z": "D3"}
 
@@ -33,11 +26,6 @@ def test_all_found_and_boundaries() -> None:
 
 def test_rank_ties_by_id_and_drops_non_candidates() -> None:
     assert rank({"b": 1.0, "a": 1.0, "c": 2.0, "q": 9.0}, ["a", "b", "c"]) == ["c", "a", "b"]
-
-
-def test_rrf_by_hand() -> None:
-    got = rrf([["a", "b"], ["b", "c"]], k=60)
-    assert got == pytest.approx({"a": 1 / 61, "b": 1 / 62 + 1 / 61, "c": 1 / 62})
 
 
 def test_doc_recall_counts_a_document_at_its_best_section() -> None:

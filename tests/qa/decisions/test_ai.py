@@ -9,7 +9,6 @@ import csv
 import json
 import os
 import random
-import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -22,11 +21,9 @@ from depgraph.core.config import load_config
 from depgraph.shared.depends import judge
 from depgraph.shared.llm import LLMClient, LLMError, Prompt, load_prompt
 from depgraph_upload.store import docs_sha256
+from judge_check import GOLD, load_gold, sheet_nodes, wilson, with_llm
 from qa.decisions.common import KMS, NEW, UPDATE, dev_events, event, read_jsonl
 from qa.decisions.test_content import PARAPHRASE
-
-sys.path.insert(0, str(REPO / "experiments"))
-from judge_check import GOLD, load_gold, sheet_nodes, wilson, with_llm  # noqa: E402
 
 live = pytest.mark.skipif(os.environ.get("QA_LIVE") != "1", reason="calls the real LLM: set QA_LIVE=1")
 WORKERS = 5  # the server is shared
