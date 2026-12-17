@@ -59,8 +59,7 @@ the README asks for Deployment Protection (lead E3).
 
 `run_impact.py` / `impact/harness.py` read `<dataset>/eval/incoming_documents/{index.jsonl, <folder>/expected.json,
 incoming file}`, `splits` via `index.jsonl.split`, a run's `output/<run_id>/` (nodes, edges, embeddings) and write
-`experiments/impact/results/<date>/`. `upload_modes/` copies `kubernetes/` into `experiments/upload_modes/work/`,
-drives `UploadService` directly and writes its own run ids. `judge_check.py` reads `model_check/*sheet.csv` and
+`experiments/impact/results/<date>/`. `judge_check.py` reads `model_check/*sheet.csv` and
 calls the real `judge()`. `mentions.py` reads a run plus `--masks link_masks.jsonl`.
 
 ## 2. Id formats
@@ -75,7 +74,7 @@ calls the real `judge()`. `mentions.py` reads a run plus `--masks link_masks.jso
 | version id | `<doc_id>@v<4 digits>` | `schemas.version_id` | no parser found (G1 builds, G5 loads, viewer title) |
 | graph edge id | `sha256("<type>|<source>|<target>")` (64 hex) | `schemas.edge_id` | equality; RQ3 compares edge-id sets |
 | corpus edge id | `sha256("<source>\x1f<target>\x1f<type>")[:32]` (kms-dataset `graph.edge_id`) | `markdown.corpus_edge_id` | masks: `link_masks.jsonl` `edge_id`; G1 drops masked edges by it; `REFERENCES.attrs.dataset_edge_ids` |
-| pair id | `"<source>=><target>"` | g3:94, g4:219/279, `upload_modes/local_update.py:360` | key for `write_jsonl(..., "pair_id")` |
+| pair id | `"<source>=><target>"` | g3:94, g4:219/279 | key for `write_jsonl(..., "pair_id")` |
 | job id | `<UTC %Y%m%dT%H%M%SZ>-<4-digit seq>`, seq = max existing + 1 | `jobs.new_job_id` | `jobs.JOB_ID = ^\d{8}T\d{6}Z-\d{4}$` (load, list, sequence); ordering by string in `list_jobs` and `service.check_rollback` (`j.job_id > job_id`) |
 | file id | `f<3 digits>` (+ `x` until unique) or client-chosen, `str.isalnum()` <= 40 chars | `service.add_file` | `JobPaths.incoming_file` -> `incoming/<file_id>.md` |
 | history name | `<dest_path>/v<4 digits>__<UTC digits+T+Z>__<sha8>.md` | `store.history_name` | stored as `history_path` in versions file |
@@ -106,8 +105,8 @@ calls the real `judge()`. `mentions.py` reads a run plus `--masks link_masks.jso
    `dataset.yaml: id_prefix` stay byte-compatible. `test_golden_k8s.py` pins 13 pages; nothing pins the 445 events
    (lead F1).
 2. **Two path spellings.** `index.jsonl` / `expected.json` use `kubernetes/docs/...` (`document_path_in_kb`),
-   ids use `content/en/docs/...`; the mapping lives in CLI defaults `--kb-prefix` / `--id-prefix` and the
-   constant `upload_modes/experiment.KB_PREFIX`, not in `dataset.yaml`.
+   ids use `content/en/docs/...`; the mapping lives in CLI defaults `--kb-prefix` / `--id-prefix`, not in
+   `dataset.yaml`.
 3. **Masks.** `dataset.holdout` points at `kubernetes/eval/rq1/link_masks.jsonl`, keyed by the 32-hex corpus edge
    id; `markdown.corpus_edge_id` must stay equal to kms-dataset's `graph.edge_id`. G1 reads `eval/` through this
    one file (by design; it is the RQ1 hold-out), so "the builder never reads eval/" is true for G0 only.

@@ -583,7 +583,8 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     only a handful truncated (still listed in G2's `truncated_sections`); the model takes 32k, the model card's
     examples use 8192. sentence-transformers sorts texts by length, so only the long sections' batches cost more;
     `EMBEDDING_BATCH_SIZE` is the lever on out-of-memory. Changed in `run`, `data`, `dev*` configs only:
-    `exp_impact.yaml` and `exp_upload_modes.yaml` keep 512 so their recorded results (#84) can be rerun as they were.
+    `exp_impact.yaml` (and `exp_upload_modes.yaml`, removed by #132) keep 512 so their recorded results (#84) can be
+    rerun as they were.
     `passage.max_tokens: 512` is now set explicitly, because the passage cap falls back to `embedding.max_tokens`:
     passages stay as before. Model settings are in the G1 / G2 fingerprints, the embedding cache key and G4's
     `load_section_embeddings` check, so G1, G2, G4 and G5 rebuild and no 512-token vector is reused. Open, as in
@@ -1128,6 +1129,13 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     pages is 30,624 calls at about 2 s each. The calls before the stop rule's first check still go one by one, and
     answers are handled in pair order, so the files come out in the same order. Seconds per call can rise, because the
     server works on several. Set 1 for a server that handles one request at a time. The gain was not measured here.
+
+132. **The phase-8 upload-mode experiment is removed** (owner, 2026-12-17; replaces the code part of #83). Steps 8.1-8.2
+    were built (`experiments/upload_modes/`, `run_upload_modes.py`, `config/exp_upload_modes.yaml`, two test files,
+    about 1,500 lines) but step 8.3, the run, never happened, while every change to G2 / G4 had to keep it working:
+    it imported G2's private `_related_edge` and copied G2's tie-break. The code is in git history at `34c6463`
+    (branch `upload-versions`); `docs/upload_experiment_plan.md` keeps the design. Bring it back from there if phase 8
+    is picked up again.
 
 ## Observations to carry forward
 

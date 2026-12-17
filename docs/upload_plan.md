@@ -1,6 +1,6 @@
 # แผน implement ระบบ upload เอกสารใหม่
 
-วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–7 เสร็จ (decision 77–82); ระยะที่ 8 มีแผนแยกใน `upload_experiment_plan.md` (decision 83) ยังไม่เริ่ม implement; รอบ DEPENDS บน `data/` ยังรอ LLM server**
+วันที่เขียน: 2026-12-09 สถานะ: **ระยะที่ 0–7 เสร็จ (decision 77–82); ระยะที่ 8 ยกเลิก (decision 132, แบบอยู่ใน `upload_experiment_plan.md`); รอบ DEPENDS บน `data/` ยังรอ LLM server**
 
 เอกสารนี้ต่อจาก `docs/pilot_plan.md`, `docs/passage_plan.md` และ `docs/decisions.md` (ข้อล่าสุดคือ 76)
 เขียนจากโค้ดที่ commit `724315d` ตัวเลขทุกตัวนับจาก `output/dev-pods-01/` (6 หน้า, 69 sections, 132 passages)
@@ -396,7 +396,7 @@ LLM server; จำนวน node และ edge ก่อนและหลั�
 
 ### ระยะที่ 8: การทดลอง (เขียนแผนแยกก่อนเริ่ม)
 
-แผนแยก: [`upload_experiment_plan.md`](upload_experiment_plan.md) (decision 83)
+แผนแยก: [`upload_experiment_plan.md`](upload_experiment_plan.md) (decision 83) ยกเลิกแล้ว (decision 132)
 
 คำถาม: กราฟที่อัปเดตทีละเอกสารใกล้เคียงกราฟที่สร้างใหม่ทั้งหมดเพียงใด และประหยัดกว่าเท่าไร
 

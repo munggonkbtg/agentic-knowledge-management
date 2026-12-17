@@ -50,8 +50,8 @@ Two repositories, side by side on disk:
     are refused at commit (`store.SENSITIVE_PATTERNS`).
   - `src/depgraph_viz` and `web/`: a FastAPI viewer over Neo4j and a React front end; the upload routes are
     attached only when `DEPGRAPH_VIZ_UPLOAD_CONFIG` is set. `vercel.json` and `index.py` deploy the viewer.
-  - `experiments/`: impact-finding evaluation (`impact/`, `run_impact.py`), upload-mode comparison
-    (`upload_modes/`), LLM judge check (`judge_check.py`), mention measurement (`mentions.py`).
+  - `experiments/`: impact-finding evaluation (`impact/`, `run_impact.py`), LLM judge check (`judge_check.py`),
+    mention measurement (`mentions.py`).
 - Research goal (five questions): impact finding against non-graph baselines, classification of additive /
   superseding / conflicting, incremental update versus full rebuild, graph quality, robustness to a wrong
   declared document type.

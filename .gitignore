@@ -62,6 +62,3 @@ web/dist/
 web/*.tsbuildinfo
 # the Vercel CLI's project link
 .vercel/
-
-# phase-8 experiment working folder (dataset copy, runs, caches); results/*/report.md can be force-added
-experiments/upload_modes/work/

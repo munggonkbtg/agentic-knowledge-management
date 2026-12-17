@@ -171,12 +171,7 @@ def test_depgraph_never_imports_the_upload_package():
 
 
 def test_installed_packages_never_import_the_experiments():
-    """experiments/upload_modes and experiments/impact are not installed (decisions 83, 84): nothing in src/ uses
-    them."""
+    """experiments/impact is not installed (decision 84): nothing in src/ uses it."""
     src = PKG.parent
-    users = [
-        p
-        for p in sorted(src.rglob("*.py"))
-        if any(_under(m, "upload_modes") or _under(m, "impact") for m in _imports(p))
-    ]
+    users = [p for p in sorted(src.rglob("*.py")) if any(_under(m, "impact") for m in _imports(p))]
     assert not users, users
