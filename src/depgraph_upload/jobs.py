@@ -34,7 +34,7 @@ TRANSITIONS: dict[str, set[str]] = {
     "draft": {"planned", "cancelled"},
     "planned": {"queued", "draft", "cancelled"},
     "queued": {"running", "failed", "cancelled"},  # failed: it could not start (lock held, knowledge base busy)
-    "running": {"succeeded", "failed", "needs_decision", "cancelled"},
+    "running": {"succeeded", "failed", "needs_decision"},  # cancel() refuses a running job (roll it back instead)
     "needs_decision": {"running", "failed", "rolled_back"},  # failed: a rollback that stopped half-way
     "failed": {"running", "rolled_back"},
     "succeeded": {"failed", "rolled_back"},  # failed: a rollback that stopped half-way

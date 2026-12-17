@@ -180,7 +180,7 @@ Job มีสองชนิด: `upload` และ `depends` บันทึก
 | `draft` | รับไฟล์และตั้งค่ารายไฟล์ (เฉพาะ `upload`) | `planned`, `cancelled` |
 | `planned` | มี preview แล้ว รอยืนยัน | `queued`, `draft`, `cancelled` |
 | `queued` | รอ lock | `running`, `cancelled` |
-| `running` | มี `step` บอกขั้นปัจจุบัน | `succeeded`, `failed`, `needs_decision`, `cancelled` |
+| `running` | มี `step` บอกขั้นปัจจุบัน | `succeeded`, `failed`, `needs_decision` |
 | `needs_decision` | G4 จบด้วย exit code 4 (เฉพาะ `depends`) | `running` (โหลดต่อ), `rolled_back` |
 | `failed` | มีขั้นที่ล้ม | `running` (retry), `rolled_back` |
 | `succeeded` | จบ | `rolled_back` (จนกว่าจะมี job ถัดไป) |
