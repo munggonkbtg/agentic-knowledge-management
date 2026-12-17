@@ -510,6 +510,13 @@ def validate_graph(
             if uid in by_id and remove_link(by_id[uid].text or "", mask_href(m))[1]
         }
     )
+    # a link form remove_link cannot match (e.g. `[a](u 'T')`, `[a](<u>)`, reference-style) would stay in the text
+    # unnoticed, because text_leaked looks for it with the same regex
+    not_matched = sorted(
+        m["edge_id"]
+        for m in masks
+        if m["source_unit_id"] in units and not remove_link(units[m["source_unit_id"]]["text"], mask_href(m))[1]
+    )
     ids = set(by_id)
     types = {n.node_id: n.node_type for n in nodes}
     missing = [e.edge_id for e in edges if e.source not in ids or e.target not in ids]
@@ -531,6 +538,7 @@ def validate_graph(
         "contains_not_tree": not_tree,
         "masked_links_leaked": leaked,
         "masked_links_in_text": text_leaked,
+        "masked_links_not_matched": not_matched,
         "references_not_section_to_section": bad_ref,
     }
 

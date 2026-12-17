@@ -189,6 +189,15 @@ def test_validate_graph_catches_masked_link_in_text():
     assert validate_graph(corpus(), res.nodes, res.edges, [bare])["masked_links_in_text"] == ["masked"]
 
 
+def test_validate_graph_catches_a_mask_whose_link_form_is_not_matched():
+    """A link form remove_link cannot match keeps the held-out URL in the text; G1 must stop, not count it."""
+    units = corpus()
+    units[A + "#x/y#l1"] = {**units[A + "#x/y#l1"], "text": "- see [page b](/docs/b/#second 'B')"}
+    res = build_structural(units, dataset_edges(), [MASK], [A, B], "t", *NO_LIMIT)
+    assert res.counts["masks_link_not_found"] == 1
+    assert validate_graph(units, res.nodes, res.edges, [MASK])["masked_links_not_matched"] == ["masked"]
+
+
 def test_masks_out_of_scope_are_not_applied():
     res = build(scope=(B,))
     assert res.counts.get("masks_applied", 0) == 0
