@@ -57,9 +57,9 @@ def test_masked_links_with_an_unmasked_sibling_to_the_same_page() -> None:
     cannot see it."""
     import json
 
-    from depgraph.g1_structural import mask_href, remove_link
     from depgraph.shared.ingest import build_corpus
     from depgraph.shared.ingest.dataset import open_source
+    from depgraph.shared.masking import mask_href, remove_link
 
     _, units, _, _ = build_corpus(open_source(DATASET))
     u = {x["unit_id"]: x for x in units}
