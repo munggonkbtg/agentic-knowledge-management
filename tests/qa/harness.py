@@ -36,6 +36,9 @@ class Runner:
         self.codes: dict[str, list[int]] = {}
         self.before: dict[str, Callable[[], None]] = {}
 
+    def fail(self, stage: str, *codes: int) -> None:
+        self.codes[stage] = list(codes)
+
     def __call__(self, stage: str, args: list[str], log_path: Path, on_progress: Any) -> StageRun:
         self.calls.append(stage)
         if stage in self.before:
@@ -50,6 +53,7 @@ class Runner:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
                 code = depgraph_main(["--config", str(self.cfg.config_file), stage, *args])
             return StageRun(exit_code=code, seconds=0.0, summary=json.loads(out.getvalue() or "{}"))
+        on_progress(stage, 1, 1)
         return StageRun(exit_code=0, seconds=0.0, summary={"stage": stage})
 
 

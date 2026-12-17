@@ -5,8 +5,6 @@ state), the lock, a crash in the middle of the commit, and dropping DEPENDS edge
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import shutil
 from collections.abc import Callable
@@ -15,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from conftest import fake_tokenizer, leave_record
+from conftest import fake_tokenizer
 from depgraph.cli import main as depgraph_main
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
@@ -28,46 +26,13 @@ from depgraph_upload.runner import StageRun
 from depgraph_upload.service import NeedsDecision, StageFailed, UploadService
 from depgraph_upload.store import UploadRejected, commit_files, docs_sha256
 from depgraph_upload.versions import write_records
-
-FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
-SETUP = "guide/setup.md"
-NEW_SETUP = "---\ntitle: Setup\n---\n\nInstall the tools first.\n\n## Install\n\nRun the new installer.\n"
-NEW_PAGE = "# Scaling\n\nRead [setup](setup.md) before scaling.\n"
+from qa.harness import FIXTURES, NEW_PAGE, NEW_SETUP, SETUP, Runner
+from qa.harness import queue_upload as upload
 
 
 @pytest.fixture(autouse=True)
 def no_tokenizers(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_tokenizer(monkeypatch)
-
-
-class FakeRunner:
-    """g0 / g1 run for real in this process; other stages return scripted exit codes (0 by default)."""
-
-    def __init__(self, cfg: Config):
-        self.cfg = cfg
-        self.calls: list[str] = []
-        self.codes: dict[str, list[int]] = {}
-        self.effects: dict[str, Callable[[], None]] = {}  # what a stage writes before it exits
-
-    def fail(self, stage: str, *codes: int) -> None:
-        self.codes[stage] = list(codes)
-
-    def __call__(self, stage: str, args: list[str], log_path: Path, on_progress: Any) -> StageRun:
-        self.calls.append(stage)
-        if stage in self.effects:
-            self.effects[stage]()
-        scripted = self.codes.get(stage)
-        if stage in ("g2", "g3", "g4") and (not scripted or scripted[0] == 4):
-            leave_record(self.cfg, stage)
-        if scripted:
-            return StageRun(exit_code=scripted.pop(0), seconds=0.0, stderr_tail=f"STOP: {stage} scripted failure")
-        if stage in ("g0", "g1"):
-            out = io.StringIO()  # a subprocess's stdout is its own; keep this one off the test's stdout
-            with contextlib.redirect_stdout(out):
-                code = depgraph_main(["--config", str(self.cfg.config_file), stage, *args])
-            return StageRun(exit_code=code, seconds=0.0, summary=json.loads(out.getvalue() or "{}"))
-        on_progress(stage, 1, 1)
-        return StageRun(exit_code=0, seconds=0.0, summary={"stage": stage})
 
 
 @pytest.fixture
@@ -82,22 +47,11 @@ def env(make_config: Callable[..., Config], tmp_path: Path, capsys: pytest.Captu
     args = ["--config", str(cfg.config_file)]
     assert depgraph_main([*args, "g0", "--no-env"]) == 0
     assert depgraph_main([*args, "g1"]) == 0
-    runner = FakeRunner(cfg)
+    runner = Runner(cfg)
     svc = UploadService(cfg, run_stage=runner, neo4j_check=lambda c: {"ok": True}, llm_check=lambda c: {"ok": True})
     svc.init()
     capsys.readouterr()
     return svc, runner
-
-
-def upload(svc: UploadService, files: dict[str, tuple[str, str]]) -> str:
-    """A planned and queued job: {dest_path: (text, upload_as)}."""
-    job = svc.create()
-    for dest, (text, kind) in files.items():
-        f = svc.add_file(job.job_id, dest.rsplit("/", 1)[-1], text.encode())
-        svc.update_file(job.job_id, f.file_id, upload_as=kind, dest_path=dest)  # type: ignore[arg-type]
-    svc.plan(job.job_id)
-    svc.commit(job.job_id, "test")  # NEW_SETUP drops most of the page: the plan asks (decision 120)
-    return job.job_id
 
 
 def fingerprint(svc: UploadService) -> dict[str, Any]:
@@ -327,7 +281,7 @@ def test_draft_rules_limits_and_cancel(env, make_config):  # type: ignore[no-unt
         svc.cancel(job.job_id)
 
     small = make_config(**{**_cfg_overrides(svc), "upload": {"enabled": True, "max_files": 1, "max_file_mb": 0.0001}})
-    svc2 = UploadService(small, run_stage=FakeRunner(small))
+    svc2 = UploadService(small, run_stage=Runner(small))
     j = svc2.create()
     svc2.add_file(j.job_id, "a.md", b"# A\n")
     with pytest.raises(UploadRejected) as e:
@@ -467,7 +421,7 @@ def test_depends_round_clears_pending_sections(env):  # type: ignore[no-untyped-
     assert svc.state().kb_state == "depends_pending"
     pending = len(svc.state().pending_sections)
     runner.calls.clear()
-    runner.effects = {"g3": _g3_writes(svc, [WITHIN], new_calls=2), "g4": _g4_writes(svc, [CROSS], 0.5)}
+    runner.before = {"g3": _g3_writes(svc, [WITHIN], new_calls=2), "g4": _g4_writes(svc, [CROSS], 0.5)}
 
     job = svc.run(svc.create_depends().job_id)
     assert runner.calls == ["g3", "g4", "g5"] and job.status == "succeeded" and job.kind == "depends"
@@ -492,7 +446,7 @@ def test_depends_round_refused_without_llm_server(env):  # type: ignore[no-untyp
 
 def test_g4_checkpoint_stops_in_needs_decision_then_load(env):  # type: ignore[no-untyped-def]
     svc, runner = env
-    runner.effects = {"g3": _g3_writes(svc, [], new_calls=0), "g4": _g4_writes(svc, [CROSS], 0.05)}
+    runner.before = {"g3": _g3_writes(svc, [], new_calls=0), "g4": _g4_writes(svc, [CROSS], 0.05)}
     runner.fail("g4", 4)
     job_id = svc.create_depends().job_id
     with pytest.raises(NeedsDecision) as e:
@@ -518,7 +472,7 @@ def test_g4_checkpoint_then_rollback_restores_the_depends_files(env):  # type: i
     lay = svc.cfg.layout
     write_jsonl(lay.edges_depends_within, [WITHIN], None, "edge_id")  # an earlier round's edges; no cross file
     state_before = svc.state()
-    runner.effects = {"g3": _g3_writes(svc, [], new_calls=1), "g4": _g4_writes(svc, [CROSS], 0.05)}
+    runner.before = {"g3": _g3_writes(svc, [], new_calls=1), "g4": _g4_writes(svc, [CROSS], 0.05)}
     runner.fail("g4", 4)
     job_id = svc.create_depends().job_id
     with pytest.raises(NeedsDecision):
@@ -534,7 +488,7 @@ def test_an_upload_cannot_be_rolled_back_under_a_later_depends_round(env):  # ty
     svc, runner = env
     first = upload(svc, {"guide/scale.md": (NEW_PAGE, "new_knowledge")})
     svc.run(first)
-    runner.effects = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [], 0.5)}
+    runner.before = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [], 0.5)}
     dep = svc.run(svc.create_depends().job_id)
     with pytest.raises(UploadRejected, match="roll that back first"):
         svc.rollback(first)
@@ -552,7 +506,7 @@ def test_cli_depends_and_decide(env, capsys: pytest.CaptureFixture[str], monkeyp
         return real(cfg, run_stage=runner, neo4j_check=lambda c: {"ok": True}, llm_check=lambda c: {"ok": True})
 
     monkeypatch.setattr(cli, "UploadService", make)
-    runner.effects = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [], 0.0)}
+    runner.before = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [], 0.0)}
     runner.fail("g4", 4)
     args = ["--config", str(svc.cfg.config_file)]
     assert cli.main([*args, "depends"]) == 4
@@ -648,7 +602,7 @@ def test_g2_to_g4_with_wrong_files_stop_before_neo4j(env, stage: str, fault: str
     sections that wait for the round."""
     svc, runner = env
     lay = svc.cfg.layout
-    runner.effects = {
+    runner.before = {
         "g2": lambda: write_jsonl(lay.edges_related, [WITHIN, CROSS], None, "edge_id"),
         "g3": _g3_writes(svc, [WITHIN, CROSS], 0),
         "g4": _g4_writes(svc, [WITHIN, CROSS], 0.5),
@@ -690,7 +644,7 @@ def test_g2_to_g4_with_wrong_files_stop_before_neo4j(env, stage: str, fault: str
 def test_a_g4_that_asks_for_a_decision_is_checked_first(env):  # type: ignore[no-untyped-def]
     svc, runner = env
     svc.run(upload(svc, TWO_FILES))
-    runner.effects = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [CROSS, WITHIN], 0.05)}
+    runner.before = {"g3": _g3_writes(svc, [], 0), "g4": _g4_writes(svc, [CROSS, WITHIN], 0.05)}
     runner.fail("g4", 4)
     real = svc._run_stage
 

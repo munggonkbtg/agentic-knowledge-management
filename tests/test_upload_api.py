@@ -1,5 +1,5 @@
 """The upload routes in the viewer app (docs/upload_plan.md 4.8): every endpoint, the error codes, and the
-conditions under which the routes are attached at all. Stages are the FakeRunner of test_upload_service."""
+conditions under which the routes are attached at all. Stages are the Runner of qa/harness.py."""
 
 # ruff: noqa: F811 - `env` is a fixture imported from test_upload_service and used as a test argument
 
