@@ -27,6 +27,22 @@ describe("stepStates", () => {
       "pending",
     ]);
   });
+  it("shows a failure in a step the stepper does not show", () => {
+    expect(stepStates({ kind: "upload", status: "failed", step: "prune" })).toEqual([
+      "done",
+      "done",
+      "done",
+      "done",
+      "failed",
+    ]);
+    expect(stepStates({ kind: "upload", status: "failed", step: "finish" })).toEqual([
+      "done",
+      "done",
+      "done",
+      "done",
+      "failed",
+    ]);
+  });
   it("folds steps the stepper does not show into their neighbours", () => {
     // prune runs between g2 and g5: g2 is done, g5 not started
     expect(stepStates({ kind: "upload", status: "running", step: "prune" })).toEqual([

@@ -287,7 +287,7 @@ export function stepStates(j: Pick<Job, "kind" | "status" | "step">): StepState[
   if (j.status === "succeeded") return shown.map(() => "done");
   if (j.status === "queued" || j.status === "draft" || j.status === "planned") return shown.map(() => "pending");
   const at = j.step ? all.indexOf(j.step) : -1;
-  return shown.map(({ step }) => {
+  const states: StepState[] = shown.map(({ step }) => {
     const i = all.indexOf(step);
     if (at < 0 || i > at) return "pending";
     if (i < at) return "done";
@@ -295,6 +295,12 @@ export function stepStates(j: Pick<Job, "kind" | "status" | "step">): StepState[
     if (j.status === "needs_decision") return "waiting";
     return "active";
   });
+  // failed in a step the stepper does not show (prune, finish): mark the next shown one, else the last
+  if (j.status === "failed" && !states.includes("failed")) {
+    const next = states.indexOf("pending");
+    states[next < 0 ? states.length - 1 : next] = "failed";
+  }
+  return states;
 }
 
 /** Where a picked file goes by default: the existing document with that file name (an update), else docs/<name>. */
