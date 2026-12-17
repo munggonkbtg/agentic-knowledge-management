@@ -209,6 +209,7 @@ export default function App() {
         graphRef.current = merged.graph;
         setGraph((g) => mergeGraph(g, payload).graph);
         if (payload.truncated) notify("info", "Showing the first 50 neighbours of this node.");
+        if (payload.edges_truncated) notify("info", "Too many relationships among these nodes: some are not shown.");
         else if (added === 0 && !focus) notify("info", "No new neighbours to add.");
         if (focus) window.setTimeout(() => canvas.current?.focus(id), 450);
       } catch (e) {
@@ -451,6 +452,9 @@ export default function App() {
             Large run: showing {overview.data.nodes.length.toLocaleString()} of{" "}
             {overview.data.total_nodes?.toLocaleString()} nodes. Search or expand to see more.
           </p>
+        )}
+        {overview.data?.edges_truncated && (
+          <p className="banner">Too many relationships to show at once: some are left out.</p>
         )}
         {highlight && (
           <button type="button" className="banner banner-action" onClick={() => setHighlight(null)}>

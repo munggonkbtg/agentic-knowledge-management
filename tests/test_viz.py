@@ -174,6 +174,21 @@ def test_neighbours_marks_truncation_and_dedupes() -> None:
     assert fake.params_of(q.NEIGHBOURS["out"])["limit"] == 3
 
 
+def test_overview_says_when_the_edges_among_its_nodes_were_cut() -> None:
+    """Before, edges stopped at max_edges while the payload said nothing, so a cut graph looked complete."""
+    fake = FakeReader(
+        {
+            q.COUNT_NODES: [{"n": 2}],
+            q.NODES: [{"node": node(SEC)}, {"node": node(SEC2)}],
+            q.EDGES_AMONG: [{"edge": edge("RELATED", SEC, SEC2)}, {"edge": edge("DEPENDS", SEC, SEC2)}],
+        }
+    )
+    small = GraphRepository(fake, Settings(static_dir=Path("does-not-exist"), max_edges=1))
+    g = small.overview(RUN, ["Section"], ["RELATED", "DEPENDS"], limit=10)
+    assert fake.params_of(q.EDGES_AMONG)["limit"] == 2 and len(g.edges) == 1
+    assert (g.truncated, g.edges_truncated) == (False, True)
+
+
 def test_node_and_dependents_not_found() -> None:
     r, _ = repo({})
     with pytest.raises(NotFound):

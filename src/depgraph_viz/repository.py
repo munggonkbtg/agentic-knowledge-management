@@ -37,11 +37,13 @@ class GraphRepository:
 
     # ------------------------------------------------------------ helpers
 
-    def _edges_among(self, run_id: str, ids: list[str], types: list[str]) -> list[GraphEdge]:
+    def _edges_among(self, run_id: str, ids: list[str], types: list[str]) -> tuple[list[GraphEdge], bool]:
+        """The edges among `ids` (at most max_edges), and whether there were more."""
         if not ids:
-            return []
-        rows = self._db.read(q.EDGES_AMONG, run_id=run_id, ids=ids, types=types, limit=self._s.max_edges)
-        return [to_edge(r["edge"]) for r in rows]
+            return [], False
+        cap = self._s.max_edges
+        rows = self._db.read(q.EDGES_AMONG, run_id=run_id, ids=ids, types=types, limit=cap + 1)  # +1: was it cut?
+        return [to_edge(r["edge"]) for r in rows[:cap]], len(rows) > cap
 
     def _nodes_by_id(self, run_id: str, ids: list[str]) -> list[GraphNode]:
         if not ids:
@@ -70,8 +72,10 @@ class GraphRepository:
             use = ["Document"]
         rows = self._db.read(q.NODES, run_id=run_id, labels=use, limit=limit, preview=self._s.preview_chars)
         nodes = [to_node(r["node"]) for r in rows]
-        edges = self._edges_among(run_id, [n.id for n in nodes], types)
-        return GraphPayload(nodes=nodes, edges=edges, truncated=len(nodes) < total, total_nodes=total)
+        edges, cut = self._edges_among(run_id, [n.id for n in nodes], types)
+        return GraphPayload(
+            nodes=nodes, edges=edges, truncated=len(nodes) < total, total_nodes=total, edges_truncated=cut
+        )
 
     def search(self, run_id: str, text: str, limit: int) -> list[SearchHit]:
         rows = self._db.read(q.SEARCH, run_id=run_id, q=text.lower(), limit=limit, preview=self._s.preview_chars)
@@ -105,8 +109,8 @@ class GraphRepository:
         for r in rows[:limit]:
             n = to_node(r["node"])
             nodes.setdefault(n.id, n)
-        edges = self._edges_among(run_id, list(nodes), types)
-        return GraphPayload(nodes=list(nodes.values()), edges=edges, truncated=truncated)
+        edges, cut = self._edges_among(run_id, list(nodes), types)
+        return GraphPayload(nodes=list(nodes.values()), edges=edges, truncated=truncated, edges_truncated=cut)
 
     def dependents(self, run_id: str, node_id: str) -> Dependents:
         if not self._nodes_by_id(run_id, [node_id]):
@@ -115,5 +119,6 @@ class GraphRepository:
         direct = sorted(rows[0]["direct"]) if rows else []
         two_hop = sorted(rows[0]["two_hop"]) if rows else []
         ids = [node_id, *direct, *two_hop]
-        graph = GraphPayload(nodes=self._nodes_by_id(run_id, ids), edges=self._edges_among(run_id, ids, ["DEPENDS"]))
+        edges, cut = self._edges_among(run_id, ids, ["DEPENDS"])
+        graph = GraphPayload(nodes=self._nodes_by_id(run_id, ids), edges=edges, edges_truncated=cut)
         return Dependents(node_id=node_id, direct=direct, two_hop=two_hop, graph=graph)
