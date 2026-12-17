@@ -257,7 +257,7 @@ def service_from_config(path: Path) -> UploadService | None:
         return None
     try:
         return UploadService(cfg)
-    except DepgraphError as e:
+    except (DepgraphError, ValueError) as e:  # ValueError: a job.json that does not validate (pydantic)
         log.warning("uploads off: %s", e)
         return None
 

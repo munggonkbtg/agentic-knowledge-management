@@ -23,6 +23,7 @@ from depgraph.shared.files import iter_jsonl, read_jsonl, sha256_file, write_jso
 from depgraph.shared.schemas import edge_id
 from depgraph.shared.versions import load_version_records
 from depgraph_upload import jobs
+from depgraph_upload.api import service_from_config
 from depgraph_upload.runner import StageRun
 from depgraph_upload.service import NeedsDecision, StageFailed, UploadService
 from depgraph_upload.store import UploadRejected, commit_files, docs_sha256
@@ -123,6 +124,16 @@ def test_a_cleanup_error_does_not_fail_a_succeeded_job(env, monkeypatch):  # typ
     job = svc.run(upload(svc, TWO_FILES))
     assert job.status == "succeeded" and svc.job(job.job_id).status == "succeeded"
     assert svc.state().kb_state in ("in_sync", "depends_pending")
+
+
+def test_one_unreadable_job_turns_uploads_off_instead_of_stopping_the_viewer(env):  # type: ignore[no-untyped-def]
+    """A job.json from a newer schema (or edited by hand) fails validation. Before, that ValueError escaped
+    service_from_config and the viewer did not start."""
+    svc, _ = env
+    job = svc.create()
+    path = svc.kb.job(job.job_id).job_file
+    path.write_text(path.read_text(encoding="utf-8").replace("{", '{"from_the_future": 1, ', 1), encoding="utf-8")
+    assert service_from_config(svc.cfg.config_file) is None
 
 
 def test_an_edit_made_while_cleanup_runs_is_kept(env, monkeypatch):  # type: ignore[no-untyped-def]
