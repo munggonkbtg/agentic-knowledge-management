@@ -281,6 +281,9 @@ def _cosine_summary(upper: np.ndarray, histogram_step: float) -> dict[str, Any]:
 
 def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     lay = cfg.layout
+    rules = criteria(cfg.related.thresholds, cfg.related.top_k)
+    if problem := check_load_criterion(cfg.related.load_criterion, rules):  # before embedding and before any write
+        raise DepgraphError(problem)
     read = sha256_by_name(lay.root, [lay.nodes])
     nodes = load_nodes(cfg)
     sections = sections_of(nodes)
@@ -311,10 +314,6 @@ def run_g2(cfg: Config, force: bool = False) -> dict[str, Any]:
     edges = [_related_edge(p, doc_of, cfg.run_id) for p in pairs]
     n_edges = write_jsonl(lay.edges_related, edges, Edge, "edge_id")
 
-    rules = criteria(rel.thresholds, rel.top_k)
-    problem = check_load_criterion(rel.load_criterion, rules)
-    if problem:
-        raise DepgraphError(problem)
     sample = sample_bands(pairs, rel.thresholds, rel.top_k, rel.sample_per_band, cfg.seed)
     _write_sample(lay.related_sample, sample, nodes)
 

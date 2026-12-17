@@ -110,9 +110,10 @@ def test_run_g2_records_its_files_and_embeds_again_when_they_were_changed(g2_cfg
     assert wrong_stage_files(g2_cfg, "g2_related") == []
 
 
-def test_run_g2_unknown_load_criterion_stops_after_writing_edges(make_config, embed_calls):
+def test_run_g2_unknown_load_criterion_stops_before_embedding_or_writing(make_config, embed_calls):
+    """Before, G2 rewrote edges_related.jsonl and then stopped, so its stats no longer matched the file."""
     cfg = make_config(related={"thresholds": [0.9], "top_k": [2], "load_criterion": "top_k:7"})
     write_jsonl(cfg.out_dir / "nodes.jsonl", _nodes(), None, "node_id")
     with pytest.raises(DepgraphError, match=r"related.load_criterion 'top_k:7' is not one of"):
         run_g2(cfg)
-    assert (cfg.out_dir / "edges_related.jsonl").exists()
+    assert not (cfg.out_dir / "edges_related.jsonl").exists() and embed_calls == []
