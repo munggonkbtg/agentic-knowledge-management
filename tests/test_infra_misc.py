@@ -11,7 +11,7 @@ import pytest
 from depgraph import cli
 from depgraph.core.errors import DepgraphError
 from depgraph.core.layout import RunLayout
-from depgraph.shared.common import record_stage
+from depgraph.shared.common import REPO, git_info, record_stage
 from depgraph.shared.embedding import VECTOR_KEYS, load_section_embeddings, normalise_rows
 from depgraph.shared.ingest.corpus import select_docs
 
@@ -86,6 +86,8 @@ def test_record_stage_merges_stages(cfg):
     assert set(data["stages"]) == {"g1", "g2"} and data["stages"]["g1"]["edges"] == 3
     assert data["run_id"] == "test-run" and data["config"]["llm"]["model"] == "test-model:q4"
     assert data["dataset"]["commit"] is None  # not a git repo: recorded as unknown, not an error
+    # the code's commit, even with the config in tmp_path (before: the config's grandparent folder, so None)
+    assert data["code"]["commit"] == git_info(REPO)["commit"]
 
 
 # ---------------------------------------------------------------- CLI

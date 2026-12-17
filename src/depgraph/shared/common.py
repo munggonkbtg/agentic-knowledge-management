@@ -142,10 +142,9 @@ def record_stage(cfg: Config, stage: str, extra: dict[str, Any] | None = None) -
     """Merge this stage's record into runs/<run_id>/config.json and return its path."""
     path = cfg.run_dir / "config.json"
     data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    code_root = cfg.config_file.parent.parent
     data["run_id"] = cfg.run_id
     data["config"] = cfg.dump()
-    data["code"] = git_info(code_root)
+    data["code"] = git_info(REPO)  # this code's repository, as provenance() says, wherever the config lives
     data["dataset"] = {"root": str(cfg.dataset.root), **git_info(cfg.dataset.root)}
     data["host"] = {"system": platform.system(), "machine": platform.machine(), "python": platform.python_version()}
     data.setdefault("stages", {})[stage] = {
