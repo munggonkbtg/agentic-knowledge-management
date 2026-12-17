@@ -22,6 +22,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
 
+from depgraph.core.config import CHECKPOINT_MIN_EDGES_PER_SECTION as CHECKPOINT_THRESHOLD
 from depgraph.core.config import Config
 from depgraph.core.errors import CheckFailed, SetupError
 from depgraph.core.layout import RunLayout
@@ -104,7 +105,6 @@ UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
 DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
 PURGE_STEPS = ("purge", "g1", "g5", "finish")  # g1: the Version node shows the purge (decision 101)
 STEPS = {"upload": UPLOAD_STEPS, "depends": DEPENDS_STEPS, "purge": PURGE_STEPS}
-CHECKPOINT_THRESHOLD = 0.1  # G4's post-G4 checkpoint (g4_depends_cross.CHECKPOINT_MIN_EDGES_PER_SECTION)
 STAGE_STATS = {"g1": "g1_structural", "g2": "g2_related", "g3": "g3_depends_within", "g4": "g4_depends_cross"}
 STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
 MB = 1024 * 1024

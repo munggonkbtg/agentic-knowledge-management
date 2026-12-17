@@ -20,6 +20,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from depgraph.core.config import UPLOAD_LOCK
 from depgraph.core.errors import DepgraphError
 from depgraph.shared.files import replace_file, sha256_file
 
@@ -60,7 +61,7 @@ class KBPaths:
 
     @property
     def lock(self) -> Path:
-        return self.kb / "LOCK"
+        return self.dataset_root.joinpath(*UPLOAD_LOCK)
 
     @property
     def state(self) -> Path:

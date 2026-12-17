@@ -33,6 +33,10 @@ EMBEDDING_ENV_KEYS = {
     "EMBEDDING_BATCH_SIZE": "batch_size",
 }
 LLM_KEY_VAR = "LLM_API_KEY"  # secret: read on demand by llm_api_key(), never stored in Config
+# shared by the `depgraph` CLI and depgraph-upload (which must not import each other)
+UPLOAD_LOCK = ("_kb", "LOCK")  # depgraph-upload's write lock in the dataset folder (docs/upload_plan.md 4.1)
+UPLOAD_JOB_ENV = "DEPGRAPH_UPLOAD_JOB"  # set for the stages depgraph-upload runs: the CLI knows the lock is ours
+CHECKPOINT_MIN_EDGES_PER_SECTION = 0.1  # post-G4 checkpoint from the plan (G4 exits 4 below it)
 
 
 class _Section(BaseModel):

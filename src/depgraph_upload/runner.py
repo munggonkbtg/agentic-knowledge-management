@@ -20,8 +20,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from depgraph.core.config import UPLOAD_JOB_ENV as JOB_ENV
+
 PROGRESS_RE = re.compile(r"^\[(?P<tag>[\w-]+)\] (?P<done>\d+)/(?P<total>\d+) calls\b")
-JOB_ENV = "DEPGRAPH_UPLOAD_JOB"  # set for the stage processes, so the `depgraph` CLI knows the lock is ours
+
 TAIL_LINES = 20
 
 # what an exit code means for the job (README "Exit codes", decision 60)

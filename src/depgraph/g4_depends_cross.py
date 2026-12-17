@@ -29,7 +29,7 @@ from typing import Any
 
 import numpy as np
 
-from depgraph.core.config import Config
+from depgraph.core.config import CHECKPOINT_MIN_EDGES_PER_SECTION, Config
 from depgraph.core.errors import StopRuleError
 from depgraph.shared.common import (
     MEASURED_RUN,
@@ -59,9 +59,6 @@ from depgraph.shared.embedding import embed_texts, load_section_embeddings
 from depgraph.shared.files import sha256_by_name, write_jsonl
 from depgraph.shared.llm import CallResult, LLMClient, in_order, load_prompt
 from depgraph.shared.schemas import Edge, edge_id
-
-CHECKPOINT_MIN_EDGES_PER_SECTION = 0.1  # post-G4 checkpoint from the plan (exit code 4 below it)
-
 
 # ---------------------------------------------------------------- step 1: def-use
 
