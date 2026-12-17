@@ -108,6 +108,44 @@ def test_purge_removes_the_value_everywhere_and_blocks_rollback_across_it(upload
     assert svc.check_rollback(later).job_id == later  # jobs after the replacing one still roll back
 
 
+def test_a_purge_retried_after_a_cache_failure_still_empties_the_caches(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
+    """VACUUM can fail (disk full, database locked). The retry must still find and delete the cache rows, so the
+    caches are cleared before the history file that their keys are computed from is removed."""
+    svc, _ = upload_env
+    _leak_then_fix(svc)
+    _seed_caches(svc)
+    real_connect = sqlite3.connect
+    failed: list[bool] = []
+
+    class FailVacuumOnce:
+        def __init__(self, path):  # type: ignore[no-untyped-def]
+            self._db = real_connect(path)
+
+        def __getattr__(self, name):  # type: ignore[no-untyped-def]
+            return getattr(self._db, name)
+
+        def execute(self, sql, *args):  # type: ignore[no-untyped-def]
+            if sql == "VACUUM" and not failed:
+                failed.append(True)
+                raise sqlite3.OperationalError("database or disk is full")
+            return self._db.execute(sql, *args)
+
+    monkeypatch.setattr("depgraph_upload.purge.sqlite3.connect", FailVacuumOnce)
+    with pytest.raises(StageFailed) as e:
+        svc.purge(SETUP, 2, "a citizen ID was uploaded", execute=True)
+    job = e.value.job
+    assert job.status == "failed" and job.retryable and failed
+    monkeypatch.undo()
+
+    assert svc.retry(job.job_id).status == "succeeded"
+    db = sqlite3.connect(svc.cfg.paths.cache / "llm.sqlite")
+    assert [k for (k,) in db.execute("SELECT key FROM calls")] == ["keep"]
+    db.close()
+    db = sqlite3.connect(svc.cfg.paths.cache / CACHE_FILE)
+    assert [k for (k,) in db.execute("SELECT key FROM vectors")] == ["unrelated"]
+    db.close()
+
+
 def test_purge_removes_quotes_from_the_judgement_files_and_every_snapshot(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
     """Decision 128: G3 / G4 write quotes of the text, and later jobs copy those files into their snapshots."""
     svc, _ = upload_env

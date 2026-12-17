@@ -196,11 +196,7 @@ def find(
 
 
 def remove(cache: Path, paths: Sequence[Path], llm: Sequence[str], emb: Sequence[str]) -> None:
-    for p in paths:
-        if p.is_dir():
-            shutil.rmtree(p)
-        else:
-            p.unlink(missing_ok=True)
+    # caches first: their keys are found from the files below, so a retry after a cache failure still finds them
     for name, table, keys in (("llm.sqlite", "calls", llm), (CACHE_FILE, "vectors", emb)):
         if keys:
             db = sqlite3.connect(cache / name)
@@ -210,3 +206,8 @@ def remove(cache: Path, paths: Sequence[Path], llm: Sequence[str], emb: Sequence
                 db.execute("VACUUM")  # deleted pages would otherwise keep the text in the file
             finally:
                 db.close()
+    for p in paths:
+        if p.is_dir():
+            shutil.rmtree(p)
+        else:
+            p.unlink(missing_ok=True)
