@@ -31,6 +31,7 @@ class GraphPayload(BaseModel):
     edges: list[GraphEdge]
     truncated: bool = False  # True when the node set was capped; the client can search / expand for the rest
     total_nodes: int | None = None  # nodes matching the request before the cap (overview only)
+    edges_truncated: bool = False  # True when the edges among the nodes were capped (settings.max_edges)
 
 
 class RunInfo(BaseModel):

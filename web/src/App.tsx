@@ -137,6 +137,18 @@ export default function App() {
     staleTime: Infinity,
   });
 
+  // another run: nothing of the old one stays on screen (its overview may still be loading, or not cached)
+  const selectRun = useCallback(
+    (id: string) => {
+      if (id === runId) return;
+      setRunId(id);
+      setGraph(emptyGraph());
+      setSelection(null);
+      setHighlight(null);
+    },
+    [runId],
+  );
+
   const loadOverview = useCallback((payload: GraphPayload) => {
     setGraph(mergeGraph(emptyGraph(), payload).graph);
     setSelection(null);
@@ -196,6 +208,7 @@ export default function App() {
         const added = merged.addedNodes.length;
         graphRef.current = merged.graph;
         setGraph((g) => mergeGraph(g, payload).graph);
+        if (payload.edges_truncated) notify("info", "Too many relationships among these nodes: some are not shown.");
         if (payload.truncated) notify("info", "Showing the first 50 neighbours of this node.");
         else if (added === 0 && !focus) notify("info", "No new neighbours to add.");
         if (focus) window.setTimeout(() => canvas.current?.focus(id), 450);
@@ -230,19 +243,38 @@ export default function App() {
   );
 
   // a job changed the graph files and Neo4j: drop every cached view of the run
+  const refreshViews = useCallback(() => {
+    for (const key of ["runs", "schema", "graph", "node", "kb-tree", "capabilities"]) {
+      void qc.invalidateQueries({ queryKey: [key] });
+    }
+  }, [qc]);
   const onJobFinished = useCallback(
     (job: Job) => {
-      void qc.invalidateQueries({ queryKey: ["runs"] });
-      void qc.invalidateQueries({ queryKey: ["schema"] });
-      void qc.invalidateQueries({ queryKey: ["graph"] });
-      void qc.invalidateQueries({ queryKey: ["node"] });
-      void qc.invalidateQueries({ queryKey: ["kb-tree"] });
-      void qc.invalidateQueries({ queryKey: ["capabilities"] });
+      refreshViews();
       if (job.status === "succeeded") notify("info", "The graph is updated.");
       if (job.status === "rolled_back") notify("info", "Rolled back: the graph is as before.");
     },
-    [qc, notify],
+    [refreshViews, notify],
   );
+
+  // the panel follows a job only while it is open: a job that ends while it is closed is seen here, when the
+  // knowledge base stops updating (caps polls while it updates). A rollback is started and followed in the panel.
+  const kbState = caps.data?.kb_state;
+  const lastKbState = useRef(kbState);
+  const uploadOpenRef = useRef(uploadOpen);
+  uploadOpenRef.current = uploadOpen;
+  useEffect(() => {
+    const was = lastKbState.current;
+    lastKbState.current = kbState;
+    if (was !== "updating" || !kbState || kbState === "updating") return;
+    refreshViews();
+    if (!uploadOpenRef.current) {
+      notify(
+        kbState === "stale" ? "error" : "info",
+        kbState === "stale" ? "An update stopped; open Upload to see why." : "The graph is updated.",
+      );
+    }
+  }, [kbState, refreshViews, notify]);
 
   const runDepends = useCallback(async () => {
     try {
@@ -260,11 +292,11 @@ export default function App() {
     (docId: string) => {
       const run = caps.data?.run_id ?? runId;
       if (!run) return;
-      setRunId(run);
+      selectRun(run);
       setUploadOpen(false);
       setToShow({ runId: run, docId });
     },
-    [caps.data, runId],
+    [caps.data, runId, selectRun],
   );
   // once the upload's run is on screen: its schema says what to ask for, and its overview would reset the graph
   const runReady = !!schema.data && !!overview.data && !overview.isFetching;
@@ -324,7 +356,7 @@ export default function App() {
             label="Run"
             value={runId ?? ""}
             options={(runs.data ?? []).map((r) => ({ value: r.run_id, label: `${r.run_id} (${r.nodes.toLocaleString()} nodes)` }))}
-            onChange={setRunId}
+            onChange={selectRun}
             placeholder={runs.isLoading ? "Loading…" : "No runs"}
             disabled={!runs.data?.length}
           />
@@ -420,6 +452,9 @@ export default function App() {
             Large run: showing {overview.data.nodes.length.toLocaleString()} of{" "}
             {overview.data.total_nodes?.toLocaleString()} nodes. Search or expand to see more.
           </p>
+        )}
+        {overview.data?.edges_truncated && (
+          <p className="banner">Too many relationships to show at once: some are left out.</p>
         )}
         {highlight && (
           <button type="button" className="banner banner-action" onClick={() => setHighlight(null)}>

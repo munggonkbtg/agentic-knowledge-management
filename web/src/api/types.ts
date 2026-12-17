@@ -26,6 +26,7 @@ export interface GraphPayload {
   nodes: GraphNode[];
   edges: GraphEdge[];
   truncated: boolean;
+  edges_truncated: boolean; // the edges among these nodes were capped (server max_edges)
   total_nodes: number | null;
 }
 

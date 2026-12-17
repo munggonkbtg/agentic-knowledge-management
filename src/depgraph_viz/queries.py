@@ -2,7 +2,7 @@
 
 User input never becomes query text: relationship types and labels arrive as parameters (`type(r) IN $types`) after
 `validate_types` / `validate_labels`, and the only text choice (`NEIGHBOURS[direction]`) is a lookup in a fixed dict.
-tests/viz/test_queries.py checks that no query contains a write clause.
+tests/test_viz.py checks that no query contains a write clause.
 """
 
 from __future__ import annotations
