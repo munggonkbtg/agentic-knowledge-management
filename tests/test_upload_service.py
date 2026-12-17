@@ -112,6 +112,19 @@ def fingerprint(svc: UploadService) -> dict[str, Any]:
 TWO_FILES = {SETUP: (NEW_SETUP, "existing_knowledge_update"), "guide/scale.md": (NEW_PAGE, "new_knowledge")}
 
 
+def test_a_cleanup_error_does_not_fail_a_succeeded_job(env, monkeypatch):  # type: ignore[no-untyped-def]
+    """Before, an error in the housekeeping after `succeeded` was saved turned the job failed and the KB stale."""
+    svc, _ = env
+
+    def broken(job: Any) -> None:
+        raise OSError("unreadable job.json")
+
+    monkeypatch.setattr(svc, "_cleanup", broken)
+    job = svc.run(upload(svc, TWO_FILES))
+    assert job.status == "succeeded" and svc.job(job.job_id).status == "succeeded"
+    assert svc.state().kb_state in ("in_sync", "depends_pending")
+
+
 def test_upload_round_updates_docs_versions_and_graph_files(env):  # type: ignore[no-untyped-def]
     svc, runner = env
     job_id = upload(svc, TWO_FILES)

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 import shutil
 import threading
 from collections.abc import Callable, Sequence
@@ -96,6 +97,8 @@ from depgraph_upload.versions import (
     init,
     write_records,
 )
+
+log = logging.getLogger("depgraph_upload")
 
 UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
 DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
@@ -918,7 +921,10 @@ class UploadService:
         job.step = None
         save_job(self.kb, job)
         release_lock(self.kb, job.job_id)
-        self._cleanup(job)
+        try:
+            self._cleanup(job)
+        except Exception:  # housekeeping: the job and the graph are already done, so it must not fail the job
+            log.exception("cleanup after job %s failed", job.job_id)
 
     def _fail(self, job: Job, error: str, retryable: bool) -> None:
         job.error, job.retryable = error, retryable
