@@ -61,3 +61,62 @@ it("shows an uploaded page in the upload's run, and drops an answer for the run 
   expect(loaded()).toContain("2 nodes");
   await act(async () => app.unmount());
 });
+
+type Route = (u: URL) => Promise<Response> | undefined;
+const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body)));
+const caps = (kb_state: string) => ({ uploads: true, limits: null, kb_state, pending_sections: 0, run_id: "A" });
+
+async function mount(route: Route) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  window.localStorage.clear();
+  vi.stubGlobal("fetch", (url: string) => {
+    const u = new URL(url, "http://x");
+    const run = u.searchParams.get("run_id");
+    const routed = route(u);
+    if (routed) return routed;
+    if (u.pathname === "/api/runs") return json([{ run_id: "A", nodes: 1 }, { run_id: "B", nodes: 1 }]);
+    if (u.pathname === "/api/capabilities") return json(caps("in_sync"));
+    if (u.pathname === "/api/schema") return json({ run_id: run, labels: { Document: 1 }, types: { CONTAINS: 1 } });
+    if (u.pathname === "/api/graph") return json(payload(`${run}.md`));
+    return json({ node: node("x.md"), properties: {}, degree: {} });
+  });
+  const root = document.body.appendChild(document.createElement("div"));
+  const app = createRoot(root);
+  await act(async () => app.render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>));
+  const settled = (check: () => void, timeout = 1000) =>
+    vi.waitFor(
+      async () => {
+        await act(() => new Promise((r) => setTimeout(r, 10)));
+        check();
+      },
+      { timeout },
+    );
+  return { root, app, settled, loaded: () => root.querySelector(".stats")!.textContent };
+}
+
+it("refreshes the graph when a job ends while the upload panel is closed", async () => {
+  let graphCalls = 0;
+  let state = "updating";
+  const { root, app, settled } = await mount((u) => {
+    if (u.pathname === "/api/capabilities") return json(caps(state));
+    if (u.pathname === "/api/graph") graphCalls += 1;
+    return undefined;
+  });
+  await settled(() => expect(graphCalls).toBe(1));
+  state = "in_sync"; // the job ends; the panel was never open, so only the capabilities poll (every 3 s) sees it
+  await settled(() => expect(graphCalls).toBe(2), 5000);
+  expect(root.textContent).toContain("The graph is updated.");
+  await act(async () => app.unmount());
+});
+
+it("clears the old run's graph when another run is picked", async () => {
+  const { root, app, settled, loaded } = await mount((u) =>
+    u.pathname === "/api/graph" && u.searchParams.get("run_id") === "B" ? new Promise<Response>(() => {}) : undefined,
+  );
+  await settled(() => expect(loaded()).toContain("1 nodes"));
+  await act(async () => (root.querySelector('[role="combobox"][aria-label="Run"]') as HTMLButtonElement).click());
+  await act(async () => [...root.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith("B"))!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await settled(() => expect(loaded()).toContain("0 nodes")); // B's overview has not come back: A's nodes are gone
+  await act(async () => app.unmount());
+});
