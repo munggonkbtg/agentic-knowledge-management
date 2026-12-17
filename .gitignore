@@ -42,11 +42,15 @@ model_check/*
 # human gold labels (sheet = mc-01..30, batch2 = mc-31..70) and how the pairs were sampled
 !model_check/sheet.csv
 !model_check/batch2_sheet.csv
+!model_check/batch3_sheet.csv
+!model_check/batch4_sheet.csv
 !model_check/sheet_meta.json
 
 # tool caches and coverage output
 .ruff_cache/
 .mypy_cache/
+.hypothesis/
+graphify-out/
 .coverage
 htmlcov/
 dist/
