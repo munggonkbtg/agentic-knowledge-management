@@ -42,7 +42,7 @@ from depgraph.shared.depends import (
     window_pairs,
 )
 from depgraph.shared.files import sha256_by_name, write_jsonl
-from depgraph.shared.llm import LLMClient, load_prompt
+from depgraph.shared.llm import LLMClient, in_order, load_prompt
 from depgraph.shared.schemas import Edge, edge_id
 
 
@@ -76,17 +76,16 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     prompt = load_prompt(cfg.paths.prompts, cfg.depends.prompt)
 
     js: list[Judgement] = []
-    dist: dict[tuple[str, str], int] = {}
+    dist = {(a, b): d for a, b, d in pairs}
     stopped: dict[str, Any] | None = None
     check_at = stop_check_at(len(pairs), cfg)
     t0 = time.perf_counter()
     lay.running("g3").parent.mkdir(parents=True, exist_ok=True)
     lay.running("g3").write_text("", encoding="utf-8")
     with LLMClient(cfg) as client:
-        for k, (a, b, d) in enumerate(pairs, 1):
-            j = judge(client, prompt, nodes, a, b)
+        answers = in_order(lambda p: judge(client, prompt, nodes, p[0], p[1]), pairs, check_at, cfg.llm.concurrency)
+        for k, j in enumerate(answers, 1):
             js.append(j)
-            dist[(a, b)] = d
             progress("g3", k, len(pairs), t0, f"{sum(x.outcome == 'edge' for x in js)} edges, ")
             if k == check_at:
                 stopped = stop_rule_hit(failure_rates(js), cfg, check_at)

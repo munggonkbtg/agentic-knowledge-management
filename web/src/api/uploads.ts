@@ -30,15 +30,6 @@ export interface KbDoc {
   version: number | null;
 }
 
-export interface VersionRow {
-  doc_id: string;
-  order: number;
-  created_at: string;
-  upload_as: string;
-  is_current: boolean;
-  job_id: string | null;
-}
-
 export interface JobFile {
   file_id: string;
   filename: string;
@@ -240,9 +231,7 @@ const job = (id: string) => `/api/uploads/${encodeURIComponent(id)}`;
 export const uploads = {
   capabilities: () => get<Capabilities>("/api/capabilities"),
   tree: () => get<KbDoc[]>("/api/kb/tree"),
-  versions: (docPath: string) => get<VersionRow[]>("/api/kb/versions", { doc_path: docPath }),
   job: (id: string) => get<Job>(job(id)),
-  list: (limit = 20) => get<Job[]>("/api/uploads", { limit }),
   create: () => send<Job>("POST", "/api/uploads"),
   updateFile: (id: string, fileId: string, body: { upload_as?: UploadAs; dest_path?: string; note?: string; base_version?: number }) =>
     send<JobFile>("PATCH", `${job(id)}/files/${fileId}`, body),

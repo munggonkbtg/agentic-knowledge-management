@@ -175,7 +175,11 @@ SENSITIVE_PATTERNS: dict[str, re.Pattern[str]] = {
     "slack_token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b", A),
     "bearer_token": re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*", A),
     "secret_assignment": re.compile(
-        r"(?i)(?:\b(?:api[_-]?key|secret|password|passwd|token)\b|รหัสผ่าน)\s*[:=]\s*(?!\$[({])[\"']?[^\s\"'`<>]{8,}", A
+        # no `\b` before the word: DB_PASSWORD, client_secret, accessToken (decision 127); a YAML key alone on its line
+        # with another key under it (`serviceAccountToken:`) has no value
+        r"(?i)(?:(?:api[_-]?key|secret(?:[_-]?(?:access[_-]?)?key)?|password|passwd|token)\b|รหัสผ่าน)"
+        r"[\"']?\s*[:=](?![ \t]*\n\s*[\w.-]+:(?:\s|$))\s*(?![\"'`]?\$[({])[\"'`]?[^\s\"'`<>]{8,}",
+        A,
     ),
     "jwt": re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}", A),
     "sk_api_key": re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{32,}", A),

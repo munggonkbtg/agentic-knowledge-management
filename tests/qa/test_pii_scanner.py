@@ -42,6 +42,14 @@ FOUND = {  # shapes the scan is meant to catch, and does
     "aws key": "AKIA" + rand("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 16),
     "github token": "gh" + "p_" + rand(ALNUM, 36),
     "secret assignment": "api_key = " + rand(ALNUM, 24),
+    # prefixed names, JSON and code spans (decision 127)
+    "prefixed password": "DB_PASS" + "WORD=" + rand(ALNUM, 12),
+    "aws secret key": "AWS_SECRET_ACCESS" + "_KEY=" + rand(ALNUM, 40),
+    "prefixed api key": "LLM_API" + "_KEY=" + rand(ALNUM, 16),
+    "client secret": "client_" + "secret: " + rand(ALNUM, 16),
+    "camel case token": "access" + "Token: " + rand(ALNUM, 16),
+    "json password": '"pass' + 'word": "' + rand(ALNUM, 12) + '"',
+    "password in a code span": "password: `" + rand(ALNUM, 12) + "`",
     # caught only by accident, as an email address (`<password>@db.internal`)
     "credentials in a url": "postgres://" + "admin:" + rand(ALNUM, 12) + "@db.internal:5432/app",
 }
@@ -83,6 +91,8 @@ def test_the_scan_reports_kind_and_count_only() -> None:
 
 NOT_SENSITIVE = {  # false alarms seen on the public K8s pages after the QA-019 patterns were widened
     "shell substitution": "TOKEN=$(kubectl get secret default-token -o jsonpath='{.data.token}')",
+    "quoted shell substitution": 'DB_TOKEN="$(kubectl get secret default-token)"',
+    "yaml key with keys under it": "serviceAccountToken:\n    audience: vault\n    expirationSeconds: 7200",
     "decimals in a table": f"0.5 1.{TID} 2.25",
 }
 

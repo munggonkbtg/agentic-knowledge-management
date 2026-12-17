@@ -6,6 +6,7 @@ Text helpers first, then links and rule-based edges (`build_edges`), then the do
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import unicodedata
@@ -43,6 +44,12 @@ def split_front_matter(text: str) -> tuple[dict[str, Any], str, str | None]:
         return fm, text[m.end() :], None
     except yaml.YAMLError:
         return {}, text[m.end() :], "front_matter_yaml_error"
+
+
+def source_lines(text: str) -> list[str]:
+    """Lines with their ends, split where markdown-it splits them (str.splitlines also splits at U+2028, form feed,
+    U+0085 ..., which shifts every line number after one)."""
+    return list(io.StringIO(text, newline=""))
 
 
 def clean(text: str, is_code: bool = False) -> str:
@@ -133,7 +140,7 @@ def corpus_edge_id(source: str, target: str, etype: str) -> str:
 
 def without_code(src: str, tokens: list[Any] | None = None) -> str:
     """`src` with code blocks blanked (lines kept) and code spans removed: a link shown there is an example."""
-    lines = src.splitlines(keepends=True)
+    lines = source_lines(src)
     for t in tokens if tokens is not None else MD.parse(src):
         if t.type in ("fence", "code_block") and t.map:
             lines[t.map[0] : t.map[1]] = ["\n"] * (t.map[1] - t.map[0])
@@ -403,7 +410,7 @@ def parse_document(
         return clean(dialect.render(raw, st), is_code)
 
     fm, body, _err = split_front_matter(text)
-    lines = body.splitlines(keepends=True)
+    lines = source_lines(body)
     n = len(lines)
     title = norm(str(fm.get("title") or fm.get("linkTitle") or doc_id.rsplit("/", 1)[-1]))
     blocks = _top_blocks(body)

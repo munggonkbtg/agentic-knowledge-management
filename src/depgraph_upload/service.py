@@ -60,7 +60,7 @@ from depgraph_upload.jobs import (
 )
 from depgraph_upload.match import Library, find_matches
 from depgraph_upload.plan import PlanDelete, PlanFile, PlanResult, plan_upload
-from depgraph_upload.purge import PurgeReport, check_purgeable, find, remove
+from depgraph_upload.purge import PurgeReport, check_purgeable, find, remove, scrub_judgements
 from depgraph_upload.runner import (
     RunStage,
     brief,
@@ -105,6 +105,7 @@ STAGE_STATS = {"g1": "g1_structural", "g2": "g2_related", "g3": "g3_depends_with
 STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
 MB = 1024 * 1024
 VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
+SECTION_LISTS = ("sections_added", "sections_changed", "sections_removed")
 
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -131,6 +132,13 @@ def _version_note(job: Job, plan: PlanResult, f: JobFile) -> str | None:
     if rules and (c := job.confirmation):
         notes.append(f"confirmed ({', '.join(rules)}, {c.at}): {c.reason}")
     return "; ".join(notes) or None
+
+
+def _with_purge(r: VersionRecord, purged: VersionRecord | None) -> VersionRecord:
+    if purged is None:
+        return r
+    marks = ("purged_at", "purge_reason", "purged_by_job", "heading_path", *SECTION_LISTS)
+    return r.model_copy(update={k: getattr(purged, k) for k in marks})
 
 
 class StageFailed(Exception):
@@ -491,6 +499,7 @@ class UploadService:
         for d in result.deletes:
             d.depends_dropped, d.related_dropped = depends.get(d.dest_path, 0), related.get(d.dest_path, 0)
 
+    @_serial  # a cancel or an edit during the Neo4j check waits, instead of being overwritten (decision 130)
     def commit(self, job_id: str, reason: str | None = None, reviews: Sequence[str] | None = None) -> Job:
         """Preflight, then queue the job (run() does the work). A plan with reviews needs a person's `reason`
         (decision 120); `reviews`: the keys that person was shown (None: the whole plan)."""
@@ -573,6 +582,7 @@ class UploadService:
                     carrier.purged_versions.append(key)
                     save_job(self.kb, carrier)
             remove(self.cfg.paths.cache, paths, llm, emb)
+            scrub_judgements(self.kb, self.cfg, doc_id, self.jobs(), write=True)
             purged = v.model_copy(update={"purged_at": now_utc(), "purge_reason": reason, "purged_by_job": job.job_id,
                                           "heading_path": [], "sections_added": [], "sections_changed": [],
                                           "sections_removed": []})  # fmt: skip
@@ -968,7 +978,9 @@ class UploadService:
         job.step = ROLLBACK_STEP  # QA-001: written before any file is touched, so recover() can flag a crash
         save_job(self.kb, job)
         try:
+            purged_since = False
             if job.committed:
+                purged_since = self._keep_purge_marks(job)
                 restore_files(self.kb, jp.backup)
                 restore_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
             if job.snapshot_taken and job.kind == "upload":
@@ -976,8 +988,10 @@ class UploadService:
             elif job.snapshot_taken:
                 restore_files_snapshot(jp.snapshot, self.cfg.out_dir)
             restore_file(jp.backup, STATE_BACKUP, self.kb.state)
+            if purged_since:  # the restored run folder still has the Version nodes from before the purge
+                self._stage_for_rollback(job, "g1")
             if job.reached_g5:  # the job stays as it is until G5 has loaded the old graph again
-                self._stage_for_rollback(job)
+                self._stage_for_rollback(job, "g5")
         except StageFailed:
             raise
         except Exception as e:
@@ -995,14 +1009,29 @@ class UploadService:
         shutil.rmtree(jp.preview, ignore_errors=True)
         return job
 
-    def _stage_for_rollback(self, job: Job) -> None:
+    def _keep_purge_marks(self, job: Job) -> bool:
+        """Put the marks of purges made after `job` into its backup of the versions file, before that is restored
+        (so a crash in between loses nothing). Returns whether there are any (decision 129)."""
+        purged = {
+            (r.doc_id, r.order): r
+            for r in load_version_records(self.kb.versions)
+            if r.purged_by_job and job_seq(r.purged_by_job) > job_seq(job.job_id)
+        }
+        if purged:
+            saved = self.kb.job(job.job_id).backup / "kb" / VERSIONS_BACKUP
+            old = load_version_records(saved)
+            # only the marks: `is_current` and the other fields are those of the time before the job
+            write_records(saved, [_with_purge(r, purged.get((r.doc_id, r.order))) for r in old])
+        return bool(purged)
+
+    def _stage_for_rollback(self, job: Job, stage: str) -> None:
         jp = self.kb.job(job.job_id)
-        res = self._runner(job)("g5", [], jp.logs / "g5_rollback.log", lambda *_: None)
-        job.stages.append(StageRecord(stage="g5_rollback", exit_code=res.exit_code, seconds=res.seconds,
+        res = self._runner(job)(stage, [], jp.logs / f"{stage}_rollback.log", lambda *_: None)
+        job.stages.append(StageRecord(stage=f"{stage}_rollback", exit_code=res.exit_code, seconds=res.seconds,
                                       summary=brief(res.summary)))  # fmt: skip
         if res.exit_code != 0:
             job.step = ROLLBACK_STEP
-            self._fail(job, f"rollback: g5 exited with code {res.exit_code}; roll back again", retryable=False)
+            self._fail(job, f"rollback: {stage} exited with code {res.exit_code}; roll back again", retryable=False)
             raise StageFailed(job)
 
     def recover(self) -> list[str]:

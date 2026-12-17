@@ -8,7 +8,6 @@ import {
   putFile,
   send,
   stepStates,
-  uploads,
   type KbDoc,
 } from "./uploads";
 
@@ -75,13 +74,6 @@ describe("requests", () => {
     expect(url).toBe("/api/uploads/j/files/f1");
     expect(init.method).toBe("PATCH");
     expect(init.body).toBe('{"upload_as":"new_knowledge"}');
-  });
-
-  it("asks for versions with the path as a query parameter", async () => {
-    const fetch = vi.fn(async () => new Response("[]", { status: 200 }));
-    vi.stubGlobal("fetch", fetch);
-    await uploads.versions("guide/a b.md");
-    expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe("/api/kb/versions?doc_path=guide%2Fa+b.md");
   });
 
   it("puts a file with XMLHttpRequest and reports progress", async () => {

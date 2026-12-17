@@ -17,14 +17,15 @@ visible in `list`.
 ## Which jobs carried those bytes
 
 Let C be the job that created version v and R the job that replaced it (both from the versions file). Every
-upload job from C to R (inclusive, in job order) touched v's text:
+job from C to R (inclusive, in job order) touched v's text:
 
 | job | where v's text rests |
 |---|---|
 | C | `incoming/<file>.md`, `preview/` (docs copy), and `docs/` itself until R |
 | every job after C up to R | `snapshot/run/` (units, passages of the corpus while v was current), `preview/`, `backup/` |
 | R | `backup/` (the file R replaced = v), `snapshot/` |
-| DEPENDS jobs in between | `snapshot/files/` (G3 / G4 edge files: section ids only, no text; kept) |
+| DEPENDS jobs in between | `snapshot/files/` (G3 / G4 files: they quote the text; removed, decision 128) |
+| jobs after R | the G3 / G4 judgement files in `snapshot/` (rows about the document removed, decision 128) |
 
 The purge removes `incoming/` of v's file in C, and `preview/`, `snapshot/`, `backup/` of every job from C to R.
 Their `job.json` stays (ids, sizes, sha256, kinds and counts only) and gets `purged_versions: [<doc>@<v>]`.
@@ -37,7 +38,7 @@ Their `job.json` stays (ids, sizes, sha256, kinds and counts only) and gets `pur
 | job folders C..R | as in the table above |
 | `cache/llm.sqlite` rows whose `request_json` holds v's text | v's bytes are ingested in memory (same code as G0/G1) into sections; a row is deleted when its `request_json` contains the text of a section of v that is **not** also a section of a version that stays (rows for unchanged sections hold text that is still in the KB, so they are kept and not asked again) |
 | `cache/embeddings.sqlite` | keys recomputed from v's passages with `embedding.cache_key(cfg.embedding, embed_input(...))` for the current embedding config; matching rows deleted. Vectors of other configs cannot be found (listed as not reachable) |
-| run folder `output/<run_id>/` and Neo4j | they hold only current versions, so v's text is not there after R; the purge job then runs g1 and g5 so the Version node shows the purge (below) |
+| run folder `output/<run_id>/` and Neo4j | the G3 / G4 judgement files can still quote v: every row about the document is removed (decision 128). The rest holds only current versions, so v's text is not there after R; the purge job then runs g1 and g5 so the Version node shows the purge (below) |
 
 ## How the record is marked
 
@@ -53,7 +54,7 @@ purge keep their bytes.
 Refused, with a message that names the purged version, for: a job whose rollback would make v current again (R),
 and any job whose rollback needs a snapshot or backup the purge removed (C..R). The message reads like:
 `job X cannot be rolled back: version 3 of guide/setup.md was purged on 2026-12-20 (reason: ...)`. Jobs after R
-can still be rolled back.
+can still be rolled back; the purge's marks stay in the versions file (decision 129).
 
 ## What cannot be reached (said in the dry run and in the result)
 

@@ -21,11 +21,14 @@ import json
 import logging
 import re
 import sqlite3
+import threading
 import time
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from string import Template
-from typing import Any
+from typing import Any, TypeVar
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -308,12 +311,29 @@ class CallResult:
 
 log = logging.getLogger("depgraph")
 
+T = TypeVar("T")
+R = TypeVar("R")
+
+
+def in_order(ask: Callable[[T], R], items: Sequence[T], alone: int, workers: int) -> Iterator[R]:
+    """ask(item) for every item, results in the order of `items`. The first `alone` one at a time (the stop rule may
+    end the step after them), the rest `workers` at once. The first error ends it; calls not started are dropped."""
+    yield from map(ask, items[:alone])
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        yield from pool.map(ask, items[alone:])
+    finally:
+        pool.shutdown(cancel_futures=True)
+
 
 class LLMClient:
+    """Threads may share one client: httpx.Client allows it, and `_lock` guards the SQLite connection."""
+
     def __init__(self, cfg: Config):
         self.cfg = cfg
         cfg.paths.cache.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(cfg.paths.cache / "llm.sqlite")
+        self.db = sqlite3.connect(cfg.paths.cache / "llm.sqlite", check_same_thread=False)
+        self._lock = threading.Lock()
         self.db.execute(SCHEMA)
         if "base_url" not in {r[1] for r in self.db.execute("PRAGMA table_info(calls)")}:
             # D8 (decision 103): which server answered; not part of the key (decision 57). Old rows stay NULL.
@@ -354,28 +374,25 @@ class LLMClient:
         req["api"] = "openai"  # kept from decision 57's key layout (decision 59)
         return req
 
+    def _cached(self, key: str) -> CallResult | None:
+        with self._lock:
+            row = self.db.execute(
+                "SELECT raw, thinking, parsed_json, prompt_tokens, completion_tokens, seconds, "
+                "done_reason FROM calls WHERE key = ?",
+                (key,),
+            ).fetchone()
+        if row is None:
+            return None
+        parsed = json.loads(row[2]) if row[2] else None
+        return CallResult(key, parsed, row[0], row[1], row[3], row[4], row[5], row[6], cache_hit=True)
+
     def call(self, prompt: Prompt, **fields: str) -> CallResult:
         user_text = prompt.user.substitute(**fields)
         req = self._request(prompt, user_text)
         key = sha256_text(json.dumps(req, sort_keys=True, ensure_ascii=False))
-        row = self.db.execute(
-            "SELECT raw, thinking, parsed_json, prompt_tokens, completion_tokens, seconds, "
-            "done_reason FROM calls WHERE key = ?",
-            (key,),
-        ).fetchone()
-        if row:
+        if hit := self._cached(key):
             log.debug("llm %s %s: cache hit", prompt.version, key[:12])
-            return CallResult(
-                key,
-                json.loads(row[2]) if row[2] else None,
-                row[0],
-                row[1],
-                row[3],
-                row[4],
-                row[5],
-                row[6],
-                cache_hit=True,
-            )
+            return hit
 
         llm = self.cfg.llm
         body = chat_body(llm, req["messages"], req["think"], req["options"])
@@ -394,27 +411,30 @@ class LLMClient:
             ans.done_reason,
             cache_hit=False,
         )
-        self.db.execute(
-            "INSERT OR IGNORE INTO calls (key, prompt_version, model, request_json, raw, thinking, parsed_json, "
-            "prompt_tokens, completion_tokens, seconds, done_reason, called_at, base_url) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (
-                key,
-                prompt.version,
-                req["model"],
-                json.dumps(req, ensure_ascii=False),
-                raw,
-                ans.thinking,
-                json.dumps(parsed, ensure_ascii=False) if parsed is not None else None,
-                res.prompt_tokens,
-                res.completion_tokens,
-                res.seconds,
-                res.done_reason,
-                now_utc(),
-                server_of(self.cfg.llm.base_url),
-            ),
-        )
-        self.db.commit()
+        with self._lock:
+            stored = self.db.execute(
+                "INSERT OR IGNORE INTO calls (key, prompt_version, model, request_json, raw, thinking, parsed_json, "
+                "prompt_tokens, completion_tokens, seconds, done_reason, called_at, base_url) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    key,
+                    prompt.version,
+                    req["model"],
+                    json.dumps(req, ensure_ascii=False),
+                    raw,
+                    ans.thinking,
+                    json.dumps(parsed, ensure_ascii=False) if parsed is not None else None,
+                    res.prompt_tokens,
+                    res.completion_tokens,
+                    res.seconds,
+                    res.done_reason,
+                    now_utc(),
+                    server_of(self.cfg.llm.base_url),
+                ),
+            )
+            self.db.commit()
+        if not stored.rowcount and (first := self._cached(key)):  # the same prompt was asked twice at once
+            return first  # the stored answer, so a re-run gives the same result
         log.debug(
             "llm %s %s: %.1fs, %s+%s tokens, done=%s, parsed=%s",
             prompt.version,

@@ -65,6 +65,10 @@ export default function App() {
   // during render, so it cannot report what it added
   const graphRef = useRef(graph);
   graphRef.current = graph;
+  // the run on screen: an answer for another one came too late and is dropped
+  const runRef = useRef(runId);
+  runRef.current = runId;
+  const [toShow, setToShow] = useState<{ runId: string; docId: string } | null>(null);
   // Passages are hidden at first so the page-and-section picture reads as before (docs/passage_plan.md)
   const [hiddenLabels, setHiddenLabels] = useState<ReadonlySet<string>>(() => new Set(DEFAULT_HIDDEN_LABELS));
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<string>>(new Set());
@@ -185,6 +189,7 @@ export default function App() {
       setBusy(true);
       try {
         const payload = await api.neighbours(runId, id, visibleTypes, visibleLabels, direction);
+        if (runRef.current !== runId) return;
         // count against the graph including expands that finished but have not rendered yet, then move the ref on
         // at once so an overlapping expand does not count the same nodes again
         const merged = mergeGraph(graphRef.current, payload);
@@ -209,6 +214,7 @@ export default function App() {
       setBusy(true);
       try {
         const d = await api.dependents(runId, id);
+        if (runRef.current !== runId) return;
         setGraph((g) => mergeGraph(g, d.graph).graph);
         setHiddenTypes((h) => (h.has("DEPENDS") ? toggle(h, "DEPENDS") : h));
         setHighlight({ centre: id, direct: d.direct, twoHop: d.two_hop });
@@ -252,13 +258,22 @@ export default function App() {
 
   const showOnGraph = useCallback(
     (docId: string) => {
-      if (caps.data?.run_id && caps.data.run_id !== runId) setRunId(caps.data.run_id);
+      const run = caps.data?.run_id ?? runId;
+      if (!run) return;
+      setRunId(run);
       setUploadOpen(false);
-      setSelection({ kind: "node", id: docId });
-      window.setTimeout(() => void expand(docId, "both", true), 600);
+      setToShow({ runId: run, docId });
     },
-    [caps.data, runId, expand],
+    [caps.data, runId],
   );
+  // once the upload's run is on screen: its schema says what to ask for, and its overview would reset the graph
+  const runReady = !!schema.data && !!overview.data && !overview.isFetching;
+  useEffect(() => {
+    if (!toShow || toShow.runId !== runId || !runReady) return;
+    setToShow(null);
+    setSelection({ kind: "node", id: toShow.docId });
+    void expand(toShow.docId, "both", true);
+  }, [toShow, runId, runReady, expand]);
 
   const pickSearch = useCallback(
     (hit: SearchHit) => {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import threading
 
 import pytest
 
@@ -129,3 +130,24 @@ def test_two_writers_share_one_temp_name(upload_env, monkeypatch):  # type: igno
     jobs.save_job(svc.kb, job)
     jobs.save_job(svc.kb, job)
     assert seen == ["job.json.tmp", "job.json.tmp"] and target.exists()
+
+
+def test_a_cancel_during_the_commit_checks_is_not_lost(upload_env):  # type: ignore[no-untyped-def]
+    """Decision 130. Before: commit wrote `queued` over `cancelled`, and the job failed on its removed files."""
+    svc, _ = upload_env
+    job = svc.create().job_id
+    f = svc.add_file(job, "setup.md", NEW_SETUP.encode())
+    svc.update_file(job, f.file_id, upload_as="existing_knowledge_update", dest_path=SETUP)
+    svc.plan(job)
+    cancel = threading.Thread(target=svc.cancel, args=(job,))
+
+    def slow_check(_cfg):  # type: ignore[no-untyped-def]
+        cancel.start()
+        cancel.join(0.3)  # time enough to cancel, were it not waiting for the commit
+        return {"ok": True}
+
+    svc._neo4j_check = slow_check
+    svc.commit(job, "test")
+    cancel.join(10)
+    assert svc.job(job).status == "cancelled"
+    svc.create()  # nothing is stuck

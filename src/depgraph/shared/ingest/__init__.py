@@ -25,9 +25,9 @@ from depgraph.shared.ingest.dataset import Source, open_source, scope_reason
 from depgraph.shared.ingest.dialects import SiteData, build_dialect, site_files_needed
 from depgraph.shared.ingest.markdown import build_edges, parse_document, split_front_matter
 
-INGEST_VERSION = "ingest-v5"  # bump when parsing or link rules change; part of manifest.json (v2: no n_tokens;
+INGEST_VERSION = "ingest-v6"  # bump when parsing or link rules change; part of manifest.json (v2: no n_tokens;
 # v3: slug keeps combining marks, decision 105; v4: shared link rules for every dialect, decision 118;
-# v5: no block begins inside a Hugo comment or tag, decision 119)
+# v5: no block begins inside a Hugo comment or tag, decision 119; v6: lines split as markdown-it does, decision 126)
 SHORTCODE_HINT = ("{{<", "{{%")  # a commonmark dataset with these in DIALECT_HINT_SHARE of its pages is likely Hugo
 DIALECT_HINT_SHARE = 0.2
 CORPUS_FILES = ("documents.jsonl", "units.jsonl", "edges.jsonl")

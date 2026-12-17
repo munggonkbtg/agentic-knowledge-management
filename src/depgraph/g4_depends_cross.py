@@ -57,7 +57,7 @@ from depgraph.shared.depends import (
 )
 from depgraph.shared.embedding import embed_texts, load_section_embeddings
 from depgraph.shared.files import sha256_by_name, write_jsonl
-from depgraph.shared.llm import CallResult, LLMClient, load_prompt
+from depgraph.shared.llm import CallResult, LLMClient, in_order, load_prompt
 from depgraph.shared.schemas import Edge, edge_id
 
 CHECKPOINT_MIN_EDGES_PER_SECTION = 0.1  # post-G4 checkpoint from the plan (exit code 4 below it)
@@ -77,10 +77,14 @@ def extract_def_use(
     parse_fail = 0
     stopped: dict[str, Any] | None = None
     n_check = stop_check_at(len(sections), cfg)
-    for k, s in enumerate(sections, 1):
-        res = client.call(
+
+    def ask(s: dict) -> CallResult:
+        return client.call(
             prompt, title=page_title(nodes, s["doc_id"]), heading=" > ".join(s["heading_path"]), text=s["text"]
         )
+
+    answers = in_order(ask, sections, n_check, cfg.llm.concurrency)
+    for k, (s, res) in enumerate(zip(sections, answers, strict=False), 1):
         p = res.parsed
         d = p if isinstance(p, dict) else {}
         ok = isinstance(d.get("defines"), list) and isinstance(d.get("uses"), list)
@@ -263,8 +267,14 @@ def _counterfactual_phase(
     check_at = stop_check_at(len(candidates), cfg)
     t0 = time.perf_counter()
     with LLMClient(cfg) as client:
-        for k, c in enumerate(candidates, 1):
-            js.append(judge(client, prompt, nodes, c.source, c.target, matched_term=c.matched_term))
+        answers = in_order(
+            lambda c: judge(client, prompt, nodes, c.source, c.target, matched_term=c.matched_term),
+            candidates,
+            check_at,
+            cfg.llm.concurrency,
+        )
+        for k, j in enumerate(answers, 1):
+            js.append(j)
             progress("g4:counterfactual", k, len(candidates), t0)
             if k == check_at:
                 hit = stop_rule_hit(failure_rates(js), cfg, check_at)

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from string import Template
 
 import httpx
@@ -14,7 +15,7 @@ from conftest import ScriptedHTTP, chat_answer
 from depgraph.core.config import Config
 from depgraph.shared import llm
 from depgraph.shared.files import sha256_text
-from depgraph.shared.llm import LLMClient, LLMError, Prompt
+from depgraph.shared.llm import LLMClient, LLMError, Prompt, in_order
 
 PROBE = Prompt(name="probe_v1", version="probe_v1@000000000000", system="You answer in JSON.", user=Template("Q: $q\n"))
 
@@ -203,3 +204,50 @@ def test_a_write_timeout_is_retried(client: LLMClient, sleeps: list[float]):
     client.http = ScriptedHTTP(httpx.WriteTimeout("stalled"), chat_answer("{}"))  # type: ignore[assignment]
     client.call(PROBE, q="x")
     assert len(sleeps) == 1  # the server never got the whole request: safe to send again
+
+
+# ---------------------------------------------------------------- several calls at once (decision 131)
+
+
+def test_in_order_asks_alone_first_then_at_once_and_keeps_the_order():
+    together = threading.Barrier(3, timeout=10)  # passes only when three calls run at the same time
+    started: list[int] = []
+
+    def ask(x: int) -> int:
+        started.append(x)
+        if x >= 2:
+            together.wait()
+        return x * 10
+
+    answers = in_order(ask, range(5), alone=2, workers=3)
+    assert [next(answers), next(answers)] == [0, 10] and started == [0, 1]  # a stop here sends nothing more
+    assert list(answers) == [20, 30, 40]
+
+
+def test_in_order_drops_the_waiting_calls_after_an_error():
+    started: list[int] = []
+
+    def ask(x: int) -> int:
+        started.append(x)
+        raise LLMError("down")
+
+    with pytest.raises(LLMError):
+        list(in_order(ask, range(500), alone=0, workers=2))
+    assert len(started) < 500
+
+
+def test_threads_share_one_client_and_one_answer_per_prompt(client: LLMClient):
+    both_asked = threading.Barrier(2, timeout=10)
+
+    class Server:
+        def post(self, url: str, json: dict) -> httpx.Response:  # noqa: A002 - mirrors httpx
+            both_asked.wait()  # both calls missed the cache
+            body = chat_answer(f'{{"thread": {threading.get_ident()}}}')
+            return httpx.Response(200, json=body, request=httpx.Request("POST", url))
+
+        def close(self) -> None:
+            pass
+
+    client.http = Server()  # type: ignore[assignment]
+    a, b = in_order(lambda _: client.call(PROBE, q="same"), [1, 2], alone=0, workers=2)
+    assert a.raw == b.raw == client.call(PROBE, q="same").raw  # the stored answer, also for the slower call

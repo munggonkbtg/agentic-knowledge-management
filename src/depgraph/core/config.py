@@ -54,6 +54,7 @@ class LLMConfig(_Section):
     max_tokens: int
     timeout_s: float = 600  # whole request, including generation
     connect_timeout_s: float = 10  # TCP connect only: an unreachable host (VPN down) fails fast
+    concurrency: int = Field(default=4, ge=1)  # G3 / G4 calls sent at once (decision 131); 1 = one after another
     max_attempts: int = 3  # transport errors, HTTP 429 and 5xx are retried; other 4xx is not
     retry_backoff_s: float = 5  # pause after attempt k is k * retry_backoff_s
 

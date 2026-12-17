@@ -13,8 +13,9 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from depgraph.core.config import Config
+from depgraph.core.layout import RunLayout
 from depgraph.shared.embedding import CACHE_FILE, cache_key
-from depgraph.shared.files import iter_jsonl
+from depgraph.shared.files import iter_jsonl, write_jsonl_ordered
 from depgraph.shared.ingest import run_ingest
 from depgraph.shared.schemas import VersionRecord
 from depgraph_upload.jobs import Job
@@ -37,11 +38,12 @@ class PurgeReport(BaseModel):
     doc_id: str
     order: int
     reason: str
-    jobs: list[str]  # the upload jobs whose folders held the version's bytes (from its creator to its replacer)
+    jobs: list[str]  # the jobs whose folders held the version's bytes (from its creator to its replacer)
     paths: list[str]  # files and folders removed, relative to the dataset root
     bytes: int
     llm_rows: int
     embedding_rows: int
+    judgement_rows: int = 0  # rows of G3 / G4 judgement files (they quote the text; decision 128)
     not_reachable: list[str] = Field(default_factory=lambda: list(NOT_REACHABLE))
     executed: bool = False
 
@@ -61,11 +63,34 @@ def check_purgeable(records: Sequence[VersionRecord], doc_id: str, order: int) -
 
 
 def carrier_jobs(jobs_oldest_first: Sequence[Job], v: VersionRecord, replaced_by: str) -> list[Job]:
-    """Upload jobs from the one that created `v` (the first job when `init` made it) to the one that replaced it."""
+    """Upload and DEPENDS jobs from the one that created `v` (the first job when `init` made it) to the one that
+    replaced it."""
     ids = [j.job_id for j in jobs_oldest_first]
     start = ids.index(v.job_id) if v.job_id in ids else 0
     end = ids.index(replaced_by) if replaced_by in ids else len(ids) - 1
-    return [j for j in jobs_oldest_first[start : end + 1] if j.kind == "upload"]
+    return [j for j in jobs_oldest_first[start : end + 1] if j.kind != "purge"]
+
+
+def scrub_judgements(kb: KBPaths, cfg: Config, doc_id: str, jobs: Sequence[Job], write: bool) -> int:
+    """Rows about `doc_id` in the G3 / G4 files that quote or name its text, in the run folder and the snapshots of
+    `jobs`; `write` removes them. Every version's rows go: a row does not say which version it judged. G5 does not
+    read these files, and the next DEPENDS round writes them again. The edge files need nothing: each upload drops
+    the edges of changed sections."""
+    n = 0
+    snapshots = [kb.job(j.job_id).snapshot for j in jobs]
+    for root in [cfg.out_dir, *(s / part for s in snapshots for part in ("run", "files"))]:
+        lay = RunLayout(root)
+        for path in (lay.depends_within_judgements, lay.depends_within_unsure, lay.depends_cross_judgements,
+                     lay.depends_cross_unsure, lay.def_use, lay.candidates):  # fmt: skip
+            if not path.is_file():
+                continue
+            rows = list(iter_jsonl(path))
+            ends = [[str(r.get(k, "")) for k in ("source", "target", "node_id")] for r in rows]
+            keep = [r for r, ids in zip(rows, ends, strict=True) if not any(i.startswith(doc_id + "#") for i in ids)]
+            n += len(rows) - len(keep)
+            if write and len(keep) < len(rows):
+                write_jsonl_ordered(path, keep)
+    return n
 
 
 def _size(p: Path) -> int:
@@ -163,6 +188,9 @@ def find(
         bytes=sum(_size(p) for p in paths),
         llm_rows=len(llm),
         embedding_rows=len(emb),
+        judgement_rows=scrub_judgements(
+            kb, cfg, v.doc_id, [j for j in jobs_oldest_first if j not in jobs], write=False
+        ),
     )
     return report, paths, llm, emb
 

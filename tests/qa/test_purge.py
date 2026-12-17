@@ -11,9 +11,10 @@ import pytest
 from depgraph.shared.embedding import CACHE_FILE, CACHE_SCHEMA, cache_key
 from depgraph.shared.llm import SCHEMA
 from depgraph_upload.purge import PurgeReport
+from depgraph_upload.service import StageFailed
 from depgraph_upload.store import UploadRejected
 from depgraph_upload.versions import load_version_records
-from qa.harness import NEW_SETUP, SETUP, queue_upload
+from qa.harness import NEW_PAGE, NEW_SETUP, SETUP, queue_upload
 from qa.test_pii_scanner import TID
 
 SPACED = f"{TID[0]} {TID[1:5]} {TID[5:10]} {TID[10:12]} {TID[12]}"
@@ -105,3 +106,54 @@ def test_purge_removes_the_value_everywhere_and_blocks_rollback_across_it(upload
     later = queue_upload(svc, {SETUP: (NEW_SETUP + "\nMore.\n", "existing_knowledge_update")})
     svc.run(later)
     assert svc.check_rollback(later).job_id == later  # jobs after the replacing one still roll back
+
+
+def test_purge_removes_quotes_from_the_judgement_files_and_every_snapshot(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
+    """Decision 128: G3 / G4 write quotes of the text, and later jobs copy those files into their snapshots."""
+    svc, _ = upload_env
+    prefix = svc.id_prefix
+    row = {"pair_id": "p", "source": prefix + SETUP + "#install", "target": "x#y", "evidence_a": f"Card {SPACED}"}
+    other = {"pair_id": "q", "source": "x#y", "target": "x#z", "evidence_a": "stays"}
+    leaked = queue_upload(svc, {SETUP: (NEW_SETUP + "\nMore.\n", "existing_knowledge_update")})
+    svc.run(leaked)
+    path = svc.cfg.layout.depends_within_judgements
+    path.write_text(json.dumps(row) + "\n" + json.dumps(other) + "\n", encoding="utf-8")
+    between = svc.run(svc.create_depends().job_id).job_id
+    svc.run(queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")}))
+    later = queue_upload(svc, {"guide/scaling.md": (NEW_PAGE, "new_knowledge")})
+    svc.run(later)
+    found = holders(tmp_path, SPACED.encode())
+    assert any(later in p for p in found) and any(between in p for p in found), found
+
+    dry = svc.purge(SETUP, 2, "leak")
+    assert isinstance(dry, PurgeReport) and dry.judgement_rows == 2  # the run folder and the later snapshot
+    assert holders(tmp_path, SPACED.encode()) == found
+    svc.purge(SETUP, 2, "leak", execute=True)
+    assert holders(tmp_path, SPACED.encode()) == []
+    assert [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()] == [other]
+    with pytest.raises(UploadRejected, match="was purged"):
+        svc.check_rollback(between)
+
+
+def test_a_rollback_after_a_purge_keeps_its_record(upload_env):  # type: ignore[no-untyped-def]
+    """Decision 129: the job's backup of the versions file is older than the purge."""
+    svc, runner = upload_env
+    _leak_then_fix(svc)
+    later = queue_upload(svc, {"guide/scaling.md": (NEW_PAGE, "new_knowledge")})
+    svc.run(later)
+    svc.purge(SETUP, 2, "leak", execute=True)
+
+    def v2():  # type: ignore[no-untyped-def]
+        return next(r for r in load_version_records(svc.kb.versions) if r.doc_id.endswith(SETUP) and r.order == 2)
+
+    purged = v2()
+    runner.calls.clear()
+    runner.codes["g5"] = [2]  # the first try stops after the files are back: the second must still run g1
+    with pytest.raises(StageFailed):
+        svc.rollback(later)
+    svc.rollback(later)
+    assert v2() == purged and purged.purged_at
+    assert runner.calls == ["g1", "g5", "g1", "g5"]
+    assert not any(r.doc_id.endswith("scaling.md") for r in load_version_records(svc.kb.versions))
+    rows = [json.loads(x) for x in svc.cfg.layout.versions.read_text(encoding="utf-8").splitlines()]
+    assert next(r for r in rows if r["doc_id"].endswith(SETUP) and r["order"] == 2)["purged_at"] == purged.purged_at

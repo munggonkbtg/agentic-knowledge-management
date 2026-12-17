@@ -1098,6 +1098,37 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     before it takes the hash, files changed between the last check and G5, and a stage run by hand from the CLI, where
     only G1 and the embeddings are checked.
 
+126. **Lines are split where markdown-it splits them** (audit, 2026-12-17; `ingest-v6`). `str.splitlines` also splits at
+    U+2028, form feed, U+0085 and others, so each one in a page moved the start of every later section up by a line:
+    two of them (one, when no blank line comes before the heading) put text under the wrong heading, with no error.
+    A page without them gives the same units. The version change makes G0's
+    fingerprint new, so G1 builds once more; unchanged texts keep their cached answers and vectors.
+
+127. **The secret scan reads prefixed names, JSON and code spans** (audit, 2026-12-17). `secret_assignment` needed the
+    bare word: it found `password=` but not `DB_PASSWORD=`, `client_secret:`, `accessToken:`, `"password": "..."` or a
+    value in backticks. On the local `kms-dataset` folder 178 of 4,023 pages are now flagged by it, 167 before
+    (19 new, 8 gone: a YAML key such as `secret:` with only another key under it is no longer read as a value); on
+    `data/docs` none, as before. A false alarm can be overridden with a reason (97).
+
+128. **A purge also cleans the G3 / G4 judgement files** (audit, 2026-12-17; corrects 101). They hold quotes and reasons
+    from the LLM, not only section ids. Every row about the document goes, from the run folder and every job snapshot:
+    a row does not say which version it judged, G5 does not read these files, and the next DEPENDS round writes them
+    again. DEPENDS jobs between the version's creator and its replacer lose their snapshot, like uploads, and cannot
+    be rolled back (a later job already blocked that).
+
+129. **A rollback keeps the marks of later purges** (audit, 2026-12-17). The job's backup of the versions file is older
+    than the purge, so a rollback made the purged version look stored again. The marks are now written into the backup
+    before it is restored, and G1 runs before G5, so the Version nodes show them too.
+
+130. **`commit` takes the edit lock** (audit, 2026-12-17). It did not, so a cancel or an edit during its Neo4j check was
+    overwritten; the job then failed on its removed files and blocked every upload. Not covered: the CLI and the
+    server working on the same job at the same moment.
+
+131. **G3 and G4 send `llm.concurrency` calls at once** (audit, 2026-12-17; default 4). One at a time, G3 on the 419 K8s
+    pages is 30,624 calls at about 2 s each. The calls before the stop rule's first check still go one by one, and
+    answers are handled in pair order, so the files come out in the same order. Seconds per call can rise, because the
+    server works on several. Set 1 for a server that handles one request at a time. The gain was not measured here.
+
 ## Observations to carry forward
 
 - G4 dev run (6 pods pages, Qwen3.5-4B), after the tie-break fix (#42): 207 candidates, 3 cross-document edges
