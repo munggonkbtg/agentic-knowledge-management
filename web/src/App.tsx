@@ -208,8 +208,8 @@ export default function App() {
         const added = merged.addedNodes.length;
         graphRef.current = merged.graph;
         setGraph((g) => mergeGraph(g, payload).graph);
-        if (payload.truncated) notify("info", "Showing the first 50 neighbours of this node.");
         if (payload.edges_truncated) notify("info", "Too many relationships among these nodes: some are not shown.");
+        if (payload.truncated) notify("info", "Showing the first 50 neighbours of this node.");
         else if (added === 0 && !focus) notify("info", "No new neighbours to add.");
         if (focus) window.setTimeout(() => canvas.current?.focus(id), 450);
       } catch (e) {

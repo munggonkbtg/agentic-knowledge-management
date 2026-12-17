@@ -42,6 +42,9 @@ describe("stepStates", () => {
       "done",
       "failed",
     ]);
+    // never started, or a rollback that failed: no step is blamed
+    expect(stepStates({ kind: "upload", status: "failed", step: null })).toEqual(Array(5).fill("pending"));
+    expect(stepStates({ kind: "upload", status: "failed", step: "rollback" })).toEqual(Array(5).fill("pending"));
   });
   it("folds steps the stepper does not show into their neighbours", () => {
     // prune runs between g2 and g5: g2 is done, g5 not started

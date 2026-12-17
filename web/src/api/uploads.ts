@@ -295,8 +295,9 @@ export function stepStates(j: Pick<Job, "kind" | "status" | "step">): StepState[
     if (j.status === "needs_decision") return "waiting";
     return "active";
   });
-  // failed in a step the stepper does not show (prune, finish): mark the next shown one, else the last
-  if (j.status === "failed" && !states.includes("failed")) {
+  // failed in a step the stepper does not show (prune, finish): mark the next shown one, else the last. Not when no
+  // known step ran (could not start, or a rollback failed): the error text says what happened
+  if (j.status === "failed" && at >= 0 && !states.includes("failed")) {
     const next = states.indexOf("pending");
     states[next < 0 ? states.length - 1 : next] = "failed";
   }

@@ -108,7 +108,7 @@ it("refreshes the graph when a job ends while the upload panel is closed", async
   await settled(() => expect(graphCalls).toBe(2), 5000);
   expect(root.textContent).toContain("The graph is updated.");
   await act(async () => app.unmount());
-});
+}, 15_000); // waits for the real 3 s capabilities poll
 
 it("clears the old run's graph when another run is picked", async () => {
   const { root, app, settled, loaded } = await mount((u) =>
