@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from depgraph.core.config import Config
-from depgraph.core.errors import CheckFailed, DepgraphError, LLMError
+from depgraph.core.errors import CheckFailed, DepgraphError, LLMError, SetupError
 from depgraph.g4_depends_cross import run_g4
 from depgraph.g5_neo4j import run_g5
 from depgraph.shared import llm, neo4j_store
@@ -145,6 +145,23 @@ def test_g5_connection_lost_mid_load_is_a_clear_stop(cfg: Config, graph: Graph, 
         return real_run(query, **p)
 
     monkeypatch.setattr(graph, "run", run)
-    with pytest.raises(CheckFailed, match="load was interrupted .*run g5 again") as e:
+    with pytest.raises(SetupError, match="load was interrupted .*run g5 again") as e:
+        run_g5(cfg)
+    assert e.value.exit_code == 2  # retryable: an upload job's Retry runs g5 again
+
+
+def test_g5_query_refused_mid_load_names_the_code_and_is_not_retryable(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
+    from depgraph.shared.neo4j_http import QueryApiError
+
+    write_run(cfg)
+    real_run = graph.run
+
+    def run(query: str, **p: Any) -> Any:
+        if query in neo4j_store.LOAD_NODES.values():
+            raise QueryApiError("Neo.ClientError.Schema.ConstraintValidationFailed", "already exists")
+        return real_run(query, **p)
+
+    monkeypatch.setattr(graph, "run", run)
+    with pytest.raises(CheckFailed, match=r"refused the load \(Neo\.ClientError\.Schema\.Constraint") as e:
         run_g5(cfg)
     assert e.value.exit_code == 3

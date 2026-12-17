@@ -314,10 +314,14 @@ def run_g5(cfg: Config) -> dict[str, Any]:
             try:
                 removed, created, load_s = _load(s, cfg.run_id, nodes, edges, size)
                 got_nodes, got_edges, got_contains, check_vals, example = _read_back(s, cfg.run_id, has_versions)
-            except (DriverError, Neo4jError, QueryApiError) as e:
-                raise CheckFailed(
+            except DriverError as e:  # connection lost: exit 2, so an upload job may retry
+                raise SetupError(
                     f"STOP: the Neo4j load was interrupted ({type(e).__name__}); run {cfg.run_id} may be missing or "
                     "half-loaded in Neo4j: run g5 again"
+                ) from e
+            except (Neo4jError, QueryApiError) as e:  # Neo4j refused a query: running again gives the same answer
+                raise CheckFailed(
+                    f"STOP: Neo4j refused the load ({e.code}); run {cfg.run_id} may be missing or half-loaded in Neo4j"
                 ) from e
 
     counts_match, checks = _compare(nodes, edges, created, (got_nodes, got_edges, got_contains), check_vals)
