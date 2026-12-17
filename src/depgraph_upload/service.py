@@ -951,11 +951,16 @@ class UploadService:
         jobs = self.jobs()  # newest first
         older = jobs[[j.job_id for j in jobs].index(job.job_id) + 1 :]
         for old in older if job.kind == "upload" else []:  # a DEPENDS round leaves docs/, so plans stay valid
-            if old.status == "planned":
+            if old.status != "planned":
+                continue
+            with self._edits:  # read again under the API's edit lock, or an edit made since `jobs()` is lost
+                old = self.job(old.job_id)
+                if old.status != "planned":
+                    continue
                 transition(old, "draft")
                 old.plan = None
                 save_job(self.kb, old)
-                shutil.rmtree(self.kb.job(old.job_id).preview, ignore_errors=True)
+            shutil.rmtree(self.kb.job(old.job_id).preview, ignore_errors=True)
         done = [j for j in jobs if (j.status in FINISHED or j.status == "failed") and j.snapshot_taken]
         for old in done[self.cfg.upload.keep_snapshots :]:
             jp = self.kb.job(old.job_id)

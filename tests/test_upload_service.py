@@ -125,6 +125,29 @@ def test_a_cleanup_error_does_not_fail_a_succeeded_job(env, monkeypatch):  # typ
     assert svc.state().kb_state in ("in_sync", "depends_pending")
 
 
+def test_an_edit_made_while_cleanup_runs_is_kept(env, monkeypatch):  # type: ignore[no-untyped-def]
+    """Cleanup resets older planned jobs to draft. Before, it wrote back the copy it read before taking any lock, so
+    an edit another tab saved in between was lost (the tab had been told 200)."""
+    svc, _ = env
+    other = svc.create()
+    f = svc.add_file(other.job_id, "scale.md", NEW_PAGE.encode())
+    svc.update_file(other.job_id, f.file_id, upload_as="new_knowledge", dest_path="guide/scale.md")
+    svc.plan(other.job_id)
+    job_id = upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
+    real_jobs = svc.jobs
+
+    def jobs_then_edit(limit: int | None = None) -> list[Any]:
+        listed = real_jobs(limit)
+        if svc.job(other.job_id).status == "planned":  # the other tab saves right after cleanup listed the jobs
+            svc.update_file(other.job_id, f.file_id, dest_path="guide/moved.md")
+        return listed
+
+    monkeypatch.setattr(svc, "jobs", jobs_then_edit)
+    assert svc.run(job_id).status == "succeeded"
+    kept = svc.job(other.job_id)
+    assert kept.status == "draft" and kept.file(f.file_id).dest_path == "guide/moved.md"
+
+
 def test_upload_round_updates_docs_versions_and_graph_files(env):  # type: ignore[no-untyped-def]
     svc, runner = env
     job_id = upload(svc, TWO_FILES)
