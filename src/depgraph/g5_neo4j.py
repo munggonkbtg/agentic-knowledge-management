@@ -303,12 +303,22 @@ def run_g5(cfg: Config) -> dict[str, Any]:
     size, uri, auth = _batch_size_and_credentials(cfg)
     t0 = time.perf_counter()
 
+    from neo4j.exceptions import DriverError, Neo4jError
+
+    from depgraph.shared.neo4j_http import QueryApiError
+
     with open_driver(uri, auth) as drv:
         _verify_connectivity(drv)
         version = server_version(drv)
         with drv.session() as s:
-            removed, created, load_s = _load(s, cfg.run_id, nodes, edges, size)
-            got_nodes, got_edges, got_contains, check_vals, example = _read_back(s, cfg.run_id, has_versions)
+            try:
+                removed, created, load_s = _load(s, cfg.run_id, nodes, edges, size)
+                got_nodes, got_edges, got_contains, check_vals, example = _read_back(s, cfg.run_id, has_versions)
+            except (DriverError, Neo4jError, QueryApiError) as e:
+                raise CheckFailed(
+                    f"STOP: the Neo4j load was interrupted ({type(e).__name__}); run {cfg.run_id} may be missing or "
+                    "half-loaded in Neo4j: run g5 again"
+                ) from e
 
     counts_match, checks = _compare(nodes, edges, created, (got_nodes, got_edges, got_contains), check_vals)
     stats = {

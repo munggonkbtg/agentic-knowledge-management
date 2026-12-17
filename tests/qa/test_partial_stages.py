@@ -130,3 +130,21 @@ def test_g5_never_touches_another_run(cfg: Config, graph: Graph):  # type: ignor
     run_g5(cfg)
     run_g5(cfg)
     assert ("other-run", "d1") in graph.nodes
+
+
+def test_g5_connection_lost_mid_load_is_a_clear_stop(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
+    """Before, a driver error after the delete reached the user as a raw traceback, with no hint to run g5 again."""
+    from neo4j.exceptions import ServiceUnavailable
+
+    write_run(cfg)
+    real_run = graph.run
+
+    def run(query: str, **p: Any) -> Any:
+        if query in neo4j_store.LOAD_NODES.values():
+            raise ServiceUnavailable("connection lost")
+        return real_run(query, **p)
+
+    monkeypatch.setattr(graph, "run", run)
+    with pytest.raises(CheckFailed, match="load was interrupted .*run g5 again") as e:
+        run_g5(cfg)
+    assert e.value.exit_code == 3
