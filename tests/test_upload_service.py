@@ -345,9 +345,9 @@ def test_add_file_suggests_the_document_it_probably_updates_and_sets_nothing(env
     assert [(m.path, m.level, m.reasons) for m in f.matches] == [("guide/setup.md", "likely", ["same_title"])]
     assert (f.upload_as, f.dest_path) == (None, None)  # decision 78: the uploader chooses
     assert svc.job(job.job_id).files[0].matches == f.matches  # kept in job.json
-    svc.update_file(job.job_id, f.file_id, upload_as="new_knowledge", dest_path="other.md")
+    svc.update_file(job.job_id, f.file_id, upload_as="new_knowledge", dest_path="other.md", base_version=3)
     g = svc.add_file(job.job_id, "other.md", b"# Something else\n", file_id=f.file_id)  # new bytes, same file
-    assert (g.matches, g.upload_as, g.dest_path) == ([], "new_knowledge", "other.md")
+    assert (g.matches, g.upload_as, g.dest_path, g.base_version) == ([], "new_knowledge", "other.md", 3)
 
 
 def _cfg_overrides(svc: UploadService) -> dict[str, Any]:
