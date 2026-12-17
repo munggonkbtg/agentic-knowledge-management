@@ -39,9 +39,6 @@ class UploadMachine(RuleBasedStateMachine):
         self.tmp = Path(tempfile.mkdtemp(prefix="qa-sm-"))
         self.mp = pytest.MonkeyPatch()
         isolate(self.mp)
-        from conftest import fake_tokenizer
-
-        fake_tokenizer(self.mp)
         root = self.tmp / "ds"
         shutil.copytree(FIXTURES / "mini-commonmark", root)
         raw = _merge(

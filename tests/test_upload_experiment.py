@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 import yaml
 
-from conftest import BASE_CONFIG, _merge, chat_answer, fake_tokenizer, isolate
+from conftest import BASE_CONFIG, _merge, chat_answer, isolate
 from depgraph import g2_related, g4_depends_cross
 from depgraph.core.config import Config, load_config
 from depgraph.shared import llm
@@ -145,7 +145,6 @@ def setup(world):
     _, source, incoming, config_file = world
     with pytest.MonkeyPatch.context() as mp:
         isolate(mp)
-        fake_tokenizer(mp)  # loading the real embedding tokenizer takes ~30 s
         cfg = load_config(config_file)
         for mod in (g2_related, g4_depends_cross, local_update):
             mp.setattr(mod, "embed_texts", fake_embed)

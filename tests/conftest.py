@@ -50,15 +50,18 @@ def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def isolate(mp: pytest.MonkeyPatch, git: bool = False) -> None:
+def isolate(mp: pytest.MonkeyPatch, git: bool = False, tokenizer: bool = False) -> None:
     """The guards every test runs under; module-scoped fixtures call this themselves (autouse does not reach them).
 
-    A shell LLM_BASE_URL etc. must not leak in (tmp repos have no .env unless a test writes one), and record_stage's
-    6 git subprocesses per stage (~0.35 s on Windows) are stubbed unless `git`."""
+    A shell LLM_BASE_URL etc. must not leak in (tmp repos have no .env unless a test writes one), record_stage's
+    6 git subprocesses per stage (~0.35 s on Windows) are stubbed unless `git`, and the embedding tokenizer (~30 s to
+    load, a download on first use) is the word-count stand-in unless `tokenizer`."""
     for name in [*LLM_ENV_KEYS, *EMBEDDING_ENV_KEYS, LLM_KEY_VAR]:
         mp.delenv(name, raising=False)
     if not git:
         mp.setattr("depgraph.shared.common.git_info", lambda repo: {"commit": None, "tag": None, "dirty": None})
+    if not tokenizer:
+        fake_tokenizer(mp)
 
 
 def leave_record(cfg: Config, stage: str) -> None:
@@ -77,7 +80,8 @@ def leave_record(cfg: Config, stage: str) -> None:
 
 @pytest.fixture(autouse=True)
 def _isolated(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    isolate(monkeypatch, git=request.node.get_closest_marker("real_git") is not None)
+    marker = request.node.get_closest_marker
+    isolate(monkeypatch, git=marker("real_git") is not None, tokenizer=marker("real_tokenizer") is not None)
 
 
 @pytest.fixture

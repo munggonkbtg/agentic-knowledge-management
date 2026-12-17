@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import fake_tokenizer
 from qa.harness import upload_env  # noqa: F401 - fixture
 
 
@@ -17,8 +16,3 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if "tests/qa/" in item.nodeid.replace("\\", "/"):
             item.add_marker(pytest.mark.qa)
-
-
-@pytest.fixture(autouse=True)
-def _qa_no_tokenizer(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_tokenizer(monkeypatch)

@@ -53,7 +53,10 @@ packages = ["src/depgraph", "src/depgraph_viz", "src/depgraph_upload"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["real_git: run record_stage's git subprocesses instead of the conftest stub"]
+markers = [
+    "real_git: run record_stage's git subprocesses instead of the conftest stub",
+    "real_tokenizer: use the real embedding tokenizer instead of the conftest word-count stand-in",
+]
 pythonpath = ["experiments"]  # experiments/upload_modes (decision 83) and experiments/impact (decision 84)
 
 [tool.coverage.run]

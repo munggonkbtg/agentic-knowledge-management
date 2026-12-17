@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 
-from conftest import fake_tokenizer
 from depgraph.cli import main
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
@@ -128,11 +127,6 @@ def test_checks_catch_missing_or_extra_edges():
 
 
 # ---------------------------------------------------------------- G1 on a real corpus
-
-
-@pytest.fixture(autouse=True)
-def no_tokenizers(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_tokenizer(monkeypatch)
 
 
 G1_FILES = ("nodes.jsonl", "edges_structural.jsonl", "passages.jsonl", "edges_passage.jsonl")

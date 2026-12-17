@@ -13,7 +13,6 @@ from typing import Any
 
 import pytest
 
-from conftest import fake_tokenizer
 from depgraph.cli import main as depgraph_main
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
@@ -28,11 +27,6 @@ from depgraph_upload.store import UploadRejected, commit_files, docs_sha256
 from depgraph_upload.versions import write_records
 from qa.harness import FIXTURES, NEW_PAGE, NEW_SETUP, SETUP, Runner
 from qa.harness import queue_upload as upload
-
-
-@pytest.fixture(autouse=True)
-def no_tokenizers(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_tokenizer(monkeypatch)
 
 
 @pytest.fixture

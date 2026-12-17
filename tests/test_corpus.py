@@ -8,18 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from conftest import fake_tokenizer
 from depgraph.cli import main
 from depgraph.shared.files import read_jsonl
 from depgraph.shared.ingest.corpus import CorpusMissing, corpus_inputs, load_corpus
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 W, G = "content/en/docs/concepts/widgets.md", "content/en/docs/concepts/gears.md"
-
-
-@pytest.fixture(autouse=True)
-def no_tokenizers(monkeypatch):
-    fake_tokenizer(monkeypatch)
 
 
 @pytest.fixture

@@ -532,10 +532,9 @@ def test_cr_06_crash_at_every_boundary(case, make_env, monkeypatch):
 
             process_died(env.svc)
             env.runner = Runner(env.cfg)
-            from conftest import fake_tokenizer, isolate
+            from conftest import isolate
 
             isolate(monkeypatch)
-            fake_tokenizer(monkeypatch)
             env.svc = make_service(env.cfg, env.runner)
             st = env.svc.job(job).status
             try:
