@@ -345,7 +345,8 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
             </p>
           )}
           {plan && error && (
-            <p className="error small" role="alert">
+            // a visual repeat next to the Upload button; the copy at the top is the one announced
+            <p className="error small">
               {error}
             </p>
           )}
