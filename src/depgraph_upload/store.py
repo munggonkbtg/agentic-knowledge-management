@@ -229,12 +229,25 @@ def check_content(data: bytes, max_bytes: int) -> ContentCheck:
         raise UploadRejected(f"file is not UTF-8 (byte {e.start})", status=415) from None
     if text.lstrip("\ufeff \t\r\n").startswith("%PDF-"):  # an all-ASCII PDF passes the checks above (FM-02)
         raise UploadRejected("file is a PDF, not markdown; convert it to .md first", status=415)
-    found = {
+    return ContentCheck(sha256=hashlib.sha256(data).hexdigest(), size=len(data), sensitive=scan(text))
+
+
+def scan(text: str) -> dict[str, int]:
+    """{kind: matches} of secrets / personal data in `text`."""
+    return {
         k: n
         for k, rx in SENSITIVE_PATTERNS.items()
         if (n := sum(1 for m in rx.finditer(text) if SENSITIVE_CHECKS.get(k, bool)(m.group(0))))
     }
-    return ContentCheck(sha256=hashlib.sha256(data).hexdigest(), size=len(data), sensitive=found)
+
+
+def check_note(label: str, text: str) -> None:
+    """Free text a person types (a reason) is kept in versions.jsonl and loaded into the graph: refuse it when it
+    looks like it holds secrets or personal data. The message names the kinds, never the matched text."""
+    if found := scan(text):
+        raise UploadRejected(
+            f"the {label} looks like it holds {', '.join(sorted(found))}; reword it without that value", status=422
+        )
 
 
 # ---------------------------------------------------------------- collisions with docs/

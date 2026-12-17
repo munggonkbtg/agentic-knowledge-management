@@ -281,6 +281,8 @@ def test_override_a_flagged_file_through_the_api(api):  # type: ignore[no-untype
     url = f"{UPLOAD}/{job_id}/files/f1/override"
     assert client.post(url, json={"reason": ""}).status_code == 422
     assert client.post(url, json={"reason": "x"}, headers={"origin": "https://evil.example"}).status_code == 403
+    r = client.post(url, json={"reason": f"{fake} is our public mailbox"})  # the reason is kept and loaded too
+    assert r.status_code == 422 and "email_address" in r.json()["detail"] and fake not in r.json()["detail"]
     f = client.post(url, json={"reason": "a shared team mailbox"}).json()
     assert f["override"]["kinds"] == ["email_address"] and f["override"]["reason"] == "a shared team mailbox"
     assert client.post(f"{UPLOAD}/{job_id}/plan").status_code == 200
@@ -303,6 +305,8 @@ def test_delete_a_page_through_the_api(api):  # type: ignore[no-untyped-def]
         ).status_code
         == 403
     )
+    r = client.post(url, json={"dest_path": SETUP, "reason": "asked by qa.person" + "@" + "example.org"})
+    assert r.status_code == 422 and "email_address" in r.json()["detail"]
     job = client.post(url, json={"dest_path": SETUP, "reason": "obsolete"}).json()
     assert job["deletes"] == [{"dest_path": SETUP, "reason": "obsolete", "replaced_by": None}]
     plan = client.post(f"{UPLOAD}/{job_id}/plan").json()["plan"]

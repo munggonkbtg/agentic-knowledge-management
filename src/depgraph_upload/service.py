@@ -77,6 +77,7 @@ from depgraph_upload.store import (
     UploadRejected,
     backup_file,
     check_content,
+    check_note,
     commit_files,
     docs_sha256,
     normalize_dest_path,
@@ -396,6 +397,7 @@ class UploadService:
             raise UploadRejected(f"{f.filename}: the scan flagged nothing; there is nothing to override", status=409)
         if not reason.strip():
             raise UploadRejected("an override needs a reason", status=422)
+        check_note("override reason", reason)
         f.override = SensitiveOverride(kinds=sorted(f.sensitive), reason=reason.strip(), at=now_utc())
         save_job(self.kb, job)
         return f
@@ -407,6 +409,7 @@ class UploadService:
         path = normalize_dest_path(dest_path)
         if not reason.strip():
             raise UploadRejected(f"{path}: a delete needs a reason")
+        check_note("delete reason", reason)
         if not (self.kb.docs / path).is_file():
             raise UploadRejected(f"{path} is not in docs/; nothing to delete", status=404)
         if any(d.dest_path == path for d in job.deletes):
@@ -536,6 +539,8 @@ class UploadService:
                 + "; ".join(r.text for r in plan.reviews),
                 status=409,
             )
+        if keys:
+            check_note("confirm reason", reason or "")
         self._require_neo4j()
         if keys:
             job.confirmation = Confirmation(reviews=keys, reason=(reason or "").strip(), at=now_utc())
@@ -549,6 +554,7 @@ class UploadService:
         """Dry run (default): what a purge of version `order` of `doc_path` would remove. `execute`: run it as a job."""
         if not reason.strip():
             raise UploadRejected("a purge needs a reason", status=422)
+        check_note("purge reason", reason)
         doc_id = self.id_prefix + normalize_dest_path(doc_path)
         check_purgeable(load_version_records(self.kb.versions), doc_id, order)
         if not execute:
