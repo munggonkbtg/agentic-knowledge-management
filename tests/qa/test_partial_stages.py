@@ -70,6 +70,19 @@ def test_g5_refuses_depends_edges_made_for_other_nodes(cfg: Config, graph: Graph
         run_g5(cfg)
 
 
+def test_g5_refuses_related_edges_made_for_other_nodes_and_keeps_the_loaded_run(cfg: Config, graph: Graph):  # type: ignore[no-untyped-def]
+    """g1 with a narrower scope, g2 skipped, g5: before, G5 deleted the loaded run and then failed its count check."""
+    write_run(cfg)
+    run_g5(cfg)
+    loaded = sorted(k for k in graph.nodes if k[0] == "test-run")
+    related = read_jsonl(cfg.layout.edges_related)
+    related[0]["target"] = "gone#x"
+    write_jsonl(cfg.layout.edges_related, related, None, "edge_id")
+    with pytest.raises(CheckFailed, match=r"edges_related.jsonl \(g2\) point at nodes"):
+        run_g5(cfg)
+    assert loaded and sorted(k for k in graph.nodes if k[0] == "test-run") == loaded
+
+
 # ---------------------------------------------------------------- C6: delete-then-create under faults
 
 

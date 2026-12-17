@@ -272,10 +272,11 @@ def _compare(
 
 
 def check_depends_inputs(lay: RunLayout, node_ids: set[str]) -> None:
-    """Exit 3 when G3 / G4 did not finish (their marker is left) or their edges point at nodes this run no longer
-    has: G5 would load half a DEPENDS round, or one made for other nodes (QA-016, decision 104)."""
-    for stage, path in (("g3", lay.edges_depends_within), ("g4", lay.edges_depends_cross)):
-        if lay.running(stage).exists():
+    """Exit 3 when G3 / G4 did not finish (their marker is left) or the G2 / G3 / G4 edges point at nodes this run no
+    longer has: G5 would load half a DEPENDS round, or edges made for other nodes (QA-016, decision 104). Checked
+    before G5 deletes the loaded run, so a refusal keeps the previous graph."""
+    for stage, path in (("g3", lay.edges_depends_within), ("g4", lay.edges_depends_cross), ("g2", lay.edges_related)):
+        if stage != "g2" and lay.running(stage).exists():
             raise CheckFailed(
                 f"STOP: {stage} started but did not finish ({lay.rel(lay.running(stage))} is left); run {stage} "
                 "again before g5 (its previous edge file is kept as it was)"
