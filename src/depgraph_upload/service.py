@@ -26,11 +26,11 @@ from depgraph.core.config import CHECKPOINT_MIN_EDGES_PER_SECTION as CHECKPOINT_
 from depgraph.core.config import Config
 from depgraph.core.errors import CheckFailed, SetupError
 from depgraph.core.layout import RunLayout
-from depgraph.shared.common import wrong_stage_files
 from depgraph.shared.envcheck import check_llm, check_neo4j
 from depgraph.shared.files import changed_files, iter_jsonl, now_utc
 from depgraph.shared.ingest.corpus import wrong_g1_files
 from depgraph.shared.ingest.dataset import load_spec
+from depgraph.shared.runrecord import wrong_stage_files
 from depgraph.shared.schemas import UploadAs, VersionRecord
 from depgraph.shared.versions import load_version_records
 from depgraph_upload import diff as graph_diff

@@ -31,16 +31,7 @@ import numpy as np
 
 from depgraph.core.config import CHECKPOINT_MIN_EDGES_PER_SECTION, Config
 from depgraph.core.errors import StopRuleError
-from depgraph.shared.common import (
-    MEASURED_RUN,
-    cross_document_ordered_pairs,
-    load_nodes,
-    progress,
-    record_stage,
-    sections_of,
-    stats_header,
-    write_stage_stats,
-)
+from depgraph.shared.common import MEASURED_RUN, load_nodes, progress, sections_of, stats_header, write_stage_stats
 from depgraph.shared.depends import (
     DEF_USE_PROMPT,
     PROMPT_NAME,
@@ -58,7 +49,9 @@ from depgraph.shared.depends import (
 from depgraph.shared.embedding import embed_texts, load_section_embeddings
 from depgraph.shared.files import sha256_by_name, write_jsonl
 from depgraph.shared.llm import CallResult, LLMClient, in_order, load_prompt
+from depgraph.shared.runrecord import record_stage
 from depgraph.shared.schemas import Edge, edge_id
+from depgraph.shared.stats import cross_document_ordered_pairs
 
 # ---------------------------------------------------------------- step 1: def-use
 

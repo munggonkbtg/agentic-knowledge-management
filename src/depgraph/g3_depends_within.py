@@ -19,16 +19,7 @@ from typing import Any
 
 from depgraph.core.config import Config
 from depgraph.core.errors import StopRuleError
-from depgraph.shared.common import (
-    MEASURED_RUN,
-    count_window_pairs,
-    load_nodes,
-    progress,
-    record_stage,
-    sections_of,
-    stats_header,
-    write_stage_stats,
-)
+from depgraph.shared.common import MEASURED_RUN, load_nodes, progress, sections_of, stats_header, write_stage_stats
 from depgraph.shared.depends import (
     PROMPT_NAME,
     STOP_MESSAGE,
@@ -43,7 +34,9 @@ from depgraph.shared.depends import (
 )
 from depgraph.shared.files import sha256_by_name, write_jsonl
 from depgraph.shared.llm import LLMClient, in_order, load_prompt
+from depgraph.shared.runrecord import record_stage
 from depgraph.shared.schemas import Edge, edge_id
+from depgraph.shared.stats import count_window_pairs
 
 
 def to_edge(j: Judgement, run_id: str, distance: int, prompt: str = PROMPT_NAME) -> Edge:

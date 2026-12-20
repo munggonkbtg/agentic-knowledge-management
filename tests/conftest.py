@@ -59,7 +59,7 @@ def isolate(mp: pytest.MonkeyPatch, git: bool = False, tokenizer: bool = False) 
     for name in [*LLM_ENV_KEYS, *EMBEDDING_ENV_KEYS, LLM_KEY_VAR]:
         mp.delenv(name, raising=False)
     if not git:
-        mp.setattr("depgraph.shared.common.git_info", lambda repo: {"commit": None, "tag": None, "dirty": None})
+        mp.setattr("depgraph.shared.runrecord.git_info", lambda repo: {"commit": None, "tag": None, "dirty": None})
     if not tokenizer:
         fake_tokenizer(mp)
 

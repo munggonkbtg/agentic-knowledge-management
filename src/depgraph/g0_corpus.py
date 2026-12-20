@@ -11,19 +11,12 @@ from collections import defaultdict
 from typing import Any
 
 from depgraph.core.config import Config
-from depgraph.shared.common import (
-    MEASURED_DATA,
-    count_window_pairs,
-    cross_document_ordered_pairs,
-    histogram,
-    quantiles,
-    record_stage,
-    rel_path,
-    stats_header,
-)
+from depgraph.shared.common import MEASURED_DATA, stats_header
 from depgraph.shared.envcheck import check_llm, check_neo4j, check_tokenizer
 from depgraph.shared.files import write_json
 from depgraph.shared.ingest.corpus import load_corpus
+from depgraph.shared.runrecord import record_stage, rel_path
+from depgraph.shared.stats import count_window_pairs, cross_document_ordered_pairs, histogram, quantiles
 
 SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections (#39)
 

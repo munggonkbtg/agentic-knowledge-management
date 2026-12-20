@@ -10,13 +10,7 @@ import pytest
 
 from depgraph.core.errors import DepgraphError, SetupError
 from depgraph.shared import files
-from depgraph.shared.common import (
-    PROGRESS_EVERY,
-    load_nodes,
-    progress,
-    sections_of,
-    write_stage_stats,
-)
+from depgraph.shared.common import PROGRESS_EVERY, load_nodes, progress, sections_of, write_stage_stats
 from depgraph.shared.depends import stop_check_at, stop_rule_hit
 from depgraph.shared.files import replace_file, write_jsonl
 

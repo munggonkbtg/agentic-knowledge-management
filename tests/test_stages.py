@@ -21,8 +21,8 @@ from depgraph.core.errors import StopRuleError
 from depgraph.g3_depends_within import run_g3
 from depgraph.g4_depends_cross import run_g4
 from depgraph.shared import llm
-from depgraph.shared.common import wrong_stage_files
 from depgraph.shared.files import read_jsonl, write_jsonl
+from depgraph.shared.runrecord import wrong_stage_files
 
 TEXTS = {
     "d1#a": "A Pod is the smallest deployable unit of computing in Kubernetes.",

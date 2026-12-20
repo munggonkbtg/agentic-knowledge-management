@@ -12,9 +12,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from depgraph.core.config import Config
-from depgraph.shared.common import timing_stats
 from depgraph.shared.ingest.markdown import MD_LINK_RE
 from depgraph.shared.llm import CallResult, LLMClient, Prompt
+from depgraph.shared.stats import timing_stats
 
 ANSWERS = ("yes", "no", "unsure")
 PROMPT_NAME = "depends_counterfactual"  # prompts/<name>.md; editing it changes Prompt.version (no stale cache)

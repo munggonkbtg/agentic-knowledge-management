@@ -11,9 +11,9 @@ import pytest
 from depgraph import cli
 from depgraph.core.errors import DepgraphError
 from depgraph.core.layout import RunLayout
-from depgraph.shared.common import REPO, git_info, record_stage
 from depgraph.shared.embedding import VECTOR_KEYS, load_section_embeddings, normalise_rows
 from depgraph.shared.ingest.corpus import select_docs
+from depgraph.shared.runrecord import REPO, git_info, record_stage
 
 # ---------------------------------------------------------------- embedding
 

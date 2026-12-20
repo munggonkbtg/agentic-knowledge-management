@@ -29,11 +29,13 @@ import numpy as np
 
 from depgraph.core.config import Config
 from depgraph.core.errors import DepgraphError
-from depgraph.shared.common import MEASURED_DATA, load_nodes, quantiles, record_stage, sections_of, stats_header
+from depgraph.shared.common import MEASURED_DATA, load_nodes, sections_of, stats_header
 from depgraph.shared.embedding import cosine_matrix, embed_texts
 from depgraph.shared.files import replace_file, sha256_by_name, sha256_file, sha256_text, write_json, write_jsonl
 from depgraph.shared.related import Pair, Rule, check_load_criterion, criteria, min_rank
+from depgraph.shared.runrecord import record_stage
 from depgraph.shared.schemas import Edge, edge_id
+from depgraph.shared.stats import quantiles
 
 log = logging.getLogger("depgraph")
 

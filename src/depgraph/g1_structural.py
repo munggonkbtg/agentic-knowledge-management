@@ -32,12 +32,14 @@ from typing import Any
 
 from depgraph.core.config import Config, PassageConfig
 from depgraph.core.errors import CheckFailed
-from depgraph.shared.common import MEASURED_DATA, quantiles, record_stage, stats_header
+from depgraph.shared.common import MEASURED_DATA, stats_header
 from depgraph.shared.files import sha256_by_name, sha256_text, write_json, write_jsonl
 from depgraph.shared.ingest.corpus import corpus_inputs, load_corpus, read_manifest, wrong_g1_files
 from depgraph.shared.masking import ancestors, mask_href, masked_hrefs_by_section, masked_texts, remove_link
 from depgraph.shared.passages import PASSAGE_VERSION, build_passages, coverage_ok, passage_edges
+from depgraph.shared.runrecord import record_stage
 from depgraph.shared.schemas import Edge, Node, OutOfScopeLink, Passage, Version, edge_id
+from depgraph.shared.stats import quantiles
 from depgraph.shared.versions import (
     build_versions,
     load_version_records,

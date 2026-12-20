@@ -24,7 +24,7 @@ from typing import Any
 from depgraph.core.config import Config, repo_root
 from depgraph.core.errors import CheckFailed, SetupError
 from depgraph.core.layout import RunLayout
-from depgraph.shared.common import load_nodes, record_stage, stats_header, write_stage_stats
+from depgraph.shared.common import load_nodes, stats_header, write_stage_stats
 from depgraph.shared.files import read_jsonl
 from depgraph.shared.neo4j_store import (
     EDGE_TYPES,
@@ -39,6 +39,7 @@ from depgraph.shared.neo4j_store import (
 )
 from depgraph.shared.neo4j_store import load_nodes as load_node_rows
 from depgraph.shared.related import check_load_criterion, criteria
+from depgraph.shared.runrecord import record_stage
 
 
 def edge_files(lay: RunLayout) -> dict[str, list[Path]]:
