@@ -55,6 +55,7 @@ If G2 or G4 runs out of GPU memory, set `EMBEDDING_BATCH_SIZE=2` in `.env`. If a
    ```
 
    After you add or change files, run again from `g0`. Re-runs are cheap: LLM answers and embeddings are cached.
+   `g5` refuses to load RELATED or DEPENDS edges that `g2`-`g4` built from section texts that have changed since.
 
 To run on the Kubernetes pages instead, use `config/dev.yaml` (6 pages, quick) or `config/run.yaml` (full).
 
@@ -98,6 +99,8 @@ proxied to the server).
 Started from the repository root, the viewer also has an **Upload** button that uploads into `config/data.yaml`'s
 dataset, as `depgraph-upload` does. Upload routes are added only when that config has `upload.enabled: true` and the
 server listens on `127.0.0.1` or `localhost`.
+
+While `g5` runs, the viewer shows that run empty or partly loaded: G5 deletes the run, then loads it again. If `g5` is interrupted, run it again.
 
 Neo4j credentials come from `.env` (the keys G5 uses). Optional settings:
 
