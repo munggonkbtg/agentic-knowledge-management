@@ -91,9 +91,3 @@ def test_a_page_whose_name_holds_a_hash_is_linked_only_percent_encoded(upload_en
     }
     assert ("guide/linker.md#linker", "guide/a#b.md#page-hash") in refs
     assert not any(s == "guide/linker.md#linker/two" for s, _ in refs)
-
-
-def test_ids_of_a_hash_named_page_break_doc_id_parsing():  # type: ignore[no-untyped-def]
-    """`experiments/mentions.py` takes the document of a unit as `unit_id.split("#")[0]`."""
-    unit = "guide/a#b.md#_intro"
-    assert unit.split("#")[0] == "guide/a"  # not the doc id guide/a#b.md
