@@ -30,7 +30,7 @@ it("shows an uploaded page in the upload's run, and drops an answer for the run 
     const run = u.searchParams.get("run_id");
     const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body)));
     if (u.pathname === "/api/runs") return json([{ run_id: "A", nodes: 1 }, { run_id: "B", nodes: 1 }]);
-    if (u.pathname === "/api/capabilities") return json({ uploads: true, limits: null, kb_state: "in_sync", pending_sections: 0, run_id: "B" });
+    if (u.pathname === "/api/capabilities") return json({ uploads: true, limits: null, kb_state: "in_sync", pending_sections: 0, run_id: "B", docs_dir: "docs" });
     if (u.pathname === "/api/schema") return json({ run_id: run, labels: { Document: 1 }, types: { CONTAINS: 1 } });
     if (u.pathname === "/api/graph") return json(payload(`${run}.md`));
     if (u.pathname === "/api/neighbours") {
@@ -64,7 +64,7 @@ it("shows an uploaded page in the upload's run, and drops an answer for the run 
 
 type Route = (u: URL) => Promise<Response> | undefined;
 const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body)));
-const caps = (kb_state: string) => ({ uploads: true, limits: null, kb_state, pending_sections: 0, run_id: "A" });
+const caps = (kb_state: string) => ({ uploads: true, limits: null, kb_state, pending_sections: 0, run_id: "A", docs_dir: "docs" });
 
 async function mount(route: Route) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

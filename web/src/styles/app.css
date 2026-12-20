@@ -798,6 +798,24 @@ button.link:active:not(:disabled) {
   justify-items: start;
   margin-top: 12px;
 }
+.path-input {
+  display: flex;
+  min-width: 0;
+}
+.path-prefix {
+  display: flex;
+  align-items: center;
+  height: var(--control);
+  padding: 0 6px 0 8px;
+  border: 1px solid var(--fg-muted);
+  border-right: none;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.path-input input[type="text"] {
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
 .delete-form .field {
   width: 100%;
 }

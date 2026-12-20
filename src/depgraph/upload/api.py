@@ -240,6 +240,7 @@ def capabilities(svc: UploadService) -> Callable[[], dict[str, Any]]:
             "kb_state": state.kb_state,
             "pending_sections": len(state.pending_sections),
             "run_id": svc.cfg.run_id,
+            "docs_dir": svc.kb.docs_dir,
         }
 
     return read

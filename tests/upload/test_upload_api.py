@@ -109,7 +109,8 @@ def test_upload_through_the_api(api):  # type: ignore[no-untyped-def]
     worker.wait()
     job = client.get(f"{UPLOAD}/{job_id}").json()
     assert job["status"] == "succeeded" and runner.calls == ["g0", "g1", "g2", "g5"]
-    assert client.get("/api/capabilities").json()["kb_state"] == "depends_pending"
+    caps = client.get("/api/capabilities").json()
+    assert caps["kb_state"] == "depends_pending" and caps["docs_dir"] == "docs"  # the form shows it before the path
     assert "wait for the DEPENDS round" in (client.app.state.depends_gap() or "")  # RT-03
     assert [v["order"] for v in client.get("/api/kb/versions", params={"doc_path": SETUP}).json()] == [1, 2]
     assert client.get(UPLOAD, params={"limit": 5}).json()[0]["job_id"] == job_id
@@ -245,7 +246,8 @@ def test_routes_attach_only_with_config_enabled_and_loopback(env, tmp_path: Path
     assert "/api/uploads" not in _routes(plain)
     with TestClient(plain, base_url=BASE) as c:
         assert c.get("/api/capabilities").json() == {"uploads": False, "limits": None, "kb_state": None,
-                                                     "pending_sections": 0, "run_id": None}  # fmt: skip
+                                                     "pending_sections": 0, "run_id": None,
+                                                     "docs_dir": None}  # fmt: skip
 
     on = create_app(Settings(static_dir=static, upload_config=svc.cfg.config_file), repository=NoGraph())  # type: ignore[arg-type]
     assert "/api/uploads" in _routes(on)

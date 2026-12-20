@@ -246,6 +246,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
             previews={plan?.files ?? null}
             tree={tree.data ?? []}
             folders={folders}
+            docsDir={caps.docs_dir ?? "docs"}
             progress={progress}
             disabled={busy}
             onChange={(id, change: { upload_as?: UploadAs; dest_path?: string; base_version?: number }) =>

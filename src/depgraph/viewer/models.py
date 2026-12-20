@@ -71,6 +71,7 @@ class Capabilities(BaseModel):
     kb_state: str | None = None  # in_sync | updating | depends_pending | stale
     pending_sections: int = 0  # sections waiting for the DEPENDS round
     run_id: str | None = None  # the run the uploads change
+    docs_dir: str | None = None  # the dataset's documents folder (dataset.yaml docs_dir); upload paths are under it
 
 
 class Health(BaseModel):

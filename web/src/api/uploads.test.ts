@@ -3,6 +3,7 @@ import { ApiError } from "./client";
 import {
   blockedKinds,
   defaultDest,
+  destFromInput,
   folders,
   matchReasons,
   putFile,
@@ -74,6 +75,12 @@ describe("destinations", () => {
     expect(matchReasons({ ...m, reasons: ["similar_name", "same_title", "same_headings"], headings_shared: [5, 6] })).toBe(
       "similar file name 0.957, same title, 5/6 headings",
     );
+  });
+  it("puts the file's own name into a picked folder", () => {
+    expect(destFromInput("guide/", "a.md")).toBe("guide/a.md");
+    expect(destFromInput("guide/b.md", "a.md")).toBe("guide/b.md");
+    expect(destFromInput("/guide/b.md", "a.md")).toBe("guide/b.md");
+    expect(destFromInput("/", "a.md")).toBe("a.md");
   });
   it("lists every folder", () => {
     expect(folders(tree)).toEqual(["guide", "guide/deep"]);

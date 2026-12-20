@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Select } from "../components/Select";
-import { blockedKinds, matchReasons, type FilePreview, type JobFile, type KbDoc, type UploadAs } from "../api/uploads";
+import { blockedKinds, destFromInput, matchReasons, type FilePreview, type JobFile, type KbDoc, type UploadAs } from "../api/uploads";
 
 const TYPES: { value: UploadAs; label: string }[] = [
   { value: "new_knowledge", label: "New document" },
@@ -21,6 +21,7 @@ interface Props {
   previews: FilePreview[] | null;
   tree: readonly KbDoc[];
   folders: readonly string[];
+  docsDir: string;
   progress: Record<string, number>;
   disabled: boolean;
   onChange(fileId: string, change: { upload_as?: UploadAs; dest_path?: string; base_version?: number }): void;
@@ -54,7 +55,18 @@ function Flagged({ f, disabled, onOverride }: { f: JobFile; disabled: boolean; o
 }
 
 /** One row per file: the type (required, never preset), where it goes in docs/, and what the plan found. */
-export function FileTable({ files, previews, tree, folders, progress, disabled, onChange, onRemove, onOverride }: Props) {
+export function FileTable({
+  files,
+  previews,
+  tree,
+  folders,
+  docsDir,
+  progress,
+  disabled,
+  onChange,
+  onRemove,
+  onOverride,
+}: Props) {
   const listId = useId();
   return (
     <div className="file-table">
@@ -104,19 +116,26 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
               />
             </div>
             <label className="field">
-              <span className="small muted">Path in docs/</span>
-              <input
-                type="text"
-                list={listId}
-                defaultValue={f.dest_path ?? ""}
-                key={f.dest_path ?? ""}
-                disabled={disabled}
-                spellCheck={false}
-                onBlur={(e) => {
-                  const v = e.target.value; // sent as typed: the server refuses spaces at either end
-                  if (v.trim() && v !== f.dest_path) onChange(f.file_id, { dest_path: v });
-                }}
-              />
+              <span className="small muted">Save as</span>
+              <span className="path-input">
+                <span className="path-prefix" title="The documents folder the graph reads; type the rest of the path">
+                  {docsDir}/
+                </span>
+                <input
+                  type="text"
+                  aria-label={`Save ${f.filename} as, inside ${docsDir}/`}
+                  list={listId}
+                  defaultValue={f.dest_path ?? ""}
+                  key={f.dest_path ?? ""}
+                  disabled={disabled}
+                  spellCheck={false}
+                  onBlur={(e) => {
+                    // a picked folder gets the file's name; else as typed: the server refuses spaces at either end
+                    const v = destFromInput(e.target.value, f.filename);
+                    if (v.trim() && v !== f.dest_path) onChange(f.file_id, { dest_path: v });
+                  }}
+                />
+              </span>
             </label>
             {current > 1 && (
               <div className="field">

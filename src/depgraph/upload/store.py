@@ -158,6 +158,15 @@ def normalize_dest_path(path: str) -> str:
     return p
 
 
+def check_not_nested(path: str, docs: Path, docs_dir: str) -> None:
+    """Refuse `docs/guide/a.md`: the path is already under docs/, so the file would land in docs/docs/. Only the
+    first folder counts (`api/docs/a.md` is a real sub-folder), case-insensitive as on macOS and Windows; an
+    existing docs/docs/ is kept as it is."""
+    first, _, rest = path.partition("/")
+    if rest and first.casefold() == docs_dir.casefold() and not (docs / first).is_dir():
+        raise UploadRejected(f"path {path!r}: it is already relative to {docs_dir}/; write {rest!r}")
+
+
 def path_key(path: str) -> str:
     """Two paths with the same key collide: they differ only in letter case (Windows and macOS file systems)."""
     return unicodedata.normalize("NFC", path).casefold()

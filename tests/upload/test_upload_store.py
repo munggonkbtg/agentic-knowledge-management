@@ -18,6 +18,7 @@ from depgraph.upload.store import (
     UploadRejected,
     backup_file,
     check_content,
+    check_not_nested,
     commit_files,
     detect,
     docs_sha256,
@@ -325,3 +326,17 @@ def test_update_without_history_path_is_refused(kb: KBPaths, tmp_path: Path):
     with pytest.raises(UploadRejected, match="history path"):
         add_versions(load_version_records(kb.versions), [change], "j", NOW)
     assert json.loads(kb.versions.read_text(encoding="utf-8").splitlines()[0])["order"] == 1
+
+
+def test_a_path_that_repeats_the_docs_folder_is_refused(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    (docs / "guide").mkdir(parents=True)
+    with pytest.raises(UploadRejected, match="already relative to docs/; write 'guide/a.md'"):
+        check_not_nested("docs/guide/a.md", docs, "docs")  # would land in docs/docs/guide/a.md
+    with pytest.raises(UploadRejected, match="write 'a.md'"):
+        check_not_nested("Docs/a.md", docs, "docs")  # letter case does not matter on macOS / Windows
+    check_not_nested("guide/a.md", docs, "docs")
+    check_not_nested("api/docs/a.md", docs, "docs")  # a new sub-folder named docs is allowed
+    check_not_nested("docs.md", docs, "docs")  # a file named like the folder is fine
+    (docs / "docs").mkdir()
+    check_not_nested("docs/a.md", docs, "docs")  # a real docs/docs/ folder is kept

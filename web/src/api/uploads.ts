@@ -20,6 +20,7 @@ export interface Capabilities {
   kb_state: KbState | null;
   pending_sections: number;
   run_id: string | null;
+  docs_dir: string | null; // the dataset's documents folder; upload paths are under it
 }
 
 export interface KbDoc {
@@ -308,6 +309,13 @@ export function stepStates(j: Pick<Job, "kind" | "status" | "step">): StepState[
 export function defaultDest(filename: string, tree: readonly KbDoc[]): string {
   const same = tree.filter((d) => d.path.split("/").pop()?.toLowerCase() === filename.toLowerCase());
   return same.length === 1 ? same[0].path : filename;
+}
+
+/** What the path field sends: no leading `/` (the field already shows docs/), and a folder (`guide/`, as the
+ * suggestions list it) gets the file's own name. */
+export function destFromInput(value: string, filename: string): string {
+  const v = value.replace(/^\/+/, "");
+  return value.endsWith("/") ? v + filename : v;
 }
 
 /** Folders in docs/ (for the destination suggestions). */

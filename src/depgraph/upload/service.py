@@ -59,6 +59,7 @@ from depgraph.upload.store import (
     KBPaths,
     UploadRejected,
     check_content,
+    check_not_nested,
     check_note,
     docs_sha256,
     normalize_dest_path,
@@ -293,6 +294,7 @@ class UploadService:
             f.upload_as = upload_as
         if dest_path is not None:
             path = normalize_dest_path(dest_path)
+            check_not_nested(path, self.kb.docs, self.kb.docs_dir)
             if path != f.dest_path:
                 f.base_version = None  # it named a version of the other page
             f.dest_path = path
