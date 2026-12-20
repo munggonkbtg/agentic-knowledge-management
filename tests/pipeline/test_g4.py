@@ -29,6 +29,15 @@ def test_normalise_term():
     assert normalise_term("  ") == ""
 
 
+def test_normalise_term_keeps_thai_marks():
+    assert normalise_term("ผู้ใช้งาน") == "ผู้ใช้งาน"
+    assert normalise_term("ที่อยู่") == "ที่อยู่"
+    assert normalise_term("ที่") != normalise_term("ท")
+    assert normalise_term("`API` ของระบบ") == "api ของระบบ"
+    assert normalise_term("นโยบาย (การคืนเงิน)") == "นโยบาย การคืนเงิน"
+    assert normalise_term("Restart Policies") == "restart policy"  # English unchanged
+
+
 def test_clean_terms_dedupes_limits_and_drops_junk():
     raw = ["Pod", "pods", "", None, 3, "kubelet", "Node", "node"]
     assert clean_terms(raw, 10) == ["Pod", "kubelet", "Node"]

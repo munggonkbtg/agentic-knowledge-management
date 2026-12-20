@@ -388,8 +388,13 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
 # Definition-usage term handling for G4: normalisation, indexes and candidate matching (pure functions).
 
 _STRIP = re.compile(r"[`\"'*_()\[\]{}<>]")
-_NONWORD = re.compile(r"[^\w\s./-]")
 _WS = re.compile(r"\s+")
+
+
+def _keep(c: str) -> bool:
+    """A term character: letters, digits, `_./-`, spaces, and combining marks (Thai vowels and tone marks are
+    category Mn/Mc, not \\w: dropping them made "ที่" equal "ท")."""
+    return c.isalnum() or c in "_./-" or c.isspace() or unicodedata.category(c).startswith("M")
 
 
 def singular(word: str) -> str:
@@ -409,7 +414,7 @@ def normalise_term(term: str) -> str:
     """lowercase, NFKC, markup and punctuation removed, whitespace collapsed, last word singular."""
     t = unicodedata.normalize("NFKC", term).lower()
     t = _STRIP.sub(" ", t)
-    t = _NONWORD.sub(" ", t)
+    t = "".join(c if _keep(c) else " " for c in t)
     t = _WS.sub(" ", t).strip(" .-/")
     if not t:
         return ""
