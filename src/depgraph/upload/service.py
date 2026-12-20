@@ -28,7 +28,7 @@ from depgraph.graph.schemas import UploadAs, VersionRecord
 from depgraph.graph.versions import load_version_records
 from depgraph.ingest.dataset import load_spec
 from depgraph.upload import execute as steps
-from depgraph.upload import jobs as jobs_mod
+from depgraph.upload import jobs as jobs_mod  # always call jobs_mod.x: crash tests patch this module
 from depgraph.upload import recovery
 from depgraph.upload.execute import NeedsDecision as NeedsDecision  # re-exported: callers import them from here
 from depgraph.upload.execute import StageFailed as StageFailed

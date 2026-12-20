@@ -10,7 +10,7 @@ from depgraph.core.files import now_utc
 from depgraph.graph.schemas import VersionRecord
 from depgraph.graph.versions import load_version_records
 from depgraph.upload import execute
-from depgraph.upload import jobs as jobs_mod
+from depgraph.upload import jobs as jobs_mod  # always call jobs_mod.x / runner_mod.x: crash tests patch these modules
 from depgraph.upload import runner as runner_mod
 from depgraph.upload.execute import SECTION_LISTS, STATE_BACKUP, VERSIONS_BACKUP, StageFailed
 from depgraph.upload.jobs import (

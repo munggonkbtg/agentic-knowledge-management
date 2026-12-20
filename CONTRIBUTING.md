@@ -24,7 +24,7 @@ uv run pytest -q
 cd web && npm run typecheck && npm test && npm run build
 ```
 
-`uv run pytest -q --ignore=tests/regression/decisions` skips the slowest cases (about two minutes instead of forty).
+`uv run pytest -q --ignore=tests/regression/decisions` skips the slowest cases (about two minutes instead of thirty).
 
 ## Code layout
 

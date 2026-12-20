@@ -40,7 +40,6 @@ from depgraph.graph.stats import cross_document_ordered_pairs
 from depgraph.pipeline.common import MEASURED_RUN, load_nodes, progress, sections_of, stats_header, write_stage_stats
 from depgraph.pipeline.depends import (
     DEF_USE_PROMPT,
-    PROMPT_NAME,
     STOP_MESSAGE,
     Judgement,
     call_stats,
@@ -156,7 +155,7 @@ def term_similarity(cfg: Config, used: list[str], defined: list[str]) -> tuple[d
 # ---------------------------------------------------------------- stage
 
 
-def to_edge(j: Judgement, c: Candidate, run_id: str, prompt: str = PROMPT_NAME) -> Edge:
+def to_edge(j: Judgement, c: Candidate, run_id: str, prompt: str) -> Edge:
     return Edge(
         edge_id=edge_id("DEPENDS", j.source, j.target),
         edge_type="DEPENDS",

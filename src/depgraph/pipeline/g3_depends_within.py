@@ -26,7 +26,6 @@ from depgraph.graph.schemas import Edge, edge_id
 from depgraph.graph.stats import count_window_pairs
 from depgraph.pipeline.common import MEASURED_RUN, load_nodes, progress, sections_of, stats_header, write_stage_stats
 from depgraph.pipeline.depends import (
-    PROMPT_NAME,
     STOP_MESSAGE,
     Judgement,
     call_stats,
@@ -39,7 +38,7 @@ from depgraph.pipeline.depends import (
 )
 
 
-def to_edge(j: Judgement, run_id: str, distance: int, prompt: str = PROMPT_NAME) -> Edge:
+def to_edge(j: Judgement, run_id: str, distance: int, prompt: str) -> Edge:
     return Edge(
         edge_id=edge_id("DEPENDS", j.source, j.target),
         edge_type="DEPENDS",

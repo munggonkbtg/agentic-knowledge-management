@@ -17,7 +17,7 @@ from depgraph.core.runrecord import wrong_stage_files
 from depgraph.graph.versions import load_version_records
 from depgraph.ingest.corpus import wrong_g1_files
 from depgraph.upload import diff as graph_diff
-from depgraph.upload import jobs as jobs_mod
+from depgraph.upload import jobs as jobs_mod  # always call jobs_mod.x / runner_mod.x: crash tests patch these modules
 from depgraph.upload import runner as runner_mod
 from depgraph.upload.jobs import (
     FINISHED,

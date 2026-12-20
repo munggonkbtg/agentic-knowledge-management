@@ -17,7 +17,6 @@ from depgraph.graph.stats import timing_stats
 from depgraph.ingest.markdown import MD_LINK_RE
 
 ANSWERS = ("yes", "no", "unsure")
-PROMPT_NAME = "depends_counterfactual"  # prompts/<name>.md; editing it changes Prompt.version (no stale cache)
 DEF_USE_PROMPT = "def_use_extract"
 
 
