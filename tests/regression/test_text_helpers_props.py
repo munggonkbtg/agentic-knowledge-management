@@ -50,13 +50,18 @@ def test_clean_terms_keeps_distinct_terms_up_to_the_limit(raw, limit) -> None:  
 
 
 @pytest.mark.xfail(strict=True, reason="QA-017")
-@pytest.mark.parametrize(("a", "b"), [("C++", "C#"), ("C#", "C"), ("ติด", "ตัด"), ("กิน", "กัน"), (".NET", "net")])
+@pytest.mark.parametrize(("a", "b"), [("C++", "C#"), ("C#", "C"), (".NET", "net")])
 def test_distinct_terms_do_not_normalise_to_the_same_form(a: str, b: str) -> None:
+    assert normalise_term(a) != normalise_term(b)
+
+
+@pytest.mark.parametrize(("a", "b"), [("ติด", "ตัด"), ("กิน", "กัน"), ("ที่", "ท")])
+def test_distinct_thai_terms_stay_distinct(a: str, b: str) -> None:
+    """QA-017, Thai part fixed: vowel and tone marks are kept."""
     assert normalise_term(a) != normalise_term(b)
 
 
 def test_how_terms_collide_today() -> None:
     """Evidence for QA-017: an exact match scores 1.0, so these pairs become G4 candidates as if the same term."""
     assert normalise_term("C++") == normalise_term("C#") == normalise_term("C") == "c"
-    assert normalise_term("ติด") == normalise_term("ตัด") == "ต ด"  # Thai vowel marks become spaces
-    assert normalise_term("การติดตั้ง") == "การต ดต ง"
+    assert normalise_term("การติดตั้ง") == "การติดตั้ง"  # Thai marks no longer become spaces
