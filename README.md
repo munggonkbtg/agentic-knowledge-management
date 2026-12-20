@@ -1,6 +1,11 @@
 # agentic-knowledge-management
 
-Builds a dependency graph of markdown documents and loads it into Neo4j.
+Turns a folder of Markdown documents into a graph and loads it into Neo4j. The graph holds documents, sections and
+passages, and three kinds of links between them: the links the pages already contain, RELATED edges between sections
+with similar text, and DEPENDS edges where one section relies on another.
+
+The work runs in six stages. G0 and G1 read the documents, G2 embeds the sections, G3 and G4 ask an LLM which
+sections depend on which, and G5 loads the result into Neo4j.
 
 ## Install
 
@@ -30,8 +35,8 @@ NEO4J_USERNAME=...
 NEO4J_PASSWORD=...
 ```
 
-Out of GPU memory: set `EMBEDDING_BATCH_SIZE=2` in `.env`. Bolt (port 7687) blocked by a proxy: use
-`NEO4J_URI=https://<id>.databases.neo4j.io`.
+If G2 or G4 runs out of GPU memory, set `EMBEDDING_BATCH_SIZE=2` in `.env`. If a proxy blocks Bolt (port 7687), use
+`NEO4J_URI=https://<id>.databases.neo4j.io` instead.
 
 ## Run on your own documents
 
@@ -73,12 +78,13 @@ High-risk changes (much text lost, an older version, links of other pages broken
 plan and need `--confirm` with a reason. When you update a page that already has version 2 or later, say which version
 you edited: `add page.md --as existing_knowledge_update --dest guide/page.md --base 2`.
 
-Files that look like they hold secrets or personal data are refused at commit.
+`commit` refuses files that look like they hold secrets or personal data.
 
 ## Graph viewer
 
-An interactive, read-only web viewer for the graph G5 loaded: search, expand neighbours, show what depends on a
-section, filter by node label and relationship type, switch layouts, export PNG. It needs Node.js 20.19+ or 22.12+.
+A web page for exploring the graph G5 loaded. You can search, expand a node's neighbours, see what depends on a
+section, filter by node label and relationship type, switch layouts and export a PNG. It only reads from Neo4j. It
+needs Node.js 20.19+ or 22.12+.
 
 ```
 uv sync --extra embed --extra viz
