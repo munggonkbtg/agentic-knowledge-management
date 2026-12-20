@@ -8,7 +8,6 @@ import pytest
 
 from depgraph.core.files import sha256_file
 from depgraph.upload import jobs
-from depgraph.upload import service as service_mod
 from depgraph.upload.store import UploadRejected
 from qa.harness import SETUP, kb_picture, make_service, queue_upload
 
@@ -74,7 +73,7 @@ def test_two_processes_creating_a_job_in_the_same_second_get_two_jobs(upload_env
             made_b[0] = svc_b.create().job_id
         real_save(kb, job)
 
-    monkeypatch.setattr(service_mod, "save_job", save)
+    monkeypatch.setattr(jobs, "save_job", save)
     a = svc_a.create()
     assert a.job_id != made_b[0]
 

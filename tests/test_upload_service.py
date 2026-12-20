@@ -65,10 +65,10 @@ def test_a_cleanup_error_does_not_fail_a_succeeded_job(env, monkeypatch):  # typ
     """Before, an error in the housekeeping after `succeeded` was saved turned the job failed and the KB stale."""
     svc, _ = env
 
-    def broken(job: Any) -> None:
+    def broken(svc: Any, job: Any) -> None:
         raise OSError("unreadable job.json")
 
-    monkeypatch.setattr(svc, "_cleanup", broken)
+    monkeypatch.setattr("depgraph.upload.execute.cleanup", broken)
     job = svc.run(upload(svc, TWO_FILES))
     assert job.status == "succeeded" and svc.job(job.job_id).status == "succeeded"
     assert svc.state().kb_state in ("in_sync", "depends_pending")

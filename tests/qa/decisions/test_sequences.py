@@ -17,7 +17,7 @@ from depgraph.core.errors import LLMError
 from depgraph.core.files import write_jsonl
 from depgraph.graph.schemas import Edge, edge_id
 from depgraph.pipeline.g4_depends_cross import run_g4
-from depgraph.upload import service as service_mod
+from depgraph.upload import jobs as jobs_mod
 from depgraph.upload import store
 from depgraph.upload.service import StageFailed
 from depgraph.upload.store import docs_sha256
@@ -497,7 +497,7 @@ def test_cr_06_crash_at_every_boundary(case, make_env, monkeypatch):
     monkeypatch.undo()
     saves = {"n": 0}
     monkeypatch.setattr(
-        service_mod, "save_job", lambda *a, _r=service_mod.save_job: (saves.__setitem__("n", saves["n"] + 1), _r(*a))[1]
+        jobs_mod, "save_job", lambda *a, _r=jobs_mod.save_job: (saves.__setitem__("n", saves["n"] + 1), _r(*a))[1]
     )
     count2 = make_env()
     j = count2.draft(*three(count2))
@@ -520,7 +520,7 @@ def test_cr_06_crash_at_every_boundary(case, make_env, monkeypatch):
             if what == "copy":
                 monkeypatch.setattr(store, "_copy_atomic", boom_after(store._copy_atomic, boom, i))
             elif what == "save":
-                monkeypatch.setattr(service_mod, "save_job", boom_after(service_mod.save_job, boom, i))
+                monkeypatch.setattr(jobs_mod, "save_job", boom_after(jobs_mod.save_job, boom, i))
             else:
                 env.runner.before[what] = lambda: (_ for _ in ()).throw(KeyboardInterrupt())
             try:  # noqa: SIM105

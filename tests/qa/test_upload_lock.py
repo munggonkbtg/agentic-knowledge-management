@@ -9,7 +9,7 @@ import threading
 import pytest
 
 from depgraph.upload import jobs
-from depgraph.upload import service as service_mod
+from depgraph.upload import runner as runner_mod
 from depgraph.upload.store import UploadRejected
 from qa.harness import NEW_SETUP, SETUP, make_service, queue_upload
 
@@ -80,14 +80,14 @@ def test_cancel_of_a_job_the_worker_has_started_is_not_lost(upload_env, monkeypa
     says queued, so `cancel` (another API thread, or the CLI) succeeds; the worker then saves `running` over it."""
     svc, runner = upload_env
     job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
-    real_snapshot = service_mod.snapshot_output
+    real_snapshot = runner_mod.snapshot_output
     cancelled = {}
 
     def snapshot(out_dir, snap):  # type: ignore[no-untyped-def]
         cancelled["status"] = svc.cancel(job_id).status
         real_snapshot(out_dir, snap)
 
-    monkeypatch.setattr(service_mod, "snapshot_output", snapshot)
+    monkeypatch.setattr(runner_mod, "snapshot_output", snapshot)
     with contextlib.suppress(Exception):
         svc.run(job_id)
     final = svc.job(job_id).status
@@ -99,13 +99,13 @@ def test_a_cancel_just_before_the_worker_starts_wins_and_nothing_runs(upload_env
     """QA-009 (decision 111), the other order: the cancel lands after the worker took the lock."""
     svc, _ = upload_env
     job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
-    real_acquire = service_mod.acquire_lock
+    real_acquire = jobs.acquire_lock
 
     def acquire(kb, jid):  # type: ignore[no-untyped-def]
         real_acquire(kb, jid)
         svc.cancel(job_id)
 
-    monkeypatch.setattr(service_mod, "acquire_lock", acquire)
+    monkeypatch.setattr(jobs, "acquire_lock", acquire)
     assert svc.run(job_id).status == "cancelled"
     assert jobs.read_lock(svc.kb) is None and not svc.kb.job(job_id).snapshot.exists()
     assert svc.job(job_id).status == "cancelled" and svc.state().kb_state == "in_sync"

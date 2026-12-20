@@ -12,7 +12,6 @@ import pytest
 
 from depgraph.upload import jobs, store
 from depgraph.upload import runner as runner_mod
-from depgraph.upload import service as service_mod
 from depgraph.upload.service import StageFailed, UploadService
 from depgraph.upload.store import UploadRejected
 from qa.harness import NEW_PAGE, NEW_SETUP, SETUP, kb_picture, make_service, queue_upload
@@ -70,14 +69,14 @@ def test_crash_after_versions_written_before_committed_saved_is_undone_on_restar
     svc, runner = upload_env
     before = kb_picture(svc)
     job_id = queue_upload(svc, TWO)
-    real_save = service_mod.save_job
+    real_save = jobs.save_job
 
     def save(kb: Any, job: Any) -> None:
         if job.committed and job.step == "commit":
             raise KeyboardInterrupt  # docs/ and versions.jsonl are new, job.json still says committed: false
         real_save(kb, job)
 
-    monkeypatch.setattr(service_mod, "save_job", save)
+    monkeypatch.setattr(jobs, "save_job", save)
     with pytest.raises(KeyboardInterrupt):
         svc.run(job_id)
     monkeypatch.undo()
@@ -134,7 +133,7 @@ def test_crash_in_rollback_after_docs_restored_blocks_new_jobs(upload_env, monke
     service sees a knowledge base that is not idle (stale), so no new job can be planned on the mix."""
     svc, runner = upload_env
     job_id, _ = _succeeded(svc)
-    monkeypatch.setattr(service_mod, "restore_output", boom_after(runner_mod.restore_output, KeyboardInterrupt()))
+    monkeypatch.setattr(runner_mod, "restore_output", boom_after(runner_mod.restore_output, KeyboardInterrupt()))
     with pytest.raises(KeyboardInterrupt):
         svc.rollback(job_id)
     monkeypatch.undo()
@@ -148,7 +147,7 @@ def test_crash_in_rollback_is_flagged_and_a_second_rollback_finishes_it(upload_e
     and a new job could be created on the mix."""
     svc, runner = upload_env
     job_id, before = _succeeded(svc)
-    monkeypatch.setattr(service_mod, "restore_output", boom_after(runner_mod.restore_output, KeyboardInterrupt()))
+    monkeypatch.setattr(runner_mod, "restore_output", boom_after(runner_mod.restore_output, KeyboardInterrupt()))
     with pytest.raises(KeyboardInterrupt):
         svc.rollback(job_id)
     monkeypatch.undo()
@@ -167,7 +166,7 @@ def test_exception_in_rollback_marks_failed_and_stale(upload_env, monkeypatch): 
     """Refutes the Exception half of QA-001: an ordinary error is caught, the job is failed at `rollback`."""
     svc, runner = upload_env
     job_id, before = _succeeded(svc)
-    monkeypatch.setattr(service_mod, "restore_output", boom_after(runner_mod.restore_output, OSError("disk")))
+    monkeypatch.setattr(runner_mod, "restore_output", boom_after(runner_mod.restore_output, OSError("disk")))
     with pytest.raises(StageFailed):
         svc.rollback(job_id)
     monkeypatch.undo()

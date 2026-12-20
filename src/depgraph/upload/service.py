@@ -14,92 +14,65 @@ LLM cache answers every unchanged pair. G4's exit code 4 (post-G4 checkpoint) st
 from __future__ import annotations
 
 import functools
-import json
 import logging
-import shutil
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
 
 from depgraph.clients.envcheck import check_llm, check_neo4j
-from depgraph.core.config import CHECKPOINT_MIN_EDGES_PER_SECTION as CHECKPOINT_THRESHOLD
 from depgraph.core.config import Config
-from depgraph.core.errors import CheckFailed, SetupError
-from depgraph.core.files import changed_files, iter_jsonl, now_utc
-from depgraph.core.layout import RunLayout
-from depgraph.core.runrecord import wrong_stage_files
+from depgraph.core.errors import SetupError
+from depgraph.core.files import iter_jsonl, now_utc
 from depgraph.graph.schemas import UploadAs, VersionRecord
 from depgraph.graph.versions import load_version_records
-from depgraph.ingest.corpus import wrong_g1_files
 from depgraph.ingest.dataset import load_spec
-from depgraph.upload import diff as graph_diff
+from depgraph.upload import execute as steps
+from depgraph.upload import jobs as jobs_mod
+from depgraph.upload import recovery
+from depgraph.upload.execute import NeedsDecision as NeedsDecision  # re-exported: callers import them from here
+from depgraph.upload.execute import StageFailed as StageFailed
 from depgraph.upload.jobs import (
-    FINISHED,
     ROLLBACK_STEP,
-    TRANSITIONS,
     Confirmation,
     DeleteEntry,
     Job,
     JobFile,
     KBState,
-    Progress,
     SensitiveOverride,
-    StageRecord,
-    acquire_lock,
-    interrupted_jobs,
     job_seq,
     kb_guard,
     list_jobs,
     load_job,
     load_state,
     new_job_id,
-    release_lock,
     require_idle,
-    save_job,
-    save_state,
     transition,
 )
 from depgraph.upload.match import Library, find_matches
 from depgraph.upload.plan import PlanDelete, PlanFile, PlanResult, plan_upload
-from depgraph.upload.purge import PurgeReport, check_purgeable, find, remove, scrub_judgements
+from depgraph.upload.purge import PurgeReport, check_purgeable
 from depgraph.upload.runner import (
     RunStage,
-    brief,
-    outcome,
-    restore_files_snapshot,
-    restore_output,
-    snapshot_files,
-    snapshot_output,
-    subprocess_runner,
 )
 from depgraph.upload.store import (
-    CommitItem,
     KBPaths,
     UploadRejected,
-    backup_file,
     check_content,
     check_note,
-    commit_files,
     docs_sha256,
     normalize_dest_path,
     normalize_filename,
-    read_backup_manifest,
-    restore_file,
-    restore_files,
     stage_bytes,
 )
 from depgraph.upload.versions import (
-    VersionChange,
-    VersionDelete,
-    add_versions,
     current_by_doc,
-    delete_versions,
     init,
-    write_records,
 )
 
 log = logging.getLogger("depgraph_upload")
+
+MB = 1024 * 1024
 
 UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
 DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
@@ -124,37 +97,6 @@ def _serial(method: F) -> F:
             return method(self, *args, **kwargs)
 
     return wrapper  # type: ignore[return-value]
-
-
-def _version_note(job: Job, plan: PlanResult, f: JobFile) -> str | None:
-    """Why a person let this file through (scan override, reviews), kept in the version record so it outlives the
-    job folder."""
-    notes = []
-    if o := f.override:
-        notes.append(f"sensitive-data override ({', '.join(o.kinds)}, {o.at}): {o.reason}")
-    rules = [r.rule for r in plan.reviews if r.file_id in (None, f.file_id)]
-    if rules and (c := job.confirmation):
-        notes.append(f"confirmed ({', '.join(rules)}, {c.at}): {c.reason}")
-    return "; ".join(notes) or None
-
-
-def _with_purge(r: VersionRecord, purged: VersionRecord | None) -> VersionRecord:
-    if purged is None:
-        return r
-    marks = ("purged_at", "purge_reason", "purged_by_job", "heading_path", *SECTION_LISTS)
-    return r.model_copy(update={k: getattr(purged, k) for k in marks})
-
-
-class StageFailed(Exception):
-    """A step that failed; the job is already saved as failed."""
-
-    def __init__(self, job: Job):
-        super().__init__(job.error)
-        self.job = job
-
-
-class NeedsDecision(StageFailed):
-    """G4 ended with exit code 4: the job waits in needs_decision for `decide load` or `decide rollback`."""
 
 
 class UploadService:
@@ -268,7 +210,7 @@ class UploadService:
         if job.kind == "purge":
             raise UploadRejected(f"job {job_id} is a purge; a purge cannot be undone", status=409)
         if job.purged_versions:  # its backup or snapshot held a purged version (decision 101)
-            raise UploadRejected(f"job {job_id} cannot be rolled back: {self._purged_text(job)}", status=409)
+            raise UploadRejected(f"job {job_id} cannot be rolled back: {recovery.purged_text(self, job)}", status=409)
         later = [
             j
             for j in self.jobs()
@@ -276,33 +218,12 @@ class UploadService:
         ]
         if later:
             raise UploadRejected(f"job {later[-1].job_id} came after this one; roll that back first", status=409)
-        missing = self._rollback_data_missing(job)
+        missing = recovery.rollback_data_missing(self, job)
         if missing:
             raise UploadRejected(
                 f"job {job_id} cannot be rolled back: its {missing} was removed (upload.keep_snapshots)", status=409
             )
         return job
-
-    def _purged_text(self, job: Job) -> str:
-        by_key = {f"{r.doc_id}@{r.order}": r for r in load_version_records(self.kb.versions)}
-        return (
-            "; ".join(
-                f"version {r.order} of {r.doc_id} was purged on {r.purged_at} (reason: {r.purge_reason})"
-                for r in (by_key[k] for k in job.purged_versions if k in by_key)
-            )
-            or f"it held a purged version ({', '.join(job.purged_versions)})"
-        )
-
-    def _rollback_data_missing(self, job: Job) -> str | None:
-        """What a rollback of `job` needs that is no longer on disk (old snapshots are pruned by _cleanup)."""
-        jp = self.kb.job(job.job_id)
-        if job.committed and read_backup_manifest(jp.backup) is None:
-            return "backup of docs/"
-        if job.snapshot_taken:
-            marker = jp.snapshot / ("taken.json" if job.kind == "upload" else "files.json")
-            if not marker.exists():
-                return "snapshot of the run folder"
-        return None
 
     # ---------------------------------------------------------------- init
 
@@ -319,7 +240,7 @@ class UploadService:
         require_idle(self.kb)
         now = now_utc()
         job = Job(job_id=new_job_id(self.kb), kind="upload", created_at=now, updated_at=now, run_id=self.cfg.run_id)
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return job
 
     def _editable(self, job_id: str) -> Job:
@@ -361,7 +282,7 @@ class UploadService:
             keep = ("upload_as", "dest_path", "note", "base_version")
             new = new.model_copy(update={k: getattr(old, k) for k in keep})
         job.files = [*others, new]
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return new
 
     @_serial
@@ -389,7 +310,7 @@ class UploadService:
             f.base_version = base_version
         if note is not None:
             f.note = note
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return f
 
     @_serial
@@ -403,7 +324,7 @@ class UploadService:
             raise UploadRejected("an override needs a reason", status=422)
         check_note("override reason", reason)
         f.override = SensitiveOverride(kinds=sorted(f.sensitive), reason=reason.strip(), at=now_utc())
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return f
 
     @_serial
@@ -420,7 +341,7 @@ class UploadService:
             raise UploadRejected(f"{path} is already deleted in this job", status=409)
         replaced = normalize_dest_path(replaced_by) if replaced_by else None
         job.deletes.append(DeleteEntry(dest_path=path, reason=reason.strip(), replaced_by=replaced))
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return job
 
     @_serial
@@ -430,7 +351,7 @@ class UploadService:
         if not any(d.dest_path == path for d in job.deletes):
             raise UploadRejected(f"{path} is not deleted in this job", status=404)
         job.deletes = [d for d in job.deletes if d.dest_path != path]
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return job
 
     @_serial
@@ -439,7 +360,7 @@ class UploadService:
         job.file(file_id)
         job.files = [f for f in job.files if f.file_id != file_id]
         self.kb.job(job_id).incoming_file(file_id).unlink(missing_ok=True)
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return job
 
     # ---------------------------------------------------------------- plan and commit
@@ -483,7 +404,7 @@ class UploadService:
             )
         job.plan = result.model_dump(mode="json")
         transition(job, "planned")
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return job
 
     def _count_dropped_edges(self, result: PlanResult) -> None:
@@ -523,8 +444,8 @@ class UploadService:
                    for p in plan.committable() if p.file_id in flagged]  # fmt: skip
         if blocked:  # the job ends here: its copies of the flagged text are removed (QA-020)
             transition(job, "cancelled")
-            save_job(self.kb, job)
-            self._drop_copies(job_id)
+            jobs_mod.save_job(self.kb, job)
+            steps.drop_copies(self, job_id)
             raise UploadRejected(
                 f"remove secrets or personal data first: {'; '.join(blocked)}. Job {job_id} is cancelled and its "
                 "copies of the files are removed; add the files again in a new job. If it is a false alarm, a person "
@@ -549,7 +470,7 @@ class UploadService:
         if keys:
             job.confirmation = Confirmation(reviews=keys, reason=(reason or "").strip(), at=now_utc())
         transition(job, "queued")
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return job
 
     # ---------------------------------------------------------------- purge (decision 101)
@@ -562,43 +483,15 @@ class UploadService:
         doc_id = self.id_prefix + normalize_dest_path(doc_path)
         check_purgeable(load_version_records(self.kb.versions), doc_id, order)
         if not execute:
-            return self._purge_find(doc_id, order, reason.strip(), self.kb.kb / "purge_dry_run")[0]
+            return steps.purge_find(self, doc_id, order, reason.strip(), self.kb.kb / "purge_dry_run")[0]
         require_idle(self.kb)
         self._require_neo4j()
         now = now_utc()
         purge = {"doc_id": doc_id, "order": order, "reason": reason.strip()}
         job = Job(job_id=new_job_id(self.kb), kind="purge", status="queued", created_at=now, updated_at=now,
                   run_id=self.cfg.run_id, purge=purge)  # fmt: skip
-        save_job(self.kb, job)
-        return self._execute(job)
-
-    def _purge_find(self, doc_id: str, order: int, reason: str, work: Path) -> tuple[PurgeReport, Any, Any, Any]:
-        records = load_version_records(self.kb.versions)
-        v = next(r for r in records if r.doc_id == doc_id and r.order == order)
-        oldest_first = list(reversed(self.jobs()))
-        return find(self.kb, self.cfg, records, oldest_first, v, doc_id.removeprefix(self.id_prefix), reason, work)
-
-    def _purge_step(self, job: Job) -> None:
-        p = job.purge or {}
-        doc_id, order, reason = p["doc_id"], p["order"], p["reason"]
-        records = load_version_records(self.kb.versions)
-        v = next(r for r in records if r.doc_id == doc_id and r.order == order)
-        if not v.purged_by_job:  # a retry after this step finished finds it done
-            report, paths, llm, emb = self._purge_find(doc_id, order, reason, self.kb.job(job.job_id).preview)
-            key = f"{doc_id}@{order}"
-            for jid in report.jobs:  # marked first: from here no rollback can restore what is being removed
-                carrier = self.job(jid)
-                if key not in carrier.purged_versions:
-                    carrier.purged_versions.append(key)
-                    save_job(self.kb, carrier)
-            remove(self.cfg.paths.cache, paths, llm, emb)
-            scrub_judgements(self.kb, self.cfg, doc_id, self.jobs(), write=True)
-            purged = v.model_copy(update={"purged_at": now_utc(), "purge_reason": reason, "purged_by_job": job.job_id,
-                                          "heading_path": [], "sections_added": [], "sections_changed": [],
-                                          "sections_removed": []})  # fmt: skip
-            write_records(self.kb.versions, [purged if r is v else r for r in records])
-            job.diff = report.model_copy(update={"executed": True}).model_dump(mode="json")
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
+        return steps.execute_job(self, job)
 
     def _require_neo4j(self) -> None:
         neo = self._neo4j_check(self.cfg)
@@ -619,7 +512,7 @@ class UploadService:
         job = Job(job_id=new_job_id(self.kb), kind="depends", created_at=now, updated_at=now, run_id=self.cfg.run_id)
         transition(job, "planned")
         transition(job, "queued")
-        save_job(self.kb, job)
+        jobs_mod.save_job(self.kb, job)
         return job
 
     def decide(self, job_id: str, choice: str) -> Job:
@@ -629,8 +522,8 @@ class UploadService:
             return self.rollback(job_id)
         job.decision = {**(job.decision or {}), "choice": "load", "decided_at": now_utc()}
         job.step = "g5"
-        save_job(self.kb, job)
-        return self._execute(job)
+        jobs_mod.save_job(self.kb, job)
+        return steps.execute_job(self, job)
 
     def run(self, job_id: str) -> Job:
         """Run a queued (or failed: retry) upload job from its current step. Raises StageFailed on a failed step."""
@@ -639,334 +532,13 @@ class UploadService:
             raise UploadRejected(f"job {job_id} is {job.status}; only a queued or failed job runs", status=409)
         if job.step == ROLLBACK_STEP:
             raise UploadRejected(f"job {job_id} stopped while rolling back; roll it back again", status=409)
-        return self._execute(job)
-
-    def _execute(self, job: Job) -> Job:
-        """Run a job from `job.step` (or its first step) to the end, under the lock."""
-        job_id = job.job_id
-        try:
-            state = load_state(self.kb)
-            if state.kb_state in ("updating", "stale") and state.last_job != job_id:
-                require_idle(self.kb)  # another job is running or waits to be retried / rolled back
-            acquire_lock(self.kb, job_id)
-        except UploadRejected as e:
-            # it never started: say so in the job (the API worker only logs), leave the lock and state.json to
-            # whoever holds them, and let it be retried (a queued job has no other way forward)
-            job.error, job.retryable, job.progress = f"not started: {e}", True, None
-            if job.status == "queued":
-                transition(job, "failed")
-            save_job(self.kb, job)
-            raise StageFailed(job) from e
-        steps = STEPS[job.kind]
-        with kb_guard(self.kb):  # QA-009: `running` is on disk before the backup and snapshot, or the cancel won
-            cancelled = load_job(self.kb, job_id).status == "cancelled"
-            if not cancelled:
-                transition(job, "running")
-                job.error, job.retryable = None, False
-                save_job(self.kb, job)
-        if cancelled:
-            release_lock(self.kb, job_id)  # (takes the guard itself)
-            return load_job(self.kb, job_id)
-        try:
-            jp = self.kb.job(job_id)
-            if not job.snapshot_taken and job.kind != "purge":  # a purge cannot be rolled back
-                backup_file(jp.backup, STATE_BACKUP, self.kb.state)
-                if job.kind == "upload":
-                    backup_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
-                    snapshot_output(self.cfg.out_dir, jp.snapshot)
-                else:
-                    snapshot_files(self._depends_outputs(), self.cfg.out_dir, jp.snapshot)
-                job.snapshot_taken = True
-            state = load_state(self.kb)
-            state.kb_state, state.last_job = "updating", job_id
-            save_state(self.kb, state)
-            start = steps.index(job.step) if job.step in steps else 0
-            for step in steps[start:]:
-                job.step = step
-                save_job(self.kb, job)
-                self._step(job, step)
-        except StageFailed:
-            raise
-        except Exception as e:
-            # a refusal (docs/ changed since the plan, ...) comes back the same on every retry
-            self._fail(job, f"{job.step}: {e}", retryable=not isinstance(e, UploadRejected))
-            raise StageFailed(job) from e
-        return job
+        return steps.execute_job(self, job)
 
     def retry(self, job_id: str) -> Job:
         self.check_retry(job_id)
         return self.run(job_id)
 
     # ---------------------------------------------------------------- steps
-
-    def _runner(self, job: Job) -> RunStage:
-        return self._run_stage or subprocess_runner(self.cfg.config_file, job.job_id)
-
-    def _stage(self, job: Job, stage: str) -> None:
-        jp = self.kb.job(job.job_id)
-
-        def on_progress(tag: str, done: int, total: int) -> None:
-            job.progress = Progress(stage=stage, done=done, total=total)
-            save_job(self.kb, job)
-
-        job.progress = Progress(stage=stage)
-        save_job(self.kb, job)
-        log = jp.logs / f"{stage}.log"
-        if log.exists():  # a retry keeps the earlier attempt's log
-            log.replace(log.with_name(f"{stage}.{len([s for s in job.stages if s.stage == stage])}.log"))
-        before = self._stats_written(stage)
-        res = self._runner(job)(stage, STAGE_ARGS.get(stage, []), log, on_progress)
-        last_line = res.stderr_tail.strip().splitlines()[-1] if res.stderr_tail.strip() else ""
-        rec = StageRecord(
-            stage=stage,
-            exit_code=res.exit_code,
-            seconds=res.seconds,
-            summary=brief(res.summary),
-            error=None if res.exit_code == 0 else res.stderr_tail[-2000:],
-        )
-        job.stages.append(rec)
-        job.progress = None
-        asks = res.exit_code == 4 and job.kind == "depends" and stage == "g4"
-        if res.exit_code == 0 or asks:
-            self._check_files(stage, before)
-        if asks:
-            self._needs_decision(job)
-        if res.exit_code != 0:
-            kind = outcome(res.exit_code)
-            self._fail(job, f"{stage} exited with code {res.exit_code}: {last_line}", retryable=kind == "retry")
-            raise StageFailed(job)
-        save_job(self.kb, job)
-
-    def _stats_written(self, stage: str) -> tuple[int, int] | None:
-        """Which stats file the stage has now: each run of G2, G3 and G4 replaces it."""
-        path = self.cfg.layout.stats(STAGE_STATS.get(stage, stage))
-        return (path.stat().st_mtime_ns, path.stat().st_ino) if path.exists() else None
-
-    def _check_files(self, stage: str, before: tuple[int, int] | None) -> None:
-        """A stage can say exit 0 and leave wrong files (QA CR-08, decisions 124 and 125). Found here, before G5,
-        Neo4j still has the old graph. Raises CheckFailed."""
-        if stage not in STAGE_STATS:
-            return
-        wrong = wrong_g1_files(self.cfg) if stage == "g1" else wrong_stage_files(self.cfg, STAGE_STATS[stage])
-        if stage != "g1" and self._stats_written(stage) == before:  # G1 may skip: its files already match
-            wrong.append("the stage wrote no new results")
-        for earlier, name in STAGE_STATS.items():  # a retry reads damaged input and records it as its own
-            if earlier == stage:
-                break
-            # a run made before the hashes were kept has none; only the outputs: a purge rewrites nodes.jsonl after G2
-            wrong += changed_files(self.cfg.layout.root, self._stats(name).get("outputs_sha256", {}))
-        if wrong:
-            raise CheckFailed(f"STOP: files are not what the stages wrote: {', '.join(dict.fromkeys(wrong))}")
-
-    def _needs_decision(self, job: Job) -> None:
-        """G4's checkpoint failed: keep its files, stop before G5, and let a person decide (decision 80)."""
-        g4 = self._stats("g4_depends_cross")
-        checkpoint = g4.get("post_g4_checkpoint") or {}
-        job.decision = {
-            "reason": "post-G4 checkpoint: fewer cross-document DEPENDS per section than the threshold",
-            "edges_per_section": checkpoint.get("value", g4.get("edges_per_section")),
-            "threshold": CHECKPOINT_THRESHOLD,
-            "edges": g4.get("edges"),
-            "sections": g4.get("sections"),
-            "llm": self._llm_summary(),
-        }
-        job.step = "g5"
-        job.error = f"g4 checkpoint: {job.decision['edges_per_section']} edges per section < {CHECKPOINT_THRESHOLD}"
-        job.progress = None
-        transition(job, "needs_decision")
-        save_job(self.kb, job)
-        state = load_state(self.kb)
-        state.kb_state, state.last_job = "stale", job.job_id
-        save_state(self.kb, state)
-        release_lock(self.kb, job.job_id)
-        raise NeedsDecision(job)
-
-    def _stats(self, name: str) -> dict[str, Any]:
-        path = self.cfg.layout.stats(name)
-        if not path.exists():
-            return {}
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-
-    def _llm_summary(self) -> dict[str, Any]:
-        """LLM calls of this round's G3 and G4 (calls, cache hits, new calls, seconds per call)."""
-        g3, g4 = self._stats("g3_depends_within"), self._stats("g4_depends_cross")
-        steps = {"g3": g3, "g4_def_use": g4.get("def_use") or {}, "g4_counterfactual": g4.get("counterfactual") or {}}
-        keys = ("calls", "cache_hits", "new_calls", "seconds_per_call_mean")
-        out: dict[str, Any] = {k: {x: v.get(x) for x in keys} for k, v in steps.items() if v}
-        counted = ("calls", "cache_hits", "new_calls")
-        out["total"] = {x: sum(int(v.get(x) or 0) for v in steps.values()) for x in counted}
-        return out
-
-    def _depends_outputs(self) -> list[Path]:
-        """Every file G3 and G4 write in the run folder (a DEPENDS round snapshots and restores these)."""
-        lay = self.cfg.layout
-        return [
-            lay.edges_depends_within,
-            lay.depends_within_judgements,
-            lay.depends_within_unsure,
-            lay.def_use,
-            lay.candidates,
-            lay.edges_depends_cross,
-            lay.depends_cross_judgements,
-            lay.depends_cross_unsure,
-            lay.stats("g3_depends_within"),
-            lay.stats("g4_depends_cross"),
-            lay.running("g3"),  # a rollback removes a marker the round left (decision 104)
-            lay.running("g4"),
-        ]
-
-    def _step(self, job: Job, step: str) -> None:
-        if step == "commit":
-            self._commit_files(job)
-        elif step == "purge":
-            self._purge_step(job)
-        elif step in ("g0", "g1", "g2", "g3", "g4"):
-            self._stage(job, step)
-        elif step == "prune":
-            self._prune(job)
-        elif step == "g5":
-            job.reached_g5 = True  # G5 deletes this run's nodes first: from here a rollback must reload
-            self._stage(job, "g5")
-        elif step == "finish":
-            self._finish(job)
-
-    def _commit_files(self, job: Job) -> None:
-        if job.committed:
-            return
-        plan = PlanResult.model_validate(job.plan)
-        jp = self.kb.job(job.job_id)
-        records = load_version_records(self.kb.versions)
-        current = current_by_doc(records)
-        files = {f.file_id: f for f in job.files}
-        items = [
-            CommitItem(
-                dest_path=p.dest_path,
-                source=jp.incoming_file(p.file_id),
-                sha256=files[p.file_id].sha256,
-                previous_order=current[p.doc_id].order if p.doc_id in current else None,
-            )
-            for p in plan.committable()
-        ]
-        if docs_sha256(self.kb.docs) != plan.docs_sha256:
-            raise UploadRejected("docs/ changed since the plan; roll back this job and plan again", status=409)
-        created = now_utc()
-        try:
-            gone = {d.dest_path: current[d.doc_id].order for d in plan.deletes}
-            result = commit_files(self.kb, jp.backup, items, created, gone)
-            changes = [
-                VersionChange(
-                    doc_id=p.doc_id,
-                    title=[p.title] if p.title else [],
-                    content_hash=files[p.file_id].sha256,
-                    upload_as=p.upload_as,
-                    detected_as=p.detected_as,
-                    previous_history_path=result.history_paths.get(p.dest_path),
-                    sections_added=p.sections.added,
-                    sections_changed=p.sections.changed,
-                    sections_removed=p.sections.removed,
-                    note=_version_note(job, plan, files[p.file_id]),
-                )
-                for p in plan.committable()
-            ]
-            deleted = [
-                VersionDelete(doc_id=d.doc_id, history_path=result.history_paths[d.dest_path], reason=d.reason,
-                              replaced_by=d.replaced_by)
-                for d in plan.deletes
-            ]  # fmt: skip
-            records = delete_versions(records, deleted, job.job_id, created)
-            write_records(self.kb.versions, add_versions(records, changes, job.job_id, created))
-        except BaseException:
-            restore_files(self.kb, jp.backup)
-            restore_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
-            raise
-        job.commit = result.model_dump(mode="json")
-        job.committed = True
-        save_job(self.kb, job)
-
-    def _prune(self, job: Job) -> None:
-        lay = self.cfg.layout
-        before = RunLayout(self.kb.job(job.job_id).snapshot / "run")
-        d = graph_diff.node_diff(before.nodes, lay.nodes)
-        dropped = graph_diff.prune_depends(lay, d.touched_sections)
-        state = load_state(self.kb)
-        pending = (set(state.pending_sections) | set(d.sections_added) | set(d.sections_changed)) - set(
-            d.sections_removed
-        )
-        state.pending_sections = sorted(pending)
-        save_state(self.kb, state)
-        job.diff = {"changes": d.model_dump(), "depends_dropped": dropped}
-        save_job(self.kb, job)
-
-    def _finish(self, job: Job) -> None:
-        lay = self.cfg.layout
-        state = load_state(self.kb)
-        if job.kind == "upload":
-            before = RunLayout(self.kb.job(job.job_id).snapshot / "run")
-            d = graph_diff.node_diff(before.nodes, lay.nodes)
-            job.diff = graph_diff.summary(before, lay, d, (job.diff or {}).get("depends_dropped", {}))
-        elif job.kind == "depends":
-            snap = self.kb.job(job.job_id).snapshot / "files"
-            files = graph_diff.depends_files(lay)
-            job.diff = {
-                "depends_before": graph_diff.edge_counts(lay, [snap / lay.rel(f) for f in files]),
-                "depends_after": graph_diff.edge_counts(lay, files),
-                "pending_sections_judged": len(state.pending_sections),
-                "llm": self._llm_summary(),
-            }
-            state.pending_sections = []  # cleared only when the round succeeded (plan 4.7)
-        state.kb_state = "depends_pending" if state.pending_sections else "in_sync"
-        state.last_job = job.job_id
-        save_state(self.kb, state)
-        transition(job, "succeeded")
-        job.step = None
-        save_job(self.kb, job)
-        release_lock(self.kb, job.job_id)
-        try:
-            self._cleanup(job)
-        except Exception:  # housekeeping: the job and the graph are already done, so it must not fail the job
-            log.exception("cleanup after job %s failed", job.job_id)
-
-    def _fail(self, job: Job, error: str, retryable: bool) -> None:
-        job.error, job.retryable = error, retryable
-        job.progress = None
-        if "failed" in TRANSITIONS[job.status]:  # running, or a rollback of a succeeded / needs_decision job
-            transition(job, "failed")
-        save_job(self.kb, job)
-        state = load_state(self.kb)
-        state.kb_state, state.last_job = "stale", job.job_id
-        save_state(self.kb, state)
-        release_lock(self.kb, job.job_id)
-
-    def _drop_copies(self, job_id: str) -> None:
-        """The uploaded bytes and the preview of a job that will never commit (cancelled, or refused)."""
-        jp = self.kb.job(job_id)
-        shutil.rmtree(jp.incoming, ignore_errors=True)
-        shutil.rmtree(jp.preview, ignore_errors=True)
-
-    def _cleanup(self, job: Job) -> None:
-        """Remove the preview; the previews of jobs planned before this one and never committed (their plan is out
-        of date now: back to draft, QA-011); and snapshot/ + backup/ of finished or failed jobs beyond
-        `upload.keep_snapshots`."""
-        shutil.rmtree(self.kb.job(job.job_id).preview, ignore_errors=True)
-        jobs = self.jobs()  # newest first
-        older = jobs[[j.job_id for j in jobs].index(job.job_id) + 1 :]
-        for old in older if job.kind == "upload" else []:  # a DEPENDS round leaves docs/, so plans stay valid
-            if old.status != "planned":
-                continue
-            with self._edits:  # read again under the API's edit lock, or an edit made since `jobs()` is lost
-                old = self.job(old.job_id)
-                if old.status != "planned":
-                    continue
-                transition(old, "draft")
-                old.plan = None
-                save_job(self.kb, old)
-            shutil.rmtree(self.kb.job(old.job_id).preview, ignore_errors=True)
-        done = [j for j in jobs if (j.status in FINISHED or j.status == "failed") and j.snapshot_taken]
-        for old in done[self.cfg.upload.keep_snapshots :]:
-            jp = self.kb.job(old.job_id)
-            shutil.rmtree(jp.snapshot, ignore_errors=True)
-            shutil.rmtree(jp.backup, ignore_errors=True)
 
     # ---------------------------------------------------------------- cancel, rollback, recovery
 
@@ -978,93 +550,15 @@ class UploadService:
             if job.status not in ("draft", "planned", "queued"):
                 raise UploadRejected(f"job {job_id} is {job.status}; it cannot be cancelled (roll it back)", status=409)
             transition(job, "cancelled")
-            save_job(self.kb, job)
-        self._drop_copies(job_id)
+            jobs_mod.save_job(self.kb, job)
+        steps.drop_copies(self, job_id)
         return job
 
     def rollback(self, job_id: str) -> Job:
         """Undo a job: docs/, versions file, state.json and the run folder as before it; Neo4j reloaded if G5 ran."""
-        job = self.check_rollback(job_id)
-        try:
-            acquire_lock(self.kb, job_id)
-        except UploadRejected as e:
-            # QA-002: the API worker only logs; the job is what the panel reads (as _execute does for a retry)
-            job.error = f"rollback not started ({now_utc()}): {e}"  # the time: a second refusal reads differently
-            save_job(self.kb, job)
-            raise
-        jp = self.kb.job(job_id)
-        job.step = ROLLBACK_STEP  # QA-001: written before any file is touched, so recover() can flag a crash
-        save_job(self.kb, job)
-        try:
-            purged_since = False
-            if job.committed:
-                purged_since = self._keep_purge_marks(job)
-                restore_files(self.kb, jp.backup)
-                restore_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
-            if job.snapshot_taken and job.kind == "upload":
-                restore_output(jp.snapshot, self.cfg.out_dir)
-            elif job.snapshot_taken:
-                restore_files_snapshot(jp.snapshot, self.cfg.out_dir)
-            restore_file(jp.backup, STATE_BACKUP, self.kb.state)
-            if purged_since:  # the restored run folder still has the Version nodes from before the purge
-                self._stage_for_rollback(job, "g1")
-            if job.reached_g5:  # the job stays as it is until G5 has loaded the old graph again
-                self._stage_for_rollback(job, "g5")
-        except StageFailed:
-            raise
-        except Exception as e:
-            job.step = ROLLBACK_STEP
-            self._fail(job, f"rollback: {e}; roll back again", retryable=False)
-            raise StageFailed(job) from e
-        job.committed = False
-        transition(job, "rolled_back")
-        job.step, job.error = None, None
-        save_job(self.kb, job)
-        state = load_state(self.kb)
-        state.last_job = job_id
-        save_state(self.kb, state)
-        release_lock(self.kb, job_id)
-        shutil.rmtree(jp.preview, ignore_errors=True)
-        return job
-
-    def _keep_purge_marks(self, job: Job) -> bool:
-        """Put the marks of purges made after `job` into its backup of the versions file, before that is restored
-        (so a crash in between loses nothing). Returns whether there are any (decision 129)."""
-        purged = {
-            (r.doc_id, r.order): r
-            for r in load_version_records(self.kb.versions)
-            if r.purged_by_job and job_seq(r.purged_by_job) > job_seq(job.job_id)
-        }
-        if purged:
-            saved = self.kb.job(job.job_id).backup / "kb" / VERSIONS_BACKUP
-            old = load_version_records(saved)
-            # only the marks: `is_current` and the other fields are those of the time before the job
-            write_records(saved, [_with_purge(r, purged.get((r.doc_id, r.order))) for r in old])
-        return bool(purged)
-
-    def _stage_for_rollback(self, job: Job, stage: str) -> None:
-        jp = self.kb.job(job.job_id)
-        res = self._runner(job)(stage, [], jp.logs / f"{stage}_rollback.log", lambda *_: None)
-        job.stages.append(StageRecord(stage=f"{stage}_rollback", exit_code=res.exit_code, seconds=res.seconds,
-                                      summary=brief(res.summary)))  # fmt: skip
-        if res.exit_code != 0:
-            job.step = ROLLBACK_STEP
-            self._fail(job, f"rollback: {stage} exited with code {res.exit_code}; roll back again", retryable=False)
-            raise StageFailed(job)
+        return recovery.rollback(self, job_id)
 
     def recover(self) -> list[str]:
         """Jobs left `running` by a process that ended: undo a half-done commit, mark them failed (retry or roll
         back), knowledge base stale. Returns their ids."""
-        out = []
-        for job in interrupted_jobs(self.kb):
-            jp = self.kb.job(job.job_id)
-            if job.step == ROLLBACK_STEP:  # some files may be restored, others not: only a new rollback finishes it
-                self._fail(job, "interrupted during rollback: the process ended; roll back again", retryable=False)
-                out.append(job.job_id)
-                continue
-            if job.step == "commit" and not job.committed:
-                restore_files(self.kb, jp.backup)
-                restore_file(jp.backup, VERSIONS_BACKUP, self.kb.versions)
-            self._fail(job, f"interrupted during {job.step}: the process ended", retryable=True)
-            out.append(job.job_id)
-        return out
+        return recovery.recover(self)
