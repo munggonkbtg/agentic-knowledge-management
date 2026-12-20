@@ -43,6 +43,16 @@ def test_thinking_effort_is_sent_and_in_the_cache_key(make_config):
     assert body["chat_template_kwargs"] == {"enable_thinking": True} and body["reasoning_effort"] == "low"
 
 
+def test_effort_none_switches_thinking_off_and_has_its_own_cache_key(make_config, client: LLMClient):
+    cfg = make_config(llm={"thinking": False, "reasoning_effort": "none"})
+    with LLMClient(cfg) as c:
+        assert c._request(PROBE, "u")["think"] == "none" and client._request(PROBE, "u")["think"] is False
+        c.http = ScriptedHTTP(chat_answer("{}"))  # type: ignore[assignment]
+        c.call(PROBE, q="x")
+        body = c.http.posts[0][1]  # type: ignore[attr-defined]
+    assert body["chat_template_kwargs"] == {"enable_thinking": False} and body["reasoning_effort"] == "none"
+
+
 def test_cache_key_marks_the_api_and_has_no_context_length(client: LLMClient):
     req = client._request(PROBE, "u")
     assert req["api"] == "openai" and "num_ctx" not in req["options"]

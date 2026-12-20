@@ -59,6 +59,15 @@ def test_ok(cfg: Config, monkeypatch: pytest.MonkeyPatch):
     assert [url for url, _ in gets] == ["http://llm.invalid:8000/v1/models"]
 
 
+def test_reasoning_with_thinking_off_is_a_warning(cfg: Config, monkeypatch: pytest.MonkeyPatch):
+    models = {"object": "list", "data": [{"id": "test-model:q4"}]}
+    install(monkeypatch, models, chat_answer("OK"))
+    assert "warning" not in check_llm(cfg)
+    install(monkeypatch, models, chat_answer("OK", reasoning="hm"))
+    res = check_llm(cfg)
+    assert res["ok"] and "reasoning_effort" in res["warning"] and res["smoke_call"]["thinking_chars"] == 2
+
+
 def test_vpn_down_gives_a_clear_error(cfg: Config, monkeypatch: pytest.MonkeyPatch):
     install(monkeypatch, httpx.ConnectTimeout("timed out"))
     res = check_llm(cfg)

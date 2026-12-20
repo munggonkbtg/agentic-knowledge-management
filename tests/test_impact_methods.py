@@ -14,7 +14,17 @@ from depgraph.core.layout import RunLayout
 from depgraph.shared.related import criteria
 from impact.embedding import EmbeddingScores, encode_queries, fit, heading_parts, split_query
 from impact.fusion import rrf, rrf_method
-from impact.graph import dest_graph_method, graph_method, impact_adjacency, load_edges, normalise, propagate
+from impact.graph import (
+    LEDGER_PRESETS,
+    dest_graph_method,
+    graph_method,
+    impact_adjacency,
+    ledger_method,
+    ledger_scores,
+    load_edges,
+    normalise,
+    propagate,
+)
 from impact.harness import memo, summarise_groups
 from impact.report import render
 
@@ -157,6 +167,58 @@ def test_dest_seeds_are_the_sections_that_are_not_candidates() -> None:
     method = dest_graph_method(base, adj, sections, seeds=0, hops=1, decay=0.5, weight=1.0, combine="max")
     assert method("q", ["other#a", "other#b"]) == {"other#b": 1.0, "other#a": 0.5}  # links to the replaced page
     assert method("q", sections) == {"other#b": 1.0}  # a new page: no destination sections, base unchanged
+
+
+def test_ledger_orders_by_edge_kind_then_base_score() -> None:
+    edges = [
+        _edge("REFERENCES", "cites", "t"),  # cites links to target t
+        _edge("DEPENDS", "needs", "t"),
+        _edge("RELATED", "t", "twin"),
+        _edge("RELATED", "both", "t"),
+        _edge("REFERENCES", "both", "t"),  # two kinds: weights add
+        _edge("REFERENCES", "t", "cited"),  # t links out: not impacted (upstream)
+    ]
+    adjs = {k: impact_adjacency(edges, (k,)) for k in ("REFERENCES", "DEPENDS", "RELATED")}
+    base = {"t": 9.0, "twin": 8.0, "needs": 1.0, "cites": 0.0, "far": 5.0}
+    cands = ["t", "cites", "needs", "twin", "both", "cited", "far"]
+    got = ledger_scores(base, cands, adjs, seeds=1)
+    order = sorted(got, key=lambda s: -got[s])
+    assert order[:5] == ["t", "both", "cites", "needs", "twin"]  # target > REF+REL > REF > DEP > REL, base aside
+    assert got["both"] == pytest.approx(60.0) and got["far"] == pytest.approx(5 / 9)
+    assert "cited" not in got
+    method = ledger_method(lambda q, c: base, adjs, cands, 1)
+    assert method("q", cands) == got  # a new page: no destination sections
+
+
+def test_ledger_targets_the_replaced_page_even_when_it_is_not_a_candidate() -> None:
+    edges = [_edge("REFERENCES", "linker", "dest#1"), _edge("DEPENDS", "user", "dest#2")]
+    adjs = {k: impact_adjacency(edges, (k,)) for k in ("REFERENCES", "DEPENDS", "RELATED")}
+    base = lambda q, c: {"top": 5.0, "linker": 1.0}  # noqa: E731
+    sections = ["dest#1", "dest#2", "top", "linker", "user"]
+    got = ledger_method(base, adjs, sections, seeds=0)("q", ["top", "linker", "user"])
+    assert got["linker"] == pytest.approx(50.2) and got["user"] == pytest.approx(30.0)
+    assert got["top"] == pytest.approx(1.0)  # seeds 0: base only (linker 50 + its base 1/5)
+
+
+def test_ledger_presets_keep_the_order_except_uniform() -> None:
+    for name, w in LEDGER_PRESETS.items():
+        levels = [w["target"], w["REFERENCES"], w["DEPENDS"], w["RELATED"]]
+        if name == "uniform":
+            assert len(set(levels)) == 1
+        else:
+            assert levels == sorted(levels, reverse=True) and len(set(levels)) == 4, name
+
+
+def test_ledger_method_uses_the_preset_weights() -> None:
+    edges = [_edge("REFERENCES", "cites", "t"), _edge("RELATED", "t", "twin")]
+    adjs = {k: impact_adjacency(edges, (k,)) for k in ("REFERENCES", "DEPENDS", "RELATED")}
+    base = {"t": 4.0, "twin": 2.0, "cites": 0.0}
+    cands = ["t", "cites", "twin"]
+    boost = ledger_method(lambda q, c: base, adjs, cands, 1, LEDGER_PRESETS["boost_ref"])("q", cands)
+    assert boost["cites"] == pytest.approx(80.0)
+    flat = ledger_method(lambda q, c: base, adjs, cands, 1, LEDGER_PRESETS["uniform"])("q", cands)
+    assert flat["twin"] > flat["cites"]  # same kind weight (25): the base score breaks the tie
+    assert flat["twin"] == pytest.approx(25.5) and flat["t"] == pytest.approx(26.0)
 
 
 def test_load_edges_filters_related_and_skips_missing_depends(tmp_path: Path) -> None:

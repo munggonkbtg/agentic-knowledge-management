@@ -14,7 +14,9 @@
 Methods (`--methods`): bm25; embed (G2's section vectors, query cut into pieces, best piece wins); rrf (BM25 + embed,
 `--rrf-k`); graph (each `--graph-base` expanded over each edge set of impact.graph.EDGE_SETS, for every value of
 `--seeds`, `--hops` and `--decay`: give several values to tune on dev); dest (as graph, plus the destination page's
-sections as seeds at each `--dest-weight`, combined by each `--combine`; `--seeds 0` = destination seeds only).
+sections as seeds at each `--dest-weight`, combined by each `--combine`; `--seeds 0` = destination seeds only); ledger
+(each `--graph-base`; targets: the destination page's sections and the `--seeds` best; ranked by edge kind with
+each `--ledger-weights` preset of impact.graph.LEDGER_PRESETS, LEDGER's Table 10 rows).
 Every method but bm25 needs `--config`.
 
 Writes `<out>/rows.jsonl` (one row per method, query and scorable event) and `<out>/summary.json`.
@@ -47,8 +49,8 @@ from impact.harness import (  # noqa: E402
     summarise_groups,
 )
 
-ALL_METHODS = ("bm25", "embed", "rrf", "graph", "dest")
-NEED_CONFIG = {"embed", "rrf", "graph", "dest"}
+ALL_METHODS = ("bm25", "embed", "rrf", "graph", "dest", "ledger")
+NEED_CONFIG = {"embed", "rrf", "graph", "dest", "ledger"}
 
 
 def _floats(text: str) -> list[float]:
@@ -91,6 +93,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--decay", type=_floats, default=[0.5])
     ap.add_argument("--dest-weight", type=_floats, default=[1.0], help="seed score of destination sections (dest)")
     ap.add_argument("--combine", type=_names, default=["max"], help="max or sum (dest)")
+    ap.add_argument(
+        "--ledger-weights", type=_names, default=["default"], help="names from impact.graph.LEDGER_PRESETS (ledger)"
+    )
     ap.add_argument("--only", type=_names, help="exact method names to keep (settings fixed before a test run)")
     ap.add_argument("--related-criterion", help="RELATED rule (default: related.load_criterion of the config)")
     ap.add_argument("--out", type=Path)
@@ -110,6 +115,12 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
         raise SystemExit(f"unknown methods {sorted(unknown)}; choose from {ALL_METHODS}")
     if not a.config and NEED_CONFIG & set(wanted):
         raise SystemExit(f"{sorted(NEED_CONFIG & set(wanted))} need --config (a base run with G2)")
+    if "ledger" in wanted:  # checked before the slow embedding step
+        from impact.graph import LEDGER_PRESETS
+
+        bad = set(a.ledger_weights) - set(LEDGER_PRESETS)
+        if bad:
+            raise SystemExit(f"unknown --ledger-weights {sorted(bad)}; choose from {list(LEDGER_PRESETS)}")
     info: dict[str, Any] = {}
     index = BM25(kb.text)
     base: dict[str, Method] = {"bm25": memo(lambda query, _candidates: index.scores(query))}
@@ -126,7 +137,15 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     from depgraph.shared.related import criteria
     from impact.embedding import EmbeddingScores, encode_queries
     from impact.fusion import rrf_method
-    from impact.graph import EDGE_SETS, dest_graph_method, graph_method, impact_adjacency, load_edges
+    from impact.graph import (
+        EDGE_SETS,
+        LEDGER_PRESETS,
+        dest_graph_method,
+        graph_method,
+        impact_adjacency,
+        ledger_method,
+        load_edges,
+    )
 
     cfg = load_config(a.config)
     t0 = time.perf_counter()
@@ -157,7 +176,7 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     base["embed"] = memo(EmbeddingScores(row_of, matrix, encoded))
     base["rrf"] = memo(rrf_method([base["bm25"], base["embed"]], a.rrf_k))
     out = {m: base[m] for m in ("bm25", "embed", "rrf") if m in wanted}
-    if not {"graph", "dest"} & set(wanted):
+    if not {"graph", "dest", "ledger"} & set(wanted):
         return out, info
 
     rule_name = a.related_criterion or cfg.related.load_criterion
@@ -192,6 +211,18 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
                                 out[f"{b}+dest:{set_name}/n{n}/h{h}/d{d}/w{w}/{c}"] = dest_graph_method(
                                     base[b], adj, kb.doc_of, n, h, d, w, c
                                 )
+    if "ledger" in wanted:  # one hop, all kinds at once; a kind with no edges adds nothing (DEPENDS before G3 / G4)
+        adjs = {k: impact_adjacency(v, (k,)) for k, v in by_kind.items()}
+        info["ledger"] = {
+            "weights": {p: LEDGER_PRESETS[p] for p in a.ledger_weights},
+            "seeds": a.seeds,
+            "kinds_with_edges": [k for k, v in by_kind.items() if v],
+        }
+        for b in a.graph_base:
+            for n in a.seeds:  # n 0: the destination page alone is the target
+                for p in a.ledger_weights:  # "default" keeps the name of runs before the presets
+                    name = f"{b}+ledger/n{n}" if p == "default" else f"{b}+ledger:{p}/n{n}"
+                    out[name] = ledger_method(base[b], adjs, kb.doc_of, n, LEDGER_PRESETS[p])
     return out, info
 
 
@@ -229,7 +260,8 @@ def run(argv: Sequence[str]) -> int:
         corpus, dataset / "eval" / "incoming_documents", a.split, dataset / "docs", a.kb_prefix, a.id_prefix
     )
     scorable = [c for c in cases if c.gold]
-    methods, info = build_methods(a, kb, [c.queries[q] for c in scorable for q in a.queries])
+    # every case, not only scorable ones: rank_cases ranks them all (false alarms, decision 114)
+    methods, info = build_methods(a, kb, [c.queries[q] for c in cases for q in a.queries])
     if a.only:
         missing = [m for m in a.only if m not in methods]
         if missing:

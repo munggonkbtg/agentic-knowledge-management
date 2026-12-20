@@ -125,7 +125,7 @@ def _shown_methods(summary: dict[str, Any], query: str) -> list[str]:
     for n in names:
         if "+" in n and f"{n}/{query}" in summary:
             r = summary[f"{n}/{query}"]["all"].get("recall@10") or 0.0
-            b = n.split("+", 1)[0] + ("+dest" if "+dest:" in n else "+graph")
+            b = n.split("+", 1)[0] + ("+dest" if "+dest:" in n else "+ledger" if "+ledger/" in n else "+graph")
             if b not in best or (r, n) > best[b]:
                 best[b] = (r, n)
     return plain + [n for _, n in sorted(best.values(), key=lambda x: x[1])]

@@ -256,3 +256,26 @@ recall@50 ลดลง 0.925 → 0.906
 - จากนี้ห้ามใช้ test ปรับค่า ถ้าจะลองวิธีใหม่ (DEPENDS, upload จริงแล้วไล่จากเอกสารใหม่, เฉลยชั้นที่สอง) ต้องเลือกค่าบน dev
   แล้วตรึงก่อนรัน test ใหม่
 
+## 11. ลำดับความสำคัญของ edge แบบ LEDGER (method `ledger`, dev, 2026-12-20, decision 134)
+
+ทำตาม LEDGER (Wang et al., Findings ACL 2026) Alg. 2 ขั้น 3: target ได้ 100, เพื่อนบ้าน 1 hop ได้น้ำหนักตามชนิด edge
+(REFERENCES 50, DEPENDS 30, RELATED 10) บวกคะแนนฐานที่ normalise แล้ว (≤ 1) ไว้ตัดสินเสมอ ไม่ใช้ CONTAINS
+`--ledger-weights` เลือกชุดน้ำหนักตาม Table 10 ของ paper (`default`, `scaled`, `boost_ref`, `boost_dep`, `uniform`)
+คลัง `exp-impact-01` (embed = Qwen3-Embedding-8B, DEPENDS ยังเป็น 0) ผล: `experiments/impact/results/2026-12-20-ledger`
+และ `2026-12-20-ledger-weights`
+
+| วิธี (diff) | recall@10 | recall@50 | MRR | จับคู่กับ rrf: recall@10 / MRR |
+|---|---|---|---|---|
+| rrf | **0.698** | **0.915** | **0.635** | |
+| rrf+ledger/n3 (ทั้ง 4 ชุดที่รักษาลำดับ) | 0.657 | 0.871 | 0.588 | −0.042 (−0.106..+0.019) / −0.047 (−0.083..−0.013) |
+| rrf+ledger:uniform/n3 | 0.660 | 0.871 | 0.591 | −0.039 / −0.044 |
+| rrf+ledger/n10 (ทั้ง 4 ชุด) | 0.698 | 0.848 | 0.523 | ±0.000 / −0.112 (−0.176..−0.051) |
+| rrf+ledger:uniform/n10 | 0.697 | 0.858 | 0.551 | −0.002 / −0.084 |
+
+ข้อสรุป:
+- ledger ไม่ดีกว่า rrf ในค่าใดเลย และ MRR แย่ลงอย่างมีนัย
+- ชุดน้ำหนักที่รักษาลำดับให้ ranking เดียวกันทุกชุด ส่วน uniform ไม่ได้แย่ลงอย่างที่ paper พบ แต่กลับใกล้ rrf กว่าเล็กน้อย
+  ข้ออ้างของ LEDGER ว่า "ลำดับของ edge สำคัญ" จึงไม่เห็นผลบนข้อมูลชุดนี้ เมื่อยังไม่มี DEPENDS
+- สาเหตุ: target (100) ครองอันดับต้น n อันดับ (n 10 → recall@10 เท่ากับ rrf พอดี) ถัดมาเพื่อนบ้าน 1 hop ทุกตัวแซง section
+  ที่คะแนนฐานดีกว่า จึงเสีย recall@50 และ MRR; LEDGER ใช้ลำดับนี้เพื่อ pack context ใน token budget ไม่ใช่เพื่อจัดอันดับ
+- ต้องรันใหม่เมื่อ `exp-impact-01` มี G3 / G4 (`boost_dep` จะต่างจาก `default` ได้เมื่อมี DEPENDS เท่านั้น) ไม่ได้รัน test

@@ -78,6 +78,12 @@ def served_models(data: Any) -> list[str]:
 SAMPLING_KEYS = ("temperature", "top_p", "top_k", "seed", "max_tokens")
 
 
+def think_switch(llm: LLMConfig) -> bool | str:
+    """`llm.reasoning_effort` when set, else `llm.thinking`. Effort "none" with thinking off is the only switch some
+    /v1 servers obey (decisions 20, 133); it is sent and is in the cache key, a null effort leaves both as before."""
+    return llm.reasoning_effort or llm.thinking
+
+
 def chat_body(llm: LLMConfig, messages: list[dict[str, str]], think: bool | str, options: dict[str, Any]) -> dict:
     """The HTTP body for one non-streaming chat call. `options` holds the SAMPLING_KEYS that apply.
 
@@ -85,7 +91,7 @@ def chat_body(llm: LLMConfig, messages: list[dict[str, str]], think: bool | str,
     body: dict[str, Any] = {"model": llm.model, "messages": messages, "stream": False}
     body.update({k: options[k] for k in SAMPLING_KEYS if k in options})
     # Qwen's thinking switch through the chat template (vLLM, llama.cpp server); other servers ignore it
-    body["chat_template_kwargs"] = {"enable_thinking": bool(think)}
+    body["chat_template_kwargs"] = {"enable_thinking": think not in (False, "none")}
     if isinstance(think, str):
         body["reasoning_effort"] = think
     return body
@@ -354,9 +360,7 @@ class LLMClient:
     # the part of the request that defines the answer; everything here is in the cache key
     def _request(self, prompt: Prompt, user_text: str) -> dict[str, Any]:
         llm = self.cfg.llm
-        think: bool | str = False
-        if llm.thinking:
-            think = llm.reasoning_effort or True
+        think = think_switch(llm)
         req: dict[str, Any] = {
             "model": llm.model,
             "revision": llm.revision,

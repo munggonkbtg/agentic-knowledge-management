@@ -109,7 +109,13 @@ def score(rows: list[dict[str, Any]], preds: list[list[bool]]) -> dict[str, Any]
 
 def cmd_run(args: argparse.Namespace) -> None:
     think = {"on": True, "off": False}.get(args.thinking or "")
-    cfg = with_llm(load_config(args.config), model=args.model, thinking=think, temperature=args.temperature)
+    cfg = with_llm(
+        load_config(args.config),
+        model=args.model,
+        thinking=think,
+        temperature=args.temperature,
+        reasoning_effort=args.reasoning_effort,
+    )
     rows = load_gold(args.gold)
     prompt = load_prompt(cfg.paths.prompts, args.prompt)
     out_rows, preds = [], []
@@ -133,6 +139,7 @@ def cmd_run(args: argparse.Namespace) -> None:
     summary = {
         "model": cfg.llm.model,
         "thinking": cfg.llm.thinking,
+        "reasoning_effort": cfg.llm.reasoning_effort,
         "temperature": cfg.llm.temperature,
         "repeats": args.repeats,
         "prompt": prompt.version,
@@ -225,6 +232,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--model")
     run.add_argument("--thinking", choices=["on", "off"])
     run.add_argument("--temperature", type=float)
+    run.add_argument("--reasoning-effort", help='e.g. "none": really off on /v1 servers (decision 133)')
     run.add_argument("--prompt", default=PROMPT_NAME, help="prompts/<name>.md, e.g. depends_counterfactual_v2")
     run.add_argument("--repeats", type=int, default=2, help="runs with seed, seed+1, ...: counts unstable answers")
     run.add_argument("--out", type=Path, required=True)

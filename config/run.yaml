@@ -11,7 +11,7 @@ llm:
   api_key_header: x-bf-vk                # carries LLM_API_KEY from .env (only sent when it is set)
   revision: null                         # Hugging Face commit hash, if known
   thinking: false
-  reasoning_effort: null
+  reasoning_effort: medium               # owner 2026-12-17 (decision 133); "none" = fastest, recall 0.33
   temperature: 0.7                       # model-card values for thinking off
   top_p: 0.8
   top_k: 20

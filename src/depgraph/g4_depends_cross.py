@@ -151,6 +151,7 @@ def term_similarity(cfg: Config, used: list[str], defined: list[str]) -> tuple[d
         "used_terms": len(used),
         "defined_terms": len(defined),
         "encode_seconds": info["encode_seconds"],
+        "load_seconds": info.get("load_seconds", 0.0),  # the embedding model is loaded only for uncached terms
         "terms_cached": info.get("cached", 0),
         "terms_embedded": info.get("embedded", len(used) + len(defined)),
         "min_cosine": cfg.depends.term_match_min_cosine,

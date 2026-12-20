@@ -159,6 +159,65 @@ def dest_graph_method(
     return run
 
 
+# ---------------------------------------------------------------- LEDGER priority (Wang et al., Findings ACL 2026)
+# Alg. 2 step 3: a section's priority adds one weight per edge kind that ties it to a target. Their Table 10: any
+# weights that keep target > REFERENCES > DEPENDS > RELATED give the same result (within 1 pp); uniform weights
+# fall to baseline. CONTAINS is left out: here it ends at Document nodes, which have no text (decision 73).
+LEDGER_WEIGHTS: dict[str, float] = {"target": 100.0, "REFERENCES": 50.0, "DEPENDS": 30.0, "RELATED": 10.0}
+
+
+def _w(target: float, ref: float, dep: float, rel: float) -> dict[str, float]:
+    return {"target": target, "REFERENCES": ref, "DEPENDS": dep, "RELATED": rel}
+
+
+# Table 10's rows (`--ledger-weights`). `scaled` is not `default` here: the added base score (<= 1) ties REL's 1.
+LEDGER_PRESETS: dict[str, dict[str, float]] = {
+    "default": LEDGER_WEIGHTS,
+    "scaled": _w(10, 5, 3, 1),
+    "boost_ref": _w(100, 80, 30, 10),
+    "boost_dep": _w(100, 50, 45, 10),
+    "uniform": _w(25, 25, 25, 25),
+}
+
+
+def ledger_scores(
+    base: dict[str, float],
+    candidates: Sequence[str],
+    adjs: dict[str, Adjacency],
+    seeds: int,
+    dest: Collection[str] = (),
+    weights: dict[str, float] = LEDGER_WEIGHTS,
+) -> dict[str, float]:
+    """Targets are the sections in `dest` (the page being replaced: the paper's explicit target, step 1) and the
+    `seeds` best candidates by base score (the paper's fallback, k = 3). Each section one hop from a target in
+    the impact direction (`impact_adjacency`, one per kind in `adjs`) gains that kind's weight once per kind, a target
+    gains weights["target"]. The normalised base score (at most 1) is added, so it only breaks ties within a level."""
+    norm = normalise(base, candidates)
+    targets = sorted(set(rank(norm, candidates)[:seeds]) | set(dest))
+    prio = dict.fromkeys(targets, weights["target"])
+    for kind, adj in adjs.items():
+        for s in {s for t in targets for s in adj.get(t, ())}:
+            prio[s] = prio.get(s, 0.0) + weights[kind]
+    return {s: prio.get(s, 0.0) + norm.get(s, 0.0) for s in norm.keys() | prio.keys()}
+
+
+def ledger_method(
+    base: Method,
+    adjs: dict[str, Adjacency],
+    sections: Collection[str],
+    seeds: int,
+    weights: dict[str, float] = LEDGER_WEIGHTS,
+) -> Method:
+    """The destination page's sections are `sections` minus the candidates (as in `dest_graph_method`); a new page
+    has none, so only the `seeds` best candidates are targets (with `seeds` 0 the result is the base ranking)."""
+    every = frozenset(sections)
+
+    def run(query: str, candidates: Sequence[str]) -> dict[str, float]:
+        return ledger_scores(base(query, candidates), candidates, adjs, seeds, every.difference(candidates), weights)
+
+    return run
+
+
 # edge sets reported, by name; a set whose kinds have no edge is skipped
 EDGE_SETS: dict[str, tuple[str, ...]] = {
     "REFERENCES": ("REFERENCES",),

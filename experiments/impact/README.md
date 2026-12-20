@@ -13,6 +13,7 @@ walking the graph find them better than methods that use no graph? Not installed
 | `embedding.py` | Embedding top-k (method `embed`): G2's section vectors, the query cut into heading / token-budget pieces, best piece wins |
 | `fusion.py` | Reciprocal rank fusion (`rrf`, k = 60): BM25 + embed, the strongest baseline without a graph |
 | `graph.py` | Graph expansion from a base method's top n seeds over REFERENCES / RELATED / DEPENDS; `dest`: also from the destination page's sections, `max` or `sum` |
+| `graph.py` (LEDGER) | `ledger`: priority by edge kind, target 100 > REFERENCES 50 > DEPENDS 30 > RELATED 10, one hop from the destination page's sections and the base method's n best (LEDGER, Findings ACL 2026, Alg. 2) |
 | `false_alarms.py` | Cut-offs chosen on dev and the false alarms they give (D4, [`docs/false_alarm_metric.md`](../../docs/false_alarm_metric.md)) |
 | `report.py` | `report.md` from a results folder |
 | `../run_impact.py` | Command line (`run`, `report`) |

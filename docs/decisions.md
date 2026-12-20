@@ -1128,7 +1128,9 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
 131. **G3 and G4 send `llm.concurrency` calls at once** (audit, 2026-12-17; default 4). One at a time, G3 on the 419 K8s
     pages is 30,624 calls at about 2 s each. The calls before the stop rule's first check still go one by one, and
     answers are handled in pair order, so the files come out in the same order. Seconds per call can rise, because the
-    server works on several. Set 1 for a server that handles one request at a time. The gain was not measured here.
+    server works on several. Set 1 for a server that handles one request at a time. Measured 2026-12-17 (v3,
+    effort medium, 64 fresh G3 pairs per level): wall 98.5 s at 1, 74.3 s at 4, 119.2 s at 8, 104.0 s at 16; the
+    server's output stays at ~240-290 tokens/s, so 4 stays the default and more only raises latency per call.
 
 132. **The phase-8 upload-mode experiment is removed** (owner, 2026-12-17; replaces the code part of #83). Steps 8.1-8.2
     were built (`experiments/upload_modes/`, `run_upload_modes.py`, `config/exp_upload_modes.yaml`, two test files,
@@ -1136,6 +1138,47 @@ Plan: `docs/impact_eval_plan.md`. Code: `experiments/impact/` (not installed).
     it imported G2's private `_related_edge` and copied G2's tie-break. The code is in git history at `34c6463`
     (branch `upload-versions`); `docs/upload_experiment_plan.md` keeps the design. Bring it back from there if phase 8
     is picked up again.
+
+133. **`llm.reasoning_effort` is sent with thinking off; live configs use `medium`** (owner, 2026-12-17). Every cached
+    call so far carried reasoning although `thinking: false` (6-17 % of the output was the answer): this server ignores
+    `enable_thinking`, as decision 20 found. `reasoning_effort` is now sent whenever it is set (`think_switch` in
+    `shared/llm.py`); null leaves the request and the cache key as before, so recorded runs keep their answers.
+    `check-llm` warns when reasoning comes back with thinking off. v3 on the 147 labelled pairs, temperature 0,
+    2 repeats (`judge_check/flash-next-v3-b4*`):
+
+    | effort  | s/call | out tokens | precision | recall | unstable |
+    |---------|--------|------------|-----------|--------|----------|
+    | (unset) | 1.60   | 488        | 0.69      | 0.61   | 4        |
+    | none    | 0.64   | 103        | 1.00      | 0.33   | 0        |
+    | low     | 1.28   | 359        | 1.00      | 0.39   | 4        |
+    | medium  | 1.57   | 450        | 1.00      | 0.39   | 2        |
+
+    The owner chose `medium` for `data.yaml` and `run.yaml`; the configs of recorded runs (`dev*`, `exp_impact`) stay
+    null. `medium` is not faster than unset; every setting other than null trades recall for precision and re-asks
+    every pair once (new cache keys).
+
+134. **LEDGER edge-priority weights as presets; on dev the order of edge kinds changes nothing** (user, 2026-12-20).
+    `impact.graph.LEDGER_PRESETS` holds the rows of LEDGER's Table 10 (Wang et al., Findings ACL 2026), target /
+    REFERENCES / DEPENDS / RELATED: `default` 100/50/30/10 (= `LEDGER_WEIGHTS`), `scaled` 10/5/3/1, `boost_ref`
+    100/80/30/10, `boost_dep` 100/50/45/10, `uniform` 25/25/25/25. `run_impact.py --ledger-weights` picks them;
+    `default` keeps the name `<base>+ledger/n<n>`, so runs before the presets compare, others are
+    `<base>+ledger:<preset>/n<n>`. Dev, diff query, 93 events, `exp-impact-01` (REFERENCES 2,283, RELATED 14,550,
+    DEPENDS 0), `experiments/impact/results/2026-12-20-ledger-weights`, paired against rrf (bootstrap 2,000, seed 13):
+
+    | method        | r@10  | r@50  | MRR   | paired r@10              | paired MRR                |
+    |---------------|-------|-------|-------|--------------------------|---------------------------|
+    | rrf           | 0.698 | 0.915 | 0.635 |                          |                           |
+    | ledger n3, all four ordered presets | 0.657 | 0.871 | 0.588 | -0.042 (-0.106..+0.019) | -0.047 (-0.083..-0.013) |
+    | ledger:uniform n3 | 0.660 | 0.871 | 0.591 | -0.039 (-0.097..+0.019) | -0.044 (-0.085..-0.005) |
+    | ledger n10, all four ordered presets | 0.698 | 0.848 | 0.523 | +0.000 | -0.112 (-0.176..-0.051) |
+    | ledger:uniform n10 | 0.697 | 0.858 | 0.551 | -0.002 (-0.025..+0.030) | -0.084 (-0.143..-0.026) |
+
+    The four ordered presets give identical rankings here, and uniform is not worse but slightly closer to rrf: the
+    opposite of the paper's Table 10. Why: targets (weight 100) fill the top n, so with n 10 recall@10 is rrf's own top
+    10, and MRR falls only because a target that is also a neighbour of another target gains a kind weight and moves
+    up inside the top 10; below the targets every 1-hop neighbour outranks every section with a better base score,
+    which costs r@50. With no DEPENDS, `boost_dep` cannot differ from `default`. Rerun when `exp-impact-01` has G3 / G4.
+    No setting was chosen; the test split was not run.
 
 ## Observations to carry forward
 

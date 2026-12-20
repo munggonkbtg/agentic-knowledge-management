@@ -22,6 +22,7 @@ from depgraph.shared.llm import (
     parse_answer,
     post_chat,
     served_models,
+    think_switch,
     unreachable_message,
 )
 from depgraph.shared.neo4j_store import load_credentials, open_driver, server_version
@@ -72,7 +73,7 @@ def check_llm(cfg: Config) -> dict[str, Any]:
         return out
 
     messages = [{"role": "user", "content": "Reply with the single word OK."}]
-    body = chat_body(llm, messages, False, {"max_tokens": SMOKE_MAX_TOKENS})
+    body = chat_body(llm, messages, think_switch(llm), {"max_tokens": SMOKE_MAX_TOKENS})
     t0 = time.perf_counter()
     try:
         # same retries as the pipeline: the first call may fail while the server is still loading the model
@@ -91,8 +92,14 @@ def check_llm(cfg: Config) -> dict[str, Any]:
         "done_reason": ans.done_reason,
         "prompt_tokens": ans.prompt_tokens,
         "completion_tokens": ans.completion_tokens,
-        "note": "thinking off; the context length is the server's own setting",
+        "note": "the context length is the server's own setting",
     }
+    if not llm.thinking and ans.thinking:
+        # a warning, not a failure: runs recorded with the old switch must stay repeatable (decision 133)
+        out["warning"] = (
+            "llm.thinking is false but the server sent reasoning: every call pays for it. "
+            'Set llm.reasoning_effort: "none" (new cache keys), or switch thinking off on the server.'
+        )
     out["ok"] = True
     return out
 
