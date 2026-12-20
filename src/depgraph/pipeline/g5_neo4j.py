@@ -16,6 +16,8 @@ Outputs: stats/g5_neo4j.json, runs/<run_id>/stats_g5.json.
 
 from __future__ import annotations
 
+import json
+import os
 import time
 from collections import Counter
 from pathlib import Path
@@ -33,9 +35,9 @@ from depgraph.clients.neo4j_store import (
     server_version,
 )
 from depgraph.clients.neo4j_store import load_nodes as load_node_rows
-from depgraph.core.config import Config, repo_root
+from depgraph.core.config import UPLOAD_JOB_ENV, Config, repo_root
 from depgraph.core.errors import CheckFailed, SetupError
-from depgraph.core.files import read_jsonl
+from depgraph.core.files import changed_files, read_jsonl
 from depgraph.core.layout import RunLayout
 from depgraph.core.runrecord import record_stage
 from depgraph.graph.related import check_load_criterion, criteria
@@ -273,8 +275,9 @@ def _compare(
 
 
 def check_depends_inputs(lay: RunLayout, node_ids: set[str]) -> None:
-    """Exit 3 when G3 / G4 did not finish (their marker is left) or the G2 / G3 / G4 edges point at nodes this run no
-    longer has: G5 would load half a DEPENDS round, or edges made for other nodes (QA-016). Checked
+    """Exit 3 when G3 / G4 did not finish (their marker is left), the G2 / G3 / G4 edges point at nodes this run no
+    longer has, or those stages ran on section texts that have changed since: G5 would load half a DEPENDS round,
+    or edges made for other nodes or older text (QA-016). Checked
     before G5 deletes the loaded run, so a refusal keeps the previous graph."""
     for stage, path in (("g3", lay.edges_depends_within), ("g4", lay.edges_depends_cross), ("g2", lay.edges_related)):
         if stage != "g2" and lay.running(stage).exists():
@@ -289,6 +292,26 @@ def check_depends_inputs(lay: RunLayout, node_ids: set[str]) -> None:
                     f"STOP: {gone} edges of {lay.rel(path)} ({stage}) point at nodes this run no longer has; the "
                     f"{stage} results belong to other nodes: run {stage} again before g5"
                 )
+            # an upload job prunes the stale DEPENDS on purpose after g2 and checks its files itself
+            if not os.environ.get(UPLOAD_JOB_ENV) and built_from_other_nodes(lay, STAGE_STATS[stage]):
+                raise CheckFailed(
+                    f"STOP: {stage} ran on another {lay.rel(lay.nodes)} (the section texts changed since); run "
+                    f"{stage} again before g5, or `depgraph-upload depends` for g3 / g4"
+                )
+
+
+STAGE_STATS = {"g2": "g2_related", "g3": "g3_depends_within", "g4": "g4_depends_cross"}
+
+
+def built_from_other_nodes(lay: RunLayout, stats_name: str) -> bool:
+    """True when the stage's stats record a nodes.jsonl that is not the current one. No record (no stats, or a
+    stage that stopped and kept its earlier files) is no refusal: the node-id check still holds."""
+    try:
+        recorded = json.loads(lay.stats(stats_name).read_text(encoding="utf-8"))["inputs_sha256"]
+    except (OSError, ValueError, KeyError):
+        return False
+    key = lay.rel(lay.nodes)
+    return key in recorded and bool(changed_files(lay.root, {key: recorded[key]}))
 
 
 def run_g5(cfg: Config) -> dict[str, Any]:

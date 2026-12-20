@@ -467,3 +467,31 @@ def test_run_g5_failing_check_stops_with_code_3(
     assert str(e.value) == f"STOP: Neo4j checks failed; see {cfg.out_dir / 'stats' / 'g5_neo4j.json'}"
     written = json.loads((cfg.out_dir / "stats" / "g5_neo4j.json").read_text(encoding="utf-8"))
     assert written["checks"][check] == 1 and written["checks"]["passed"] is False
+
+
+def _stats_on_old_nodes(cfg: Config, name: str) -> None:
+    """A stage's stats that record a nodes.jsonl other than the current one (the texts changed after it ran)."""
+    lay = cfg.layout
+    lay.stats(name).parent.mkdir(parents=True, exist_ok=True)
+    lay.stats(name).write_text(json.dumps({"inputs_sha256": {lay.rel(lay.nodes): "0" * 64}}), encoding="utf-8")
+
+
+def test_run_g5_refuses_edges_built_from_older_section_texts(cfg: Config, graph: Graph):
+    write_run(cfg)
+    _stats_on_old_nodes(cfg, "g3_depends_within")
+    graph.nodes[("test-run", "loaded")] = {"labels": {"Section"}, "props": {"run_id": "test-run"}}
+    with pytest.raises(CheckFailed, match="g3 ran on another nodes.jsonl") as e:
+        run_g5(cfg)
+    assert e.value.exit_code == 3
+    assert ("test-run", "loaded") in graph.nodes  # refused before the delete: the loaded graph stays
+
+
+def test_run_g5_in_an_upload_job_leaves_the_text_check_to_the_job(
+    cfg: Config, graph: Graph, monkeypatch: pytest.MonkeyPatch
+):
+    from depgraph.core.config import UPLOAD_JOB_ENV
+
+    write_run(cfg)
+    _stats_on_old_nodes(cfg, "g4_depends_cross")
+    monkeypatch.setenv(UPLOAD_JOB_ENV, "job-1")  # the job pruned the DEPENDS of changed sections after g2
+    assert run_g5(cfg)["checks"]["passed"] is True
