@@ -30,7 +30,7 @@ def _upload_config(raw: str | None) -> Path | None:
 
 @dataclass(frozen=True)
 class Settings:
-    host: str = "127.0.0.1"  # local only by default; see viz/README.md before binding to 0.0.0.0
+    host: str = "127.0.0.1"  # local only by default; see the README before binding to 0.0.0.0
     port: int = 8765  # not 8000: config/*.yaml put the LLM server there
     env_file: Path = Path(".env")  # NEO4J_URI / NEO4J_USERNAME / NEO4J_PASSWORD
     database: str | None = None  # Neo4j database name; None = the server default

@@ -7,7 +7,7 @@ the URI (`https://<host>/db/<name>`, default `neo4j`). The official driver's own
 preview, needs aiohttp, and cannot resolve the home database, so the viewer failed on an https:// URI.
 Bolt queries are sent with READ routing (HTTP has none). That is a routing hint, not a permission: the real
 guarantees are the fixed read-only queries in queries.py and, for a shared deployment, a read-only Neo4j user
-(viz/README.md).
+(see the README).
 """
 
 from __future__ import annotations

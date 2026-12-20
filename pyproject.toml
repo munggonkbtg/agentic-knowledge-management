@@ -1,7 +1,9 @@
 [project]
 name = "depgraph"
 version = "0.1.0"
-description = "Pilot: document dependency graph over the kms-dataset Kubernetes corpus"
+description = "Build a dependency graph of markdown documents (sections, links, RELATED and DEPENDS edges) and load it into Neo4j"
+license = "MIT"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7",

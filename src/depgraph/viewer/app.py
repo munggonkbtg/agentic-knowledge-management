@@ -117,5 +117,5 @@ def create_app(
     if cfg.static_dir.is_dir():
         app.mount("/", StaticFiles(directory=cfg.static_dir, html=True), name="web")
     else:
-        log.warning("frontend not built (%s missing): only /api is served; see viz/README.md", cfg.static_dir)
+        log.warning("frontend not built (%s missing): only /api is served; see README.md", cfg.static_dir)
     return app

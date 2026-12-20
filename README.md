@@ -14,7 +14,7 @@ You need Python 3.11+ and [uv](https://docs.astral.sh/uv/). G2 and G4 run the em
 (`Qwen/Qwen3-Embedding-8B`) on an NVIDIA GPU with 20 GB+ VRAM; the first run downloads about 16 GB of weights.
 The other stages need no GPU.
 
-For the K8s configs (`config/dev*.yaml`, `config/run.yaml`) also clone
+For the Kubernetes configs (`config/dev.yaml`, `config/run.yaml`) also clone
 [kms-dataset](https://github.com/Munggon221133/kms-dataset) next to this repo.
 
 ## Configure
@@ -77,11 +77,62 @@ Files that look like they hold secrets or personal data are refused at commit.
 
 ## Graph viewer
 
+An interactive, read-only web viewer for the graph G5 loaded: search, expand neighbours, show what depends on a
+section, filter by node label and relationship type, switch layouts, export PNG. It needs Node.js 20.19+ or 22.12+.
+
 ```
 uv sync --extra embed --extra viz
 cd web && npm ci && npm run build && cd ..
-uv run depgraph-viz                  # http://127.0.0.1:8765
+uv run depgraph-viz                  # http://127.0.0.1:8765, API docs at /api/docs
 ```
 
-Started from the repository root, the viewer also has an Upload button that uploads into `config/data.yaml`'s
-dataset. To start it read-only, set `DEPGRAPH_VIZ_UPLOAD_CONFIG=""`. Settings: [`viz/README.md`](viz/README.md).
+For frontend work, run `uv run depgraph-viz` and `cd web && npm run dev` (UI on http://localhost:5173, `/api`
+proxied to the server).
+
+Started from the repository root, the viewer also has an **Upload** button that uploads into `config/data.yaml`'s
+dataset, as `depgraph-upload` does. Upload routes are added only when that config has `upload.enabled: true` and the
+server listens on `127.0.0.1` or `localhost`.
+
+Neo4j credentials come from `.env` (the keys G5 uses). Optional settings:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DEPGRAPH_VIZ_HOST` / `DEPGRAPH_VIZ_PORT` | `127.0.0.1` / `8765` | where the server listens |
+| `DEPGRAPH_VIZ_ENV_FILE` | `.env` | file with the Neo4j credentials |
+| `DEPGRAPH_VIZ_DATABASE` | server default | Neo4j database (Bolt only; with an `https://` URI, add `/db/<name>` to it) |
+| `DEPGRAPH_VIZ_STATIC_DIR` | `web/dist` | built frontend |
+| `DEPGRAPH_VIZ_OVERVIEW_LIMIT` | `300` | node cap of the first view; larger runs show only Documents |
+| `DEPGRAPH_VIZ_MAX_NODES` / `DEPGRAPH_VIZ_MAX_EDGES` | `2000` / `5000` | largest result any request may ask for |
+| `DEPGRAPH_VIZ_PREVIEW_CHARS` | `280` | section text sent with graph nodes |
+| `DEPGRAPH_VIZ_UPLOAD_CONFIG` | `config/data.yaml` if it exists | config for uploads; set it empty for a read-only viewer |
+
+Security: credentials stay on the server, only fixed parameterised read queries run, and responses carry a strict
+Content-Security-Policy. Before you expose the viewer beyond your machine, connect it with a read-only Neo4j user in
+its own env file, put it behind authentication, and only then bind to another address.
+
+## Project layout
+
+```
+src/depgraph/
+  core/       run config, errors, run-folder layout, file helpers, run records
+  ingest/     markdown folders -> documents, sections, links
+  graph/      node and edge schemas, passages, RELATED criteria, versions, statistics
+  clients/    LLM server, embedding model, Neo4j
+  pipeline/   the `depgraph` command and stages G0-G5
+  upload/     `depgraph-upload`: versioned uploads, review gates, purge, rollback
+  viewer/     `depgraph-viz`: the graph API and upload routes
+web/          the viewer's frontend (React, Cytoscape.js)
+config/       run configs; data.yaml is the one for your own documents
+prompts/      the LLM prompts
+tests/        tests, one folder per package, plus regression/
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE). `tests/fixtures/` contains pages from the
+[Kubernetes documentation](https://github.com/kubernetes/website), which is licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) by The Kubernetes Authors.
