@@ -1,7 +1,6 @@
 # agentic-knowledge-management
 
-Builds a dependency graph of markdown documents and loads it into Neo4j. Design and decisions:
-[`docs/pilot_plan.md`](docs/pilot_plan.md), [`docs/decisions.md`](docs/decisions.md).
+Builds a dependency graph of markdown documents and loads it into Neo4j.
 
 ## Install
 
@@ -74,8 +73,7 @@ High-risk changes (much text lost, an older version, links of other pages broken
 plan and need `--confirm` with a reason. When you update a page that already has version 2 or later, say which version
 you edited: `add page.md --as existing_knowledge_update --dest guide/page.md --base 2`.
 
-Files that look like they hold secrets or personal data are refused at commit. Details:
-[`docs/upload_plan.md`](docs/upload_plan.md).
+Files that look like they hold secrets or personal data are refused at commit.
 
 ## Graph viewer
 

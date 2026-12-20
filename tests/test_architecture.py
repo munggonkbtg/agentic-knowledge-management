@@ -168,10 +168,3 @@ def test_depgraph_never_imports_the_upload_package():
     users = [p for p in sorted(PKG.rglob("*.py")) if any(_under(m, "depgraph_upload") for m in _imports(p))]
     assert not users, users
     assert len(list(UPLOAD.glob("*.py"))) >= 4  # the walk sees the package
-
-
-def test_installed_packages_never_import_the_experiments():
-    """experiments/impact is not installed (decision 84): nothing in src/ uses it."""
-    src = PKG.parent
-    users = [p for p in sorted(src.rglob("*.py")) if any(_under(m, "impact") for m in _imports(p))]
-    assert not users, users

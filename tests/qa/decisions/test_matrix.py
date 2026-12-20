@@ -1,4 +1,4 @@
-"""The 50 pairwise rows PW-01..50 of docs/qa/upload_decisions/catalog.md, read from that table and run one by one.
+"""The 50 pairwise rows PW-01..50 of matrix.md, read from that table and run one by one.
 
 Each row gets its own small knowledge base: `guide/target.md` (8 sections, one of them linked from another page), a
 second page that looks the same when the row says that several pages match, and `other.md`."""
@@ -6,13 +6,13 @@ second page that looks the same when the row says that several pages match, and 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
-from conftest import REPO
 from qa.decisions.common import NEW, UPDATE, Case, says
 
-TABLE = REPO / "docs" / "qa" / "upload_decisions" / "catalog.md"
+TABLE = Path(__file__).with_name("matrix.md")
 COLS = [
     "id",
     "path",
@@ -101,7 +101,7 @@ def test_matrix_row(r, make_env):
 
 
 def test_matrix_summary():
-    """What the 50 rows say together (R1..R19 of the catalog)."""
+    """What the 50 rows say together (rules R1..R19)."""
     if len(seen) < len(ROWS):
         pytest.skip("needs the whole table")
     case = Case("MATRIX")

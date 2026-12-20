@@ -57,7 +57,6 @@ markers = [
     "real_git: run record_stage's git subprocesses instead of the conftest stub",
     "real_tokenizer: use the real embedding tokenizer instead of the conftest word-count stand-in",
 ]
-pythonpath = ["experiments"]  # experiments/impact (decision 84) and the experiment scripts
 
 [tool.coverage.run]
 source = ["depgraph", "depgraph_viz", "depgraph_upload"]
@@ -70,7 +69,7 @@ skip_covered = true
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-src = ["src", "tests", "experiments"]
+src = ["src", "tests"]
 
 [tool.ruff.format]
 line-ending = "lf"  # matches .gitattributes (eol=lf)
@@ -79,12 +78,12 @@ line-ending = "lf"  # matches .gitattributes (eol=lf)
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["depgraph", "depgraph_viz", "depgraph_upload", "impact"]
+known-first-party = ["depgraph", "depgraph_viz", "depgraph_upload"]
 
 [tool.mypy]
 python_version = "3.11"
-mypy_path = "src,experiments"
-packages = ["depgraph", "depgraph_viz", "depgraph_upload", "impact"]
+mypy_path = "src"
+packages = ["depgraph", "depgraph_viz", "depgraph_upload"]
 check_untyped_defs = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

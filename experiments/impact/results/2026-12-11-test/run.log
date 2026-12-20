@@ -1,69 +1,0 @@
-[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (1395 > 512). Running this sequence through the model will result in indexing errors
-Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
-Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]Loading weights:   2%|1         | 6/391 [00:00<00:06, 57.86it/s]Loading weights:   5%|4         | 18/391 [00:00<00:03, 93.49it/s]Loading weights:   9%|8         | 35/391 [00:00<00:02, 121.98it/s]Loading weights:  12%|#2        | 48/391 [00:00<00:02, 123.32it/s]Loading weights:  16%|#5        | 61/391 [00:00<00:03, 85.87it/s] Loading weights:  18%|#8        | 71/391 [00:00<00:04, 68.97it/s]Loading weights:  20%|##        | 80/391 [00:01<00:04, 63.82it/s]Loading weights:  25%|##4       | 97/391 [00:01<00:03, 83.94it/s]Loading weights: 100%|##########| 391/391 [00:01<00:00, 323.32it/s]
-{
- "bm25/full": {
-  "recall@10": 0.547,
-  "recall@50": 0.7791,
-  "reciprocal_rank": 0.4844
- },
- "bm25/diff": {
-  "recall@10": 0.6849,
-  "recall@50": 0.8691,
-  "reciprocal_rank": 0.6026
- },
- "e5/full": {
-  "recall@10": 0.525,
-  "recall@50": 0.7718,
-  "reciprocal_rank": 0.4605
- },
- "e5/diff": {
-  "recall@10": 0.6261,
-  "recall@50": 0.8356,
-  "reciprocal_rank": 0.541
- },
- "rrf/full": {
-  "recall@10": 0.6591,
-  "recall@50": 0.8492,
-  "reciprocal_rank": 0.5785
- },
- "rrf/diff": {
-  "recall@10": 0.7387,
-  "recall@50": 0.9253,
-  "reciprocal_rank": 0.6729
- },
- "rrf+dest:RELATED/n5/h2/d0.9/w1.0/sum/full": {
-  "recall@10": 0.6535,
-  "recall@50": 0.8572,
-  "reciprocal_rank": 0.5822
- },
- "rrf+dest:RELATED/n5/h2/d0.9/w1.0/sum/diff": {
-  "recall@10": 0.744,
-  "recall@50": 0.9058,
-  "reciprocal_rank": 0.6727
- },
- "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/full": {
-  "recall@10": 0.6511,
-  "recall@50": 0.8556,
-  "reciprocal_rank": 0.5766
- },
- "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/diff": {
-  "recall@10": 0.7273,
-  "recall@50": 0.8875,
-  "reciprocal_rank": 0.6798
- },
- "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/full": {
-  "recall@10": 0.5673,
-  "recall@50": 0.8354,
-  "reciprocal_rank": 0.4536
- },
- "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/diff": {
-  "recall@10": 0.6703,
-  "recall@50": 0.8979,
-  "reciprocal_rank": 0.5744
- }
-}
-
-real	23m2.781s
-user	0m0.030s
-sys	0m0.061s
