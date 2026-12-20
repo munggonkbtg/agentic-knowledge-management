@@ -84,7 +84,7 @@ class JobFile(BaseModel):
     size: int
     sha256: str
     sensitive: dict[str, int] = Field(default_factory=dict)
-    upload_as: UploadAs | None = None  # required before plan; never preset (researcher, 2026-12-09)
+    upload_as: UploadAs | None = None  # required before plan; never preset: the uploader decides
     dest_path: str | None = None  # under docs/; required before plan
     base_version: int | None = None  # the version it was edited from, as the uploader says
     note: str | None = None

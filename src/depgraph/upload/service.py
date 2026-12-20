@@ -74,16 +74,6 @@ log = logging.getLogger("depgraph_upload")
 
 MB = 1024 * 1024
 
-UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
-DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
-PURGE_STEPS = ("purge", "g1", "g5", "finish")  # g1: the Version node shows the purge
-STEPS = {"upload": UPLOAD_STEPS, "depends": DEPENDS_STEPS, "purge": PURGE_STEPS}
-STAGE_STATS = {"g1": "g1_structural", "g2": "g2_related", "g3": "g3_depends_within", "g4": "g4_depends_cross"}
-STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off
-MB = 1024 * 1024
-VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
-SECTION_LISTS = ("sections_added", "sections_changed", "sections_removed")
-
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -537,8 +527,6 @@ class UploadService:
     def retry(self, job_id: str) -> Job:
         self.check_retry(job_id)
         return self.run(job_id)
-
-    # ---------------------------------------------------------------- steps
 
     # ---------------------------------------------------------------- cancel, rollback, recovery
 

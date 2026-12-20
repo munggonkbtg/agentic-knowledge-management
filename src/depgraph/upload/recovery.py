@@ -105,7 +105,7 @@ def rollback(svc: UploadService, job_id: str) -> Job:
     try:
         jobs_mod.acquire_lock(svc.kb, job_id)
     except UploadRejected as e:
-        # QA-002: the API worker only logs; the job is what the panel reads (as _execute does for a retry)
+        # QA-002: the API worker only logs; the job is what the panel reads (as execute_job does for a retry)
         job.error = f"rollback not started ({now_utc()}): {e}"  # the time: a second refusal reads differently
         jobs_mod.save_job(svc.kb, job)
         raise

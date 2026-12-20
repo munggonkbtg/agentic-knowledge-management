@@ -159,7 +159,7 @@ def _add_corpus_parsers(sub: argparse._SubParsersAction) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="depgraph", description="document dependency graph pilot")
+    p = argparse.ArgumentParser(prog="depgraph", description="document dependency graph")
     p.add_argument("--config", help=f"YAML config (or set {ENV_VAR})")
     p.add_argument("--debug", action="store_true", help="on an error, show the full traceback")
     p.add_argument("--verbose", action="store_true", help="debug log on stderr: one line per LLM call, files written")

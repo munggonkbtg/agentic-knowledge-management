@@ -8,10 +8,9 @@ seed: 13
 llm:
   base_url: http://localhost:8000/v1      # OpenAI-compatible server; LLM_BASE_URL in .env overrides
   model: qwen3.5:4b-q4_K_M               # the exact name the server lists (GET <base_url>/models)
-  api_key_header: x-bf-vk                # carries LLM_API_KEY from .env (only sent when it is set)
   revision: null                         # Hugging Face commit hash, if known
   thinking: false
-  reasoning_effort: medium               # owner 2026-12-17; "none" = fastest, recall 0.33
+  reasoning_effort: medium               # "none" = fastest, but finds far fewer DEPENDS edges
   temperature: 0.7                       # model-card values for thinking off
   top_p: 0.8
   top_k: 20

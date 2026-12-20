@@ -1,4 +1,4 @@
-"""Pydantic schemas for every file this pilot writes ("รูปแบบไฟล์")."""
+"""Pydantic schemas for every file the pipeline writes ("รูปแบบไฟล์")."""
 
 from __future__ import annotations
 

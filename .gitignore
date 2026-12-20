@@ -23,7 +23,7 @@ data/*
 *.npz
 *.sqlite
 *.jsonl
-# expected ingest output of the real-page fixture (tests/test_golden_k8s.py)
+# expected ingest output of the real-page fixture (tests/ingest/test_golden_k8s.py)
 !tests/fixtures/golden/**/*.jsonl
 models/
 

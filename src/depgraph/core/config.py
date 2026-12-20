@@ -148,7 +148,7 @@ class PassageConfig(_Section):
     """Passage nodes: each section's blocks packed into embedding-sized pieces."""
 
     enabled: bool = True
-    target_tokens: int = Field(default=256, gt=0)  # packing budget, embedding-model tokens (researcher, 2026-12-08)
+    target_tokens: int = Field(default=256, gt=0)  # packing budget, embedding-model tokens
     max_tokens: int | None = Field(default=None, gt=0)  # hard cap; None = embedding.max_tokens
     min_tokens: int = Field(default=40, ge=0)  # a shorter last passage is merged into the one before
     heading_prefix: bool = True  # heading path counted in the budget (and embedded); never stored in `text`
