@@ -17,8 +17,8 @@ from depgraph.shared.ingest.markdown import MD_LINK_RE
 from depgraph.shared.llm import CallResult, LLMClient, Prompt
 
 ANSWERS = ("yes", "no", "unsure")
-PROMPT_NAME = "depends_counterfactual_v1"  # versioned prompt file; never edit it, add a _v2 (decisions.md #23)
-DEF_USE_PROMPT = "def_use_extract_v1"
+PROMPT_NAME = "depends_counterfactual"  # prompts/<name>.md; editing it changes Prompt.version (no stale cache)
+DEF_USE_PROMPT = "def_use_extract"
 
 
 @dataclass

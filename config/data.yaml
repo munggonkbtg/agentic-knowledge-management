@@ -62,7 +62,7 @@ depends:
   candidates_per_section: 5
   min_tokens: 20                         # G3 skips pairs with a shorter section, G4 the section (88, 89)
   min_term_idf: 0.25                     # G4 never matches a term in over ~78 % of 4+ pages (decision 89)
-  prompt: depends_counterfactual_v3      # G3/G4 judge prompt; more recall than v1, not proven better (decision 123)
+  prompt: depends_counterfactual      # G3/G4 judge prompt (prompts/<name>.md)
   max_terms: 10                          # def-use: at most this many terms per list
   term_match_min_cosine: 0.90            # term cosine for a near match; TODO recalibrate (decision 85)
   # stop rule from the plan: after the first N calls, stop if parse failures or missing evidence exceed the rate

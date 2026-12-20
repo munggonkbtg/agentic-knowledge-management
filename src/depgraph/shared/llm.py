@@ -186,7 +186,7 @@ def post_chat(
 
 @dataclass(frozen=True)
 class Prompt:
-    name: str  # e.g. depends_counterfactual_v1
+    name: str  # e.g. depends_counterfactual
     version: str  # name + short hash of the file, so an edited file never reuses old cache entries
     system: str
     user: Template

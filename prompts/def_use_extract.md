@@ -1,7 +1,8 @@
-# def_use_extract v1
+# def_use_extract
 
 Used by G4 step 1: read one section, list the concepts it defines and the concepts it uses without defining.
-Never edit this file: copy it to v2. Placeholders use `${name}`.
+Placeholders use `${name}`. Editing this file changes the hash in its cache key, so old cached answers are not
+reused.
 
 ## system
 

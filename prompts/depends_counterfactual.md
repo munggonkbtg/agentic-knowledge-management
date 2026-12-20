@@ -1,10 +1,9 @@
-# depends_counterfactual v3
+# depends_counterfactual
 
-Between v1 and v2 (decision 92): v1 called a pair "no" whenever A could be read roughly without B (recall 0.23);
-v2 called it "yes" whenever B is where something A names is described (precision 0.48). v3 asks for a specific
-detail that A uses, does not state itself, and finds in B.
-Never edit this file: copy it to v4. Placeholders use `${name}`. `${matched_term_block}` is empty in G3; in G4 it
-names the term that section A uses and section B defines.
+The DEPENDS judge, used by G3 (within a document) and G4 (across documents). It asks for a specific detail
+that section A uses, does not state itself, and finds in section B.
+Placeholders use `${name}`. `${matched_term_block}` is empty in G3; in G4 it names the term that section A uses and
+section B defines. Editing this file changes the hash in its cache key, so old cached answers are not reused.
 
 ## system
 

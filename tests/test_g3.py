@@ -123,7 +123,7 @@ def client(cfg):
 def run(client, answer):
     content = answer if isinstance(answer, str) else json.dumps(answer)
     client.http = ScriptedHTTP(chat_answer(content, reasoning="t", prompt_tokens=100, completion_tokens=20))
-    prompt = load_prompt(REPO / "prompts", "depends_counterfactual_v1")
+    prompt = load_prompt(REPO / "prompts", "depends_counterfactual")
     return judge(client, prompt, NODES, "d#a", "d#b"), client.http
 
 
@@ -163,7 +163,7 @@ def test_parse_error_and_unsure(client):
 
 
 def test_prompt_has_no_unfilled_placeholders():
-    p = load_prompt(REPO / "prompts", "depends_counterfactual_v1")
+    p = load_prompt(REPO / "prompts", "depends_counterfactual")
     text = p.user.substitute(
         title_a="t", heading_a="h", text_a="x", title_b="t", heading_b="h", text_b="y", matched_term_block=""
     )
