@@ -232,3 +232,19 @@ def test_an_early_stop_keeps_the_previous_files(cfg, monkeypatch):
     for f in (lay.edges_depends_cross, lay.depends_cross_judgements, lay.depends_cross_unsure):
         assert f.read_text(encoding="utf-8") == '{"old": true}\n'
     assert not lay.running("g4").exists()  # the step ended (a stop), so G5 may load the previous edges
+
+
+def test_def_use_prompt_names_the_dataset_domain(cfg):
+    import json
+
+    from depgraph.clients.llm import load_prompt
+    from depgraph.pipeline.g4_depends_cross import DEFAULT_DOMAIN, dataset_domain
+
+    assert dataset_domain(cfg) == DEFAULT_DOMAIN  # no corpus yet
+    cfg.corpus_dir.mkdir(parents=True, exist_ok=True)
+    (cfg.corpus_dir / "manifest.json").write_text(json.dumps({"dataset": {"spec": {"domain": "ประกันภัย"}}}))
+    assert dataset_domain(cfg) == "ประกันภัย"
+
+    prompt = load_prompt(cfg.paths.prompts, "def_use_extract")
+    text = prompt.user.substitute(domain=dataset_domain(cfg), title="T", heading="H", text="x")
+    assert "ประกันภัย" in text and "Kubernetes" not in text + prompt.system

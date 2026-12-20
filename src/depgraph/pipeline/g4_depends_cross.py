@@ -18,6 +18,7 @@ Exit code 3: stop rule in the first calls. Exit code 4: post-G4 checkpoint (< 0.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import time
@@ -54,6 +55,16 @@ from depgraph.pipeline.depends import (
 
 # ---------------------------------------------------------------- step 1: def-use
 
+DEFAULT_DOMAIN = "the subject of these documents"  # used when dataset.yaml sets no `domain`
+
+
+def dataset_domain(cfg: Config) -> str:
+    """`domain` from dataset.yaml, as G0 recorded it in the corpus manifest; DEFAULT_DOMAIN when unset (or before
+    G0 has written a corpus, as in unit tests)."""
+    path = cfg.corpus_dir / "manifest.json"
+    spec = json.loads(path.read_text(encoding="utf-8"))["dataset"]["spec"] if path.exists() else {}
+    return spec.get("domain") or DEFAULT_DOMAIN
+
 
 def extract_def_use(
     cfg: Config, client: LLMClient, nodes: dict[str, dict], sections: list[dict]
@@ -66,10 +77,15 @@ def extract_def_use(
     parse_fail = 0
     stopped: dict[str, Any] | None = None
     n_check = stop_check_at(len(sections), cfg)
+    domain = dataset_domain(cfg)
 
     def ask(s: dict) -> CallResult:
         return client.call(
-            prompt, title=page_title(nodes, s["doc_id"]), heading=" > ".join(s["heading_path"]), text=s["text"]
+            prompt,
+            domain=domain,
+            title=page_title(nodes, s["doc_id"]),
+            heading=" > ".join(s["heading_path"]),
+            text=s["text"],
         )
 
     answers = in_order(ask, sections, n_check, cfg.llm.concurrency)

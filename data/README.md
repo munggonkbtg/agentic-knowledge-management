@@ -20,7 +20,9 @@ data/
   rules, set `links: {base_paths: [docs], site_hosts: [site.io]}` in `dataset.yaml`.
 - Without `dataset.yaml`: plain CommonMark, every `*.md` is a document. Files that are not `.md` are skipped. If the
   pages use Hugo shortcodes (`{{< note >}}`), G0 says so (`dialect_hint`); add `dialect: hugo` to render them.
-- Text is read as UTF-8.
+- Text is read as UTF-8. Thai, English and mixed pages all work; G4 asks for terms as the text writes them.
+- Set `domain: <subject>` in `dataset.yaml` (e.g. `domain: insurance products`): G4's def-use prompt names it, so
+  the LLM lists that subject's concepts. Without it the prompt says "the subject of these documents".
 
 Build the graph (stages one at a time; see the main README):
 
