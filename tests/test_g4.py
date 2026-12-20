@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from depgraph.core.errors import StopRuleError
-from depgraph.g4_depends_cross import (
+from depgraph.pipeline.g4_depends_cross import (
     build_index,
     clean_terms,
     match_candidates,
@@ -136,7 +136,7 @@ class _ScriptedClient:
         self.calls = 0
 
     def call(self, prompt, **fields):
-        from depgraph.shared.llm import CallResult
+        from depgraph.clients.llm import CallResult
 
         self.calls += 1
         k = self.calls
@@ -150,7 +150,7 @@ def _sections(n: int) -> tuple[dict[str, dict], list[dict]]:
 
 
 def test_def_use_stats_and_rows(cfg):
-    from depgraph.g4_depends_cross import extract_def_use
+    from depgraph.pipeline.g4_depends_cross import extract_def_use
 
     nodes, secs = _sections(3)
     ok = {"defines": ["Pod", "pods"], "uses": ["Node", "pod"]}
@@ -180,7 +180,7 @@ def test_def_use_stats_and_rows(cfg):
 
 
 def test_def_use_goes_on_at_the_limit(cfg):
-    from depgraph.g4_depends_cross import extract_def_use
+    from depgraph.pipeline.g4_depends_cross import extract_def_use
 
     nodes, secs = _sections(5)
     ok = {"defines": [], "uses": []}
@@ -194,7 +194,7 @@ def test_def_use_goes_on_at_the_limit(cfg):
 def test_def_use_skips_short_sections(make_config, monkeypatch):
     import contextlib
 
-    from depgraph import g4_depends_cross as g4
+    from depgraph.pipeline import g4_depends_cross as g4
 
     cfg = make_config(depends={"window": 5, "candidates_per_section": 5, "min_tokens": 20})
     nodes, secs = _sections(3)
@@ -216,7 +216,7 @@ def test_an_early_stop_keeps_the_previous_files(cfg, monkeypatch):
     """Decision 104 (QA-016): a stopped G4 replaces nothing; before, it deleted the files before its first call."""
     import contextlib
 
-    from depgraph import g4_depends_cross as g4
+    from depgraph.pipeline import g4_depends_cross as g4
 
     lay = cfg.layout
     for f in (lay.edges_depends_cross, lay.depends_cross_judgements, lay.depends_cross_unsure):

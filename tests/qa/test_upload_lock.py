@@ -8,9 +8,9 @@ import threading
 
 import pytest
 
-from depgraph_upload import jobs
-from depgraph_upload import service as service_mod
-from depgraph_upload.store import UploadRejected
+from depgraph.upload import jobs
+from depgraph.upload import service as service_mod
+from depgraph.upload.store import UploadRejected
 from qa.harness import NEW_SETUP, SETUP, make_service, queue_upload
 
 
@@ -114,7 +114,7 @@ def test_a_cancel_just_before_the_worker_starts_wins_and_nothing_runs(upload_env
 def test_two_writers_share_one_temp_name(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
     """A8: every writer of job.json uses `job.json.tmp`. A second writer that opens the temp file while the first
     is between write and os.replace makes the first writer's replace fail or publish the second one's bytes."""
-    from depgraph_upload import store
+    from depgraph.upload import store
 
     svc, _ = upload_env
     job = svc.create()

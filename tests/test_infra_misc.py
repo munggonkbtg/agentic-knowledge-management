@@ -8,12 +8,12 @@ import logging
 import numpy as np
 import pytest
 
-from depgraph import cli
+from depgraph.clients.embedding import VECTOR_KEYS, load_section_embeddings, normalise_rows
 from depgraph.core.errors import DepgraphError
 from depgraph.core.layout import RunLayout
-from depgraph.shared.embedding import VECTOR_KEYS, load_section_embeddings, normalise_rows
-from depgraph.shared.ingest.corpus import select_docs
-from depgraph.shared.runrecord import REPO, git_info, record_stage
+from depgraph.core.runrecord import REPO, git_info, record_stage
+from depgraph.ingest.corpus import select_docs
+from depgraph.pipeline import cli
 
 # ---------------------------------------------------------------- embedding
 

@@ -6,9 +6,9 @@ import random
 
 import pytest
 
-from depgraph.shared.depends import window_pairs
-from depgraph.shared.related import check_load_criterion, criteria, min_rank
-from depgraph.shared.stats import count_window_pairs, cross_document_ordered_pairs, histogram, quantiles, timing_stats
+from depgraph.graph.related import check_load_criterion, criteria, min_rank
+from depgraph.graph.stats import count_window_pairs, cross_document_ordered_pairs, histogram, quantiles, timing_stats
+from depgraph.pipeline.depends import window_pairs
 
 
 def test_quantiles_known_values():

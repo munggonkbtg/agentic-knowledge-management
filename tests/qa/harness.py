@@ -15,10 +15,10 @@ from typing import Any
 import pytest
 
 from conftest import leave_record
-from depgraph.cli import main as depgraph_main
 from depgraph.core.config import Config
-from depgraph_upload.runner import StageRun
-from depgraph_upload.service import UploadService
+from depgraph.pipeline.cli import main as depgraph_main
+from depgraph.upload.runner import StageRun
+from depgraph.upload.service import UploadService
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "datasets"
 SETUP = "guide/setup.md"

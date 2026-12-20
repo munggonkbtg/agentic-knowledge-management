@@ -4,7 +4,7 @@
 
 ```
 data/
-├── dataset.yaml     optional: dialect, scope rules, id_prefix (see src/depgraph/shared/ingest/dataset.py)
+├── dataset.yaml     optional: dialect, scope rules, id_prefix (see src/depgraph/ingest/dataset.py)
 └── docs/            your .md files, any sub-folders
     ├── intro.md
     └── guide/setup.md

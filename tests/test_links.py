@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from depgraph.shared.ingest import build_corpus
-from depgraph.shared.ingest.dataset import open_source
-from depgraph.shared.ingest.links import LinkResolver, extract_wikilinks, match_anchor, mkdocs_slug
+from depgraph.ingest import build_corpus
+from depgraph.ingest.dataset import open_source
+from depgraph.ingest.links import LinkResolver, extract_wikilinks, match_anchor, mkdocs_slug
 
 HEX = "0123456789abcdef0123456789abcdef"
 NFD_CAFE = unicodedata.normalize("NFD", "notes/café.md")  # macOS stores file names decomposed

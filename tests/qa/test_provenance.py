@@ -6,9 +6,9 @@ import subprocess
 
 import pytest
 
-from depgraph.shared.common import stats_header
-from depgraph.shared.files import sha256_file
-from depgraph.shared.runrecord import REPO, rel_path
+from depgraph.core.files import sha256_file
+from depgraph.core.runrecord import REPO, rel_path
+from depgraph.pipeline.common import stats_header
 
 FIELDS = ("code_commit", "dataset_commit", "labels_sha256", "config_sha256")
 

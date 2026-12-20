@@ -6,10 +6,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from depgraph.shared.files import sha256_file
-from depgraph_upload import jobs
-from depgraph_upload import service as service_mod
-from depgraph_upload.store import UploadRejected
+from depgraph.core.files import sha256_file
+from depgraph.upload import jobs
+from depgraph.upload import service as service_mod
+from depgraph.upload.store import UploadRejected
 from qa.harness import SETUP, kb_picture, make_service, queue_upload
 
 V2 = "---\ntitle: Setup\n---\n\nVersion two of the setup page.\n\n## Install\n\nRun installer two.\n"

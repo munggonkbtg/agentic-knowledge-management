@@ -13,18 +13,18 @@ from typing import Any
 
 import pytest
 
-from depgraph.cli import main as depgraph_main
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
-from depgraph.shared.files import iter_jsonl, read_jsonl, sha256_file, write_jsonl
-from depgraph.shared.schemas import edge_id
-from depgraph.shared.versions import load_version_records
-from depgraph_upload import jobs
-from depgraph_upload.api import service_from_config
-from depgraph_upload.runner import StageRun
-from depgraph_upload.service import NeedsDecision, StageFailed, UploadService
-from depgraph_upload.store import UploadRejected, commit_files, docs_sha256
-from depgraph_upload.versions import write_records
+from depgraph.core.files import iter_jsonl, read_jsonl, sha256_file, write_jsonl
+from depgraph.graph.schemas import edge_id
+from depgraph.graph.versions import load_version_records
+from depgraph.pipeline.cli import main as depgraph_main
+from depgraph.upload import jobs
+from depgraph.upload.api import service_from_config
+from depgraph.upload.runner import StageRun
+from depgraph.upload.service import NeedsDecision, StageFailed, UploadService
+from depgraph.upload.store import UploadRejected, commit_files, docs_sha256
+from depgraph.upload.versions import write_records
 from qa.harness import FIXTURES, NEW_PAGE, NEW_SETUP, SETUP, Runner
 from qa.harness import queue_upload as upload
 
@@ -217,8 +217,8 @@ def test_crash_during_commit_is_undone_on_restart_and_retried(env):  # type: ign
     jobs.transition(job, "running")
     job.step, job.snapshot_taken = "commit", True
     jp = svc.kb.job(job_id)
-    from depgraph_upload.runner import snapshot_output
-    from depgraph_upload.store import CommitItem, backup_file
+    from depgraph.upload.runner import snapshot_output
+    from depgraph.upload.store import CommitItem, backup_file
 
     backup_file(jp.backup, "state.json", svc.kb.state)
     backup_file(jp.backup, "versions.jsonl", svc.kb.versions)
@@ -345,7 +345,7 @@ def test_upload_off_in_config_is_refused(make_config):  # type: ignore[no-untype
 
 def test_cli_end_to_end(env, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch):  # type: ignore[no-untyped-def]
     svc, runner = env
-    from depgraph_upload import cli
+    from depgraph.upload import cli
 
     real = cli.UploadService
     monkeypatch.setattr(
@@ -492,7 +492,7 @@ def test_an_upload_cannot_be_rolled_back_under_a_later_depends_round(env):  # ty
 
 def test_cli_depends_and_decide(env, capsys: pytest.CaptureFixture[str], monkeypatch):  # type: ignore[no-untyped-def]
     svc, runner = env
-    from depgraph_upload import cli
+    from depgraph.upload import cli
 
     real = cli.UploadService
 

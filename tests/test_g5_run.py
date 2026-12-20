@@ -14,10 +14,13 @@ from typing import Any
 
 import pytest
 
-from depgraph import g5_neo4j
+from depgraph.clients import neo4j_store
 from depgraph.core.config import Config
 from depgraph.core.errors import CheckFailed, SetupError
-from depgraph.g5_neo4j import (
+from depgraph.core.files import write_jsonl
+from depgraph.graph.schemas import edge_id
+from depgraph.pipeline import g5_neo4j
+from depgraph.pipeline.g5_neo4j import (
     CHECKS,
     CONTAINS_BY_TARGET,
     CURRENT_VERSION_CHECK,
@@ -25,9 +28,6 @@ from depgraph.g5_neo4j import (
     EXAMPLE_TARGET,
     run_g5,
 )
-from depgraph.shared import neo4j_store
-from depgraph.shared.files import write_jsonl
-from depgraph.shared.schemas import edge_id
 
 EDGE_RE = re.compile(r"CREATE \(a\)-\[e:(\w+)\]->\(b\)")
 
@@ -308,7 +308,7 @@ def test_run_g5_over_the_http_query_api(cfg: Config, graph: Graph, monkeypatch: 
 
     import httpx
 
-    from depgraph.shared.neo4j_http import HttpDriver
+    from depgraph.clients.neo4j_http import HttpDriver
 
     statements: list[str] = []
 

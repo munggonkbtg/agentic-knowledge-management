@@ -22,8 +22,8 @@ import yaml
 
 from conftest import BASE_CONFIG, REPO, _merge
 from depgraph.core.config import load_config
-from depgraph.shared.versions import load_version_records
-from depgraph_upload.store import UploadRejected, docs_sha256
+from depgraph.graph.versions import load_version_records
+from depgraph.upload.store import UploadRejected, docs_sha256
 from qa.harness import FIXTURES, Runner, make_service
 
 KMS = REPO.parent / "kms-dataset"

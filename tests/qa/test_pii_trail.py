@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from depgraph_upload.store import UploadRejected
+from depgraph.upload.store import UploadRejected
 from qa.harness import NEW_SETUP, SETUP, queue_upload
 from qa.test_pii_scanner import TID
 

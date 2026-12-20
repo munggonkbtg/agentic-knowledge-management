@@ -14,9 +14,9 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from depgraph_upload.jobs import KBState, save_state
-from depgraph_viz.app import create_app  # noqa: E402
-from depgraph_viz.settings import Settings  # noqa: E402
+from depgraph.upload.jobs import KBState, save_state
+from depgraph.viewer.app import create_app  # noqa: E402
+from depgraph.viewer.settings import Settings  # noqa: E402
 from test_upload_service import (  # noqa: E402, F401 - env is a fixture
     NEW_PAGE,
     NEW_SETUP,

@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from depgraph_upload.cli import main as upload_main
-from depgraph_upload.store import UploadRejected
-from depgraph_upload.versions import load_version_records
+from depgraph.upload.cli import main as upload_main
+from depgraph.upload.store import UploadRejected
+from depgraph.upload.versions import load_version_records
 from qa.harness import NEW_SETUP, SETUP
 
 FAKE = "qa.person" + "@" + "example.org"

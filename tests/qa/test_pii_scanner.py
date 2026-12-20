@@ -9,7 +9,7 @@ import random
 
 import pytest
 
-from depgraph_upload.store import check_content, thai_id_checksum_ok
+from depgraph.upload.store import check_content, thai_id_checksum_ok
 
 
 def fake_thai_id(seed: int) -> str:

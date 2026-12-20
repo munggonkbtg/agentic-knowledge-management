@@ -1,4 +1,4 @@
-"""depgraph_upload.store and .versions: names, content checks, collisions, commit with backup/history, restore."""
+"""depgraph.upload.store and .versions: names, content checks, collisions, commit with backup/history, restore."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from depgraph.shared.ingest import run_ingest
-from depgraph.shared.versions import load_version_records
-from depgraph_upload import store
-from depgraph_upload.store import (
+from depgraph.graph.versions import load_version_records
+from depgraph.ingest import run_ingest
+from depgraph.upload import store
+from depgraph.upload.store import (
     CommitItem,
     KBPaths,
     UploadRejected,
@@ -25,7 +25,7 @@ from depgraph_upload.store import (
     restore_file,
     restore_files,
 )
-from depgraph_upload.versions import VersionChange, add_versions, init
+from depgraph.upload.versions import VersionChange, add_versions, init
 from qa.test_pii_scanner import fake_thai_id
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
@@ -298,7 +298,7 @@ def test_init_then_add_versions(kb: KBPaths, tmp_path: Path):
     ]
     assert setup[1].job_id == "job-1" and setup[1].sections_changed == ["guide/setup.md#setup"]
     assert [(r.order, r.is_current) for r in after if r.doc_id == "guide/new.md"] == [(1, True)]
-    from depgraph_upload.versions import write_records
+    from depgraph.upload.versions import write_records
 
     write_records(kb.versions, after)
     assert len(load_version_records(kb.versions)) == 5  # the file reads back with G1's reader

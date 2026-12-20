@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from depgraph import g2_related
-from depgraph.shared import embedding
+from depgraph.clients import embedding
+from depgraph.pipeline import g2_related
 
 SECTIONS = [{"node_id": "d#a", "content_hash": "1"}, {"node_id": "d#b", "content_hash": "2"}]
 CHANGES = {"model": "other-model", "revision": "abc123", "dtype": "float16", "prefix": "query: ", "max_tokens": 256}

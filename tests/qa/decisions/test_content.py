@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from depgraph_upload.store import docs_sha256
+from depgraph.upload.store import docs_sha256
 from qa.decisions.common import (
     PODS,
     UPDATE,

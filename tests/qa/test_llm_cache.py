@@ -7,12 +7,12 @@ import json
 
 import pytest
 
-from depgraph.cli import main as depgraph_main
+from depgraph.clients import llm
 from depgraph.core.config import Config
 from depgraph.core.errors import StopRuleError
-from depgraph.g3_depends_within import run_g3
-from depgraph.shared import llm
-from depgraph.shared.files import read_jsonl, write_jsonl
+from depgraph.core.files import read_jsonl, write_jsonl
+from depgraph.pipeline.cli import main as depgraph_main
+from depgraph.pipeline.g3_depends_within import run_g3
 from test_stages import TEXTS, FakeServer, _nodes
 
 

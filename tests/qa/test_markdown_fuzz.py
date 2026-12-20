@@ -12,9 +12,9 @@ import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from depgraph.shared.ingest import build_corpus
-from depgraph.shared.ingest.dataset import decode, open_source
-from depgraph.shared.ingest.markdown import split_front_matter
+from depgraph.ingest import build_corpus
+from depgraph.ingest.dataset import decode, open_source
+from depgraph.ingest.markdown import split_front_matter
 
 WORDS = st.sampled_from(["alpha", "beta", "Pod", "ภาษาไทย", "มี", "ガス", "🚀", "C++", "x", "", "a b", "**bold**",
                          "[link](other.md)", "[anchor](#beta)", "`code`", "<b>hi</b>"])  # fmt: skip

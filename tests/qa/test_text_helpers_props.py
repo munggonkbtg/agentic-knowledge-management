@@ -8,9 +8,9 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from depgraph.g4_depends_cross import clean_terms, normalise_term
-from depgraph.shared.depends import quote_found
-from depgraph.shared.llm import parse_json_object, strip_thinking
+from depgraph.clients.llm import parse_json_object, strip_thinking
+from depgraph.pipeline.depends import quote_found
+from depgraph.pipeline.g4_depends_cross import clean_terms, normalise_term
 
 TEXT = st.text(alphabet=st.characters(blacklist_categories=("Cs", "Cc")), max_size=60)
 SAFE_WORD = st.text(alphabet="abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123456789ภาษาไทยกขค", min_size=1, max_size=10)

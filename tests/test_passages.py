@@ -1,4 +1,4 @@
-"""Unit tests for the Passage chunker (shared/passages.py, docs/passage_plan.md). Tokens are counted as words."""
+"""Unit tests for the Passage chunker (graph/passages.py, docs/passage_plan.md). Tokens are counted as words."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from depgraph.core.config import PassageConfig
-from depgraph.shared.passages import (
+from depgraph.graph.passages import (
     PASSAGE_VERSION,
     build_passages,
     coverage_ok,
@@ -172,8 +172,8 @@ def test_coverage_on_golden_fixture(target):
 
 @pytest.mark.parametrize("dataset", ["mini-commonmark", "mini-hugo"])
 def test_coverage_on_ingested_fixture_datasets(dataset):
-    from depgraph.shared.ingest import build_corpus
-    from depgraph.shared.ingest.dataset import open_source
+    from depgraph.ingest import build_corpus
+    from depgraph.ingest.dataset import open_source
 
     _, units, _, _ = build_corpus(open_source(Path(__file__).parent / "fixtures" / "datasets" / dataset))
     sections = sections_with_blocks(units)
@@ -208,7 +208,7 @@ def test_split_pieces_rejoin_with_their_own_separator():
 
 def test_short_tail_measured_on_its_own_text():
     """min_tokens counts the tail's own text, not the model prefix and special tokens every passage carries."""
-    from depgraph.shared.passages import pack_section
+    from depgraph.graph.passages import pack_section
 
     def with_overhead(text: str) -> int:  # like a real model: prefix plus special tokens
         return words(text) + 5

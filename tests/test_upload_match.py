@@ -1,10 +1,10 @@
-"""depgraph_upload/match.py: which current document an uploaded file probably updates (decision 95)."""
+"""depgraph/upload/match.py: which current document an uploaded file probably updates (decision 95)."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from depgraph_upload.match import Library, describe, find_matches, name_key, norm, profile
+from depgraph.upload.match import Library, describe, find_matches, name_key, norm, profile
 
 P = "docs/"
 PDB = ["Voluntary and involuntary disruptions", "Dealing with disruptions", "Pod disruption budgets",

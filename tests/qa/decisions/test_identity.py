@@ -6,8 +6,8 @@ import unicodedata
 import zipfile
 from io import BytesIO
 
-from depgraph_upload.match import Library, find_matches
-from depgraph_upload.store import docs_sha256
+from depgraph.upload.match import Library, find_matches
+from depgraph.upload.store import docs_sha256
 from qa.decisions.common import (
     NEW,
     PODS,

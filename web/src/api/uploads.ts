@@ -1,4 +1,4 @@
-/** Upload API (docs/upload_plan.md 4.8): types mirror src/depgraph_upload (jobs.py, plan.py); change both together. */
+/** Upload API (docs/upload_plan.md 4.8): types mirror src/depgraph/upload (jobs.py, plan.py); change both together. */
 import { ApiError, buildUrl, errorMessage, get, parse } from "./client";
 
 export type UploadAs = "new_knowledge" | "existing_knowledge_update";
@@ -52,7 +52,7 @@ export function blockedKinds(f: Pick<JobFile, "sensitive" | "override">): string
     .sort();
 }
 
-/** A current document the file probably updates (depgraph_upload/match.py): a suggestion, never applied by itself. */
+/** A current document the file probably updates (upload/match.py): a suggestion, never applied by itself. */
 export interface Match {
   path: string;
   level: "likely" | "possible";
@@ -109,7 +109,7 @@ export interface DeletePreview extends DeleteEntry {
   related_dropped: number;
 }
 
-/** Something a person confirms, with a reason, before commit (depgraph_upload/review.py, decision 120). */
+/** Something a person confirms, with a reason, before commit (upload/review.py, decision 120). */
 export interface Review {
   rule: string;
   file_id: string | null;

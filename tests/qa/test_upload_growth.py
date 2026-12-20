@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from depgraph_upload.service import StageFailed
+from depgraph.upload.service import StageFailed
 from qa.harness import NEW_PAGE, NEW_SETUP, SETUP, queue_upload
 
 

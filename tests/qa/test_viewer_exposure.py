@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from depgraph_viz import queries as q  # noqa: E402
+from depgraph.viewer import queries as q  # noqa: E402
 from test_viz import RUN, SEC, client, node  # noqa: E402
 
 FULL = {q.NODE_DETAIL: [{"node": node(SEC), "props": {"text": "the whole section text"}, "degree": [["CONTAINS", 1]]}]}
@@ -34,7 +34,7 @@ def test_a_server_not_on_loopback_answers_any_host() -> None:
 
     from fastapi.testclient import TestClient
 
-    from depgraph_viz.app import create_app
+    from depgraph.viewer.app import create_app
     from test_viz import SETTINGS, repo
 
     r, _ = repo(FULL)
@@ -46,7 +46,7 @@ def test_a_server_not_on_loopback_answers_any_host() -> None:
 def test_upload_guard_refuses_a_foreign_host() -> None:
     from starlette.requests import Request
 
-    from depgraph_upload.api import cross_site_reason
+    from depgraph.upload.api import cross_site_reason
 
     req = Request({"type": "http", "method": "GET", "path": "/api/kb", "headers": [(b"host", b"attacker.example")]})
     assert cross_site_reason(req) is not None

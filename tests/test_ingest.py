@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from depgraph.cli import main
-from depgraph.shared.files import read_jsonl
-from depgraph.shared.ingest import build_corpus, run_ingest
-from depgraph.shared.ingest.dataset import open_source
+from depgraph.core.files import read_jsonl
+from depgraph.ingest import build_corpus, run_ingest
+from depgraph.ingest.dataset import open_source
+from depgraph.pipeline.cli import main
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 
@@ -194,7 +194,7 @@ def test_g0_g1_build_from_a_data_folder(make_config, tmp_path, capsys):
 
 
 def test_a_crash_while_writing_leaves_no_manifest(tmp_path, monkeypatch):
-    import depgraph.shared.ingest as ingest
+    import depgraph.ingest as ingest
 
     (tmp_path / "d" / "docs").mkdir(parents=True)
     (tmp_path / "d" / "docs" / "a.md").write_text("# A\n\ntext\n", encoding="utf-8")

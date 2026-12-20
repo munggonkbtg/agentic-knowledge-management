@@ -1,4 +1,4 @@
-"""Graph viewer (src/depgraph_viz): queries, serialisation, repository and HTTP API, without Neo4j.
+"""Graph viewer (src/depgraph.viewer): queries, serialisation, repository and HTTP API, without Neo4j.
 
 The repository is driven by a FakeReader that answers each query constant with canned rows; the API is driven
 through FastAPI's TestClient with that repository injected (no driver is opened).
@@ -19,13 +19,13 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from depgraph.shared.neo4j_http import HttpDriver  # noqa: E402
-from depgraph_viz import queries as q  # noqa: E402
-from depgraph_viz.app import create_app  # noqa: E402
-from depgraph_viz.db import Database, DatabaseUnavailable, QueryFailed, open_driver  # noqa: E402
-from depgraph_viz.repository import GraphRepository, NotFound  # noqa: E402
-from depgraph_viz.serialize import degree, props, to_edge, to_node  # noqa: E402
-from depgraph_viz.settings import Settings  # noqa: E402
+from depgraph.clients.neo4j_http import HttpDriver  # noqa: E402
+from depgraph.viewer import queries as q  # noqa: E402
+from depgraph.viewer.app import create_app  # noqa: E402
+from depgraph.viewer.db import Database, DatabaseUnavailable, QueryFailed, open_driver  # noqa: E402
+from depgraph.viewer.repository import GraphRepository, NotFound  # noqa: E402
+from depgraph.viewer.serialize import degree, props, to_edge, to_node  # noqa: E402
+from depgraph.viewer.settings import Settings  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 RUN = "dev-pods-01"
@@ -340,7 +340,7 @@ def test_passage_title_carries_its_order() -> None:
 
 
 def test_viewer_uses_the_http_query_api_for_an_https_uri(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """An https:// NEO4J_URI goes through depgraph.shared.neo4j_http (database from the URI), not the official
+    """An https:// NEO4J_URI goes through depgraph.clients.neo4j_http (database from the URI), not the official
     driver's preview HTTP mode, which needs aiohttp and cannot resolve the home database."""
     env = tmp_path / ".env"
     env.write_text("NEO4J_URI=https://abc.databases.neo4j.io/db/graphs\nNEO4J_USERNAME=u\nNEO4J_PASSWORD=p\n")

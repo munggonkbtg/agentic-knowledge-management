@@ -6,8 +6,8 @@ import unicodedata
 
 import pytest
 
-from depgraph.shared.versions import load_version_records
-from depgraph_upload.store import UploadRejected, detect
+from depgraph.graph.versions import load_version_records
+from depgraph.upload.store import UploadRejected, detect
 from qa.harness import make_service, queue_upload
 
 CAFE_NFC = unicodedata.normalize("NFC", "guide/café.md")

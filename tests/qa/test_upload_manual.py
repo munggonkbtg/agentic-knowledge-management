@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from depgraph_upload.service import StageFailed
-from depgraph_upload.store import UploadRejected
+from depgraph.upload.service import StageFailed
+from depgraph.upload.store import UploadRejected
 from qa.harness import NEW_PAGE, NEW_SETUP, SETUP, kb_picture, queue_upload
 
 

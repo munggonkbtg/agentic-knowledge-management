@@ -16,10 +16,10 @@ from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
 from conftest import BASE_CONFIG, _merge, isolate
 from depgraph.core.config import load_config
-from depgraph.shared.versions import load_version_records
-from depgraph_upload import jobs
-from depgraph_upload.service import StageFailed
-from depgraph_upload.store import UploadRejected, docs_sha256
+from depgraph.graph.versions import load_version_records
+from depgraph.upload import jobs
+from depgraph.upload.service import StageFailed
+from depgraph.upload.store import UploadRejected, docs_sha256
 from qa.harness import FIXTURES, Runner, make_service
 
 DOCS = ["guide/setup.md", "README.md", "guide/scale.md", "guide/new/deep.md"]

@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from depgraph import cli
 from depgraph.core.config import Config
-from depgraph.shared.files import write_jsonl
+from depgraph.core.files import write_jsonl
+from depgraph.pipeline import cli
 
 
 def run(argv: list[str], capsys: pytest.CaptureFixture) -> tuple[int, str, str]:
@@ -101,7 +101,7 @@ def test_stop_rules_and_failed_checks_map_to_exit_codes(
             raise CheckFailed(f"STOP: {phrase}; see x")
         raise StopRuleError(f"STOP: {phrase}; see x", exit_code)
 
-    monkeypatch.setattr(importlib.import_module(f"depgraph.{module}"), func, stop)
+    monkeypatch.setattr(importlib.import_module(f"depgraph.pipeline.{module}"), func, stop)
     code, _, err = run(cfg_args(cfg, stage), capsys)
     assert code == exit_code and err.startswith("STOP: ") and phrase in err
 
@@ -111,7 +111,7 @@ def test_stop_rules_and_failed_checks_map_to_exit_codes(
 
 def test_successful_stage_prints_the_whole_json_summary_without_environment(cfg: Config, capsys, monkeypatch):
     """D2 / decision 60: no cut at 6000 characters, so stdout is always valid JSON; `environment` is left out."""
-    from depgraph import g3_depends_within
+    from depgraph.pipeline import g3_depends_within
 
     big = {"stage": "G3", "rows": ["x" * 100] * 200}
     monkeypatch.setattr(g3_depends_within, "run_g3", lambda _: {**big, "environment": {"x": 1}})
@@ -141,7 +141,7 @@ def test_debug_shows_the_traceback(cfg: Config, capsys):
 def test_verbose_turns_on_debug_logging(cfg: Config, capsys, monkeypatch: pytest.MonkeyPatch, flag, level):
     import logging
 
-    from depgraph import g3_depends_within
+    from depgraph.pipeline import g3_depends_within
 
     monkeypatch.setattr(g3_depends_within, "run_g3", lambda _: {"stage": "G3"})
     code, out, _ = run([*flag, *cfg_args(cfg, "g3")], capsys)

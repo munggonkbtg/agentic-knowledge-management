@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from depgraph.clients.embedding import _tokenizer, embedding_token_count, embedding_token_offsets
 from depgraph.core.config import load_config
-from depgraph.shared.embedding import _tokenizer, embedding_token_count, embedding_token_offsets
-from depgraph.shared.passages import token_windows
+from depgraph.graph.passages import token_windows
 
 EMB = load_config(
     Path(__file__).parents[1] / "config" / "run.yaml"

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from depgraph.shared.ingest.dataset import DatasetSpec, ScopeRules, glob_regex, scope_reason
-from depgraph.shared.ingest.dialects import SiteData, build_dialect
-from depgraph.shared.ingest.links import LinkResolver
+from depgraph.ingest.dataset import DatasetSpec, ScopeRules, glob_regex, scope_reason
+from depgraph.ingest.dialects import SiteData, build_dialect
+from depgraph.ingest.links import LinkResolver
 
 
 def test_glob():

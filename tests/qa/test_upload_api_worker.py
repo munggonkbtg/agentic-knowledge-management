@@ -11,9 +11,9 @@ import pytest
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from depgraph_upload import jobs  # noqa: E402
-from depgraph_viz.app import create_app  # noqa: E402
-from depgraph_viz.settings import Settings  # noqa: E402
+from depgraph.upload import jobs  # noqa: E402
+from depgraph.viewer.app import create_app  # noqa: E402
+from depgraph.viewer.settings import Settings  # noqa: E402
 from qa.harness import NEW_SETUP, SETUP, queue_upload  # noqa: E402
 
 BASE = "http://127.0.0.1:8765"

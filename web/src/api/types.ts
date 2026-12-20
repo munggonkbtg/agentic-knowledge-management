@@ -1,4 +1,4 @@
-// Mirrors src/depgraph_viz/models.py. Change both together.
+// Mirrors src/depgraph/viewer/models.py. Change both together.
 
 export type Primitive = string | number | boolean | null;
 export type PropValue = Primitive | Primitive[];

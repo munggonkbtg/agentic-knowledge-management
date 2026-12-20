@@ -6,8 +6,8 @@ import re
 
 import pytest
 
-from depgraph.shared.files import iter_jsonl
-from depgraph_upload.store import UploadRejected, normalize_dest_path, normalize_filename
+from depgraph.core.files import iter_jsonl
+from depgraph.upload.store import UploadRejected, normalize_dest_path, normalize_filename
 from qa.harness import queue_upload
 
 PAGE = "# Page {n}\n\nSome text about page {n} that is long enough.\n"

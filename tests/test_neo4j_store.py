@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from depgraph.shared import neo4j_store
-from depgraph.shared.neo4j_store import (
+from depgraph.clients import neo4j_store
+from depgraph.clients.neo4j_store import (
     DELETE_NODES,
     LOAD_NODES,
     NEO4J_KEYS,

@@ -15,14 +15,14 @@ import numpy as np
 import pytest
 
 from conftest import chat_answer
-from depgraph import g4_depends_cross
+from depgraph.clients import llm
 from depgraph.core.config import Config
 from depgraph.core.errors import StopRuleError
-from depgraph.g3_depends_within import run_g3
-from depgraph.g4_depends_cross import run_g4
-from depgraph.shared import llm
-from depgraph.shared.files import read_jsonl, write_jsonl
-from depgraph.shared.runrecord import wrong_stage_files
+from depgraph.core.files import read_jsonl, write_jsonl
+from depgraph.core.runrecord import wrong_stage_files
+from depgraph.pipeline import g4_depends_cross
+from depgraph.pipeline.g3_depends_within import run_g3
+from depgraph.pipeline.g4_depends_cross import run_g4
 
 TEXTS = {
     "d1#a": "A Pod is the smallest deployable unit of computing in Kubernetes.",

@@ -7,8 +7,8 @@ import tracemalloc
 import numpy as np
 import pytest
 
-from depgraph.g2_related import select_pairs
-from depgraph.shared.embedding import cosine_matrix
+from depgraph.clients.embedding import cosine_matrix
+from depgraph.pipeline.g2_related import select_pairs
 
 
 def peak_mb(n: int) -> float:

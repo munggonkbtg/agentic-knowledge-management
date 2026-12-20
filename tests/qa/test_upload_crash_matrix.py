@@ -10,11 +10,11 @@ from typing import Any
 
 import pytest
 
-from depgraph_upload import jobs, store
-from depgraph_upload import runner as runner_mod
-from depgraph_upload import service as service_mod
-from depgraph_upload.service import StageFailed, UploadService
-from depgraph_upload.store import UploadRejected
+from depgraph.upload import jobs, store
+from depgraph.upload import runner as runner_mod
+from depgraph.upload import service as service_mod
+from depgraph.upload.service import StageFailed, UploadService
+from depgraph.upload.store import UploadRejected
 from qa.harness import NEW_PAGE, NEW_SETUP, SETUP, kb_picture, make_service, queue_upload
 
 TWO = {SETUP: (NEW_SETUP, "existing_knowledge_update"), "guide/scale.md": (NEW_PAGE, "new_knowledge")}

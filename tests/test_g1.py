@@ -7,7 +7,9 @@ import re
 import pytest
 
 from depgraph.core.config import PassageConfig
-from depgraph.g1_structural import (
+from depgraph.core.files import sha256_text
+from depgraph.graph.schemas import Edge, edge_id
+from depgraph.pipeline.g1_structural import (
     build_passage_layer,
     build_structural,
     page_section,
@@ -15,8 +17,6 @@ from depgraph.g1_structural import (
     validate_graph,
     validate_passages,
 )
-from depgraph.shared.files import sha256_text
-from depgraph.shared.schemas import Edge, edge_id
 
 A, B, C = "docs/a.md", "docs/b.md", "other/c.md"
 KEEP = "an [unmasked link](/docs/c/) stays"

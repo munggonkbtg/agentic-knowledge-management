@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 from depgraph.core.config import EMBEDDING_ENV_KEYS, LLM_ENV_KEYS, LLM_KEY_VAR, Config, load_config
-from depgraph.shared.files import sha256_by_name, write_json
+from depgraph.core.files import sha256_by_name, write_json
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -59,7 +59,7 @@ def isolate(mp: pytest.MonkeyPatch, git: bool = False, tokenizer: bool = False) 
     for name in [*LLM_ENV_KEYS, *EMBEDDING_ENV_KEYS, LLM_KEY_VAR]:
         mp.delenv(name, raising=False)
     if not git:
-        mp.setattr("depgraph.shared.runrecord.git_info", lambda repo: {"commit": None, "tag": None, "dirty": None})
+        mp.setattr("depgraph.core.runrecord.git_info", lambda repo: {"commit": None, "tag": None, "dirty": None})
     if not tokenizer:
         fake_tokenizer(mp)
 
@@ -160,9 +160,9 @@ def chat_answer(
 def fake_tokenizer(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stand-in for the embedding tokenizer (no download): a token is a word, and its offsets the word's span."""
     monkeypatch.setattr(
-        "depgraph.shared.embedding.embedding_token_count", lambda emb, text, raw=False: len(text.split())
+        "depgraph.clients.embedding.embedding_token_count", lambda emb, text, raw=False: len(text.split())
     )
     monkeypatch.setattr(
-        "depgraph.shared.embedding.embedding_token_offsets",
+        "depgraph.clients.embedding.embedding_token_offsets",
         lambda emb, text: [(m.start(), m.end()) for m in re.finditer(r"\S+", text)],
     )

@@ -9,13 +9,13 @@ from typing import Any
 import numpy as np
 import pytest
 
-from depgraph import g2_related
 from depgraph.core.config import Config
 from depgraph.core.errors import DepgraphError
+from depgraph.core.files import read_jsonl, write_jsonl
 from depgraph.core.layout import RunLayout
-from depgraph.g2_related import run_g2
-from depgraph.shared.files import read_jsonl, write_jsonl
-from depgraph.shared.runrecord import wrong_stage_files
+from depgraph.core.runrecord import wrong_stage_files
+from depgraph.pipeline import g2_related
+from depgraph.pipeline.g2_related import run_g2
 
 # five sections in two documents; vectors chosen so cosines spread over the 0.9 threshold and the top-5 ranks
 VECS = {

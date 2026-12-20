@@ -10,9 +10,9 @@ import httpx
 import neo4j.exceptions
 import pytest
 
-from depgraph.shared import neo4j_store
-from depgraph.shared.neo4j_http import HttpDriver, QueryApiError, is_http_uri, query_endpoint
-from depgraph.shared.neo4j_store import delete_run, open_driver, server_version
+from depgraph.clients import neo4j_store
+from depgraph.clients.neo4j_http import HttpDriver, QueryApiError, is_http_uri, query_endpoint
+from depgraph.clients.neo4j_store import delete_run, open_driver, server_version
 
 URI = "https://abc.databases.neo4j.io"
 ENDPOINT = "https://abc.databases.neo4j.io/db/neo4j/query/v2"

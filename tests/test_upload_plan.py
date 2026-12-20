@@ -1,4 +1,4 @@
-"""depgraph_upload.plan: the dry-run ingests a copy with the new files and compares it with the run's corpus."""
+"""depgraph.upload.plan: the dry-run ingests a copy with the new files and compares it with the run's corpus."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from depgraph.shared.ingest import run_ingest
-from depgraph_upload.plan import PlanFile, PlanResult, plan_upload
-from depgraph_upload.store import KBPaths, UploadRejected, check_content, docs_sha256, stage_bytes
+from depgraph.ingest import run_ingest
+from depgraph.upload.plan import PlanFile, PlanResult, plan_upload
+from depgraph.upload.store import KBPaths, UploadRejected, check_content, docs_sha256, stage_bytes
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 

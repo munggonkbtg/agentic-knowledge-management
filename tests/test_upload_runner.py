@@ -1,4 +1,4 @@
-"""depgraph_upload.jobs and .runner: state machine, ids, lock, state.json; progress lines, exit codes, a real stage
+"""depgraph.upload.jobs and .runner: state machine, ids, lock, state.json; progress lines, exit codes, a real stage
 subprocess, snapshots, and the `depgraph` CLI's warning while an upload holds the lock."""
 
 from __future__ import annotations
@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from depgraph.cli import main as depgraph_main
-from depgraph.shared import common
-from depgraph_upload import jobs
-from depgraph_upload.runner import (
+from depgraph.pipeline import common
+from depgraph.pipeline.cli import main as depgraph_main
+from depgraph.upload import jobs
+from depgraph.upload.runner import (
     JOB_ENV,
     outcome,
     parse_progress,
@@ -25,7 +25,7 @@ from depgraph_upload.runner import (
     snapshot_output,
     subprocess_runner,
 )
-from depgraph_upload.store import KBPaths, UploadRejected
+from depgraph.upload.store import KBPaths, UploadRejected
 
 
 @pytest.fixture

@@ -2,7 +2,7 @@
 
 Every stage reads its inputs and writes its outputs through these names, so a file is renamed in one place and
 a stage that reads a file another stage no longer writes fails at type-check time, not by finding nothing.
-The corpus files inside `corpus/` belong to ingest (`shared/ingest`), which writes them to any folder.
+The corpus files inside `corpus/` belong to `depgraph.ingest`, which writes them to any folder.
 """
 
 from __future__ import annotations

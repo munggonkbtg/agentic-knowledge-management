@@ -7,7 +7,7 @@ import json
 import re
 
 from conftest import REPO
-from depgraph_upload.store import docs_sha256
+from depgraph.upload.store import docs_sha256
 from qa.decisions.common import (
     KMS,
     NEW,

@@ -12,15 +12,15 @@ from typing import Any
 import httpx
 import pytest
 
+from depgraph.clients import llm
 from depgraph.core.errors import LLMError
-from depgraph.g4_depends_cross import run_g4
-from depgraph.shared import llm
-from depgraph.shared.files import write_jsonl
-from depgraph.shared.schemas import Edge, edge_id
-from depgraph_upload import service as service_mod
-from depgraph_upload import store
-from depgraph_upload.service import StageFailed
-from depgraph_upload.store import docs_sha256
+from depgraph.core.files import write_jsonl
+from depgraph.graph.schemas import Edge, edge_id
+from depgraph.pipeline.g4_depends_cross import run_g4
+from depgraph.upload import service as service_mod
+from depgraph.upload import store
+from depgraph.upload.service import StageFailed
+from depgraph.upload.store import docs_sha256
 from qa.decisions.common import (
     NEW,
     PODS,
@@ -362,8 +362,8 @@ def test_cr_02_plan_made_before_another_commit(case, make_env):
 def client_of(tmp_path):
     from fastapi.testclient import TestClient
 
-    from depgraph_viz.app import create_app
-    from depgraph_viz.settings import Settings
+    from depgraph.viewer.app import create_app
+    from depgraph.viewer.settings import Settings
 
     def make(env: Env):
         app = create_app(Settings(static_dir=tmp_path / "none"), repository=object(), upload_service=env.svc)  # type: ignore[arg-type]

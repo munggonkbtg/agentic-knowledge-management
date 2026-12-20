@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from conftest import ScriptedHTTP, chat_answer
-from depgraph.shared.depends import failure_rates, judge, page_title, quote_found, window_pairs
-from depgraph.shared.llm import LLMClient, load_prompt, parse_json_object, strip_thinking
+from depgraph.clients.llm import LLMClient, load_prompt, parse_json_object, strip_thinking
+from depgraph.pipeline.depends import failure_rates, judge, page_title, quote_found, window_pairs
 
 REPO = Path(__file__).resolve().parent.parent
 TEXT = (

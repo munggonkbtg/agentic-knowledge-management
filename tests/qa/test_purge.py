@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from depgraph.shared.embedding import CACHE_FILE, CACHE_SCHEMA, cache_key
-from depgraph.shared.llm import SCHEMA
-from depgraph_upload.purge import PurgeReport
-from depgraph_upload.service import StageFailed
-from depgraph_upload.store import UploadRejected
-from depgraph_upload.versions import load_version_records
+from depgraph.clients.embedding import CACHE_FILE, CACHE_SCHEMA, cache_key
+from depgraph.clients.llm import SCHEMA
+from depgraph.upload.purge import PurgeReport
+from depgraph.upload.service import StageFailed
+from depgraph.upload.store import UploadRejected
+from depgraph.upload.versions import load_version_records
 from qa.harness import NEW_PAGE, NEW_SETUP, SETUP, queue_upload
 from qa.test_pii_scanner import TID
 
@@ -130,7 +130,7 @@ def test_a_purge_retried_after_a_cache_failure_still_empties_the_caches(upload_e
                 raise sqlite3.OperationalError("database or disk is full")
             return self._db.execute(sql, *args)
 
-    monkeypatch.setattr("depgraph_upload.purge.sqlite3.connect", FailVacuumOnce)
+    monkeypatch.setattr("depgraph.upload.purge.sqlite3.connect", FailVacuumOnce)
     with pytest.raises(StageFailed) as e:
         svc.purge(SETUP, 2, "a citizen ID was uploaded", execute=True)
     job = e.value.job

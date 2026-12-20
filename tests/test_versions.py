@@ -9,18 +9,18 @@ from typing import Any
 
 import pytest
 
-from depgraph.cli import main
 from depgraph.core.config import Config
 from depgraph.core.errors import SetupError
-from depgraph.shared.files import read_jsonl, sha256_file
-from depgraph.shared.schemas import Edge, Node, Version, VersionRecord
-from depgraph.shared.versions import (
+from depgraph.core.files import read_jsonl, sha256_file
+from depgraph.graph.schemas import Edge, Node, Version, VersionRecord
+from depgraph.graph.versions import (
     VERSION_SCHEMA,
     build_versions,
     load_version_records,
     validate_versions,
     version_edges,
 )
+from depgraph.pipeline.cli import main
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 PREFIX = "content/en/docs/"

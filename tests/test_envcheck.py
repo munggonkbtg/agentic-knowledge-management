@@ -8,10 +8,10 @@ import httpx
 import pytest
 
 from conftest import ScriptedHTTP, chat_answer
-from depgraph import cli
+from depgraph.clients import envcheck, llm
+from depgraph.clients.envcheck import check_llm
 from depgraph.core.config import Config
-from depgraph.shared import envcheck, llm
-from depgraph.shared.envcheck import check_llm
+from depgraph.pipeline import cli
 
 
 @pytest.fixture(autouse=True)
@@ -113,7 +113,7 @@ def test_cli_check_llm_exit_codes(cfg: Config, monkeypatch: pytest.MonkeyPatch, 
 def test_cli_stage_with_unreachable_llm_exits_2_without_traceback(
     cfg: Config, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ):
-    from depgraph import g3_depends_within
+    from depgraph.pipeline import g3_depends_within
 
     def boom(_: Config) -> dict:
         raise llm.LLMError("cannot reach the LLM at http://x (ConnectError). Is the VPN connected ...")

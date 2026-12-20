@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from depgraph.shared.ingest import hugo as hd
-from depgraph.shared.ingest.dataset import DatasetSpec, HugoOptions
-from depgraph.shared.ingest.dialects import SiteData, build_dialect
-from depgraph.shared.ingest.markdown import (
+from depgraph.ingest import hugo as hd
+from depgraph.ingest.dataset import DatasetSpec, HugoOptions
+from depgraph.ingest.dialects import SiteData, build_dialect
+from depgraph.ingest.markdown import (
     build_edges,
     classify_href,
     corpus_edge_id,
@@ -205,7 +205,7 @@ def test_link_in_heading_keeps_its_anchor_and_html_links_in_code_are_not_edges()
 
 
 def test_a_stray_backtick_does_not_hide_a_link_and_reference_links_in_headings_keep_the_anchor():
-    from depgraph.shared.ingest.markdown import MD_LINK_RE, heading_anchor, markdown_and_html_links
+    from depgraph.ingest.markdown import MD_LINK_RE, heading_anchor, markdown_and_html_links
 
     src = 'Press the ` key.\n\nSee <a href="b.md">B</a>.\n\nRun `ls` now.\n'
     assert [ln["href"] for ln in markdown_and_html_links(src, {}, lambda h: ("relative", h, h))] == ["b.md"]

@@ -6,11 +6,11 @@ import json
 
 import pytest
 
+from depgraph.clients.neo4j_store import EDGE_TYPES, edge_row, load_edges_query, node_row
 from depgraph.core.errors import SetupError
 from depgraph.core.layout import RunLayout
-from depgraph.g5_neo4j import select_edges
-from depgraph.shared.neo4j_store import EDGE_TYPES, edge_row, load_edges_query, node_row
-from depgraph.shared.schemas import edge_id
+from depgraph.graph.schemas import edge_id
+from depgraph.pipeline.g5_neo4j import select_edges
 
 
 def e(etype, s, t, **attrs):

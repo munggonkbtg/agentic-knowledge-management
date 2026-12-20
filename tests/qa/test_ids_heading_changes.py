@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from depgraph.shared.files import iter_jsonl
-from depgraph.shared.ingest.markdown import slug
+from depgraph.core.files import iter_jsonl
+from depgraph.ingest.markdown import slug
 from qa.harness import queue_upload
 
 DOC = "guide/topic.md"

@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from depgraph.cli import main
-from depgraph.shared.files import read_jsonl
-from depgraph.shared.ingest.corpus import CorpusMissing, corpus_inputs, load_corpus
+from depgraph.core.files import read_jsonl
+from depgraph.ingest.corpus import CorpusMissing, corpus_inputs, load_corpus
+from depgraph.pipeline.cli import main
 
 FIXTURES = Path(__file__).parent / "fixtures" / "datasets"
 W, G = "content/en/docs/concepts/widgets.md", "content/en/docs/concepts/gears.md"

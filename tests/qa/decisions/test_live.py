@@ -19,15 +19,15 @@ from collections import Counter
 import pytest
 
 from conftest import REPO, isolate
-from depgraph import g5_neo4j
+from depgraph.clients.neo4j_store import delete_run, load_credentials, open_driver
 from depgraph.core.config import LLM_KEY_VAR, llm_api_key, load_config
-from depgraph.shared.neo4j_store import delete_run, load_credentials, open_driver
-from depgraph.shared.schemas import edge_id
-from depgraph_upload.service import StageFailed
-from depgraph_viz.app import create_app
-from depgraph_viz.db import Database
-from depgraph_viz.repository import GraphRepository
-from depgraph_viz.settings import Settings
+from depgraph.graph.schemas import edge_id
+from depgraph.pipeline import g5_neo4j
+from depgraph.upload.service import StageFailed
+from depgraph.viewer.app import create_app
+from depgraph.viewer.db import Database
+from depgraph.viewer.repository import GraphRepository
+from depgraph.viewer.settings import Settings
 from qa.decisions.common import PODS, Case, Env, event, fresh_env, h2_blocks, read_jsonl
 from qa.harness import Runner
 
@@ -49,7 +49,7 @@ class LiveRunner(Runner):
         if stage in self.before:
             self.before[stage]()
         from depgraph.core.errors import DepgraphError
-        from depgraph_upload.runner import StageRun
+        from depgraph.upload.runner import StageRun
 
         t = time.time()
         try:
@@ -514,8 +514,8 @@ class ModelRunner(LiveRunner):
     def __call__(self, stage, args, log_path, on_progress):
         if stage not in ("g2", "g3", "g4"):
             return super().__call__(stage, args, log_path, on_progress)
-        from depgraph.cli import main
-        from depgraph_upload.runner import StageRun
+        from depgraph.pipeline.cli import main
+        from depgraph.upload.runner import StageRun
 
         self.calls.append(stage)
         t, err = time.time(), io.StringIO()

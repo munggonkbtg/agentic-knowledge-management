@@ -98,7 +98,7 @@ class DatasetConfig(_Section):
 
 
 class UploadConfig(_Section):
-    """Document upload (`depgraph_upload`, docs/upload_plan.md); refused unless `enabled` (decision 81)."""
+    """Document upload (`depgraph.upload`, docs/upload_plan.md); refused unless `enabled` (decision 81)."""
 
     enabled: bool = False
     max_file_mb: float = Field(default=5, gt=0)

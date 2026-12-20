@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from depgraph.shared.files import iter_jsonl
-from depgraph.shared.schemas import version_id
-from depgraph_upload.store import UploadRejected
-from depgraph_upload.versions import load_version_records
+from depgraph.core.files import iter_jsonl
+from depgraph.graph.schemas import version_id
+from depgraph.upload.store import UploadRejected
+from depgraph.upload.versions import load_version_records
 from qa.harness import NEW_SETUP, SETUP, kb_picture
 
 NEW = "guide/install.md"
@@ -145,7 +145,7 @@ def test_a_page_cannot_be_written_and_deleted_in_one_job(upload_env):  # type: i
 
 
 def test_delete_from_the_cli(upload_env, capsys):  # type: ignore[no-untyped-def]
-    from depgraph_upload.cli import main as upload_main
+    from depgraph.upload.cli import main as upload_main
 
     svc, _ = upload_env
     job = svc.create()

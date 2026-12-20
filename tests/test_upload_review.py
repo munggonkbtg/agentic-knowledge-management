@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from depgraph.shared.versions import load_version_records
-from depgraph_upload.review import lost_share, negated
-from depgraph_upload.store import UploadRejected, docs_sha256
+from depgraph.graph.versions import load_version_records
+from depgraph.upload.review import lost_share, negated
+from depgraph.upload.store import UploadRejected, docs_sha256
 from test_upload_service import SETUP, env  # noqa: F401 - fixtures
 
 NEW, UPDATE = "new_knowledge", "existing_knowledge_update"

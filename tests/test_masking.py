@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from depgraph.shared.masking import ancestors, mask_href, masked_texts, remove_link
+from depgraph.graph.masking import ancestors, mask_href, masked_texts, remove_link
 
 
 @pytest.mark.parametrize(

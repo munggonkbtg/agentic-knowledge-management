@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from depgraph.shared.ingest import run_ingest
+from depgraph.ingest import run_ingest
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

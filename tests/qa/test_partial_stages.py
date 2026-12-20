@@ -7,12 +7,12 @@ from typing import Any
 import httpx
 import pytest
 
+from depgraph.clients import llm, neo4j_store
 from depgraph.core.config import Config
 from depgraph.core.errors import CheckFailed, DepgraphError, LLMError, SetupError
-from depgraph.g4_depends_cross import run_g4
-from depgraph.g5_neo4j import run_g5
-from depgraph.shared import llm, neo4j_store
-from depgraph.shared.files import read_jsonl, write_jsonl
+from depgraph.core.files import read_jsonl, write_jsonl
+from depgraph.pipeline.g4_depends_cross import run_g4
+from depgraph.pipeline.g5_neo4j import run_g5
 from test_g5_run import Graph, graph, write_run  # noqa: F401 - graph is a fixture
 
 _ = graph
@@ -151,7 +151,7 @@ def test_g5_connection_lost_mid_load_is_a_clear_stop(cfg: Config, graph: Graph, 
 
 
 def test_g5_query_refused_mid_load_names_the_code_and_is_not_retryable(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
-    from depgraph.shared.neo4j_http import QueryApiError
+    from depgraph.clients.neo4j_http import QueryApiError
 
     write_run(cfg)
     real_run = graph.run

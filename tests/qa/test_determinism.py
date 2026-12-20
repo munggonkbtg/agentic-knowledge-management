@@ -14,8 +14,8 @@ from qa.harness import FIXTURES
 SCRIPT = """
 import hashlib, json, sys
 from pathlib import Path
-from depgraph.shared.ingest import build_corpus
-from depgraph.shared.ingest.dataset import open_source
+from depgraph.ingest import build_corpus
+from depgraph.ingest.dataset import open_source
 docs, units, edges, det = build_corpus(open_source(Path(sys.argv[1])))
 blob = json.dumps([docs, units, edges, det.get("unresolved")], sort_keys=False, ensure_ascii=False, default=str)
 print(hashlib.sha256(blob.encode()).hexdigest())

@@ -11,9 +11,9 @@ from typing import Any
 import numpy as np
 import pytest
 
+from depgraph.clients import embedding
+from depgraph.clients.embedding import CACHE_FILE, cache_key, embed_texts
 from depgraph.core.config import Config
-from depgraph.shared import embedding
-from depgraph.shared.embedding import CACHE_FILE, cache_key, embed_texts
 
 
 class FakeEncoder:

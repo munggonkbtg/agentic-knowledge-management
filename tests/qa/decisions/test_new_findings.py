@@ -6,7 +6,7 @@ import itertools
 
 import pytest
 
-from depgraph_upload.service import StageFailed
+from depgraph.upload.service import StageFailed
 from qa.decisions.common import CORPORA, NEW_01_PAGES, PODS, add_sentence, asks, says
 
 
