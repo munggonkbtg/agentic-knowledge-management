@@ -132,7 +132,7 @@ def test_g3_keeps_yes_with_found_quotes_and_resumes_from_cache(run_cfg: Config, 
 
 
 def test_g3_uses_the_configured_prompt(make_config, llm_server):
-    """Decision 93: depends.prompt picks the prompt file; edges record its name."""
+    """depends.prompt picks the prompt file; edges record its name."""
     cfg = make_config(depends={"window": 2, "candidates_per_section": 3, "prompt": "depends_counterfactual"})
     write_jsonl(cfg.out_dir / "nodes.jsonl", _nodes(), None, "node_id")
     fake = llm_server(lambda a, b: "yes" if (a, b) == ("d1#b", "d1#a") else "no")
@@ -145,7 +145,7 @@ def test_g3_uses_the_configured_prompt(make_config, llm_server):
 
 @pytest.mark.parametrize("stop_check_calls", [4, 10])
 def test_g3_stop_rule_exits_3(make_config, llm_server, stop_check_calls: int):
-    """Decision 60: with 4 pairs and stop_check_calls 10 the rule is still checked after the 4th call (was never)."""
+    """With 4 pairs and stop_check_calls 10 the rule is still checked after the 4th call (was never)."""
     cfg = make_config(
         depends={"window": 2, "candidates_per_section": 3, "stop_check_calls": stop_check_calls, "stop_max_rate": 0.25}
     )
@@ -154,7 +154,7 @@ def test_g3_stop_rule_exits_3(make_config, llm_server, stop_check_calls: int):
     with pytest.raises(StopRuleError) as e:
         run_g3(cfg)
     assert e.value.exit_code == 3
-    assert str(e.value) == (  # wording changed by decision 102 (the rule also runs over the whole step)
+    assert str(e.value) == (  # the rule also runs over the whole step
         "STOP: parse failures or missing evidence over the limit (first calls or the whole run); see "
         + str(cfg.out_dir / "stats" / "g3_depends_within.json")
         + "; `depgraph cache-clean` lists the cached bad answers"
@@ -202,7 +202,7 @@ def test_g4_cross_edge_and_checkpoint_pass(g4_inputs: Config, llm_server):
 
 
 def test_g4_stop_rule_with_one_candidate(g4_inputs: Config, llm_server):
-    """Decision 60: one candidate (< stop_check_calls 4) is still checked; a parse error there stops with exit 3."""
+    """One candidate (< stop_check_calls 4) is still checked; a parse error there stops with exit 3."""
     llm_server(lambda a, b: "garbage")
     with pytest.raises(StopRuleError) as e:
         run_g4(g4_inputs)

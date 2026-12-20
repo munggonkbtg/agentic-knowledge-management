@@ -79,7 +79,7 @@ def load_corpus(cfg: Config) -> Corpus:
 
 def wrong_g1_files(cfg: Config) -> list[str]:
     """What is wrong with the files of g0 / g1 on disk, by the sha256 each stage recorded when it wrote them
-    (decision 124, QA CR-08); empty when they are whole and G1's were made from this corpus.
+    (QA CR-08); empty when they are whole and G1's were made from this corpus.
 
     Both stages check their result before they write it, so this only has to find files that were cut, changed or
     left from an earlier run although the stage said exit 0."""

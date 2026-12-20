@@ -25,7 +25,7 @@ class RunLayout:
 
     def running(self, stage: str) -> Path:
         """<stage>.running: G3 / G4 create it before their first call and remove it when the step ends (its files
-        then replaced, or kept as they were after a stop); left behind, G5 refuses the run (QA-016, decision 104)."""
+        then replaced, or kept as they were after a stop); left behind, G5 refuses the run (QA-016)."""
         return self.root / f"{stage}.running"
 
     # ---- G0 -> G1

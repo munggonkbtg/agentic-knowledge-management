@@ -159,17 +159,13 @@ def label_case(case, make_env, suffix):
 
 def test_dk_06_conflicting_new_page(case, make_env):
     silent, n = label_case(case, make_env, "conflicting")
-    case.gap(
-        "the upload names a page it contradicts (decision 78)", silent == 0, f"silent for {silent} of {n} dev events"
-    )
+    case.gap("the upload names a page it contradicts", silent == 0, f"silent for {silent} of {n} dev events")
     case.done()
 
 
 def test_dk_07_superseding_new_page(case, make_env):
     silent, n = label_case(case, make_env, "superseding-x")
-    case.gap(
-        "the upload names a page that keeps the old value (decision 78)", silent == 0, f"silent for {silent} of {n}"
-    )
+    case.gap("the upload names a page that keeps the old value", silent == 0, f"silent for {silent} of {n}")
     case.done()
 
 

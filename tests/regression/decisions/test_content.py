@@ -172,7 +172,7 @@ def test_cc_06_one_fact_in_a_long_page(case, make_env):
     case.must("every section with the new value is in the diff", differ <= changed[0] | changed[1], (differ, changed))
     flag = [p.removeprefix("kubernetes/docs/") for p in exp["must_flag_documents"]]
     told = [p for p in flag if any(p in w for w in env_plan["warnings"])]
-    case.gap("pages that still hold the old value are named (decision 78)", len(told) == len(flag),
+    case.gap("pages that still hold the old value are named", len(told) == len(flag),
              f"{len(told)}/{len(flag)} of {flag}; {old} -> {new}")  # fmt: skip
     case.done()
 

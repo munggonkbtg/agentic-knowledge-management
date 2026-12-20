@@ -1,4 +1,4 @@
-"""Version nodes (decision 77): records -> nodes and edges, the checks, and G1 with and without a versions file."""
+"""Version nodes: records -> nodes and edges, the checks, and G1 with and without a versions file."""
 
 from __future__ import annotations
 

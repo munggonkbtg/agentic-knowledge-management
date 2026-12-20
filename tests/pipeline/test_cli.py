@@ -66,7 +66,7 @@ def test_g5_without_credentials_exits_2(cfg: Config, capsys, monkeypatch: pytest
 
 
 # ---------------------------------------------------------------- DepgraphError("STOP ...") -> exit 2
-# (exit 1 until decision 60: an input that is missing or wrong is a setup problem like the others)
+# (an input that is missing or wrong is a setup problem like the others; it used to exit 1)
 
 
 @pytest.mark.parametrize("stage", ["g2", "g3", "g4"])
@@ -110,7 +110,7 @@ def test_stop_rules_and_failed_checks_map_to_exit_codes(
 
 
 def test_successful_stage_prints_the_whole_json_summary_without_environment(cfg: Config, capsys, monkeypatch):
-    """D2 / decision 60: no cut at 6000 characters, so stdout is always valid JSON; `environment` is left out."""
+    """D2: no cut at 6000 characters, so stdout is always valid JSON; `environment` is left out."""
     from depgraph.pipeline import g3_depends_within
 
     big = {"stage": "G3", "rows": ["x" * 100] * 200}

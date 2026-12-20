@@ -28,7 +28,7 @@ interface Props {
   onOverride(fileId: string, reason: string): void;
 }
 
-/** A flagged file: the kinds found, and a reason field for a person who checked they are false alarms (decision 97). */
+/** A flagged file: the kinds found, and a reason field for a person who checked they are false alarms. */
 function Flagged({ f, disabled, onOverride }: { f: JobFile; disabled: boolean; onOverride(reason: string): void }) {
   const [reason, setReason] = useState("");
   const blocked = blockedKinds(f);
@@ -69,8 +69,8 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
       {files.map((f) => {
         const p = previews?.find((x) => x.file_id === f.file_id);
         const mismatch = p && p.detected_as !== p.upload_as && DETECTED[p.detected_as];
-        // hidden once the uploader chose an update target; only their click sets it (decision 78)
-        // version 1 is the only one it can come from; after that the uploader says which (decision 120)
+        // hidden once the uploader chose an update target; only their click sets it
+        // version 1 is the only one it can come from; after that the uploader says which
         const current = f.upload_as === "existing_knowledge_update" ? (tree.find((d) => d.path === f.dest_path)?.version ?? 1) : 1;
         const matches = f.upload_as === "existing_knowledge_update" ? [] : (f.matches ?? []);
         return (
@@ -113,7 +113,7 @@ export function FileTable({ files, previews, tree, folders, progress, disabled, 
                 disabled={disabled}
                 spellCheck={false}
                 onBlur={(e) => {
-                  const v = e.target.value; // sent as typed: the server refuses spaces at either end (decision 106)
+                  const v = e.target.value; // sent as typed: the server refuses spaces at either end
                   if (v.trim() && v !== f.dest_path) onChange(f.file_id, { dest_path: v });
                 }}
               />

@@ -1,14 +1,14 @@
 """G3: DEPENDS within a document.
 
 Pairs: sections of one document, ordered by `order`, at most `depends.window` positions apart; a section and its
-own ancestor, and sections under `depends.min_tokens`, are not paired (decision 88).
+own ancestor, and sections under `depends.min_tokens`, are not paired.
 Each pair is asked in both directions ("A depends on B?" and "B depends on A?") as separate calls.
 An edge is kept only when the answer is yes AND both quotes are found in the section texts by code.
 
 Outputs (output/<run_id>/): edges_depends_within.jsonl, depends_within_unsure.jsonl,
 depends_within_judgements.jsonl (every call), stats/g3_depends_within.json, runs/<run_id>/stats_g3.json.
 Stops with exit code 3 when the plan's stop rule fires after the first `depends.stop_check_calls` calls (or after
-all calls when there are fewer, decision 60).
+all calls when there are fewer).
 """
 
 from __future__ import annotations

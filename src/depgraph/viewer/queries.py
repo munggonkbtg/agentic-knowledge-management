@@ -10,8 +10,8 @@ from __future__ import annotations
 from depgraph.clients.neo4j_store import EDGE_TYPES
 
 NODE_LABELS: tuple[str, ...] = ("Document", "Section", "Passage", "Version")
-# /api/graph without `labels`: Passages (decision 68) would crowd a page-and-section map and push a mid-sized run
-# over the overview cap; they are loaded by asking for the label or by expanding a section. Versions (decision 77)
+# /api/graph without `labels`: Passages would crowd a page-and-section map and push a mid-sized run
+# over the overview cap; they are loaded by asking for the label or by expanding a section. Versions
 # likewise, by expanding a document
 OVERVIEW_LABELS: tuple[str, ...] = ("Document", "Section")
 

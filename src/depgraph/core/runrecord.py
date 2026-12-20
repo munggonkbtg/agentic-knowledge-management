@@ -18,7 +18,7 @@ from depgraph.core.files import changed_files, now_utc, sha256_file, write_json
 
 
 def wrong_stage_files(cfg: Config, stats_name: str) -> list[str]:
-    """Files that G2, G3 or G4 read or wrote and that are no longer the ones its stats record (decision 125)."""
+    """Files that G2, G3 or G4 read or wrote and that are no longer the ones its stats record."""
     try:
         stats = json.loads(cfg.layout.stats(stats_name).read_text(encoding="utf-8"))
         return changed_files(cfg.layout.root, {**stats["inputs_sha256"], **stats["outputs_sha256"]})
@@ -43,7 +43,7 @@ def git_info(repo: Path) -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------- provenance (QA-023, decision 113)
+# ---------------------------------------------------------------- provenance (QA-023)
 # Where a result came from: commits of this repository and of the dataset (`+dirty` when a tracked file differs),
 # sha256 of the config and of the labels; paths relative to the repository (an absolute path names the user's
 # folder). A value that cannot be read (no git, not a repository, no file) is None, never a guess.

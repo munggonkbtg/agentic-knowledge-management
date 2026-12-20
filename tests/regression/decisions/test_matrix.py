@@ -113,10 +113,10 @@ def test_matrix_summary():
     review = {i: w for i, (r, _, _, w) in seen.items() if "REVIEW" in r["wanted"]}
     silent = {i: seen[i][0]["rule"] for i, w in review.items() if not w}
     case.gap(
-        "every row that needs a person asks for a confirmation (decision 120)",
+        "every row that needs a person asks for a confirmation",
         not silent,
         f"silent in {len(silent)} of {len(review)}: {silent}",
     )
     asked = {i: w for i, (r, _, _, w) in seen.items() if "REVIEW" not in r["wanted"] and w}
-    case.gap("no other row asks a person (decision 120)", not asked, asked)
+    case.gap("no other row asks a person", not asked, asked)
     case.done()

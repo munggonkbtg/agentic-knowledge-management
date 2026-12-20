@@ -1,16 +1,16 @@
 """G5: load the graph of one run into Neo4j (Aura) and check it.
 
 - Credentials only from .env (NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD); never logged or written.
-- Python driver, or the HTTP Query API for an https:// NEO4J_URI (decision 76); UNWIND in batches of
+- Python driver, or the HTTP Query API for an https:// NEO4J_URI; UNWIND in batches of
   `neo4j.batch_size` (500-1,000). No LOAD CSV.
 - Every node and relationship carries `run_id`; before loading, only nodes/relationships of this run_id are deleted.
 - RELATED: only edges passing `related.load_criterion` are loaded; all of them stay in edges_related.jsonl.
 - The Neo4j version reported by the server is written to runs/<run_id>/config.json.
 
-Nodes get label :DGNode plus :Document, :Section, :Passage (passages.jsonl, when G1 wrote it; decision 68) or
-:Version (versions.jsonl, when the dataset has versions; decision 77).
+Nodes get label :DGNode plus :Document, :Section, :Passage (passages.jsonl, when G1 wrote it) or
+:Version (versions.jsonl, when the dataset has versions).
 Relationship types are the edge types. CONTAINS reaches both Sections and Passages, so its counts are also read
-back by target label (decision 69).
+back by target label.
 Outputs: stats/g5_neo4j.json, runs/<run_id>/stats_g5.json.
 """
 
@@ -57,7 +57,7 @@ def edge_files(lay: RunLayout) -> dict[str, list[Path]]:
 
 if tuple(edge_files(RunLayout(Path()))) != EDGE_TYPES:  # every schema edge type needs its source files
     raise RuntimeError(f"edge_files() does not match the schema edge types {EDGE_TYPES}")
-BATCH_SIZE_RANGE = (500, 1000)  # decision #2
+BATCH_SIZE_RANGE = (500, 1000)
 
 
 def select_edges(
@@ -135,13 +135,13 @@ CHECKS = {
 }
 
 # CONTAINS counted by the target's label: Section targets come from the markdown, Passage targets from the chunker,
-# and the two must never be read as one number (decision 69)
+# and the two must never be read as one number
 CONTAINS_BY_TARGET = (
     "MATCH ()-[r:CONTAINS {run_id: $run_id}]->(b:DGNode) "
     "RETURN [l IN labels(b) WHERE l <> 'DGNode'][0] AS k, count(r) AS n"
 )
 NODE_LABELS = ("Document", "Section", "Passage", "Version")
-# only for a run with Version nodes: a run without a versions file has no Version at all (decision 77)
+# only for a run with Version nodes: a run without a versions file has no Version at all
 CURRENT_VERSION_CHECK = (
     "MATCH (d:Document {run_id: $run_id}) "
     "OPTIONAL MATCH (d)-[:HAS_VERSION {run_id: $run_id}]->(v:Version {run_id: $run_id}) WHERE v.is_current "
@@ -274,7 +274,7 @@ def _compare(
 
 def check_depends_inputs(lay: RunLayout, node_ids: set[str]) -> None:
     """Exit 3 when G3 / G4 did not finish (their marker is left) or the G2 / G3 / G4 edges point at nodes this run no
-    longer has: G5 would load half a DEPENDS round, or edges made for other nodes (QA-016, decision 104). Checked
+    longer has: G5 would load half a DEPENDS round, or edges made for other nodes (QA-016). Checked
     before G5 deletes the loaded run, so a refusal keeps the previous graph."""
     for stage, path in (("g3", lay.edges_depends_within), ("g4", lay.edges_depends_cross), ("g2", lay.edges_related)):
         if stage != "g2" and lay.running(stage).exists():

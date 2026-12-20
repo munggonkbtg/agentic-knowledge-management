@@ -17,7 +17,7 @@ def holders(root: Path, needle: bytes) -> list[str]:
 
 def test_a_blocked_upload_leaves_no_copy_of_the_value(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
     """Commit refuses a flagged file (422) and cancels the job; its incoming/ and preview/ copies are removed
-    (QA-020 first half, decision 100), so the value the user was told to remove is nowhere on disk. Before the fix
+    (QA-020 first half), so the value the user was told to remove is nowhere on disk. Before the fix
     the planned job kept both copies for ever."""
     svc, _ = upload_env
     fake = "qa.person" + "@" + "example.org"
@@ -28,9 +28,9 @@ def test_a_blocked_upload_leaves_no_copy_of_the_value(upload_env, tmp_path: Path
 
 def test_a_value_the_scan_misses_stays_in_history_after_the_fix(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
     """Evidence for QA-020: a personal value that reaches docs/ (here: a Thai ID the scan now catches, let through
-    by a mistaken override, decision 97; before QA-019 it was a value the scan missed) stays in _kb/history/ after
+    by a mistaken override, before QA-019 it was a value the scan missed) stays in _kb/history/ after
     the page is fixed (every version is kept for rollback) and in the job folders until a person purges that
-    version (`depgraph-upload purge`, decision 101; tests/regression/test_purge.py)."""
+    version (`depgraph-upload purge`, tests/regression/test_purge.py)."""
     svc, _ = upload_env
     spaced = f"{TID[0]} {TID[1:5]} {TID[5:10]} {TID[10:12]} {TID[12]}"
     job = svc.create()

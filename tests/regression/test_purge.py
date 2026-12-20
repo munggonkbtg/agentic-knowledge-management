@@ -1,4 +1,4 @@
-"""Decision 101 (D1, QA-020): purge one stored version of a document from every copy this repository keeps."""
+"""D1, QA-020: purge one stored version of a document from every copy this repository keeps."""
 
 from __future__ import annotations
 
@@ -147,7 +147,7 @@ def test_a_purge_retried_after_a_cache_failure_still_empties_the_caches(upload_e
 
 
 def test_purge_removes_quotes_from_the_judgement_files_and_every_snapshot(upload_env, tmp_path: Path):  # type: ignore[no-untyped-def]
-    """Decision 128: G3 / G4 write quotes of the text, and later jobs copy those files into their snapshots."""
+    """G3 / G4 write quotes of the text, and later jobs copy those files into their snapshots."""
     svc, _ = upload_env
     prefix = svc.id_prefix
     row = {"pair_id": "p", "source": prefix + SETUP + "#install", "target": "x#y", "evidence_a": f"Card {SPACED}"}
@@ -174,7 +174,7 @@ def test_purge_removes_quotes_from_the_judgement_files_and_every_snapshot(upload
 
 
 def test_a_rollback_after_a_purge_keeps_its_record(upload_env):  # type: ignore[no-untyped-def]
-    """Decision 129: the job's backup of the versions file is older than the purge."""
+    """The job's backup of the versions file is older than the purge."""
     svc, runner = upload_env
     _leak_then_fix(svc)
     later = queue_upload(svc, {"guide/scaling.md": (NEW_PAGE, "new_knowledge")})

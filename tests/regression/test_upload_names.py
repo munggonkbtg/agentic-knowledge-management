@@ -52,7 +52,7 @@ def test_case_twin_file_ids_are_caught_at_commit_not_before(upload_env):  # type
 
 @pytest.mark.parametrize("bad", ["x.md ", " x.md", "a/ x.md", "a /x.md", "\u00a0a/x.md"])
 def test_every_path_part_with_a_space_at_either_end_is_refused_and_named(bad: str):  # type: ignore[no-untyped-def]
-    """D7 (decision 106). Before: `x.md ` and ` x.md` were trimmed, `a/ x.md` kept, `a /x.md` refused (A5)."""
+    """D7. Before: `x.md ` and ` x.md` were trimmed, `a/ x.md` kept, `a /x.md` refused (A5)."""
     part = next(p for p in bad.split("/") if p != p.strip())
     with pytest.raises(UploadRejected, match=re.escape(f"{part!r} starts or ends with a space")):
         normalize_dest_path(bad)

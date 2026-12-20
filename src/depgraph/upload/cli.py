@@ -1,4 +1,4 @@
-"""Command line: `depgraph-upload --config config/data.yaml <command>` (docs/upload_plan.md 4.5, 4.6).
+"""Command line: `depgraph-upload --config config/data.yaml <command>`.
 
     init                                    version 1 of every document in the run's corpus (once)
     add FILE... --as TYPE (--dest PATH [--base N] | --dir FOLDER) [--job ID] [--note TEXT]
@@ -111,7 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
     ovr.add_argument("job")
     ovr.add_argument("file_id")
     ovr.add_argument("--reason", required=True, help="why the flagged text is not a secret or personal data")
-    dlt = sub.add_parser("delete", help="remove a document from docs/ when the job is committed (decision 117)")
+    dlt = sub.add_parser("delete", help="remove a document from docs/ when the job is committed")
     dlt.add_argument("job")
     dlt.add_argument("path", help="the document's path under docs/")
     dlt.add_argument("--reason", required=True)

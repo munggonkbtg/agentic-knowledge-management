@@ -1,5 +1,4 @@
-"""Run `depgraph` stages as subprocesses, read their progress, and snapshot / restore the run folder
-(docs/upload_plan.md 4.5).
+"""Run `depgraph` stages as subprocesses, read their progress, and snapshot / restore the run folder.
 
 Each stage is `python -m depgraph.pipeline.cli --config <config> <stage> [args]` in its own process: the JSON summary on
 stdout is kept, stderr goes to `logs/<stage>.log` and its `[tag] k/n calls` lines (`pipeline/common.progress`) are
@@ -26,7 +25,7 @@ PROGRESS_RE = re.compile(r"^\[(?P<tag>[\w-]+)\] (?P<done>\d+)/(?P<total>\d+) cal
 
 TAIL_LINES = 20
 
-# what an exit code means for the job (README "Exit codes", decision 60)
+# what an exit code means for the job (README "Exit codes")
 OUTCOME = {0: "ok", 2: "retry", 3: "check", 4: "decision"}
 
 

@@ -1,4 +1,4 @@
-"""Jobs, their state machine, the write lock and the knowledge base state (docs/upload_plan.md 4.5).
+"""Jobs, their state machine, the write lock and the knowledge base state.
 
 A job is `data/_kb/jobs/<job_id>/job.json`, rewritten atomically after every change. Only the job that holds
 `data/_kb/LOCK` may change `docs/`, the versions file or `output/<run_id>/`. `state.json` says whether the graph
@@ -43,11 +43,11 @@ TRANSITIONS: dict[str, set[str]] = {
 }
 FINISHED = {"succeeded", "cancelled", "rolled_back"}
 JOB_ID = re.compile(r"^\d{8}T\d{6}Z-\d{4,}$")  # 4 digits or more: job 10000 is a job (QA-007)
-JOB_SEQ = "job_seq"  # _kb/job_seq: the last sequence number given out (decision 109)
+JOB_SEQ = "job_seq"  # _kb/job_seq: the last sequence number given out
 
 
 class SensitiveOverride(BaseModel):
-    """A person's decision that the kinds the scan flagged in a file are false alarms (decision 97)."""
+    """A person's decision that the kinds the scan flagged in a file are false alarms."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -57,7 +57,7 @@ class SensitiveOverride(BaseModel):
 
 
 class Confirmation(BaseModel):
-    """A person's go-ahead for the plan's reviews, given with the commit (decision 120)."""
+    """A person's go-ahead for the plan's reviews, given with the commit."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -67,7 +67,7 @@ class Confirmation(BaseModel):
 
 
 class DeleteEntry(BaseModel):
-    """A document this upload job removes from docs/ (decision 117)."""
+    """A document this upload job removes from docs/."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -86,9 +86,9 @@ class JobFile(BaseModel):
     sensitive: dict[str, int] = Field(default_factory=dict)
     upload_as: UploadAs | None = None  # required before plan; never preset (researcher, 2026-12-09)
     dest_path: str | None = None  # under docs/; required before plan
-    base_version: int | None = None  # the version it was edited from, as the uploader says (decision 120)
+    base_version: int | None = None  # the version it was edited from, as the uploader says
     note: str | None = None
-    # current documents this file probably updates (match.py, decision 95): a suggestion, never applied by itself
+    # current documents this file probably updates (match.py): a suggestion, never applied by itself
     matches: list[Match] = Field(default_factory=list)
     override: SensitiveOverride | None = None  # cleared when the bytes are replaced (from_check makes a new file)
 
@@ -130,7 +130,7 @@ class Job(BaseModel):
     updated_at: str
     run_id: str
     files: list[JobFile] = Field(default_factory=list)
-    deletes: list[DeleteEntry] = Field(default_factory=list)  # decision 117
+    deletes: list[DeleteEntry] = Field(default_factory=list)
     plan: dict[str, Any] | None = None  # plan.PlanResult as JSON
     confirmation: Confirmation | None = None
     commit: dict[str, Any] | None = None  # store.CommitResult as JSON
@@ -143,7 +143,7 @@ class Job(BaseModel):
     snapshot_taken: bool = False
     committed: bool = False  # docs/ and the versions file were changed
     reached_g5: bool = False  # Neo4j was loaded at least once by this job (rollback loads it again)
-    purge: dict[str, Any] | None = None  # a purge job: {doc_id, order, reason} (decision 101)
+    purge: dict[str, Any] | None = None  # a purge job: {doc_id, order, reason}
     purged_versions: list[str] = Field(default_factory=list)  # `<doc_id>@<order>` purged from this job's folders
 
     def file(self, file_id: str) -> JobFile:
@@ -219,7 +219,7 @@ class LockInfo(BaseModel):
     job_id: str
     pid: int
     created_at: str
-    # when the holding process started (QA-008, decision 110): after a reboot a live program may have the same pid
+    # when the holding process started (QA-008): after a reboot a live program may have the same pid
     pid_started: str | None = None
 
 
@@ -319,7 +319,7 @@ def holder_alive(held: LockInfo) -> bool:
     start time, have the same start time (else the pid was given to another program, e.g. after a reboot)."""
     if not pid_alive(held.pid):
         return False
-    if held.pid_started is None:  # a lock from before decision 110
+    if held.pid_started is None:  # a lock written by an older version has no start time
         return True
     now = process_started(held.pid)
     return now is None or now == held.pid_started

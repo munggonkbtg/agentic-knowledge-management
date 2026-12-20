@@ -13,7 +13,7 @@ from depgraph.core.config import ENV_VAR, UPLOAD_JOB_ENV, UPLOAD_LOCK, Config, l
 
 def _print_summary(stats: dict) -> None:
     keep = {k: v for k, v in stats.items() if k not in ("environment", "scope")}
-    print(json.dumps(keep, indent=2, ensure_ascii=False))  # whole, so stdout stays valid JSON (decision 60)
+    print(json.dumps(keep, indent=2, ensure_ascii=False))  # whole, so stdout stays valid JSON
 
 
 _LOG_HANDLER = "depgraph-cli"

@@ -1,5 +1,5 @@
 """LLMClient against a scripted HTTP stand-in: caching, retries, response validation, cache-key stability, the
-OpenAI-compatible wire format (decision 59) and the errors shown when the server cannot be reached."""
+OpenAI-compatible wire format and the errors shown when the server cannot be reached."""
 
 from __future__ import annotations
 
@@ -59,8 +59,8 @@ def test_cache_key_marks_the_api_and_has_no_context_length(client: LLMClient):
 
 
 def test_cache_key_is_stable(client: LLMClient):
-    """Pinned keys for the conftest config (re-pinned for decision 59): if this fails, every cached answer in
-    cache/llm.sqlite is asked again."""
+    """Pinned keys for the conftest config (re-pinned when the backend became OpenAI-compatible): if this
+    fails, every cached answer in cache/llm.sqlite is asked again."""
 
     req = client._request(PROBE, PROBE.user.substitute(q="x"))
     key = sha256_text(json.dumps(req, sort_keys=True, ensure_ascii=False))
@@ -189,7 +189,7 @@ def test_cache_key_ignores_base_url(make_config):
         assert key(b) == ka
 
 
-# ---------------------------------------------------------------- API key (decision 58)
+# ---------------------------------------------------------------- API key
 
 
 def test_no_api_key_sends_no_auth_header(cfg: Config):
@@ -216,7 +216,7 @@ def test_a_write_timeout_is_retried(client: LLMClient, sleeps: list[float]):
     assert len(sleeps) == 1  # the server never got the whole request: safe to send again
 
 
-# ---------------------------------------------------------------- several calls at once (decision 131)
+# ---------------------------------------------------------------- several calls at once
 
 
 def test_in_order_asks_alone_first_then_at_once_and_keeps_the_order():

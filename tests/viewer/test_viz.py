@@ -104,7 +104,7 @@ def test_validate_types_and_labels() -> None:
     with pytest.raises(q.InvalidFilter):
         q.validate_labels(["Person"])
     assert q.validate_labels(None) == ["Document", "Section", "Passage", "Version"]
-    # Passages and Versions only on request (decisions 68, 77)
+    # Passages and Versions only on request
     assert q.overview_labels(None) == ["Document", "Section"]
     assert q.overview_labels(["Passage"]) == ["Passage"]
 
@@ -307,7 +307,7 @@ def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_viewer_runtime_is_in_base_dependencies() -> None:
-    """The viewer app imports without the `viz` extra (decision 66), so FastAPI must be a base dependency."""
+    """The viewer app imports without the `viz` extra, so FastAPI must be a base dependency."""
     deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     names = {re.split(r"[<>=!~\[ ]", d, maxsplit=1)[0] for d in deps}
     assert {"fastapi", "neo4j", "pydantic", "python-dotenv"} <= names

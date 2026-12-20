@@ -124,7 +124,7 @@ def test_upload_as_that_disagrees_with_the_path_is_a_warning(tmp_path: Path):
 
 
 def test_a_wrong_looking_destination_is_a_warning(tmp_path: Path):
-    """decision 95: a new path that looks like a current document, and an update that keeps none of its sections."""
+    """A new path that looks like a current document, and an update that keeps none of its sections."""
     kb, corpus = make_kb(tmp_path, "mini-commonmark")
     res = (
         Job(tmp_path)

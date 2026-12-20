@@ -36,7 +36,7 @@ ENG_V2 = ENG_V1.replace("## Me", "## M\n\nA new part added on top.\n\n## Me")
 
 
 def test_combining_marks_stay_in_slugs():  # type: ignore[no-untyped-def]
-    """Decision 105 (QA-012). Before, NFKD and `\\w` dropped every mark: all three of each group were equal."""
+    """QA-012. Before, NFKD and `\\w` dropped every mark: all three of each group were equal."""
     assert len({slug("มี"), slug("มิ"), slug("ม")}) == 3
     assert slug("ガス") != slug("カス")  # Japanese voicing mark
     assert len({slug("कि"), slug("का"), slug("क")}) == 3  # Devanagari vowel signs
@@ -48,13 +48,13 @@ def test_combining_marks_stay_in_slugs():  # type: ignore[no-untyped-def]
 def test_adding_a_thai_section_on_top_keeps_the_ids_of_unchanged_sections(upload_env):  # type: ignore[no-untyped-def]
     svc, _ = upload_env
     ids = _base(svc, THAI_V1)
-    assert TH + "มี" in ids and TH + "มิ" in ids  # decision 105: told apart by their text (was ม and ม~2)
+    assert TH + "มี" in ids and TH + "มิ" in ids  # Told apart by their text (was ม and ม~2)
     diff = _plan_sections(svc, THAI_V2)
     assert diff["changed"] == []
 
 
 def test_adding_a_thai_section_on_top_now_matches_the_english_control(upload_env):  # type: ignore[no-untyped-def]
-    """QA-012: before decision 105 this edit reported 2 unchanged sections as changed (positional ids)."""
+    """QA-012: before the fix this edit reported 2 unchanged sections as changed (positional ids)."""
     svc, _ = upload_env
     _base(svc, THAI_V1)
     assert _plan_sections(svc, THAI_V2) == {"added": [TH + "ม"], "changed": [], "removed": []}

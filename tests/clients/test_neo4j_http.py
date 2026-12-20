@@ -1,4 +1,4 @@
-"""The HTTP Query API transport (decision 76) against httpx.MockTransport: no network, no database."""
+"""The HTTP Query API transport against httpx.MockTransport: no network, no database."""
 
 from __future__ import annotations
 

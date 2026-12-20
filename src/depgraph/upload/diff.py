@@ -1,5 +1,5 @@
-"""What an upload changed in the run's graph files, and the DEPENDS edges it makes stale (docs/upload_plan.md 4.6
-step 7, decision 79).
+"""What an upload changed in the run's graph files, and the DEPENDS edges it makes stale.
+step 7).
 
 After G0-G2 the sections of `nodes.jsonl` are compared with the snapshot taken before the job. Every DEPENDS edge
 with an endpoint among the added, changed or removed sections is dropped from the DEPENDS files (they were judged

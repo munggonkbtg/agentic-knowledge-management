@@ -291,7 +291,7 @@ def test_add_file_suggests_the_document_it_probably_updates_and_sets_nothing(env
     job = svc.create()
     f = svc.add_file(job.job_id, "setpu.md", b"---\ntitle: Setup\n---\n## Install\n")  # a typo of guide/setup.md
     assert [(m.path, m.level, m.reasons) for m in f.matches] == [("guide/setup.md", "likely", ["same_title"])]
-    assert (f.upload_as, f.dest_path) == (None, None)  # decision 78: the uploader chooses
+    assert (f.upload_as, f.dest_path) == (None, None)  # The uploader chooses
     assert svc.job(job.job_id).files[0].matches == f.matches  # kept in job.json
     svc.update_file(job.job_id, f.file_id, upload_as="new_knowledge", dest_path="other.md", base_version=3)
     g = svc.add_file(job.job_id, "other.md", b"# Something else\n", file_id=f.file_id)  # new bytes, same file
@@ -592,7 +592,7 @@ def _cut(path: Path) -> None:
 @pytest.mark.parametrize("stage", ["g2", "g3", "g4"])
 @pytest.mark.parametrize("fault", ["writes nothing", "file cut", "nodes changed"])
 def test_g2_to_g4_with_wrong_files_stop_before_neo4j(env, stage: str, fault: str):  # type: ignore[no-untyped-def]
-    """Decision 125: the stage says exit 0, its files are wrong. A cut DEPENDS file would lose edges and clear the
+    """The stage says exit 0, its files are wrong. A cut DEPENDS file would lose edges and clear the
     sections that wait for the round."""
     svc, runner = env
     lay = svc.cfg.layout

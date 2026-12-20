@@ -23,7 +23,7 @@ def test_read_routes_refuse_a_foreign_host_header() -> None:
 @pytest.mark.parametrize("path", ["/api/runs", "/api/graph", "/api/search", "/api/capabilities", "/api/docs",
                                   "/api/openapi.json"])  # fmt: skip
 def test_every_api_route_refuses_a_foreign_host_on_loopback(path: str) -> None:
-    """QA-021 (decision 115). Before: /api/node, /api/graph, /api/search, /api/runs, /api/docs answered any Host."""
+    """QA-021. Before: /api/node, /api/graph, /api/search, /api/runs, /api/docs answered any Host."""
     c, _ = client(FULL)
     assert c.get(path, headers=REBOUND).status_code == 403
 

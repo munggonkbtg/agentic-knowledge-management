@@ -1,4 +1,4 @@
-"""Decision 97 (D2): a person's per-file override of the scan, with a reason, recorded in the job."""
+"""D2: a person's per-file override of the scan, with a reason, recorded in the job."""
 
 from __future__ import annotations
 

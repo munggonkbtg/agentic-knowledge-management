@@ -1,10 +1,10 @@
 """Passage nodes: one section's own blocks packed into pieces that fit the embedding model (`PASSAGE_VERSION`).
 
-Plan and rationale: docs/passage_plan.md. Pure functions: token counters come in as parameters, so the tests run
+Pure functions: token counters come in as parameters, so the tests run
 without a tokenizer. No LLM, no overlap, never across a section boundary, nothing repeated (a table split into
 pieces does not repeat its header in v1).
 
-Per section, with its child blocks in order (text already masked, decision 51):
+Per section, with its child blocks in order (text already masked):
 
 1. Lead-in grouping: a paragraph ending in ":" stays with the block after it.
 2. A group that does not fit `max_tokens` is split back into its blocks; a block that still does not fit is split

@@ -22,7 +22,7 @@ MEASURED_RUN = "all values are counted from this run; nothing is estimated"
 
 def stats_header(cfg: Config, stage: str, measured: str, fingerprint: str | None = None) -> dict[str, Any]:
     """First keys of every stage's stats file: stage, run_id, created_at, [fingerprint,] measured, then where the
-    result came from: code_commit, dataset_commit, labels_sha256, config_sha256 (decision 113)."""
+    result came from: code_commit, dataset_commit, labels_sha256, config_sha256."""
     head: dict[str, Any] = {"stage": stage, "run_id": cfg.run_id, "created_at": now_utc()}
     if fingerprint is not None:
         head["fingerprint"] = fingerprint

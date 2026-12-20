@@ -25,7 +25,7 @@ CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
 )
-LOOPBACK = ("127.0.0.1", "localhost", "::1")  # uploads write files: never on a host other machines can reach (plan 4.8)
+LOOPBACK = ("127.0.0.1", "localhost", "::1")  # uploads write files: never on a host other machines can reach
 
 
 def _attach_uploads(app: FastAPI, cfg: Settings, service: Any) -> None:
@@ -87,7 +87,7 @@ def create_app(
     app.add_exception_handler(DatabaseUnavailable, _error(503))
     app.add_exception_handler(QueryFailed, _error(502))
 
-    if cfg.host in LOOPBACK:  # QA-021 (decision 115): a rebound DNS name must not read the graph of a local viewer
+    if cfg.host in LOOPBACK:  # QA-021: a rebound DNS name must not read the graph of a local viewer
 
         @app.middleware("http")
         async def loopback_host(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:

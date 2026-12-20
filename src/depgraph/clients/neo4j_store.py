@@ -1,12 +1,12 @@
 """Neo4j persistence: credentials from .env, server version, the run-scoped delete and the batched UNWIND loads.
 
-Rules from docs/decisions.md that live here:
-- credentials only from `.env` (NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD), never logged or written (#1);
-- the Python driver with UNWIND batches, no LOAD CSV (#2);
-- every node and relationship carries `run_id`, and only this run's nodes are deleted, in batches (#3, #35);
-- nodes get `:DGNode` plus `:Document` / `:Section` / `:Passage` / `:Version` (#68, #77); edge `attrs` become
-  properties (#34);
-- `NEO4J_URI=https://...` talks to the HTTP Query API instead of Bolt (`open_driver`, `neo4j_http`, #76).
+Rules that live here:
+- credentials only from `.env` (NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD), never logged or written;
+- the Python driver with UNWIND batches, no LOAD CSV;
+- every node and relationship carries `run_id`, and only this run's nodes are deleted, in batches;
+- nodes get `:DGNode` plus `:Document` / `:Section` / `:Passage` / `:Version`; edge `attrs` become
+  properties;
+- `NEO4J_URI=https://...` talks to the HTTP Query API instead of Bolt (`open_driver`, `neo4j_http`).
 
 The `neo4j` package is imported lazily by callers, so stages that do not talk to Neo4j never load it.
 """
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 NEO4J_KEYS = ("NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD")
 EDGE_TYPES: tuple[str, ...] = get_args(EdgeType)
-DELETE_BATCH = 5000  # nodes per DETACH DELETE transaction (decision #35)
+DELETE_BATCH = 5000  # nodes per DETACH DELETE transaction
 
 T = TypeVar("T")
 
@@ -49,7 +49,7 @@ def load_credentials(env_file: Path) -> tuple[str, tuple[str, str]] | list[str]:
 
 
 def open_driver(uri: str, auth: tuple[str, str], **bolt_options: Any) -> Any:
-    """A driver for `uri`: the HTTP Query API for http(s):// (decision 76), else the official Bolt driver.
+    """A driver for `uri`: the HTTP Query API for http(s)://, else the official Bolt driver.
 
     Both offer what G0 / G5 use: verify_connectivity, get_server_info, execute_query, session()."""
     if is_http_uri(uri):

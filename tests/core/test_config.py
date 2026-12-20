@@ -30,7 +30,7 @@ def test_relative_paths_resolve_against_the_repo_root(cfg, tmp_path: Path):
         {"llm": {"temprature": 0.1}},
         {"depends": {"windw": 3}},
         {"paths": {"outptu": "x"}},
-        {"llm": {"api": "openai"}},  # Ollama keys removed in decision 59
+        {"llm": {"api": "openai"}},  # Ollama keys, removed with the Ollama backend
         {"llm": {"num_ctx": 8192}},
     ],
 )
@@ -74,7 +74,7 @@ def test_dotenv_overrides_the_yaml_llm_section(make_config, tmp_path: Path):
     (tmp_path / ".env").write_text(
         "NEO4J_URI=\nLLM_API=openai\nLLM_BASE_URL=http://10.8.0.5:8000/v1/\nLLM_MODEL=qwen-27b\n", encoding="utf-8"
     )
-    cfg = make_config()  # a leftover LLM_API (removed in decision 59) is ignored
+    cfg = make_config()  # a leftover LLM_API (removed with the Ollama backend) is ignored
     assert (cfg.llm.base_url, cfg.llm.model) == ("http://10.8.0.5:8000/v1", "qwen-27b")
     assert cfg.env_overrides == ["LLM_BASE_URL", "LLM_MODEL"]
     assert cfg.llm.top_k == 20  # everything else still comes from the yaml
@@ -150,7 +150,7 @@ def test_versions_path_resolves_and_upload_is_off_by_default(make_config, tmp_pa
     cfg = make_config(dataset={"root": "dataset", "versions": "data/_kb/versions.jsonl"})
     assert cfg.dataset.versions == (tmp_path / "data" / "_kb" / "versions.jsonl").resolve()
     assert cfg.upload.enabled is False and cfg.upload.max_file_mb == 5 and cfg.upload.max_files == 50
-    assert make_config().dataset.versions is None  # a missing versions file is not an error (decision 77)
+    assert make_config().dataset.versions is None  # a missing versions file is not an error
     with pytest.raises(SetupError, match="upload.max_files"):
         make_config(upload={"max_files": 0})
 
@@ -160,7 +160,7 @@ def test_only_data_yaml_enables_upload():
 
     configs = sorted((REPO / "config").glob("*.yaml"))
     enabled = {p.name for p in configs if load_config(p).upload.enabled}
-    assert enabled <= {"data.yaml"}  # kms-dataset is never written (decision 81)
+    assert enabled <= {"data.yaml"}  # kms-dataset is never written
     for name in enabled:
         root = load_config(REPO / "config" / name).dataset.root.resolve()
         assert "kms-dataset" not in root.parts, (name, root)

@@ -69,7 +69,7 @@ class HugoOptions(_Spec):
 
 
 class LinkOptions(_Spec):
-    """Link rules for every dialect (links.py, decision 118). All optional: the defaults need no configuration."""
+    """Link rules for every dialect (links.py). All optional: the defaults need no configuration."""
 
     base_paths: list[str] = Field(default_factory=list)  # site prefixes before the doc path, e.g. ["docs"]
     site_hosts: list[str] = Field(default_factory=list)  # absolute URLs on these hosts are links into the dataset
@@ -85,7 +85,7 @@ class DatasetSpec(_Spec):
     site_dir: str = "_site"
     id_prefix: str = ""  # doc_id = id_prefix + path relative to docs/ (keeps ids stable across moves)
     dialect: DialectName = "commonmark"
-    tokenizer: str | None = None  # obsolete (tiktoken encoding before decision 86); ignored, kms-dataset still sets it
+    tokenizer: str | None = None  # obsolete tiktoken encoding; ignored, kms-dataset still sets it
     source: SourceInfo = SourceInfo()
     scope: ScopeRules = ScopeRules()
     hugo: HugoOptions = HugoOptions()

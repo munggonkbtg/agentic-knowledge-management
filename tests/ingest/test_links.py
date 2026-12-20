@@ -1,4 +1,4 @@
-"""Shared link rules (links.py, decision 118): one row per case of the catalogue, then whole datasets of each kind
+"""Shared link rules (links.py): one row per case of the catalogue, then whole datasets of each kind
 of source (docs site, Obsidian vault, Notion export) read with no dataset.yaml."""
 
 from __future__ import annotations

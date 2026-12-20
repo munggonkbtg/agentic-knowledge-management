@@ -1,4 +1,4 @@
-"""HTTP routes of the upload (docs/upload_plan.md 4.8), attached to the viewer's FastAPI app by `attach`.
+"""HTTP routes of the upload, attached to the viewer's FastAPI app by `attach`.
 
 The only module of depgraph.upload that imports fastapi. Requests that change files or run stages call the same
 UploadService methods as the CLI. Work that runs stages (commit, the DEPENDS round, retry, rollback, decision) goes
@@ -51,7 +51,7 @@ class FileSettings(BaseModel):
 
 
 class Confirm(BaseModel):
-    """The plan's reviews as the client showed them, and why the person goes ahead (decision 120)."""
+    """The plan's reviews as the client showed them, and why the person goes ahead."""
 
     model_config = ConfigDict(extra="forbid")
     reason: str = Field(min_length=1, max_length=2000)

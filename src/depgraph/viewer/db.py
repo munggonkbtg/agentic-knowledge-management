@@ -1,7 +1,7 @@
 """Neo4j access for the viewer: one driver per process, read queries only.
 
 Credentials come from `.env` through `depgraph.clients.neo4j_store.load_credentials` (the same reader as G5) and are
-never logged or returned. The transport follows NEO4J_URI as for G5 (decision 76): `neo4j+s://` uses the official
+never logged or returned. The transport follows NEO4J_URI as for G5: `neo4j+s://` uses the official
 Bolt driver; `https://` uses the HTTP Query API client of `depgraph.clients.neo4j_http`, which takes the database from
 the URI (`https://<host>/db/<name>`, default `neo4j`). The official driver's own HTTP mode is not used: it is a
 preview, needs aiohttp, and cannot resolve the home database, so the viewer failed on an https:// URI.

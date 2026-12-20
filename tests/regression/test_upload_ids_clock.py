@@ -44,7 +44,7 @@ def test_rollback_of_an_earlier_job_is_refused_after_the_clock_moved_back(upload
 
 
 def test_jobs_are_ordered_by_sequence_when_the_clock_moved_back(upload_env, clock):  # type: ignore[no-untyped-def]
-    """QA-005 (decision 109). Before: the second job sorted before the first, and rolling back the first erased
+    """QA-005. Before: the second job sorted before the first, and rolling back the first erased
     the second job's version from docs/ and versions.jsonl while that job still said succeeded."""
     svc, _ = upload_env
     first = queue_upload(svc, {SETUP: (V2, "existing_knowledge_update")})
@@ -86,7 +86,7 @@ def test_job_number_10000_is_a_valid_job(upload_env, clock):  # type: ignore[no-
 
 
 def test_job_number_10000_is_listed_and_not_reused(upload_env, clock):  # type: ignore[no-untyped-def]
-    """QA-007 (decision 109). Before: job 10000 was "not a job id", missing from the list, and given out again."""
+    """QA-007. Before: job 10000 was "not a job id", missing from the list, and given out again."""
     svc, _ = upload_env
     (svc.kb.jobs / "20261215T110000Z-9999").mkdir(parents=True)
     job = svc.create()
@@ -98,7 +98,7 @@ def test_job_number_10000_is_listed_and_not_reused(upload_env, clock):  # type: 
 def test_existing_four_digit_ids_still_load_and_the_counter_starts_after_them(upload_env, clock):  # type: ignore[no-untyped-def]
     svc, _ = upload_env
     old = svc.create().job_id
-    (svc.kb.kb / jobs.JOB_SEQ).unlink()  # a knowledge base made before decision 109 has no counter file
+    (svc.kb.kb / jobs.JOB_SEQ).unlink()  # a knowledge base made by an older version has no counter file
     assert svc.job(old).job_id == old and old.endswith("-0001")
     assert svc.create().job_id.endswith("-0002")
 

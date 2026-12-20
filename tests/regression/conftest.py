@@ -8,7 +8,7 @@ from regression.harness import upload_env  # noqa: F401 - fixture
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line("markers", "qa: QA campaign tests (docs/qa/)")
+    config.addinivalue_line("markers", "qa: regression tests (tests/regression/)")
     config.addinivalue_line("markers", "slow: QA tests that take more than a few seconds")
 
 

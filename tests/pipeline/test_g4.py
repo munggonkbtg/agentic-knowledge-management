@@ -187,7 +187,7 @@ def test_def_use_goes_on_at_the_limit(cfg):
     rows, stopped, stats = extract_def_use(cfg, _ScriptedClient([ok, ok, ok, None, None]), nodes, secs)  # type: ignore[arg-type]
     assert len(rows) == 5  # 1 of the first 4 = 0.25: not over the limit, so every section is asked
     assert stats["parse_error"] == 2 and stats["calls"] == 5
-    # decision 102 (QA-015, D3): the rule is applied again over the whole step: 2 of 5 = 0.4 is over the limit
+    # QA-015, D3: the rule is applied again over the whole step: 2 of 5 = 0.4 is over the limit
     assert stopped is not None and stopped["scope"] == "whole_run" and stopped["parse_error_rate"] == 0.4
 
 
@@ -213,7 +213,7 @@ def test_def_use_skips_short_sections(make_config, monkeypatch):
 
 
 def test_an_early_stop_keeps_the_previous_files(cfg, monkeypatch):
-    """Decision 104 (QA-016): a stopped G4 replaces nothing; before, it deleted the files before its first call."""
+    """QA-016: a stopped G4 replaces nothing; before, it deleted the files before its first call."""
     import contextlib
 
     from depgraph.pipeline import g4_depends_cross as g4

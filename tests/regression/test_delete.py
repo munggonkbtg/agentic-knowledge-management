@@ -1,4 +1,4 @@
-"""Decision 117 (D6): delete a document inside an upload job, with an optional `replaced_by`."""
+"""D6: delete a document inside an upload job, with an optional `replaced_by`."""
 
 from __future__ import annotations
 

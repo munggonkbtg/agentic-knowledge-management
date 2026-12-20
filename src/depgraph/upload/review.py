@@ -1,5 +1,6 @@
-"""What a person must confirm, with a reason, before a commit (decision 120): the high-risk rows of the decision
-matrix in docs/qa/upload_decisions/catalog.md. The plan lists them, `UploadService.commit` refuses without a reason.
+"""What a person must confirm, with a reason, before a commit: the high-risk rows of the upload
+decision matrix (tests/regression/decisions/matrix.md). The plan lists them; `UploadService.commit` refuses
+without a reason.
 
 R3 much of the text goes · R4 keeps no section · R5 the bytes of an older version · R6 edited from another version ·
 R7 version, date or status goes back · R8 marked new but the path exists · R10 same bytes as another page · R11 looks

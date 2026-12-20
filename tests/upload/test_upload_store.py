@@ -91,7 +91,7 @@ def test_bad_file_names(name: str, status: int):
         "guide//x.md",
         "dir./x.md",
         "dir /x.md",
-        " guide/new/page.md ",  # D7 (decision 106): refused, no longer trimmed
+        " guide/new/page.md ",  # D7: refused, no longer trimmed
         "guide/ new/page.md",
         "guide/new/page.md\t",
     ],
@@ -142,7 +142,7 @@ def _bad_checksum(seed: int) -> str:
     return good[:12] + str((int(good[12]) + 1) % 10)
 
 
-TID = fake_thai_id(3)  # built from the checksum formula at run time: no real ID in the repository (decision 99)
+TID = fake_thai_id(3)  # built from the checksum formula at run time: no real ID in the repository
 
 
 def test_thai_national_id_needs_a_valid_checksum():

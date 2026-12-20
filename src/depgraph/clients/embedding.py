@@ -1,8 +1,8 @@
-"""Section / term embeddings (sentence-transformers, `embedding.model`: Qwen/Qwen3-Embedding-8B, decision 85), the
+"""Section / term embeddings (sentence-transformers, `embedding.model`: Qwen/Qwen3-Embedding-8B), the
 cosine helpers built on them and the embedding model's token counts.
 
 torch and sentence-transformers are the optional `embed` extra: they are imported only inside `embed_texts`, so
-every other stage runs without them. The model is loaded per call and freed afterwards (decision #31: the LLM and
+every other stage runs without them. The model is loaded per call and freed afterwards (the LLM and
 the embedding model never hold the GPU at the same time). Device and dtype come from config / EMBEDDING_* variables,
 so the same code runs on any machine.
 
@@ -170,7 +170,7 @@ def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- token counting
-# The embedding model's own tokenizer is the only token count in the project (decision 86): tokenizer files only, no
+# The embedding model's own tokenizer is the only token count in the project: tokenizer files only, no
 # model weights. A literal special-token string in content (e.g. "<|endoftext|>") counts as that special token, as the
 # model sees it.
 

@@ -1,4 +1,4 @@
-"""Pydantic schemas for every file this pilot writes (docs/pilot_plan.md, "รูปแบบไฟล์")."""
+"""Pydantic schemas for every file this pilot writes ("รูปแบบไฟล์")."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler
 from depgraph.core.files import sha256_text
 
 NodeType = Literal["Document", "Section"]
-# order = neo4j_store.EDGE_TYPES; new types are appended (decisions 70, 77)
+# order = neo4j_store.EDGE_TYPES; new types are appended
 EdgeType = Literal["CONTAINS", "REFERENCES", "RELATED", "DEPENDS", "NEXT_PASSAGE", "HAS_VERSION", "SUPERSEDES"]
 UploadAs = Literal["initial", "new_knowledge", "existing_knowledge_update"]
 
@@ -22,11 +22,11 @@ class Node(BaseModel):
     doc_id: str
     heading_path: list[str]
     order: int = Field(ge=0)
-    # Section: its own text (heading line + its blocks). Document: None, the page is not stored (decision 73); its
+    # Section: its own text (heading line + its blocks). Document: None, the page is not stored; its
     # content_hash and n_tokens still describe the masked page, so a changed page is still detected
     text: str | None
     content_hash: str
-    n_tokens: int = Field(ge=0)  # embedding tokenizer, the (masked) text alone, no special tokens (decision 86)
+    n_tokens: int = Field(ge=0)  # embedding tokenizer, the (masked) text alone, no special tokens
     # Section: tokens G2 encodes (embedding.prefix + text + special tokens). Document: None, never embedded
     n_tokens_embed: int | None = Field(default=None, ge=0)
     truncated_for_embedding: bool  # Section: n_tokens_embed > embedding.max_tokens
@@ -43,7 +43,7 @@ class Node(BaseModel):
 
 
 class Passage(BaseModel):
-    """A piece of one section's own text, sized for the embedding model (passages.jsonl; docs/passage_plan.md).
+    """A piece of one section's own text, sized for the embedding model (passages.jsonl).
 
     Kept apart from `Node`: it has no `truncated_for_embedding` (it fits by construction) and carries the block
     ids it was packed from. The id depends on the order in the section, so compare passages by `content_hash`."""
@@ -58,7 +58,7 @@ class Passage(BaseModel):
     order: int = Field(ge=1)
     text: str
     content_hash: str
-    n_tokens: int = Field(ge=0)  # embedding tokenizer, `text` alone, no special tokens (decision 86)
+    n_tokens: int = Field(ge=0)  # embedding tokenizer, `text` alone, no special tokens
     n_tokens_embed: int = Field(ge=0)  # what the embedding model sees: prefix, heading path, special tokens
     unit_ids: list[str] = Field(min_length=1)
     split_block: bool
@@ -88,7 +88,7 @@ OPTIONAL_RECORD_FIELDS = (
 
 class VersionRecord(BaseModel):
     """One stored version of a document, as `depgraph-upload` writes it to the dataset's versions.jsonl
-    (`dataset.versions`; decision 77, docs/upload_plan.md 4.2)."""
+    (`dataset.versions`)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -106,12 +106,12 @@ class VersionRecord(BaseModel):
     sections_changed: list[str] = Field(default_factory=list)
     sections_removed: list[str] = Field(default_factory=list)
     version_schema: str
-    note: str | None = None  # e.g. a sensitive-data override's reason (decision 97)
-    # a purge (decision 101): the stored bytes are gone; flat fields so the Version node keeps Neo4j-safe properties
+    note: str | None = None  # e.g. a sensitive-data override's reason
+    # a purge: the stored bytes are gone; flat fields so the Version node keeps Neo4j-safe properties
     purged_at: str | None = None
     purge_reason: str | None = None
     purged_by_job: str | None = None
-    # a delete (decision 117): the last version of a document removed from docs/; its bytes stay in history/
+    # a delete: the last version of a document removed from docs/; its bytes stay in history/
     deleted_at: str | None = None
     deleted_by_job: str | None = None
     delete_reason: str | None = None

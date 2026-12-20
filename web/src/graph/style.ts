@@ -84,7 +84,7 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
     },
     {
       selector: 'node[label = "Version"]',
-      // a document's stored versions (decision 77): small squares, so they never read as sections
+      // a document's stored versions: small squares, so they never read as sections
       style: { shape: "round-rectangle", width: 14, height: 14, "font-size": 8, "text-margin-y": 3 },
     },
     ...labelRules,

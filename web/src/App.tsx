@@ -22,7 +22,7 @@ const KB_STATE: Record<KbState, string> = {
   depends_pending: "DEPENDS pending",
   stale: "Needs attention",
 };
-// Passages and Versions are loaded on demand, by expanding a section or a document (decisions 72, 77)
+// Passages and Versions are loaded on demand, by expanding a section or a document
 const DEFAULT_HIDDEN_LABELS = ["Passage", "Version"];
 // below this width the sidebar is an overlay that starts closed (matches the CSS breakpoint)
 const NARROW = "(max-width: 900px)";
@@ -69,7 +69,7 @@ export default function App() {
   const runRef = useRef(runId);
   runRef.current = runId;
   const [toShow, setToShow] = useState<{ runId: string; docId: string } | null>(null);
-  // Passages are hidden at first so the page-and-section picture reads as before (docs/passage_plan.md)
+  // Passages are hidden at first so the page-and-section picture reads as before
   const [hiddenLabels, setHiddenLabels] = useState<ReadonlySet<string>>(() => new Set(DEFAULT_HIDDEN_LABELS));
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<string>>(new Set());
   const [selection, setSelection] = useState<Selection | null>(null);

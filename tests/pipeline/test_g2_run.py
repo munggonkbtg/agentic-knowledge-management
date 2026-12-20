@@ -98,7 +98,7 @@ def test_run_g2_reuses_matching_embeddings_and_force_re_embeds(g2_cfg: Config, e
 
 
 def test_run_g2_records_its_files_and_embeds_again_when_they_were_changed(g2_cfg: Config, embed_calls):
-    """Decision 125: the fingerprint is of the texts, so it cannot see a changed embeddings.npy."""
+    """The fingerprint is of the texts, so it cannot see a changed embeddings.npy."""
     lay = g2_cfg.layout
     run_g2(g2_cfg)
     good = lay.embeddings.read_bytes()

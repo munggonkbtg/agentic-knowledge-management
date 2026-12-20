@@ -1,4 +1,4 @@
-"""Neo4j over the HTTP Query API (`POST /db/<database>/query/v2`), for networks that break Bolt (decision 76).
+"""Neo4j over the HTTP Query API (`POST /db/<database>/query/v2`), for networks that break Bolt.
 
 A TLS-inspecting proxy (Zscaler) lets HTTPS on port 443 through but closes Bolt on 7687 during its handshake, so
 the Python driver cannot connect. Aura serves the same Cypher over HTTPS. `NEO4J_URI=https://<host>` picks this
@@ -13,8 +13,7 @@ Errors: HTTP 401 / 403 raise `neo4j.exceptions.AuthError`, an unreachable host `
 types the driver raises, so G5 maps them the same way); a Cypher error raises `QueryApiError` with Neo4j's code.
 A request that never reached the server, or that Neo4j answers with a `Neo.TransientError`, is tried again; a
 request that may have reached the server (read timeout, dropped connection, and for a write a gateway's 502-504)
-is not, because a write could then apply twice. Credentials are sent as Basic auth and never logged or written
-(decision 1).
+is not, because a write could then apply twice. Credentials are sent as Basic auth and never logged or written.
 """
 
 from __future__ import annotations

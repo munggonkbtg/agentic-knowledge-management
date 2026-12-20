@@ -21,7 +21,7 @@ def test_a_hand_edit_is_caught_at_plan(upload_env):  # type: ignore[no-untyped-d
     job = svc.create()
     f = svc.add_file(job.job_id, "scale.md", NEW_PAGE.encode())
     svc.update_file(job.job_id, f.file_id, upload_as="new_knowledge", dest_path="guide/scale.md")
-    # decision 112: the message names the file and the way out (before: "run `depgraph g0` and plan again")
+    # The message names the file and the way out (before: "run `depgraph g0` and plan again")
     with pytest.raises(
         UploadRejected, match=r"README\.md \(edited by hand\?\)\. .* run `depgraph g0`, then add the file"
     ):
@@ -29,7 +29,7 @@ def test_a_hand_edit_is_caught_at_plan(upload_env):  # type: ignore[no-untyped-d
 
 
 def test_following_the_hand_edit_advice_leads_to_a_working_upload(upload_env):  # type: ignore[no-untyped-def]
-    """QA-010 (decision 112): run g0, then add the hand-edited page to the job as an update of itself."""
+    """QA-010: run g0, then add the hand-edited page to the job as an update of itself."""
     svc, runner = upload_env
     _hand_edit_readme(svc)
     assert runner("g0", ["--no-env"], svc.kb.kb / "g0.log", None).exit_code == 0
@@ -43,7 +43,7 @@ def test_following_the_hand_edit_advice_leads_to_a_working_upload(upload_env):  
 
 
 def test_the_old_advice_is_refused_at_plan_naming_the_file(upload_env):  # type: ignore[no-untyped-def]
-    """Before decision 112: after g0 the plan passed and G1 failed on this and every later upload ("g1 exited
+    """Before the fix, after g0 the plan passed and G1 failed on this and every later upload ("g1 exited
     with code 3"), and rollback did not help."""
     svc, runner = upload_env
     _hand_edit_readme(svc)

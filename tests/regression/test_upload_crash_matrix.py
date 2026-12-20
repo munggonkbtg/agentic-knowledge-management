@@ -95,7 +95,7 @@ def test_crash_while_copying_the_snapshot_then_retry(upload_env, monkeypatch):  
     monkeypatch.undo()
     svc2 = restart(svc, runner)
     job = svc2.job(job_id)
-    # decision 111: `running` is saved before the snapshot, so recover() flags the job (before: still queued);
+    # `running` is saved before the snapshot, so recover() flags the job (before: still queued);
     # nothing outside the job folder changed yet, so a retry takes the snapshot again and finishes
     assert svc2.recovered == [job_id] and job.status == "failed" and job.retryable and not job.snapshot_taken
     assert svc2.retry(job_id).status == "succeeded"
@@ -143,7 +143,7 @@ def test_crash_in_rollback_after_docs_restored_blocks_new_jobs(upload_env, monke
 
 
 def test_crash_in_rollback_is_flagged_and_a_second_rollback_finishes_it(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
-    """QA-001 (decision 107). Before: the job stayed `succeeded`, kb_state in_sync, docs/ older than the run folder,
+    """QA-001. Before: the job stayed `succeeded`, kb_state in_sync, docs/ older than the run folder,
     and a new job could be created on the mix."""
     svc, runner = upload_env
     job_id, before = _succeeded(svc)

@@ -68,10 +68,10 @@ log = logging.getLogger("depgraph_upload")
 
 UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
 DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
-PURGE_STEPS = ("purge", "g1", "g5", "finish")  # g1: the Version node shows the purge (decision 101)
+PURGE_STEPS = ("purge", "g1", "g5", "finish")  # g1: the Version node shows the purge
 STEPS = {"upload": UPLOAD_STEPS, "depends": DEPENDS_STEPS, "purge": PURGE_STEPS}
 STAGE_STATS = {"g1": "g1_structural", "g2": "g2_related", "g3": "g3_depends_within", "g4": "g4_depends_cross"}
-STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
+STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off
 VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
 SECTION_LISTS = ("sections_added", "sections_changed", "sections_removed")
 
@@ -188,7 +188,7 @@ def stats_written(svc: UploadService, stage: str) -> tuple[int, int] | None:
 
 
 def check_files(svc: UploadService, stage: str, before: tuple[int, int] | None) -> None:
-    """A stage can say exit 0 and leave wrong files (QA CR-08, decisions 124 and 125). Found here, before G5,
+    """A stage can say exit 0 and leave wrong files (QA CR-08). Found here, before G5,
     Neo4j still has the old graph. Raises CheckFailed."""
     if stage not in STAGE_STATS:
         return
@@ -205,7 +205,7 @@ def check_files(svc: UploadService, stage: str, before: tuple[int, int] | None) 
 
 
 def needs_decision(svc: UploadService, job: Job) -> None:
-    """G4's checkpoint failed: keep its files, stop before G5, and let a person decide (decision 80)."""
+    """G4's checkpoint failed: keep its files, stop before G5, and let a person decide."""
     g4 = read_stats(svc, "g4_depends_cross")
     checkpoint = g4.get("post_g4_checkpoint") or {}
     job.decision = {
@@ -261,7 +261,7 @@ def depends_outputs(svc: UploadService) -> list[Path]:
         lay.depends_cross_unsure,
         lay.stats("g3_depends_within"),
         lay.stats("g4_depends_cross"),
-        lay.running("g3"),  # a rollback removes a marker the round left (decision 104)
+        lay.running("g3"),  # a rollback removes a marker the round left
         lay.running("g4"),
     ]
 
@@ -365,7 +365,7 @@ def finish(svc: UploadService, job: Job) -> None:
             "pending_sections_judged": len(state.pending_sections),
             "llm": llm_summary(svc),
         }
-        state.pending_sections = []  # cleared only when the round succeeded (plan 4.7)
+        state.pending_sections = []  # cleared only when the round succeeded
     state.kb_state = "depends_pending" if state.pending_sections else "in_sync"
     state.last_job = job.job_id
     save_state(svc.kb, state)

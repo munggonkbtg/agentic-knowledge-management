@@ -51,7 +51,7 @@ def test_rollback_refused_inside_the_worker_is_reported_in_the_job(api):  # type
 
 
 def test_rollback_refused_inside_the_worker_leaves_the_files_and_says_why(api):  # type: ignore[no-untyped-def]
-    """QA-002 (decision 108). Before: the job was unchanged and only the server log said "unexpected error"."""
+    """QA-002. Before: the job was unchanged and only the server log said "unexpected error"."""
     client, svc, worker = api
     job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
     svc.run(job_id)

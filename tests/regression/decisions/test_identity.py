@@ -164,7 +164,7 @@ def test_id_08_known_suffixes(case, make_env):
         m = env.matches(f"disruptions{s}.md", text)
         if not any(x.path == DIS for x in m):
             missed.append(s)
-    case.must("every suffix of decision 95 finds the page", not [s for s in missed if s != "(1)"], missed)
+    case.must("every listed suffix finds the page", not [s for s in missed if s != "(1)"], missed)
     case.gap("`name(1).md`, the browser's download name, too (Q2)", "(1)" not in missed, missed)
     case.done()
 

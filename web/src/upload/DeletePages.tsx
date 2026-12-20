@@ -16,7 +16,7 @@ interface Props {
   onRemove(path: string): void;
 }
 
-/** Pages this job removes from docs/ (decision 117): a reason is required, a replacement page is optional. */
+/** Pages this job removes from docs/: a reason is required, a replacement page is optional. */
 export function DeletePages({
   deletes,
   previews,

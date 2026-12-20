@@ -1,4 +1,4 @@
-"""Links resolved the same way for every dataset, with no configuration (decision 118).
+"""Links resolved the same way for every dataset, with no configuration.
 
 - Both sides are normalised before they are compared: percent-escapes, Unicode NFC (macOS writes NFD file names),
   `\\` separators, the extensions .md .mdx .markdown .html .htm, index files (_index, index, README), slashes.
@@ -14,7 +14,7 @@
 
 Nothing is guessed. Each step accepts one document; two or more stop the search with `ambiguous`. A link that only
 a suffix of its path would match stays unresolved: on the 419 K8s pages suffix matching picked 17 wrong pages
-where the learned prefix picked none (decision 118).
+where the learned prefix picked none.
 """
 
 from __future__ import annotations

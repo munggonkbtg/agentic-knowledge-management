@@ -87,7 +87,7 @@ def queue_upload(svc: UploadService, files: dict[str, tuple[str, str]]) -> str:
         f = svc.add_file(job.job_id, dest.rsplit("/", 1)[-1], text.encode())
         svc.update_file(job.job_id, f.file_id, upload_as=kind, dest_path=dest)  # type: ignore[arg-type]
     svc.plan(job.job_id)
-    svc.commit(job.job_id, "test")  # NEW_SETUP drops most of the page: the plan asks (decision 120)
+    svc.commit(job.job_id, "test")  # NEW_SETUP drops most of the page: the plan asks
     return job.job_id
 
 
@@ -104,7 +104,7 @@ def tree_hashes(root: Path, skip: tuple[str, ...] = ()) -> dict[str, str]:
 
 def kb_picture(svc: UploadService) -> dict[str, Any]:
     """Every file a job may change, byte by byte: docs/, _kb/ (minus jobs/, the lock files and the job counter, which
-    only counts up, decision 109) and the run folder
+    only counts up) and the run folder
     (minus stats, whose timestamps change on every stage)."""
     return {
         "docs": tree_hashes(svc.kb.docs),

@@ -11,7 +11,7 @@ from __future__ import annotations
 class DepgraphError(Exception):
     """A command cannot go on because an input is missing or wrong (e.g. an earlier stage has not run).
 
-    Exit code 2, like a setup problem (decision 60; it was 1 before), unless a subclass says otherwise."""
+    Exit code 2, like a setup problem (it was 1 before), unless a subclass says otherwise."""
 
     exit_code: int = 2
 

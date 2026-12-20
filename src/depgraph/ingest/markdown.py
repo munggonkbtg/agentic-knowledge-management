@@ -67,7 +67,7 @@ def clean(text: str, is_code: bool = False) -> str:
 
 def slug(s: str) -> str:
     """Letters, digits and combining marks (Thai vowels and tones, Devanagari matras, dakuten) of `s`, lower case,
-    spaces and `_` as `-`. Marks are kept so `มี`, `มิ` and `ม` get different ids (QA-012, decision 105); an
+    spaces and `_` as `-`. Marks are kept so `มี`, `มิ` and `ม` get different ids (QA-012); an
     ASCII-only heading gives the same id as before (NFKC and NFKD agree on ASCII)."""
     s = unicodedata.normalize("NFKC", s).lower()
     s = "".join(c for c in s if c.isalnum() or c in "_-" or c.isspace() or unicodedata.category(c).startswith("M"))
@@ -404,7 +404,7 @@ def parse_document(
     stats: Counter[str] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """(document record, units in order). `stats` collects dialect counters. No token counts: G1 counts the text it
-    stores with the embedding tokenizer (decision 86)."""
+    stores with the embedding tokenizer."""
 
     def norm(raw: str, is_code: bool = False, st: Counter[str] | None = None) -> str:
         return clean(dialect.render(raw, st), is_code)

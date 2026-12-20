@@ -1,4 +1,4 @@
-"""Decision 120: what a person confirms before a commit, and the base version of an update."""
+"""What a person confirms before a commit, and the base version of an update."""
 
 # ruff: noqa: F811 - `env` is a fixture imported from test_upload_service and used as a test argument
 

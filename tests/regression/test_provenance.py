@@ -1,4 +1,4 @@
-"""QA-023 (decision 113): a number in a stats file can be traced to the code, dataset, labels and config bytes."""
+"""QA-023: a number in a stats file can be traced to the code, dataset, labels and config bytes."""
 
 from __future__ import annotations
 

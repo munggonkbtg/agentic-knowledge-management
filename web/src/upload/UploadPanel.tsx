@@ -145,7 +145,7 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
   const shown = new Set(reviews.map((r) => r.text)); // reviews are warnings too: list each once
   const committable = !!plan && (plan.files.some((f) => !f.unchanged) || (plan.deletes?.length ?? 0) > 0);
 
-  // decision 117: a delete needs a job; the first one starts it
+  // A delete needs a job; the first one starts it
   const addDelete = (entry: { dest_path: string; reason: string; replaced_by?: string }) =>
     act(async () => {
       const target = editable ? j : await uploads.create();

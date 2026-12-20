@@ -1,4 +1,4 @@
-"""Helpers for the upload-decision cases (docs/qa/upload_decisions/test_cases.md), one test per case id.
+"""Helpers for the upload-decision cases, one test per case id.
 
 Each case collects checks and ends with `case.done()`:
 - must: behaviour the project's own documents fix; a failure fails the test.
@@ -29,7 +29,7 @@ from regression.harness import FIXTURES, Runner, make_service
 KMS = REPO.parent / "kms-dataset"
 CORPORA = {"K6": KMS / "kubernetes_test", "K": KMS / "kubernetes", "E": KMS / "eips", "M": FIXTURES / "mini-commonmark"}
 PODS = "concepts/workloads/pods/"
-# the pages G1 refused before decision 119 (NEW-01)
+# the pages G1 refused before the fix for NEW-01
 NEW_01_PAGES = (
     "tasks/configure-pod-container/security-context.md",
     "tasks/manage-kubernetes-objects/declarative-config.md",
@@ -159,7 +159,7 @@ class Env:
            kind: str | None = None) -> Any:  # fmt: skip
         job = self.draft(files, deletes, kind)
         self.svc.plan(job)
-        self.svc.commit(job, "qa")  # a person confirms the plan's reviews (decision 120)
+        self.svc.commit(job, "qa")  # a person confirms the plan's reviews
         return self.svc.run(job)
 
     def matches(self, name: str, text: str | bytes) -> list[Any]:
@@ -338,7 +338,7 @@ def says(plan: dict[str, Any], *words: str) -> list[str]:
 
 
 def asks(plan: dict[str, Any], *rules: str) -> list[str]:
-    """The plan's reviews of these rules (decision 120): commit is refused until a person confirms them."""
+    """The plan's reviews of these rules: commit is refused until a person confirms them."""
     return [r["text"] for r in plan["reviews"] if r["rule"] in rules]
 
 

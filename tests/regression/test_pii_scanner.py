@@ -42,7 +42,7 @@ FOUND = {  # shapes the scan is meant to catch, and does
     "aws key": "AKIA" + rand("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 16),
     "github token": "gh" + "p_" + rand(ALNUM, 36),
     "secret assignment": "api_key = " + rand(ALNUM, 24),
-    # prefixed names, JSON and code spans (decision 127)
+    # prefixed names, JSON and code spans
     "prefixed password": "DB_PASS" + "WORD=" + rand(ALNUM, 12),
     "aws secret key": "AWS_SECRET_ACCESS" + "_KEY=" + rand(ALNUM, 40),
     "prefixed api key": "LLM_API" + "_KEY=" + rand(ALNUM, 16),

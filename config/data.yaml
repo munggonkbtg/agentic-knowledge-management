@@ -6,12 +6,12 @@ run_id: data-01
 seed: 13
 
 llm:
-  base_url: http://localhost:8000/v1      # OpenAI-compatible server (decision 59); LLM_BASE_URL in .env overrides
+  base_url: http://localhost:8000/v1      # OpenAI-compatible server; LLM_BASE_URL in .env overrides
   model: qwen3.5:4b-q4_K_M               # the exact name the server lists (GET <base_url>/models)
   api_key_header: x-bf-vk                # carries LLM_API_KEY from .env (only sent when it is set)
   revision: null                         # Hugging Face commit hash, if known
   thinking: false
-  reasoning_effort: medium               # owner 2026-12-17 (decision 133); "none" = fastest, recall 0.33
+  reasoning_effort: medium               # owner 2026-12-17; "none" = fastest, recall 0.33
   temperature: 0.7                       # model-card values for thinking off
   top_p: 0.8
   top_k: 20
@@ -25,18 +25,18 @@ embedding:
   prefix: "Instruct: Given a documentation passage, retrieve passages about the same topic\nQuery: "
   device: null                          # null = auto (cuda, mps, cpu); EMBEDDING_DEVICE overrides
   dtype: bfloat16                       # 8B weights ~16 GB in bf16; EMBEDDING_DTYPE overrides
-  max_tokens: 4096                      # whole sections, not cut (decision 87): 3 of 4,158 K8s sections are longer; model takes 32768
+  max_tokens: 4096                      # whole sections, not cut: 3 of 4,158 K8s sections are longer; model takes 32768
   batch_size: 8                         # EMBEDDING_BATCH_SIZE overrides
 
 passage:
-  max_tokens: 512                       # passage hard cap, kept when embedding.max_tokens grew (decision 87)
+  max_tokens: 512                       # passage hard cap, kept when embedding.max_tokens grew
 
 dataset:
   root: data                             # relative to this repo; put your .md files in data/docs/ (see data/README.md)
   holdout: null                          # no masked links for your own data
-  versions: data/_kb/versions.jsonl     # document versions written by depgraph-upload (decision 77); none until `init`
+  versions: data/_kb/versions.jsonl     # document versions written by depgraph-upload; none until `init`
 
-upload:                                  # depgraph-upload (docs/upload_plan.md); on only here, never for kms-dataset
+upload:                                  # depgraph-upload; on only here, never for kms-dataset
   enabled: true
   max_file_mb: 5
   max_files: 50
@@ -48,12 +48,12 @@ scope:
   limit_docs: null                       # first N doc_ids after sorting; null = all
 
 related:
-  # TODO(decision 85): calibrated for e5 (cosines 0.72-1.0); recalibrate from G2's Qwen3 cosine histogram.
+  # TODO: calibrated for e5 (cosines 0.72-1.0); recalibrate from G2's Qwen3 cosine histogram.
   # Researcher decision 2026-12-01: per-section top-k neighbours plus high fixed cutoffs.
   thresholds: [0.90, 0.92, 0.94, 0.96]   # cosine cutoffs
   top_k: [5, 10]                         # nearest neighbours per section (by cosine, ties by node_id)
   load_criterion: "top_k:5"              # loaded into Neo4j; others stay in JSONL
-  min_tokens: 20                         # heading-only sections get no RELATED (decision 88)
+  min_tokens: 20                         # heading-only sections get no RELATED
   sample_per_band: 20                    # pairs per cosine band / rank band for human review
   histogram_step: 0.05
 
@@ -61,10 +61,10 @@ depends:
   window: 5
   candidates_per_section: 5
   min_tokens: 20                         # G3 skips pairs with a shorter section, G4 the section (88, 89)
-  min_term_idf: 0.25                     # G4 never matches a term in over ~78 % of 4+ pages (decision 89)
+  min_term_idf: 0.25                     # G4 never matches a term in over ~78 % of 4+ pages
   prompt: depends_counterfactual      # G3/G4 judge prompt (prompts/<name>.md)
   max_terms: 10                          # def-use: at most this many terms per list
-  term_match_min_cosine: 0.90            # term cosine for a near match; TODO recalibrate (decision 85)
+  term_match_min_cosine: 0.90            # term cosine for a near match; TODO recalibrate
   # stop rule from the plan: after the first N calls, stop if parse failures or missing evidence exceed the rate
   stop_check_calls: 100
   stop_max_rate: 0.10

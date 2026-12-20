@@ -1,4 +1,4 @@
-"""Unit tests for the Passage chunker (graph/passages.py, docs/passage_plan.md). Tokens are counted as words."""
+"""Unit tests for the Passage chunker (graph/passages.py). Tokens are counted as words."""
 
 from __future__ import annotations
 
@@ -220,7 +220,7 @@ def test_short_tail_measured_on_its_own_text():
     assert len(pack_section(["S"], blocks, with_overhead, word_offsets, cfg3, 40)) == 2  # 3 is not under 3: kept apart
 
 
-# ---------------------------------------------------------------- multilingual splitting (passage-v3, decision 86)
+# ---------------------------------------------------------------- multilingual splitting (passage-v3)
 
 THAI = "พ็อดเป็นหน่วยที่เล็กที่สุดที่สร้างและจัดการได้ใน Kubernetes "  # tone marks, SARA AM, leading vowels
 

@@ -122,7 +122,7 @@ def only_closers(raw: str) -> bool:
 
 def unsplittable(raw: str) -> list[tuple[int, int]]:
     """(start, end) of each comment and tag: markdown may see a new block inside one (a list in a comment, a line
-    starting with `>}}`), but rendered in pieces it would stay in the text (decision 119).
+    starting with `>}}`), but rendered in pieces it would stay in the text.
 
     A match that holds a second opener is an unclosed tag that ran into the next one. It is left out, so G1's
     coverage check still stops on the text rendering would drop there."""

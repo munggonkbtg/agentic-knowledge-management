@@ -225,14 +225,14 @@ def test_a_stray_backtick_does_not_hide_a_link_and_reference_links_in_headings_k
     ],
 )
 def test_no_block_begins_inside_a_hugo_comment_or_tag(body, want):
-    """NEW-01 (decision 119): such a block kept the tag or hidden text that its section's text does not have."""
+    """NEW-01: such a block kept the tag or hidden text that its section's text does not have."""
     _, units = parse_document("d.md", f"## S\n\n{body}\n", None, dialect())
     assert [u["text"] for u in units if u["unit_type"] not in ("document", "section")] == want
 
 
 @pytest.mark.parametrize("char", ["\u2028", "\x0c", "\x85"])
 def test_a_character_only_python_calls_a_line_break_moves_no_text(char: str):
-    """Decision 126: str.splitlines counted one more line than markdown-it, so later sections held the wrong text."""
+    """str.splitlines counted one more line than markdown-it, so later sections held the wrong text."""
     doc = f"# Top\n\nOne{char}two{char}three.\n\n## Install\n\nRun it.\n\n## Remove\n\nDelete it.\n"
     _, units = parse_document("a.md", doc, None, dialect())
     texts = {u["heading_path"][-1]: u["text"] for u in units if u["unit_type"] == "section"}

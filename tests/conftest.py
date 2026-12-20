@@ -65,7 +65,7 @@ def isolate(mp: pytest.MonkeyPatch, git: bool = False, tokenizer: bool = False) 
 
 
 def leave_record(cfg: Config, stage: str) -> None:
-    """What a faked G2, G3 or G4 must leave like the real one: stats that record its files (decision 125)."""
+    """What a faked G2, G3 or G4 must leave like the real one: stats that record its files."""
     lay = cfg.layout
     name, outputs = {
         "g2": ("g2_related", [lay.edges_related]),

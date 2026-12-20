@@ -34,7 +34,7 @@ def _g4_fails_on_the_first_call(cfg: Config, monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_a_failed_g4_keeps_the_previous_cross_depends_file(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
-    """Decision 104: before, G4 deleted the file before its first call and the last good result was gone."""
+    """Before, G4 deleted the file before its first call and the last good result was gone."""
     write_run(cfg)
     before = cfg.layout.edges_depends_cross.read_bytes()
     _g4_fails_on_the_first_call(cfg, monkeypatch)
@@ -54,7 +54,7 @@ def test_g5_after_a_failed_g4_does_not_pass_silently(cfg: Config, graph: Graph, 
 
 
 def test_g5_after_a_failed_g4_refuses_and_names_the_stage(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
-    """Decision 104. Before, G5 loaded the graph without cross-document DEPENDS and every check passed."""
+    """Before, G5 loaded the graph without cross-document DEPENDS and every check passed."""
     write_run(cfg)
     _g4_fails_on_the_first_call(cfg, monkeypatch)
     with pytest.raises(CheckFailed, match="g4 started but did not finish") as e:

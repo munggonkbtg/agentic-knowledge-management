@@ -1,4 +1,4 @@
-"""Hide the RQ1 masked links in unit text (decision 51).
+"""Hide the RQ1 masked links in unit text.
 
 kms-dataset keeps every masked link in `units.jsonl`; only `link_masks.jsonl` says which ones are hidden. Removing
 the REFERENCES edge is not enough: the link's URL is still in the text of its block, section and document, and that

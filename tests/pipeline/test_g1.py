@@ -171,7 +171,7 @@ def test_masked_link_removed_from_text_of_source_and_ancestors():
     assert sec.text is not None
     assert "/docs/b/#second" not in sec.text and "- see page b" in sec.text and KEEP in sec.text
     assert sec.content_hash == sha256_text(sec.text)
-    # the Document keeps no text (decision 73), but its hash is that of the masked page, so it changed too
+    # the Document keeps no text, but its hash is that of the masked page, so it changed too
     doc = nodes[A]
     assert doc.text is None
     assert doc.content_hash == sha256_text(f"A\n\n- see page b\n\n{KEEP}")
@@ -239,7 +239,7 @@ def test_edge_id_must_match_type_source_target():
         )
 
 
-# ---------------------------------------------------------------- Passage layer (docs/passage_plan.md)
+# ---------------------------------------------------------------- Passage layer
 
 D = "docs/d.md"
 PMASK = {"edge_id": "pm", "source_unit_id": D + "#s#l1", "ancestor_unit_ids": [D + "#s", D], "raw_link": "/x/"}
@@ -335,7 +335,7 @@ def test_blockless_intro_with_page_title_text_has_no_passage():
 
 def test_section_token_counts_and_truncation_at_the_limit():
     """n_tokens: the masked text alone; n_tokens_embed: what the model sees (here +1 for a fake prefix); a Section is
-    flagged only above max_tokens; a Document has no n_tokens_embed (decision 86)."""
+    flagged only above max_tokens; a Document has no n_tokens_embed."""
     embed = lambda t: words(t) + 1  # noqa: E731
     sec = corpus()[A + "#_intro"]  # "text": 1 word, so n_tokens_embed = 2
     for limit, flagged in ((1, True), (2, False), (3, False)):

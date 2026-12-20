@@ -67,7 +67,7 @@ def rollback_data_missing(svc: UploadService, job: Job) -> str | None:
 
 def keep_purge_marks(svc: UploadService, job: Job) -> bool:
     """Put the marks of purges made after `job` into its backup of the versions file, before that is restored
-    (so a crash in between loses nothing). Returns whether there are any (decision 129)."""
+    (so a crash in between loses nothing). Returns whether there are any."""
     purged = {
         (r.doc_id, r.order): r
         for r in load_version_records(svc.kb.versions)

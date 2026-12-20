@@ -11,7 +11,7 @@ from regression.decisions.common import CORPORA, NEW_01_PAGES, PODS, add_sentenc
 
 
 def test_new_01_pages_that_pass_the_plan_and_stop_g1(case, make_env):
-    """Fixed by decision 119. G1's passage check stopped on these valid pages; the plan (ingest only) did not see it,
+    """G1's passage check stopped on these valid pages; the plan (ingest only) did not see it,
     so the job failed after docs/ was written and the knowledge base was stale until someone rolled back."""
     page = "---\ntitle: Leave\n---\n\nText.\n\n## Days\n\nTen days.\n"
     files = {p.rsplit("/", 1)[-1]: (CORPORA["K"] / "docs" / p).read_text(encoding="utf-8") for p in NEW_01_PAGES}
@@ -42,7 +42,7 @@ def test_new_01_pages_that_pass_the_plan_and_stop_g1(case, make_env):
 
 
 def test_new_02_wrong_document_warning(case, make_env):
-    """Decision 95 warns when an update keeps none of the old sections. Nearly every page has an `_intro` section, so
+    """The planner warns when an update keeps none of the old sections. Nearly every page has an `_intro` section, so
     one always stays and the warning never comes."""
     env = make_env()
     pages = sorted(p.relative_to(env.docs).as_posix() for p in env.docs.rglob("*.md"))

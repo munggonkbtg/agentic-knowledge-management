@@ -1,4 +1,4 @@
-/** Upload API (docs/upload_plan.md 4.8): types mirror src/depgraph/upload (jobs.py, plan.py); change both together. */
+/** Upload API: types mirror src/depgraph/upload (jobs.py, plan.py); change both together. */
 import { ApiError, buildUrl, errorMessage, get, parse } from "./client";
 
 export type UploadAs = "new_knowledge" | "existing_knowledge_update";
@@ -38,10 +38,10 @@ export interface JobFile {
   sensitive: Record<string, number>;
   upload_as: UploadAs | null;
   dest_path: string | null;
-  base_version?: number | null; // the version it was edited from (decision 120)
+  base_version?: number | null; // the version it was edited from
   note: string | null;
-  matches?: Match[]; // absent in jobs made before decision 95
-  override?: { kinds: string[]; reason: string; at: string } | null; // decision 97; absent in older jobs
+  matches?: Match[]; // absent in jobs made by older versions
+  override?: { kinds: string[]; reason: string; at: string } | null; // absent in older jobs
 }
 
 /** Kinds the scan flagged that no person has overridden: the server refuses to commit the file while any are left. */
@@ -93,7 +93,7 @@ export interface FilePreview {
   warnings: string[];
 }
 
-/** A page this job removes from docs/ (decision 117). */
+/** A page this job removes from docs/. */
 export interface DeleteEntry {
   dest_path: string;
   reason: string;
@@ -109,7 +109,7 @@ export interface DeletePreview extends DeleteEntry {
   related_dropped: number;
 }
 
-/** Something a person confirms, with a reason, before commit (upload/review.py, decision 120). */
+/** Something a person confirms, with a reason, before commit (upload/review.py). */
 export interface Review {
   rule: string;
   file_id: string | null;
@@ -127,8 +127,8 @@ export interface Plan {
   newly_broken_links: { doc_id: string; href: string; reason: string | null }[];
   warnings: string[];
   files: FilePreview[];
-  deletes?: DeletePreview[]; // absent in plans made before decision 117
-  reviews?: Review[]; // absent in plans made before decision 120
+  deletes?: DeletePreview[]; // absent in older plans
+  reviews?: Review[]; // absent in older plans
 }
 
 export interface StageRecord {

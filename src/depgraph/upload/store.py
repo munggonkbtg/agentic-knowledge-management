@@ -1,5 +1,5 @@
 """Files of the knowledge base: names and paths, checks of uploaded bytes, collisions with `docs/`, staging, the
-atomic commit into `docs/` with backup and history, and restoring from the backup (docs/upload_plan.md 4.1, 4.6).
+atomic commit into `docs/` with backup and history, and restoring from the backup.
 
 The folder `<dataset>/_kb/` (`KBPaths`) is never read by G0, which reads only `docs/`, `dataset.yaml` and the site
 folder. Bytes are never changed: ingest already turns CRLF into LF and drops a BOM when it reads a file.
@@ -45,7 +45,7 @@ class UploadRejected(DepgraphError):
 
 @dataclass(frozen=True)
 class KBPaths:
-    """Everything the upload system keeps for one dataset folder (docs/upload_plan.md 4.1)."""
+    """Everything the upload system keeps for one dataset folder."""
 
     dataset_root: Path
     versions: Path  # `dataset.versions` of the config, normally <dataset>/_kb/versions.jsonl
@@ -122,7 +122,7 @@ def _check_component(part: str, what: str) -> None:
     bad = sorted(FORBIDDEN_CHARS & set(part))
     if bad:
         raise UploadRejected(f"{what}: characters {''.join(bad)} are not allowed")
-    if part != part.strip():  # D7, decision 106: one rule for every part, refused rather than trimmed
+    if part != part.strip():  # D7: one rule for every part, refused rather than trimmed
         raise UploadRejected(f"{what}: {part!r} starts or ends with a space; remove it")
     if part.endswith("."):
         raise UploadRejected(f"{what}: a name may not end with a dot")
@@ -176,7 +176,7 @@ SENSITIVE_PATTERNS: dict[str, re.Pattern[str]] = {
     "slack_token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b", A),
     "bearer_token": re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*", A),
     "secret_assignment": re.compile(
-        # no `\b` before the word: DB_PASSWORD, client_secret, accessToken (decision 127); a YAML key alone on its line
+        # no `\b` before the word: DB_PASSWORD, client_secret, accessToken; a YAML key alone on its line
         # with another key under it (`serviceAccountToken:`) has no value
         r"(?i)(?:(?:api[_-]?key|secret(?:[_-]?(?:access[_-]?)?key)?|password|passwd|token)\b|รหัสผ่าน)"
         r"[\"']?\s*[:=](?![ \t]*\n\s*[\w.-]+:(?:\s|$))\s*(?![\"'`]?\$[({])[\"'`]?[^\s\"'`<>]{8,}",
@@ -349,9 +349,7 @@ class BackupManifest(BaseModel):
     replaced: list[str] = Field(default_factory=list)  # paths under docs/ whose old bytes are in backup/docs/
     added: list[str] = Field(default_factory=list)  # paths that did not exist before
     history: list[str] = Field(default_factory=list)  # files written under history/, relative to it
-    deleted: list[str] = Field(
-        default_factory=list
-    )  # paths removed from docs/ (decision 117); old bytes in backup/docs/
+    deleted: list[str] = Field(default_factory=list)  # paths removed from docs/; old bytes in backup/docs/
     extra: dict[str, bool] = Field(default_factory=dict)  # other backed-up files: name -> existed before
 
 
@@ -373,7 +371,7 @@ def commit_files(
 ) -> CommitResult:
     """Write every item into docs/: the old file is copied to backup/ and history/, the new bytes are written with a
     temp file + os.replace and checked by sha256. If anything fails, every change is undone from the backup and
-    the error is raised again. `deletes`: path -> current version number of each document to remove (decision 117);
+    the error is raised again. `deletes`: path -> current version number of each document to remove;
     its bytes go to backup/ and history/ like a replaced file."""
     check_destinations(i.dest_path for i in items)
     deletes = deletes or {}

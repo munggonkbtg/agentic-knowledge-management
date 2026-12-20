@@ -1,4 +1,4 @@
-"""Version nodes: one per stored version of a document (decision 77, docs/upload_plan.md 4.2).
+"""Version nodes: one per stored version of a document.
 
 The dataset's versions.jsonl (`dataset.versions`) is written by `depgraph-upload`; G1 turns the records of the
 in-scope documents into `Version` nodes with `HAS_VERSION` (Document -> every Version) and `SUPERSEDES` (newer ->

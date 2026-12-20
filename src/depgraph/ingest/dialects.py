@@ -40,7 +40,7 @@ class Dialect:
 
 
 def build_dialect(site: SiteData) -> Dialect:
-    """The dataset's dialect, with the shared link rules of links.py behind it (decision 118): what the dialect
+    """The dataset's dialect, with the shared link rules of links.py behind it: what the dialect
     resolves stays as it was; a link it cannot resolve gets a second try, and wikilinks are read in every dialect."""
     from depgraph.ingest import commonmark, hugo
     from depgraph.ingest.links import LinkResolver, extract_wikilinks

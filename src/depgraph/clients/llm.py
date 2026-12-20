@@ -1,5 +1,5 @@
 """LLM calls, cached in SQLite, to an OpenAI-compatible server (vLLM, llama.cpp server, LM Studio) at
-`<base_url>/chat/completions`, with base_url ending in /v1 (decision 59; Ollama's native API was removed). The context
+`<base_url>/chat/completions`, with base_url ending in /v1 (Ollama's native API was removed). The context
 length is the server's own setting: it cannot be sent per request.
 
 Every caller (pipeline, environment check) builds URLs, bodies and answers through this module, so the
@@ -57,7 +57,7 @@ def http_timeout(llm: LLMConfig) -> httpx.Timeout:
 
 
 def auth_headers(cfg: Config) -> dict[str, str]:
-    """The API-key header for every LLM request, or {} when LLM_API_KEY is not set (decision 58)."""
+    """The API-key header for every LLM request, or {} when LLM_API_KEY is not set."""
     key = llm_api_key(cfg.config_file)
     if not key:
         return {}
@@ -80,7 +80,7 @@ SAMPLING_KEYS = ("temperature", "top_p", "top_k", "seed", "max_tokens")
 
 def think_switch(llm: LLMConfig) -> bool | str:
     """`llm.reasoning_effort` when set, else `llm.thinking`. Effort "none" with thinking off is the only switch some
-    /v1 servers obey (decisions 20, 133); it is sent and is in the cache key, a null effort leaves both as before."""
+    /v1 servers obey; it is sent and is in the cache key, a null effort leaves both as before."""
     return llm.reasoning_effort or llm.thinking
 
 
@@ -270,8 +270,8 @@ CREATE TABLE IF NOT EXISTS calls (
 
 
 def bad_rows(cache_file: Path, prompt_version: str | None = None, model: str | None = None) -> list[tuple[str, ...]]:
-    """(key, prompt_version, model, why) of cached answers that never parsed or were cut at max_tokens (QA-015,
-    decision 102). They stay cached on purpose (the key layout is pinned); `depgraph cache-clean` removes them."""
+    """(key, prompt_version, model, why) of cached answers that never parsed or were cut at max_tokens (QA-015).
+    They stay cached on purpose (the key layout is pinned); `depgraph cache-clean` removes them."""
     if not cache_file.is_file():
         return []
     db = sqlite3.connect(cache_file)
@@ -342,7 +342,7 @@ class LLMClient:
         self._lock = threading.Lock()
         self.db.execute(SCHEMA)
         if "base_url" not in {r[1] for r in self.db.execute("PRAGMA table_info(calls)")}:
-            # D8 (decision 103): which server answered; not part of the key (decision 57). Old rows stay NULL.
+            # D8: which server answered; not part of the key. Old rows stay NULL.
             self.db.execute("ALTER TABLE calls ADD COLUMN base_url TEXT")
         self.db.commit()
         self.http = httpx.Client(timeout=http_timeout(cfg.llm), headers=auth_headers(cfg))
@@ -375,7 +375,7 @@ class LLMClient:
             },
             "messages": [{"role": "system", "content": prompt.system}, {"role": "user", "content": user_text}],
         }
-        req["api"] = "openai"  # kept from decision 57's key layout (decision 59)
+        req["api"] = "openai"  # part of the cache key: changing it would drop every cached answer
         return req
 
     def _cached(self, key: str) -> CallResult | None:

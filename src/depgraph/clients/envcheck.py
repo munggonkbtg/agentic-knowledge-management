@@ -95,7 +95,7 @@ def check_llm(cfg: Config) -> dict[str, Any]:
         "note": "the context length is the server's own setting",
     }
     if not llm.thinking and ans.thinking:
-        # a warning, not a failure: runs recorded with the old switch must stay repeatable (decision 133)
+        # a warning, not a failure: runs recorded with the old switch must stay repeatable
         out["warning"] = (
             "llm.thinking is false but the server sent reasoning: every call pays for it. "
             'Set llm.reasoning_effort: "none" (new cache keys), or switch thinking off on the server.'

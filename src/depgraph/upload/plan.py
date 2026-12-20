@@ -1,4 +1,4 @@
-"""Dry-run of an upload (docs/upload_plan.md 4.6 step 2): copy the dataset into `preview/dataset/` with the new
+"""Dry-run of an upload: copy the dataset into `preview/dataset/` with the new
 files in place, ingest it into `preview/corpus/` with the same `run_ingest` G0 uses, and compare with the run's
 corpus: documents that appear or change, sections added / changed / removed, links of the new files that resolve
 or not, links elsewhere that newly resolve or break, files that fall out of scope. Nothing in `docs/` is touched.
@@ -38,12 +38,12 @@ class PlanFile(BaseModel):
     sha256: str
     incoming: Path
     sensitive: dict[str, int] = Field(default_factory=dict)  # store.ContentCheck.sensitive
-    base_version: int | None = None  # the version it was edited from, as the uploader says (decision 120)
-    overridden: bool = False  # a person overrode every flagged kind with a reason (decision 97)
+    base_version: int | None = None  # the version it was edited from, as the uploader says
+    overridden: bool = False  # a person overrode every flagged kind with a reason
 
 
 class PlanDelete(BaseModel):
-    """A document to remove (decision 117), with the uploader's reason and `replaced_by`."""
+    """A document to remove, with the uploader's reason and `replaced_by`."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -120,8 +120,8 @@ class PlanResult(BaseModel):
     newly_resolved_links: list[Link]  # links of other documents that resolve once the files are in
     newly_broken_links: list[Link]  # links of other documents that stop resolving or change their target
     warnings: list[str]
-    deletes: list[DeletePreview] = Field(default_factory=list)  # decision 117
-    reviews: list[Review] = Field(default_factory=list)  # to confirm before commit (decision 120); all in warnings too
+    deletes: list[DeletePreview] = Field(default_factory=list)
+    reviews: list[Review] = Field(default_factory=list)  # to confirm before commit; all in warnings too
 
     def committable(self) -> list[FilePreview]:
         return [f for f in self.files if not f.unchanged]
@@ -144,7 +144,7 @@ def _read_corpus(corpus: Path) -> dict[str, Any]:
         "excluded": {r["doc_id"]: r["reason"] for r in iter_jsonl(corpus / "excluded.jsonl")}
         if (corpus / "excluded.jsonl").exists()
         else {},
-        # site hosts / path prefixes the link rules learned (decision 118); a change moves links of every page
+        # site hosts / path prefixes the link rules learned; a change moves links of every page
         "learned": {k: v for k, v in _stats_links(corpus).items() if k.startswith("learned_")},
     }
 
@@ -214,7 +214,7 @@ def build_preview_dataset(kb: KBPaths, target: Path, files: Sequence[PlanFile], 
 # ---------------------------------------------------------------- the plan
 
 
-# QA-010 (decision 112): the way out that works, said where the hand edit is found
+# QA-010: the way out that works, said where the hand edit is found
 ADD_AS_UPDATE = (
     "add the file to this job as an update of the same path (existing_knowledge_update): it is "
     "recorded as a new version"
@@ -226,7 +226,7 @@ def _names(paths: list[str], most: int = 5) -> str:
 
 
 def hand_edited(kb: KBPaths, docs: dict[str, str], prefix: str) -> list[str]:
-    """Paths in docs/ whose bytes are not those of their current version (decision 112)."""
+    """Paths in docs/ whose bytes are not those of their current version."""
     current = {r.doc_id: r.content_hash for r in load_version_records(kb.versions) if r.is_current}
     return sorted(p for p, h in docs.items() if prefix + p in current and current[prefix + p] != h)
 
@@ -274,7 +274,7 @@ def plan_upload(
     removed = [d.dest_path for d in deletes]
     collisions = {f.file_id: detect(f.dest_path, f.sha256, current) for f in files}
     for f in files:
-        if f.dest_path in edited:  # docs/ has these bytes but no version does: commit them as one (decision 112)
+        if f.dest_path in edited:  # docs/ has these bytes but no version does: commit them as one
             collisions[f.file_id].unchanged = False
     changed = [f for f in files if not collisions[f.file_id].unchanged]
     dataset = build_preview_dataset(kb, preview / "dataset", changed, removed)
@@ -382,7 +382,7 @@ def doc_titles(corpus: dict[str, Any]) -> dict[str, str | None]:
 def check_deletes(
     kb: KBPaths, deletes: Sequence[PlanDelete], files: Sequence[PlanFile], docs: dict[str, str], prefix: str
 ) -> None:
-    """Refuse a delete that cannot be committed (decision 117)."""
+    """Refuse a delete that cannot be committed."""
     paths = [d.dest_path for d in deletes]
     twice = sorted({p for p in paths if paths.count(p) > 1})
     if twice:
@@ -440,7 +440,7 @@ def _delete_preview(
 
 
 def _reuse_warnings(kb: KBPaths, files: Sequence[PlanFile], prefix: str) -> list[str]:
-    """A new file at the path of a deleted document continues its version numbers (decision 117): say so."""
+    """A new file at the path of a deleted document continues its version numbers: say so."""
     last = {r.doc_id: r for r in sorted(load_version_records(kb.versions), key=lambda r: r.order)}
     out = []
     for f in files:
@@ -462,7 +462,7 @@ def _reviews(
     records: Sequence[VersionRecord],
     removed: Sequence[str],
 ) -> list[tuple[str, str]]:
-    """(rule, text) of what a person confirms about one file (decision 120; rules in review.py)."""
+    """(rule, text) of what a person confirms about one file (rules in review.py)."""
     if p.unchanged:
         return []
     text = f.incoming.read_text(encoding="utf-8")

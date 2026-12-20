@@ -12,7 +12,7 @@ data/
 
 - Only files under `data/docs/` are read; this README is not part of the graph.
 - A page's id is its path under `docs/` (`guide/setup.md`), so keep paths stable between runs.
-- Links between pages need no settings (decision 118). Relative file links (`[Setup](guide/setup.md)`,
+- Links between pages need no settings. Relative file links (`[Setup](guide/setup.md)`,
   `[x](setup.md#install)`), site links copied from a docs site (`/docs/guide/setup/`, `https://site.io/docs/...`,
   `.html`), front matter `aliases`/`slug`, Notion and Confluence page ids and `[[wikilinks]]` all resolve. A site's
   path prefix (`/docs/`) and its own hosts are learned from the pages' links; G0 lists what it learned
@@ -39,7 +39,7 @@ earlier version, and runs the stages: `init` once, then `add`, `plan`, `commit`;
 
 ```
 data/_kb/
-├── versions.jsonl   every version of every document (decision 77); G1 turns it into Version nodes
+├── versions.jsonl   every version of every document; G1 turns it into Version nodes
 ├── state.json       kb_state (in_sync, updating, depends_pending, stale) and the sections waiting for DEPENDS
 ├── LOCK             held while a job writes (a `depgraph` stage run by hand meanwhile prints a warning)
 ├── history/         the bytes of every replaced version: <path>/v0001__<time>__<sha8>.md

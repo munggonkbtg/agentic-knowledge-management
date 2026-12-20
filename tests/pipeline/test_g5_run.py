@@ -302,7 +302,7 @@ def test_run_g5_loads_this_run_checks_it_and_reports_dependents(cfg: Config, gra
 
 
 def test_run_g5_over_the_http_query_api(cfg: Config, graph: Graph, monkeypatch: pytest.MonkeyPatch):
-    """NEO4J_URI=https://... sends the same Cypher as HTTP requests (decision 76); the JSON round trip keeps the
+    """NEO4J_URI=https://... sends the same Cypher as HTTP requests; the JSON round trip keeps the
     numbers the fake compares (limit, order) as ints."""
     import functools
 

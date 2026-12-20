@@ -1,7 +1,7 @@
 """Plain CommonMark repositories (the default when a dataset has no dataset.yaml).
 
 Text is used as written (no markup is rendered away). Every link is resolved by the shared rules of links.py
-(file paths, site paths with a learned prefix, front matter aliases, page ids, wikilinks; decision 118).
+(file paths, site paths with a learned prefix, front matter aliases, page ids, wikilinks).
 """
 
 from __future__ import annotations

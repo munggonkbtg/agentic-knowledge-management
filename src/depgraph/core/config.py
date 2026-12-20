@@ -1,9 +1,9 @@
 """Load a YAML config. Every tunable value lives in config/*.yaml, never in code.
 
 Values that differ per machine may be set without a config edit: LLM_BASE_URL and LLM_MODEL (from the repo's `.env`,
-else the shell) override the yaml `llm` section (decisions 57, 59), and EMBEDDING_DEVICE / EMBEDDING_DTYPE /
+else the shell) override the yaml `llm` section, and EMBEDDING_DEVICE / EMBEDDING_DTYPE /
 EMBEDDING_BATCH_SIZE the `embedding` section. LLM_API_KEY is read the same way but never enters the Config, so it is
-never dumped into runs/ (decision 58).
+never dumped into runs/.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ EMBEDDING_ENV_KEYS = {
 }
 LLM_KEY_VAR = "LLM_API_KEY"  # secret: read on demand by llm_api_key(), never stored in Config
 # shared by the `depgraph` CLI and depgraph-upload (which must not import each other)
-UPLOAD_LOCK = ("_kb", "LOCK")  # depgraph-upload's write lock in the dataset folder (docs/upload_plan.md 4.1)
+UPLOAD_LOCK = ("_kb", "LOCK")  # depgraph-upload's write lock in the dataset folder
 UPLOAD_JOB_ENV = "DEPGRAPH_UPLOAD_JOB"  # set for the stages depgraph-upload runs: the CLI knows the lock is ours
 CHECKPOINT_MIN_EDGES_PER_SECTION = 0.1  # post-G4 checkpoint from the plan (G4 exits 4 below it)
 
@@ -45,7 +45,7 @@ class _Section(BaseModel):
 
 
 class LLMConfig(_Section):
-    base_url: str  # an OpenAI-compatible server (vLLM, llama.cpp server, LM Studio), ending in /v1 (decision 59)
+    base_url: str  # an OpenAI-compatible server (vLLM, llama.cpp server, LM Studio), ending in /v1
     model: str
     # header carrying LLM_API_KEY when it is set: "Authorization" sends "Bearer <key>", any other header the bare key
     api_key_header: str = "Authorization"
@@ -58,7 +58,7 @@ class LLMConfig(_Section):
     max_tokens: int
     timeout_s: float = 600  # whole request, including generation
     connect_timeout_s: float = 10  # TCP connect only: an unreachable host (VPN down) fails fast
-    concurrency: int = Field(default=4, ge=1)  # G3 / G4 calls sent at once (decision 131); 1 = one after another
+    concurrency: int = Field(default=4, ge=1)  # G3 / G4 calls sent at once; 1 = one after another
     max_attempts: int = 3  # transport errors, HTTP 429 and 5xx are retried; other 4xx is not
     retry_backoff_s: float = 5  # pause after attempt k is k * retry_backoff_s
 
@@ -92,13 +92,13 @@ class DatasetConfig(_Section):
 
     root: Path
     holdout: Path | None = None  # JSONL of links hidden from the graph (kms-dataset link_masks.jsonl format)
-    # document versions written by depgraph-upload (decision 77); None or a missing file = no Version nodes. Not an
+    # document versions written by depgraph-upload; None or a missing file = no Version nodes. Not an
     # error when missing (unlike holdout): config/data.yaml names it before `depgraph-upload init` creates it
     versions: Path | None = None
 
 
 class UploadConfig(_Section):
-    """Document upload (`depgraph.upload`, docs/upload_plan.md); refused unless `enabled` (decision 81)."""
+    """Document upload (`depgraph.upload`); refused unless `enabled`."""
 
     enabled: bool = False
     max_file_mb: float = Field(default=5, gt=0)
@@ -118,7 +118,7 @@ class RelatedConfig(_Section):
     thresholds: list[float]
     top_k: list[int]
     load_criterion: str | None = None
-    min_tokens: int = Field(default=0, ge=0)  # shorter sections (heading-only) get no RELATED edge (decision 88)
+    min_tokens: int = Field(default=0, ge=0)  # shorter sections (heading-only) get no RELATED edge
     sample_per_band: int = 20
     histogram_step: float = 0.05
 
@@ -138,14 +138,14 @@ class DependsConfig(_Section):
     max_terms: int = 10
     term_match_min_cosine: float = 0.90
     min_tokens: int = Field(default=0, ge=0)  # G3 skips pairs with a shorter section, G4 the section (88, 89)
-    min_term_idf: float = Field(default=0.0, ge=0.0)  # G4 never matches a term this common (decision 89)
+    min_term_idf: float = Field(default=0.0, ge=0.0)  # G4 never matches a term this common
     prompt: str = "depends_counterfactual"  # prompts/<name>.md the G3 / G4 judge uses
     stop_check_calls: int = 100
     stop_max_rate: float = 0.10
 
 
 class PassageConfig(_Section):
-    """Passage nodes: each section's blocks packed into embedding-sized pieces (docs/passage_plan.md)."""
+    """Passage nodes: each section's blocks packed into embedding-sized pieces."""
 
     enabled: bool = True
     target_tokens: int = Field(default=256, gt=0)  # packing budget, embedding-model tokens (researcher, 2026-12-08)

@@ -1,4 +1,4 @@
-"""The real embedding tokenizer (Qwen/Qwen3-Embedding-8B, tokenizer files only, never the weights; decision 86):
+"""The real embedding tokenizer (Qwen/Qwen3-Embedding-8B, tokenizer files only, never the weights):
 counts, offsets and token windows on English, Thai, mixed text and emoji. Skipped when the tokenizer is neither
 cached nor downloadable."""
 
@@ -58,5 +58,5 @@ def test_token_windows_on_long_thai_fit_the_budget_and_keep_every_character():
 
 
 def test_special_token_text_in_content_is_one_special_token():
-    """Documented behaviour (decision 86): the literal string is read as the special token, as the model sees it."""
+    """Documented behaviour: the literal string is read as the special token, as the model sees it."""
     assert embedding_token_count(EMB, "a <|endoftext|> b", raw=True) == 4

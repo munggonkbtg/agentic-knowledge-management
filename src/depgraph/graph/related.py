@@ -1,4 +1,4 @@
-"""RELATED selection rules (decisions #16, #33): which stored pairs a criterion such as `top_k:5` keeps.
+"""RELATED selection rules: which stored pairs a criterion such as `top_k:5` keeps.
 
 Shared by G2 (stats per criterion, validation of `related.load_criterion`) and G5 (which RELATED edges to load).
 """
@@ -43,7 +43,7 @@ def _mutual_top_k(k: int) -> Rule:
 
 
 def _cross_top_k(k: int) -> Rule:
-    """Within k nearest among other documents' sections, from either side (decision 88; edges before g2 of that
+    """Within k nearest among other documents' sections, from either side (edges before g2 of that
     decision have no cross ranks and never pass)."""
     return lambda p: any(r is not None and r <= k for r in (p.get("cross_rank_source"), p.get("cross_rank_target")))
 

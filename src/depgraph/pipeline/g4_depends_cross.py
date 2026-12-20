@@ -5,10 +5,10 @@
 3. Matching: a section that uses term X <-> sections in OTHER documents that define X, by exact match after
    normalisation and by embedding similarity of the terms (cosine >= depends.term_match_min_cosine).
 4. Keep depends.candidates_per_section best definers per section, ranked by term score x IDF; terms under
-   depends.min_term_idf are not matched and sections under depends.min_tokens are skipped (decisions 88, 89).
+   depends.min_term_idf are not matched and sections under depends.min_tokens are skipped.
 5. Counterfactual test only in the direction user -> definer, with the same code evidence check as G3.
 
-Memory: the embedding model is freed before the LLM runs again. The LLM server is not asked to unload (decision 59):
+Memory: the embedding model is freed before the LLM runs again. The LLM server is not asked to unload:
 if it shares the GPU with the embedding model, stop it during the term embeddings or set EMBEDDING_DEVICE=cpu.
 
 Outputs (output/<run_id>/): def_use.jsonl, candidates.jsonl, edges_depends_cross.jsonl, depends_cross_unsure.jsonl,
@@ -97,7 +97,7 @@ def extract_def_use(
         if k == n_check:
             rates = {"parse_error": parse_fail, "parse_error_rate": round(parse_fail / n_check, 4)}
             if stop_rule_hit(rates, cfg, n_check):
-                # key order as before decision 62 (the stdout summary is not sorted)
+                # key order kept stable: the stdout summary is not sorted
                 stopped = {"step": "def_use", "after_calls": n_check, **rates, "limit": cfg.depends.stop_max_rate}
                 break
     if not stopped and rows:
@@ -328,11 +328,11 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     }
 
     # the edge and judgement files are replaced only when the step ends without a stop; until then the marker says
-    # that G4 has not finished, and G5 refuses the run (QA-016, decision 104)
+    # that G4 has not finished, and G5 refuses the run (QA-016)
     cfg.layout.running("g4").parent.mkdir(parents=True, exist_ok=True)
     cfg.layout.running("g4").write_text("", encoding="utf-8")
 
-    # 1. def-use (LLM), on sections long enough to define or use anything (decision 89)
+    # 1. def-use (LLM), on sections long enough to define or use anything
     long_enough = [s for s in sections if s.get("n_tokens", 0) >= cfg.depends.min_tokens]
     stats["sections_skipped_short"] = len(sections) - len(long_enough)
     with LLMClient(cfg) as client:
@@ -469,7 +469,7 @@ def match_candidates(
     `similar` maps a normalised used term to [(normalised defined term, cosine)] found by embedding
     (exact matches need not be listed). Per (user, definer) the best-scoring term is kept; then each user
     section keeps its `per_section` best definers: term score x term IDF desc (a specific term beats one that every
-    page names, such as "pod", decision 88; a term with IDF under `min_idf` is never matched, decision 89), exact
+    page names, such as "pod", a term with IDF under `min_idf` is never matched), exact
     before embedding, then the embedding cosine
     of the two sections desc (`section_cosine(user, definer)`), then node_id. Without the section cosine, ties
     among exact matches (all 1.0) would be decided by node_id, i.e. by alphabetical page path.
@@ -519,7 +519,7 @@ def _rank(c: Candidate) -> tuple:
 
 
 def term_idf(def_use: dict[str, dict], doc_of: dict[str, str]) -> dict[str, float]:
-    """normalised term -> ln((n_docs + 1) / documents whose sections define or use it) (decision 88).
+    """normalised term -> ln((n_docs + 1) / documents whose sections define or use it).
 
     Smoothed so a term in every document still ranks (last) instead of vanishing: in a two-document corpus every
     shared term is in every document, and it is exactly the cross-document link G4 looks for."""

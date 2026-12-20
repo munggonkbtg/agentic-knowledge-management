@@ -26,8 +26,8 @@ def test_histogram_buckets_cover_every_value():
 
 
 def test_count_window_pairs_matches_the_g3_pair_list():
-    """G0 predicts the number of G3 calls: equal to what G3 builds when no section is nested or short (decision 88:
-    otherwise an upper bound)."""
+    """G0 predicts the number of G3 calls: equal to what G3 builds when no section is nested or short
+    (otherwise an upper bound)."""
     rng = random.Random(13)
     sections = [
         {"node_id": f"d{d}#{i}", "doc_id": f"d{d}", "order": i} for d in range(6) for i in range(rng.randint(1, 9))

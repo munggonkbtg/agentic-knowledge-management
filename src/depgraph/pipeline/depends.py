@@ -50,7 +50,7 @@ class Judgement:
 def window_pairs(sections: list[dict], window: int, min_tokens: int = 0) -> list[tuple[str, str, int]]:
     """Directed (A, B, distance) pairs: both directions of every within-document pair at most `window` apart.
 
-    Skipped (decision 88): a section and its own ancestor (CONTAINS already says it) and any section with
+    Skipped: a section and its own ancestor (CONTAINS already says it) and any section with
     fewer than `min_tokens` tokens (a heading alone has nothing to depend on or explain)."""
     parent = {s["node_id"]: s.get("parent_id") for s in sections}
 
@@ -164,12 +164,12 @@ STOP_RATES = ("parse_error_rate", "evidence_missing_rate")  # rates the rule loo
 
 def stop_check_at(total: int, cfg: Config) -> int:
     """Call number after which the stop rule is checked: `depends.stop_check_calls`, or every call when a step has
-    fewer (decision 60; before, a step with fewer calls was never checked)."""
+    fewer (before, a step with fewer calls was never checked)."""
     return min(total, cfg.depends.stop_check_calls)
 
 
 def stop_rule_hit(rates: dict[str, Any], cfg: Config, after_calls: int) -> dict[str, Any] | None:
-    """The plan's stop rule (decisions #24, #32, #60): after the first `stop_check_at()` calls, stop when parse
+    """The plan's stop rule: after the first `stop_check_at()` calls, stop when parse
     failures or missing evidence exceed `depends.stop_max_rate`.
 
     `rates` holds the STOP_RATES the step has (`failure_rates()` for judgements; def-use has only parse errors),
@@ -185,7 +185,7 @@ def stop_rule_hit(rates: dict[str, Any], cfg: Config, after_calls: int) -> dict[
 
 
 def whole_run_hit(rates: dict[str, Any], cfg: Config, calls: int, checked_at: int) -> dict[str, Any] | None:
-    """The same rule over every call of the step, at its end (QA-015, decision 102): answers that went bad after the
+    """The same rule over every call of the step, at its end (QA-015): answers that went bad after the
     first-calls check stop the run too. Not checked again when the step had no more calls than the first check."""
     if calls <= checked_at:
         return None

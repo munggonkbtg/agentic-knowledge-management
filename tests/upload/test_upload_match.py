@@ -1,4 +1,4 @@
-"""depgraph/upload/match.py: which current document an uploaded file probably updates (decision 95)."""
+"""depgraph/upload/match.py: which current document an uploaded file probably updates."""
 
 from __future__ import annotations
 

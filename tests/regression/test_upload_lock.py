@@ -53,7 +53,7 @@ def test_a_lock_whose_pid_was_reused_after_a_restart_has_a_way_out(upload_env): 
 
 
 def test_a_reused_pid_is_seen_as_dead_and_the_job_recovered(upload_env):  # type: ignore[no-untyped-def]
-    """QA-008 (decision 110). Before: the job stayed running, kb_state updating, and every command was refused."""
+    """QA-008. Before: the job stayed running, kb_state updating, and every command was refused."""
     svc, runner = upload_env
     job_id = _crash_mid_run(svc, runner)
     _lock_pid(svc, os.getppid())  # alive, but started at another time than the process that took the lock
@@ -64,7 +64,7 @@ def test_a_reused_pid_is_seen_as_dead_and_the_job_recovered(upload_env):  # type
 
 
 def test_a_lock_without_a_start_time_still_counts_a_live_pid_as_holding_it(upload_env):  # type: ignore[no-untyped-def]
-    """A lock written before decision 110 has no start time: the pid alone decides, as before."""
+    """A lock written by an older version has no start time: the pid alone decides, as before."""
     svc, runner = upload_env
     job_id = _crash_mid_run(svc, runner)
     held = jobs.read_lock(svc.kb)
@@ -96,7 +96,7 @@ def test_cancel_of_a_job_the_worker_has_started_is_not_lost(upload_env, monkeypa
 
 
 def test_a_cancel_just_before_the_worker_starts_wins_and_nothing_runs(upload_env, monkeypatch):  # type: ignore[no-untyped-def]
-    """QA-009 (decision 111), the other order: the cancel lands after the worker took the lock."""
+    """QA-009, the other order: the cancel lands after the worker took the lock."""
     svc, _ = upload_env
     job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
     real_acquire = jobs.acquire_lock
@@ -133,7 +133,7 @@ def test_two_writers_share_one_temp_name(upload_env, monkeypatch):  # type: igno
 
 
 def test_a_cancel_during_the_commit_checks_is_not_lost(upload_env):  # type: ignore[no-untyped-def]
-    """Decision 130. Before: commit wrote `queued` over `cancelled`, and the job failed on its removed files."""
+    """Before the fix: commit wrote `queued` over `cancelled`, and the job failed on its removed files."""
     svc, _ = upload_env
     job = svc.create().job_id
     f = svc.add_file(job, "setup.md", NEW_SETUP.encode())

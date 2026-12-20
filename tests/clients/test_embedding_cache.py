@@ -108,7 +108,7 @@ def test_a_damaged_row_is_encoded_again(cfg: Config, enc: FakeEncoder, tmp_path:
 
 
 def test_a_tokenizer_that_cannot_load_stops_with_a_message(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Offline without a cached tokenizer: a STOP setup error (exit code 2), not a traceback (decision 87)."""
+    """Offline without a cached tokenizer: a STOP setup error (exit code 2), not a traceback."""
     transformers = pytest.importorskip("transformers")
     from depgraph.core.errors import SetupError
 

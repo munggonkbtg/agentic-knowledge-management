@@ -40,14 +40,14 @@ def _flaky() -> object:
 
 
 def test_garbage_after_the_stop_check_is_asked_again_once_the_server_is_fixed(g3_cfg, monkeypatch, capsys):  # type: ignore[no-untyped-def]
-    """QA-015 with the owner's D3 (decision 102): caching stays as it is; the stop rule is applied over the whole run
+    """QA-015 with the owner's D3: caching stays as it is; the stop rule is applied over the whole run
     at the end of the step (exit 3), and `depgraph cache-clean --yes` removes the bad rows, so the fixed server is
     asked again."""
     _install(monkeypatch, _flaky())
     with pytest.raises(StopRuleError, match="whole run") as e:
         run_g3(g3_cfg)
     assert e.value.exit_code == 3
-    # decision 104: a stopped step writes no edge file and leaves no "running" marker
+    # A stopped step writes no edge file and leaves no "running" marker
     assert not g3_cfg.layout.edges_depends_within.exists() and not g3_cfg.layout.running("g3").exists()
     stats = json.loads(g3_cfg.layout.stats("g3_depends_within").read_text(encoding="utf-8"))
     assert stats["stop_rule"]["stopped"]["scope"] == "whole_run" and stats["stop_rule"]["all_calls"]["parse_error"] == 2
@@ -67,7 +67,7 @@ def test_garbage_after_the_stop_check_is_asked_again_once_the_server_is_fixed(g3
 
 def test_bad_answers_stay_cached_until_cache_clean(g3_cfg, monkeypatch):  # type: ignore[no-untyped-def]
     """D3: unparsed answers are still cached (the key layout is pinned); without cache-clean the next run is served
-    the same garbage and stops again instead of passing (before decision 102 it passed with 50 % parse errors)."""
+    the same garbage and stops again instead of passing (before the fix it passed with 50 % parse errors)."""
     _install(monkeypatch, _flaky())
     with pytest.raises(StopRuleError):
         run_g3(g3_cfg)
@@ -78,8 +78,8 @@ def test_bad_answers_stay_cached_until_cache_clean(g3_cfg, monkeypatch):  # type
 
 
 def test_the_cache_key_ignores_the_server_url(make_config):  # type: ignore[no-untyped-def]
-    """Decision 57, on purpose: moving a server keeps the cache. Two different servers that serve different builds
-    under one model name therefore share answers (C2); since D8 (decision 103) each new row records the server in
+    """On purpose: moving a server keeps the cache. Two different servers that serve different builds
+    under one model name therefore share answers (C2); since D8 each new row records the server in
     its own `base_url` column, outside the key."""
     a = make_config(llm={"base_url": "http://machine-a:8000/v1"})
     b = make_config(llm={"base_url": "http://machine-b:9000/v1"})

@@ -7,18 +7,18 @@ and (when `passage.enabled`) passages.jsonl, edges_passage.jsonl, and (when the 
 `dataset.versions`) versions.jsonl, edges_version.jsonl.
 
 - Nodes: units of type document and section whose doc is in scope. Masked links are removed from their text
-  first (the link becomes its anchor text, in the source unit and every ancestor; decision 51), so the hidden
+  first (the link becomes its anchor text, in the source unit and every ancestor), so the hidden
   URL reaches neither the embeddings, the LLM nor Neo4j. `content_hash` is recomputed for changed text. Token
-  counts come from the embedding tokenizer on that masked text (decision 86): `n_tokens` the text alone,
+  counts come from the embedding tokenizer on that masked text: `n_tokens` the text alone,
   `n_tokens_embed` (Sections) what G2 encodes, prefix and special tokens included.
 - CONTAINS: dataset edges document -> section and section -> section only.
 - REFERENCES: masked links removed first (by dataset edge_id); source and target lifted to the enclosing
   section; a link to a whole page points at the page's `_intro` section (first section by order if none);
   duplicates merged with `count`. Links to pages outside the scope go to edges_out_of_scope.jsonl.
-- Passages (docs/passage_plan.md): each section's own blocks, masked text, packed by `graph/passages.py`.
+- Passages: each section's own blocks, masked text, packed by `graph/passages.py`.
   CONTAINS Section -> Passage and NEXT_PASSAGE go to edges_passage.jsonl, so nodes.jsonl and
   edges_structural.jsonl (and the fingerprints of G2-G4) do not change.
-- Versions (decision 77): the dataset's version records of the in-scope documents become Version nodes, with
+- Versions: the dataset's version records of the in-scope documents become Version nodes, with
   HAS_VERSION and SUPERSEDES in edges_version.jsonl (`graph/versions.py`); the same reason keeps them apart.
 """
 
@@ -51,7 +51,7 @@ from depgraph.pipeline.common import MEASURED_DATA, stats_header
 # bump when the logic changes; part of the resume fingerprint
 # (v2: masked links out of text; v3: Passage nodes; v4: Document nodes without text; v5: passage masking and
 # coverage fixes; v6: sibling links of masked URLs dropped, passage-v2; v7: Version nodes)
-G1_VERSION = "g1-v8"  # v8: n_tokens / n_tokens_embed from the embedding tokenizer (#86)
+G1_VERSION = "g1-v8"  # v8: n_tokens / n_tokens_embed from the embedding tokenizer
 STRUCTURAL = ("document", "section")
 INTRO_SUFFIX = "#_intro"
 
@@ -159,7 +159,7 @@ def _build_nodes(
                 doc_id=u["doc_id"],
                 heading_path=u["heading_path"],
                 order=u["order"],
-                text=None if u["unit_type"] == "document" else text,  # decision 73: no page text
+                text=None if u["unit_type"] == "document" else text,  # No page text
                 content_hash=sha256_text(text) if changed else u["content_hash"],
                 n_tokens=count_tokens(text),
                 n_tokens_embed=n_embed,
@@ -355,7 +355,7 @@ def build_passage_layer(
     max_tokens: int,
     run_id: str,
 ) -> tuple[list[Passage], list[Edge]]:
-    """Passage nodes of every Section node, from its own child blocks with masked links removed (decision 51)."""
+    """Passage nodes of every Section node, from its own child blocks with masked links removed."""
     scope = {n.doc_id for n in nodes}
     masked = passage_block_texts(units, [m for m in masks if units.get(m["source_unit_id"], {}).get("doc_id") in scope])
     sections = [n for n in nodes if n.node_type == "Section"]

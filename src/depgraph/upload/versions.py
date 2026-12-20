@@ -1,5 +1,5 @@
 """The dataset's versions file (`dataset.versions`, normally data/_kb/versions.jsonl): read, write, `init`, and the
-records a commit adds (decision 77, docs/upload_plan.md 4.2). G1 turns it into Version nodes.
+records a commit adds. G1 turns it into Version nodes.
 """
 
 from __future__ import annotations
@@ -126,7 +126,7 @@ def add_versions(
 
 
 class VersionDelete(BaseModel):
-    """One document removed from docs/ (decision 117)."""
+    """One document removed from docs/."""
 
     model_config = ConfigDict(extra="forbid")
 

@@ -47,7 +47,7 @@ def test_job_ids_count_up_and_sort_by_sequence(kb: KBPaths):
     t = datetime(2026, 12, 9, 3, 40, tzinfo=UTC)
     assert jobs.new_job_id(kb, t) == "20261209T034000Z-0001"
     job(kb)  # 0002
-    # decision 109: every call takes a number (the first one reserved 0001 although no job.json was saved)
+    # Every call takes a number (the first one reserved 0001 although no job.json was saved)
     assert jobs.new_job_id(kb, t).endswith("-0003")
     assert (kb.kb / jobs.JOB_SEQ).read_text(encoding="utf-8") == "3"
     assert [j.job_id for j in jobs.list_jobs(kb)] == [jobs.list_jobs(kb)[0].job_id]

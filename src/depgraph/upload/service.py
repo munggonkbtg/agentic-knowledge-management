@@ -1,4 +1,4 @@
-"""The upload round and the DEPENDS round, step by step (docs/upload_plan.md 4.6, 4.7); the CLI and the API call
+"""The upload round and the DEPENDS round, step by step; the CLI and the API call
 this module only.
 
 draft (add files, set `upload_as` and `dest_path`) -> plan (dry-run) -> commit (preflight, queued) -> run:
@@ -7,8 +7,8 @@ job `failed` with `step` at that step and the knowledge base `stale`; `retry` ru
 puts docs/, the versions file, state.json and output/<run_id>/ back as they were and reloads Neo4j if needed.
 
 DEPENDS round (LLM server on): snapshot of the G3 / G4 files -> g3 -> g4 -> g5 -> finish, on the whole corpus; the
-LLM cache answers every unchanged pair. G4's exit code 4 (post-G4 checkpoint) stops the job in `needs_decision`
-(decision 80): `decide load` runs G5 with those edges, `decide rollback` puts the files back.
+LLM cache answers every unchanged pair. G4's exit code 4 (post-G4 checkpoint) stops the job in `needs_decision`:
+`decide load` runs G5 with those edges, `decide rollback` puts the files back.
 """
 
 from __future__ import annotations
@@ -76,10 +76,10 @@ MB = 1024 * 1024
 
 UPLOAD_STEPS = ("commit", "g0", "g1", "g2", "prune", "g5", "finish")
 DEPENDS_STEPS = ("g3", "g4", "g5", "finish")
-PURGE_STEPS = ("purge", "g1", "g5", "finish")  # g1: the Version node shows the purge (decision 101)
+PURGE_STEPS = ("purge", "g1", "g5", "finish")  # g1: the Version node shows the purge
 STEPS = {"upload": UPLOAD_STEPS, "depends": DEPENDS_STEPS, "purge": PURGE_STEPS}
 STAGE_STATS = {"g1": "g1_structural", "g2": "g2_related", "g3": "g3_depends_within", "g4": "g4_depends_cross"}
-STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off (decision 79)
+STAGE_ARGS = {"g0": ["--no-env"]}  # preflight checks Neo4j itself; the LLM server may be off
 MB = 1024 * 1024
 VERSIONS_BACKUP, STATE_BACKUP = "versions.jsonl", "state.json"
 SECTION_LISTS = ("sections_added", "sections_changed", "sections_removed")
@@ -133,7 +133,7 @@ class UploadService:
         return load_state(self.kb)
 
     def depends_gap(self) -> str | None:
-        """Why the graph's DEPENDS edges may be incomplete now; None when they are complete (decision 121)."""
+        """Why the graph's DEPENDS edges may be incomplete now; None when they are complete."""
         s = self.state()
         if s.kb_state == "updating":
             return "an update of the graph is running"
@@ -209,7 +209,7 @@ class UploadService:
             raise UploadRejected(f"job {job_id} is {job.status}; it cannot be rolled back", status=409)
         if job.kind == "purge":
             raise UploadRejected(f"job {job_id} is a purge; a purge cannot be undone", status=409)
-        if job.purged_versions:  # its backup or snapshot held a purged version (decision 101)
+        if job.purged_versions:  # its backup or snapshot held a purged version
             raise UploadRejected(f"job {job_id} cannot be rolled back: {recovery.purged_text(self, job)}", status=409)
         later = [
             j
@@ -315,7 +315,7 @@ class UploadService:
 
     @_serial
     def override_file(self, job_id: str, file_id: str, reason: str) -> JobFile:
-        """A person says the kinds the scan flagged in this file are false alarms (decision 97); plan again after."""
+        """A person says the kinds the scan flagged in this file are false alarms; plan again after."""
         job = self._editable(job_id)
         f = job.file(file_id)
         if not f.sensitive:
@@ -329,7 +329,7 @@ class UploadService:
 
     @_serial
     def add_delete(self, job_id: str, dest_path: str, reason: str, replaced_by: str | None = None) -> Job:
-        """Remove a document from docs/ when this job is committed (decision 117); checked fully at plan."""
+        """Remove a document from docs/ when this job is committed; checked fully at plan."""
         job = self._editable(job_id)
         path = normalize_dest_path(dest_path)
         if not reason.strip():
@@ -408,7 +408,7 @@ class UploadService:
         return job
 
     def _count_dropped_edges(self, result: PlanResult) -> None:
-        """DEPENDS and RELATED edges with an end in a deleted document, from the run's files (decision 117)."""
+        """DEPENDS and RELATED edges with an end in a deleted document, from the run's files."""
         if not result.deletes:
             return
         lay = self.cfg.layout
@@ -427,10 +427,10 @@ class UploadService:
         for d in result.deletes:
             d.depends_dropped, d.related_dropped = depends.get(d.dest_path, 0), related.get(d.dest_path, 0)
 
-    @_serial  # a cancel or an edit during the Neo4j check waits, instead of being overwritten (decision 130)
+    @_serial  # a cancel or an edit during the Neo4j check waits, instead of being overwritten
     def commit(self, job_id: str, reason: str | None = None, reviews: Sequence[str] | None = None) -> Job:
         """Preflight, then queue the job (run() does the work). A plan with reviews needs a person's `reason`
-        (decision 120); `reviews`: the keys that person was shown (None: the whole plan)."""
+        ; `reviews`: the keys that person was shown (None: the whole plan)."""
         job = self.job(job_id)
         if job.status != "planned" or job.plan is None:
             raise UploadRejected(f"job {job_id} is {job.status}; plan it first", status=409)
@@ -473,7 +473,7 @@ class UploadService:
         jobs_mod.save_job(self.kb, job)
         return job
 
-    # ---------------------------------------------------------------- purge (decision 101)
+    # ---------------------------------------------------------------- purge
 
     def purge(self, doc_path: str, order: int, reason: str, execute: bool = False) -> PurgeReport | Job:
         """Dry run (default): what a purge of version `order` of `doc_path` would remove. `execute`: run it as a job."""

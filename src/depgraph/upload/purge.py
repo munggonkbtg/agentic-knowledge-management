@@ -1,5 +1,5 @@
-"""Purge one stored version of a document from every place this repository keeps it (decision 101,
-docs/purge_design.md). `find` lists what would go (paths, sizes, row counts; never the text); `remove` deletes it.
+"""Purge one stored version of a document from every place this repository keeps it. `find` lists
+what would go (paths, sizes, row counts; never the text); `remove` deletes it.
 The service runs `remove` as the first step of a `purge` job, under the lock, and then reloads the graph."""
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ class PurgeReport(BaseModel):
     bytes: int
     llm_rows: int
     embedding_rows: int
-    judgement_rows: int = 0  # rows of G3 / G4 judgement files (they quote the text; decision 128)
+    judgement_rows: int = 0  # rows of G3 / G4 judgement files (they quote the text)
     not_reachable: list[str] = Field(default_factory=lambda: list(NOT_REACHABLE))
     executed: bool = False
 

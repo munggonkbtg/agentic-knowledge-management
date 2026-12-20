@@ -18,11 +18,11 @@ from depgraph.graph.stats import count_window_pairs, cross_document_ordered_pair
 from depgraph.ingest.corpus import load_corpus
 from depgraph.pipeline.common import MEASURED_DATA, stats_header
 
-SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections (#39)
+SHORT_SECTION_TOKENS = 20  # reported as n_under_20: title-only sections
 
 
 def token_stats(cfg: Config, texts: list[str]) -> dict[str, Any]:
-    """Section sizes with the embedding tokenizer (decision 86): `n_tokens` the text alone, `n_tokens_embed` what G2
+    """Section sizes with the embedding tokenizer: `n_tokens` the text alone, `n_tokens_embed` what G2
     encodes; only the latter is compared with `embedding.max_tokens`."""
     from depgraph.clients.embedding import embedding_token_count
 
@@ -65,10 +65,11 @@ def run_g0(cfg: Config, check_env: bool = True) -> dict[str, Any]:
         **stats_header(cfg, "G0", MEASURED_DATA),
         "ingest": {
             **{k: ingest[k] for k in ("dataset", "dialect", "dialect_hint", "fingerprint", "files", "units", "edges")},
-            # site hosts and path prefixes the link rules learned from this corpus (decision 118)
+            # site hosts and path prefixes the link rules learned from this corpus
             "links_learned": {k: v for k, v in ingest["links"].items() if k.startswith("learned_")},
         },
-        "holdout": {"file": rel_path(cfg.dataset.holdout), "links": len(corpus.masks)},  # relative: decision 113
+        # relative: an absolute path would name the user's folder
+        "holdout": {"file": rel_path(cfg.dataset.holdout), "links": len(corpus.masks)},
         "scope": {
             **cfg.scope.model_dump(),
             "n_documents": len(corpus.scope_docs),

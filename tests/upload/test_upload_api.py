@@ -1,4 +1,4 @@
-"""The upload routes in the viewer app (docs/upload_plan.md 4.8): every endpoint, the error codes, and the
+"""The upload routes in the viewer app: every endpoint, the error codes, and the
 conditions under which the routes are attached at all. Stages are the Runner of qa/harness.py."""
 
 # ruff: noqa: F811 - `env` is a fixture imported from test_upload_service and used as a test argument
@@ -55,7 +55,7 @@ def draft(client: TestClient, files: dict[str, tuple[str, str]]) -> str:
 
 
 def confirm(client: TestClient, job_id: str) -> dict[str, Any]:
-    """The commit body of a person who read the plan's reviews (decision 120)."""
+    """The commit body of a person who read the plan's reviews."""
     plan = client.get(f"{UPLOAD}/{job_id}").json()["plan"]
     return {"reason": "test", "reviews": [f"{r['file_id'] or 'job'}:{r['rule']}" for r in plan["reviews"]]}
 
@@ -273,7 +273,7 @@ def test_settings_read_the_upload_config(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
 
 def test_override_a_flagged_file_through_the_api(api):  # type: ignore[no-untyped-def]
-    """Decision 97: a flagged file commits only after a person overrides it with a reason; same guard as uploads."""
+    """A flagged file commits only after a person overrides it with a reason; same guard as uploads."""
     client, svc, _, worker = api
     fake = "qa.person" + "@" + "example.org"
     job_id = draft(client, {SETUP: (NEW_SETUP + f"\nContact {fake}.\n", "existing_knowledge_update")})
@@ -299,7 +299,7 @@ def test_override_a_flagged_file_through_the_api(api):  # type: ignore[no-untype
 
 
 def test_delete_a_page_through_the_api(api):  # type: ignore[no-untyped-def]
-    """Decision 117: a delete entry is added, planned with its broken links, and removed again; same guard."""
+    """A delete entry is added, planned with its broken links, and removed again; same guard."""
     client, svc, _, worker = api
     job_id = client.post(UPLOAD).json()["job_id"]
     url = f"{UPLOAD}/{job_id}/deletes"
