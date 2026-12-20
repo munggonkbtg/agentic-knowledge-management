@@ -11,8 +11,8 @@ A pair is kept if its cosine >= min(related.thresholds) OR one endpoint has the 
 max(related.top_k) nearest neighbours, overall or among sections of other documents. Each edge
 carries `cosine`, `rank_source` / `rank_target` (rank of each endpoint in the other's neighbour list, 1 = nearest)
 and `cross_rank_source` / `cross_rank_target` (the same among other documents' sections; None within a document),
-so every criterion (cosine:t, top_k:k, mutual_top_k:k, cross_top_k:k) can be filtered at use. Sections under
-`related.min_tokens` (a heading alone) are left out of the pairs, but every section is embedded.
+so every criterion (cosine:t, top_k:k, mutual_top_k:k, cross_top_k:k, top_k:k+cosine:t) can be filtered at use.
+Sections under `related.min_tokens` (a heading alone) are left out of the pairs, but every section is embedded.
 """
 
 from __future__ import annotations

@@ -55,14 +55,14 @@ def test_timing_stats():
 @pytest.mark.parametrize(
     ("pair", "expected"),
     [
-        ({"cosine": 0.95, "rank_source": 2, "rank_target": None}, {"cosine:0.90", "top_k:5"}),
+        ({"cosine": 0.95, "rank_source": 2, "rank_target": None}, {"cosine:0.90", "top_k:5", "top_k:5+cosine:0.90"}),
         ({"cosine": 0.80, "rank_source": 3, "rank_target": 4}, {"top_k:5", "mutual_top_k:5"}),
         ({"cosine": 0.80, "rank_source": None, "rank_target": None}, set()),
     ],
 )
 def test_related_criteria(pair: dict, expected: set[str]):
     rules = criteria([0.9], [5])
-    assert set(rules) == {"cosine:0.90", "top_k:5", "mutual_top_k:5", "cross_top_k:5"}
+    assert set(rules) == {"cosine:0.90", "top_k:5", "mutual_top_k:5", "cross_top_k:5", "top_k:5+cosine:0.90"}
     assert {name for name, rule in rules.items() if rule(pair)} == expected
 
 

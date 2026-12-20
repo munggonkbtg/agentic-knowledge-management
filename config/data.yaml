@@ -52,6 +52,7 @@ related:
   thresholds: [0.90, 0.92, 0.94, 0.96]   # cosine cutoffs
   top_k: [5, 10]                         # nearest neighbours per section (by cosine, ties by node_id)
   load_criterion: "top_k:5"              # loaded into Neo4j; others stay in JSONL
+  # after calibration use "top_k:5+cosine:<floor>": top_k alone gives every section 5 RELATED, close or not
   min_tokens: 20                         # heading-only sections get no RELATED
   sample_per_band: 20                    # pairs per cosine band / rank band for human review
   histogram_step: 0.05

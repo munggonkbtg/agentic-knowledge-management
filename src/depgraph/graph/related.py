@@ -27,7 +27,13 @@ def criteria(thresholds: list[float], top_k: list[int]) -> dict[str, Rule]:
         out[f"top_k:{k}"] = _within_top_k(k)
         out[f"mutual_top_k:{k}"] = _mutual_top_k(k)
         out[f"cross_top_k:{k}"] = _cross_top_k(k)
+        for t in sorted(thresholds):  # a neighbour that is also close enough: top_k alone links every section
+            out[f"top_k:{k}+cosine:{t:.2f}"] = _both(_within_top_k(k), _cosine_at_least(t))
     return out
+
+
+def _both(a: Rule, b: Rule) -> Rule:
+    return lambda p: a(p) and b(p)
 
 
 def _cosine_at_least(t: float) -> Rule:

@@ -59,6 +59,9 @@ def test_criteria_filter_union_and_mutual():
     assert ("s1", "s2") in keep["top_k:1"]
     assert ("s1", "s2") not in keep["mutual_top_k:1"]  # s2 is not s1's nearest
     assert ("s3", "s4") in keep["mutual_top_k:1"]
+    # top_k AND cosine: a nearest neighbour below the floor is dropped
+    assert keep["top_k:1+cosine:0.99"] == keep["top_k:1"] & keep["cosine:0.99"]
+    assert ("s1", "s2") not in keep["top_k:1+cosine:0.99"]
 
 
 def test_cross_ranks_and_cross_top_k():
