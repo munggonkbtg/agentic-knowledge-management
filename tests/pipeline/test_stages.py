@@ -237,3 +237,82 @@ def test_g4_leaves_out_sections_with_a_skipped_heading(make_config, llm_server, 
     assert len(fake.chats) == 3 and stats["sections_skipped_heading"] == 1
     assert "d1#a" not in {r["node_id"] for r in read_jsonl(cfg.layout.def_use)}
     assert read_jsonl(cfg.layout.candidates) == []
+
+
+class GroupedServer(FakeServer):
+    """FakeServer that also answers the grouped prompt: `grouped(a, b)` per labelled B (yes | no | unsure)."""
+
+    def __init__(self, grouped: Judge, judge: Judge):
+        super().__init__(judge)
+        self.grouped = grouped
+
+    def post(self, url: str, json: dict[str, Any]) -> httpx.Response:  # noqa: A002 - mirrors httpx
+        user = json["messages"][1]["content"]
+        if "labelled" not in user:
+            return super().post(url, json)
+        self.chats.append(json)
+        a = next(nid for nid, t in TEXTS.items() if f"<<<A\n{t}\nA>>>" in user)
+        entries = []
+        # B labels follow the order the B texts appear in the prompt
+        found = sorted((user.index(f"\n{t}\n"), nid) for nid, t in TEXTS.items() if nid != a and f"\n{t}\n" in user)
+        for i, (_, b) in enumerate(found, 1):
+            v = self.grouped(a, b)
+            entries.append({"b": f"B{i}", "depends": v, "reason": "test", "evidence_a": TEXTS[a][:30],
+                            "evidence_b": TEXTS[b][:30]})  # fmt: skip
+        content = _dumps({"judgements": entries})
+        return httpx.Response(200, json=chat_answer(content, prompt_tokens=70, completion_tokens=20),
+                              request=httpx.Request("POST", url))  # fmt: skip
+
+
+@pytest.fixture
+def g4_grouped(make_config, monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
+    cfg = make_config(depends={"window": 2, "candidates_per_section": 3, "mode": "grouped"})
+    write_jsonl(cfg.out_dir / "nodes.jsonl", _nodes(), None, "node_id")
+    ids = sorted(TEXTS)
+    np.save(cfg.layout.embeddings, np.eye(len(ids), dtype=np.float32))
+    cfg.layout.embedding_ids.write_text(json.dumps({"node_ids": ids}), encoding="utf-8")
+
+    def fake_embed(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
+        vocab = sorted(set(texts))
+        return np.eye(len(vocab), dtype=np.float32)[[vocab.index(t) for t in texts]], {"encode_seconds": 0.0}
+
+    monkeypatch.setattr(g4_depends_cross, "embed_texts", fake_embed)
+
+    def install(server: GroupedServer) -> Config:
+        monkeypatch.setattr(llm.httpx, "Client", lambda timeout, headers: server)
+        return cfg
+
+    return install
+
+
+def test_g4_grouped_names_the_matched_term_and_marks_grouped_edges(g4_grouped):  # type: ignore[no-untyped-def]
+    server = GroupedServer(lambda a, b: "yes", lambda a, b: pytest.fail("nothing to re-ask"))  # type: ignore[arg-type, return-value]
+    cfg = g4_grouped(server)
+    stats = run_g4(cfg)
+    grouped = [c for c in server.chats if "labelled" in c["messages"][1]["content"]]
+    assert len(grouped) == 1 and grouped[0]["max_tokens"] == 4096
+    assert 'uses the term "Pod" and section B1 explains it' in grouped[0]["messages"][1]["content"]
+    (edge,) = read_jsonl(cfg.layout.edges_depends_cross)
+    assert (edge["source"], edge["target"], edge["method"]) == ("d2#a", "d1#a", "def_use+grouped-counterfactual")
+    assert edge["attrs"]["prompt"] == "depends_grouped" and edge["attrs"]["matched_term"] == "Pod"
+    cf = stats["counterfactual"]
+    assert cf["mode"] == "grouped" and cf["groups"] == 1 and cf["llm_calls_total"] == 1 and cf["calls"] == 1
+    assert stats["edges_by_method"] == {"def_use+grouped-counterfactual": 1}
+
+
+def test_g4_grouped_reasks_an_unsure_answer_with_the_per_pair_judge(g4_grouped):  # type: ignore[no-untyped-def]
+    server = GroupedServer(lambda a, b: "unsure", lambda a, b: "yes")
+    cfg = g4_grouped(server)
+    stats = run_g4(cfg)
+    (edge,) = read_jsonl(cfg.layout.edges_depends_cross)
+    assert edge["method"] == "def_use+counterfactual" and edge["attrs"]["prompt"] == "depends_counterfactual"
+    pair_calls = [c for c in server.chats if "labelled" not in c["messages"][1]["content"] and "<<<B\n" in
+                  c["messages"][1]["content"]]  # fmt: skip
+    assert (
+        len(pair_calls) == 1
+        and 'uses the term "Pod" and section B explains it' in pair_calls[0]["messages"][1]["content"]
+    )
+    (row,) = read_jsonl(cfg.layout.depends_cross_judgements)
+    assert row["reasked"] is True and row["grouped_outcome"] == "unsure" and row["match"] == "exact"
+    assert stats["counterfactual"]["reasked"]["by_grouped_outcome"] == {"unsure": 1}
+    assert stats["counterfactual"]["llm_calls_total"] == 2

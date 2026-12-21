@@ -7,7 +7,9 @@
 4. Keep depends.candidates_per_section best definers per section, ranked by term score x IDF; terms under
    depends.min_term_idf are not matched; sections under depends.min_tokens, and sections whose heading is in
    depends.skip_headings, get no def-use call, so they are neither source nor target.
-5. Counterfactual test only in the direction user -> definer, with the same code evidence check as G3.
+5. Counterfactual test only in the direction user -> definer, with the same code evidence check as G3; with
+   `depends.mode: grouped` (experimental) one call per user section with its candidate definers, unclear answers
+   re-asked pair by pair, as in G3.
 
 Memory: the embedding model is freed before the LLM runs again. The LLM server is not asked to unload:
 if it shares the GPU with the embedding model, stop it during the term embeddings or set EMBEDDING_DEVICE=cpu.
@@ -44,11 +46,14 @@ from depgraph.pipeline.depends import (
     DEF_USE_PROMPT,
     STOP_MESSAGE,
     Judgement,
+    answered_by_group,
     call_stats,
     failure_rates,
+    group_pairs,
     heading_skipped,
     judge,
     page_title,
+    run_grouped,
     stop_check_at,
     stop_rule_hit,
     usage_stats,
@@ -173,7 +178,10 @@ def term_similarity(cfg: Config, used: list[str], defined: list[str]) -> tuple[d
 # ---------------------------------------------------------------- stage
 
 
-def to_edge(j: Judgement, c: Candidate, run_id: str, prompt: str) -> Edge:
+def to_edge(j: Judgement, c: Candidate, run_id: str, prompt: str, grouped_prompt: str | None = None) -> Edge:
+    """`method` and `prompt` name the judge that gave the edge: per pair (`def_use+counterfactual`) or a grouped
+    answer (`def_use+grouped-counterfactual`, the grouped prompt)."""
+    grouped = answered_by_group(j)
     return Edge(
         edge_id=edge_id("DEPENDS", j.source, j.target),
         edge_type="DEPENDS",
@@ -181,7 +189,7 @@ def to_edge(j: Judgement, c: Candidate, run_id: str, prompt: str) -> Edge:
         target=j.target,
         cross_document=True,
         directed=True,
-        method="def_use+counterfactual",
+        method="def_use+grouped-counterfactual" if grouped else "def_use+counterfactual",
         run_id=run_id,
         attrs={
             "evidence_source": j.evidence_a,
@@ -192,7 +200,7 @@ def to_edge(j: Judgement, c: Candidate, run_id: str, prompt: str) -> Edge:
             "match": c.match,
             "match_score": c.score,
             "llm_call_id": j.llm_call_id,
-            "prompt": prompt,
+            "prompt": grouped_prompt if grouped and grouped_prompt else prompt,
         },
     )
 
@@ -265,11 +273,19 @@ def _candidate_phase(
 
 def _counterfactual_phase(
     cfg: Config, nodes: dict[str, dict], candidates: list[Candidate]
-) -> tuple[list[Judgement], dict[str, Any] | None, str]:
+) -> tuple[list[Judgement], dict[str, Any] | None, str, dict[str, Any]]:
     """Step 5: one counterfactual judgement per candidate (user -> definer only), with the first-calls stop rule.
+    `depends.mode: grouped` (experimental) groups the candidates by source section and asks `judge_group` with each
+    candidate's matched term, then re-asks unclear answers pair by pair (`depends.run_grouped`).
 
-    Returns the judgements, the stop record (or None) and the prompt version."""
+    Returns the judgements, the stop record (or None), the prompt version and the mode's stats."""
     prompt = load_prompt(cfg.paths.prompts, cfg.depends.prompt)
+    if cfg.depends.mode == "grouped":
+        groups = group_pairs([(c.source, c.target) for c in candidates], nodes, cfg.depends.max_group_tokens)
+        terms = {(c.source, c.target): c.matched_term for c in candidates}
+        with LLMClient(cfg) as client:
+            gjs, gstopped, mode_stats = run_grouped(cfg, client, nodes, groups, prompt, terms=terms, tag="g4")
+        return gjs, gstopped, prompt.version, mode_stats
     js: list[Judgement] = []
     stopped: dict[str, Any] | None = None
     check_at = stop_check_at(len(candidates), cfg)
@@ -291,7 +307,7 @@ def _counterfactual_phase(
                     break
         hit = None if stopped else whole_run_hit(failure_rates(js), cfg, len(js), check_at)
         stopped = stopped or ({"step": "counterfactual", **hit} if hit else None)
-    return js, stopped, prompt.version
+    return js, stopped, prompt.version, {"mode": "pair"}
 
 
 def _write_judgements(cfg: Config, js: list[Judgement], candidates: list[Candidate], write: bool = True) -> list[Edge]:
@@ -300,7 +316,9 @@ def _write_judgements(cfg: Config, js: list[Judgement], candidates: list[Candida
     lay = cfg.layout
     by_pair = {(c.source, c.target): c for c in candidates}
     edges = [
-        to_edge(j, by_pair[(j.source, j.target)], cfg.run_id, cfg.depends.prompt) for j in js if j.outcome == "edge"
+        to_edge(j, by_pair[(j.source, j.target)], cfg.run_id, cfg.depends.prompt, cfg.depends.grouped_prompt)
+        for j in js
+        if j.outcome == "edge"
     ]
     if not write:
         return edges
@@ -373,9 +391,14 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
         return _finish(cfg, stats, t_start, None)
 
     # 5. counterfactual (LLM), user -> definer only
-    js, stopped, prompt_version = _counterfactual_phase(cfg, nodes, candidates)
+    js, stopped, prompt_version, mode_stats = _counterfactual_phase(cfg, nodes, candidates)
     edges = _write_judgements(cfg, js, candidates, write=not stopped)
     stats.update(_edge_stats(cfg, js, edges, len(sections), prompt_version))
+    if mode_stats["mode"] == "grouped":  # counterfactual calls / tokens count LLM calls (grouped + re-asked)
+        stats["counterfactual"].update(mode_stats.pop("usage_all_calls"))
+        stats["edges_by_method"] = dict(Counter(e.method for e in edges))
+    stats["counterfactual"]["mode"] = mode_stats.pop("mode")
+    stats["counterfactual"].update(mode_stats)
     if stopped:
         stats["stopped"] = stopped
         return _finish(cfg, stats, t_start, 3)
