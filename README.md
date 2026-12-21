@@ -62,6 +62,39 @@ To run on the Kubernetes pages instead, use `config/dev.yaml` (6 pages, quick) o
 Exit codes: `0` ok, `2` setup problem (config, `.env`, earlier stage missing, server unreachable), `3` checks
 failed, `4` too few cross-document DEPENDS after G4. Add `--debug` for a full traceback.
 
+### How G3 and G4 judge DEPENDS
+
+G3 pairs each section with its neighbours in the same document; G4 pairs a section that uses a term with the
+section in another document that explains it. By default (`depends.mode: pair`) the LLM is asked once per pair
+with `prompts/depends_counterfactual.md`. **This is the reference mode.**
+
+`depends.mode: grouped` is **experimental**: it asks once per section A with up to `max_group_tokens` of its
+candidate sections B1..BN (`prompts/depends_grouped.md`), then re-asks unclear answers (unsure, missing evidence,
+unreadable) pair by pair. It needs far fewer calls, but nobody has yet shown it finds the same edges. Measure it
+first on pairs already judged in pair mode:
+
+```
+uv run depgraph --config config/data.yaml depends-compare --judgements <run>/depends_within_judgements.jsonl --dry-run
+uv run depgraph --config config/data.yaml depends-compare --judgements <run>/depends_within_judgements.jsonl
+```
+
+The first line only prints the planned calls and tokens; the second calls the LLM and writes a report to
+`review/depends_compare/` in the run folder. Edges from a grouped answer carry the method `window+grouped-counterfactual` (G3) or
+`def_use+grouped-counterfactual` (G4).
+
+While G3 runs, each judgement is appended to `depends_within_judgements.partial.jsonl`; the file is removed when
+G3 finishes and kept if it stops or crashes.
+
+| Key | Default | What it does |
+|---|---|---|
+| `llm.max_requests_per_minute` | `null` | Start at most this many LLM requests per minute (retries count, cache hits do not). `null`: no limit. |
+| `depends.skip_headings` | `[]` | Leave out sections whose own heading matches one of these (case and outer spaces ignored). |
+| `depends.mode` | `pair` | `pair` or `grouped` (experimental). |
+| `depends.grouped_prompt` | `depends_grouped` | Prompt for grouped calls. |
+| `depends.max_group_tokens` | `6000` | Most tokens of B text in one grouped call. |
+| `depends.grouped_max_tokens` | `4096` | Answer length for grouped calls (pair calls keep `llm.max_tokens`). |
+| `depends.grouped_reask` | `true` | Re-ask unclear grouped answers pair by pair. |
+
 ## Upload new versions (optional)
 
 Instead of copying files, upload them with version history and rollback. Run `init` once after the first `g0`:
