@@ -133,6 +133,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
         write_jsonl(lay.depends_within_judgements, judgements, None, "pair_id")
         lay.depends_within_partial.unlink(missing_ok=True)  # the final files hold every judgement now
 
+    usage = mode_stats.pop("usage_all_calls", None)  # grouped: counts LLM calls, not judgements
     n_sec = len(sections)
     stats = {
         **stats_header(cfg, "G3", MEASURED_RUN),
@@ -166,7 +167,7 @@ def run_g3(cfg: Config) -> dict[str, Any]:
         **mode_stats,
     }
     if grouped:  # calls, cache hits, tokens and seconds count LLM calls (grouped + re-asked), not judgements
-        stats.update(mode_stats["usage_all_calls"])
+        stats.update(usage)
         stats["edges_by_method"] = dict(Counter(e.method for e in edges))
     if not stopped:
         outputs = [lay.edges_depends_within, lay.depends_within_unsure, lay.depends_within_judgements]

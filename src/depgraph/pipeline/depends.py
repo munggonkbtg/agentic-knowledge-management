@@ -449,7 +449,6 @@ def run_grouped(
             "by_grouped_outcome": dict(Counter(j.extra["grouped_outcome"] for j in reasked)),
             "outcomes": dict(Counter(j.outcome for j in reasked)),
         },
-        "per_pair_calls": len(reasked),
         "llm_calls_total": len(calls) + len(reasked),
         "usage_all_calls": usage_stats([*per_call, *reasked]),
     }

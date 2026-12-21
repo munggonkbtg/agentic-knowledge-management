@@ -81,7 +81,8 @@ def select(
         bs_of[a].append(b)
     eligible = sorted(a for a, bs in bs_of.items() if all(f"{a}=>{b}" in per_pair for b in bs))
     with_edge = [a for a in eligible if any(per_pair[f"{a}=>{b}"]["outcome"] == "edge" for b in bs_of[a])]
-    without = [a for a in eligible if a not in set(with_edge)]
+    has_edge = set(with_edge)
+    without = [a for a in eligible if a not in has_edge]
     rng = random.Random(seed)
     picked = rng.sample(with_edge, min(per_half, len(with_edge))) + rng.sample(without, min(per_half, len(without)))
     info = {

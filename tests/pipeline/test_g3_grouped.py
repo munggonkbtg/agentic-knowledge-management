@@ -112,7 +112,7 @@ def test_grouped_g3_asks_once_per_a_and_reasks_each_unclear_outcome_pair_by_pair
     # window 2 over 5 sections: s0 and s4 have 2 neighbours, s1 and s3 have 3, s2 has 4
     assert stats["mode"] == "grouped" and stats["groups"] == 5 and stats["group_sizes"] == {"2": 2, "3": 2, "4": 1}
     assert stats["reasked"]["by_grouped_outcome"] == {"unsure": 1, "yes_evidence_missing": 1, "parse_error": 1}
-    assert stats["per_pair_calls"] == 3 and stats["llm_calls_total"] == 8 and stats["calls"] == 8
+    assert stats["reasked"]["pairs"] == 3 and stats["llm_calls_total"] == 8 and stats["calls"] == 8
     assert stats["prompt_tokens"] == 8 * 90 and stats["directed_pairs_checked"] == 14
 
     edges = {(e["source"], e["target"]): e for e in read_jsonl(cfg.layout.edges_depends_within)}
@@ -133,7 +133,7 @@ def test_grouped_g3_asks_once_per_a_and_reasks_each_unclear_outcome_pair_by_pair
     assert not cfg.layout.depends_within_partial.exists()
 
     again = setup()(Server(lambda a, b: pytest.fail("cached"), lambda a, b: pytest.fail("cached")))  # type: ignore[arg-type, return-value]
-    assert run_g3(again)["usage_all_calls"]["cache_hits"] == 8  # resumes from the cache like pair mode
+    assert run_g3(again)["cache_hits"] == 8  # resumes from the cache like pair mode
 
 
 def test_grouped_output_files_have_the_schema_of_pair_mode(setup):  # type: ignore[no-untyped-def]
@@ -155,7 +155,7 @@ def test_grouped_output_files_have_the_schema_of_pair_mode(setup):  # type: igno
 def test_without_reask_unclear_grouped_answers_stay_as_they_are(setup):  # type: ignore[no-untyped-def]
     server = _grouped_server()
     stats = run_g3(setup(grouped_reask=False)(server))
-    assert len(server.bodies) == 5 and stats["per_pair_calls"] == 0
+    assert len(server.bodies) == 5 and stats["reasked"]["pairs"] == 0
     assert stats["outcomes"] == {"edge": 1, "unsure": 1, "yes_evidence_missing": 1, "parse_error": 1, "no": 10}
 
 
