@@ -133,6 +133,33 @@ def page_title(nodes: dict[str, dict], doc_id: str) -> str:
     return doc["heading_path"][0] if doc and doc.get("heading_path") else doc_id
 
 
+def verdict(p: dict[str, Any] | None, text_a: str, text_b: str) -> dict[str, Any]:
+    """Outcome and fields of one answer about A -> B, shared by the per-pair and the grouped judge.
+
+    `p` is the answer's JSON object (None when it did not parse). "yes" is an edge only when both quotes are found in
+    the section texts by code; an answer whose `depends` is not yes / no / unsure is a parse error."""
+    d = p or {}
+    answer = d.get("depends")
+    answer = answer.strip().lower() if isinstance(answer, str) else None
+    ev_a, ev_b = d.get("evidence_a"), d.get("evidence_b")
+    found_a, found_b = quote_found(ev_a, text_a), quote_found(ev_b, text_b)
+    if p is None or answer not in ANSWERS:
+        outcome = "parse_error"
+    elif answer == "yes":
+        outcome = "edge" if (found_a and found_b) else "yes_evidence_missing"
+    else:
+        outcome = answer
+    return {
+        "outcome": outcome,
+        "answer": answer,
+        "reason": d.get("reason") if isinstance(d.get("reason"), str) else None,
+        "evidence_a": ev_a if isinstance(ev_a, str) else None,
+        "evidence_b": ev_b if isinstance(ev_b, str) else None,
+        "evidence_a_found": found_a,
+        "evidence_b_found": found_b,
+    }
+
+
 def judge(
     client: LLMClient,
     prompt: Prompt,
@@ -158,27 +185,10 @@ def judge(
         text_b=b["text"],
         matched_term_block=term_block,
     )
-    p = res.parsed or {}
-    answer = p.get("depends")
-    answer = answer.strip().lower() if isinstance(answer, str) else None
-    ev_a, ev_b = p.get("evidence_a"), p.get("evidence_b")
-    found_a, found_b = quote_found(ev_a, a["text"]), quote_found(ev_b, b["text"])
-    if res.parsed is None or answer not in ANSWERS:
-        outcome = "parse_error"
-    elif answer == "yes":
-        outcome = "edge" if (found_a and found_b) else "yes_evidence_missing"
-    else:
-        outcome = answer
     return Judgement(
         source=a_id,
         target=b_id,
-        outcome=outcome,
-        answer=answer,
-        reason=p.get("reason") if isinstance(p.get("reason"), str) else None,
-        evidence_a=ev_a if isinstance(ev_a, str) else None,
-        evidence_b=ev_b if isinstance(ev_b, str) else None,
-        evidence_a_found=found_a,
-        evidence_b_found=found_b,
+        **verdict(res.parsed, a["text"], b["text"]),
         llm_call_id=res.key,
         cache_hit=res.cache_hit,
         prompt_tokens=res.prompt_tokens,
@@ -187,6 +197,125 @@ def judge(
         done_reason=res.done_reason,
         extra={"matched_term": matched_term} if matched_term else {},
     )
+
+
+# ---------------------------------------------------------------- grouped judge (experimental, depends.mode grouped)
+# One call per section A with several candidate sections B; a verdict per B, checked exactly as the per-pair judge's.
+# Not yet shown to give the same edges as the per-pair judge: `depgraph depends-compare` measures that.
+
+
+def group_pairs(
+    pairs: Sequence[tuple[Any, ...]], nodes: dict[str, dict], max_group_tokens: int
+) -> list[tuple[str, list[str]]]:
+    """Directed pairs (A, B, ...) grouped by A: [(A, [B, ...])], A in the order it first appears in `pairs`, its B
+    sections in document order (doc_id, order, node_id).
+
+    A group is split when the tokens of A plus its B sections (`n_tokens`) would exceed `max_group_tokens`; each part
+    repeats A. A single B over the limit on its own stays a group of one."""
+    by_a: dict[str, list[str]] = {}
+    for p in pairs:
+        by_a.setdefault(p[0], []).append(p[1])
+
+    def tokens(node_id: str) -> int:
+        return int(nodes[node_id].get("n_tokens") or 0)
+
+    out: list[tuple[str, list[str]]] = []
+    for a, bs in by_a.items():
+        group: list[str] = []
+        total = tokens(a)
+        for b in sorted(set(bs), key=lambda n: (nodes[n]["doc_id"], nodes[n].get("order", 0), n)):
+            if group and total + tokens(b) > max_group_tokens:
+                out.append((a, group))
+                group, total = [], tokens(a)
+            group.append(b)
+            total += tokens(b)
+        out.append((a, group))
+    return out
+
+
+def b_block(label: str, nodes: dict[str, dict], b_id: str, matched_term: str | None) -> str:
+    """One candidate section in the grouped prompt, under its label (B1, B2, ...)."""
+    b = nodes[b_id]
+    term = (
+        f'Section A uses the term "{matched_term}" and section {label} explains it. '
+        "That alone does not decide the answer.\n"
+        if matched_term
+        else ""
+    )
+    return (
+        f"Section {label}\nPage: {page_title(nodes, b['doc_id'])}\nHeading path: {' > '.join(b['heading_path'])}\n"
+        f"Text:\n<<<{label}\n{b['text']}\n{label}>>>\n{term}"
+    )
+
+
+def group_entries(res: CallResult, labels: list[str]) -> dict[str, dict[str, Any] | None]:
+    """label -> that B's entry of the grouped answer, or None (a parse error for that B).
+
+    Every B is None when the answer is not a JSON object with a `judgements` list, or was cut at max_tokens. A B is
+    None when its label is missing or listed more than once. Entries with other labels are ignored."""
+    p = res.parsed
+    items = p.get("judgements") if isinstance(p, dict) else None
+    if res.done_reason == "length" or not isinstance(items, list):
+        return dict.fromkeys(labels)
+    found: dict[str, list[dict[str, Any]]] = {label: [] for label in labels}
+    for item in items:
+        if isinstance(item, dict) and isinstance(item.get("b"), str) and item["b"].strip() in found:
+            found[item["b"].strip()].append(item)
+    return {label: (got[0] if len(got) == 1 else None) for label, got in found.items()}
+
+
+def _share(total: int | None, n: int, i: int) -> int | None:
+    """Item i of `total` split into n integer shares that add up to it."""
+    return None if total is None else total // n + (1 if i < total % n else 0)
+
+
+def judge_group(
+    client: LLMClient,
+    prompt: Prompt,
+    nodes: dict[str, dict],
+    a_id: str,
+    b_ids: list[str],
+    matched_terms: list[str | None] | None = None,
+) -> list[Judgement]:
+    """One LLM call for section A and its candidates `b_ids`: one Judgement per B, in that order.
+
+    Each B is classified by `verdict()` as the per-pair judge does (quotes checked against A and that B). The call's
+    tokens and seconds are split across its judgements, so call_stats() sums stay true; `extra` names the group's
+    call id, size and the B's label (and the matched term, in G4)."""
+    a = nodes[a_id]
+    terms = matched_terms or [None] * len(b_ids)
+    labels = [f"B{i}" for i in range(1, len(b_ids) + 1)]
+    res: CallResult = client.call(
+        prompt,
+        title_a=page_title(nodes, a["doc_id"]),
+        heading_a=" > ".join(a["heading_path"]),
+        text_a=a["text"],
+        b_blocks="\n".join(b_block(lb, nodes, b, t) for lb, b, t in zip(labels, b_ids, terms, strict=True)),
+        n_b=str(len(b_ids)),
+        b_labels=", ".join(labels),
+    )
+    entries = group_entries(res, labels)
+    n = len(b_ids)
+    out = []
+    for i, (label, b_id, term) in enumerate(zip(labels, b_ids, terms, strict=True)):
+        extra: dict[str, Any] = {"group_call_id": res.key, "group_size": n, "group_label": label}
+        if term:
+            extra["matched_term"] = term
+        out.append(
+            Judgement(
+                source=a_id,
+                target=b_id,
+                **verdict(entries[label], a["text"], nodes[b_id]["text"]),
+                llm_call_id=res.key,
+                cache_hit=res.cache_hit,
+                prompt_tokens=_share(res.prompt_tokens, n, i),
+                completion_tokens=_share(res.completion_tokens, n, i),
+                seconds=None if res.seconds is None else res.seconds / n,
+                done_reason=res.done_reason,
+                extra=extra,
+            )
+        )
+    return out
 
 
 def failure_rates(js: list[Judgement]) -> dict[str, Any]:
