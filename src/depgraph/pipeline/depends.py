@@ -4,11 +4,13 @@ the counterfactual judgement, its failure / call statistics, the stop rule and t
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from depgraph.clients.llm import CallResult, LLMClient, Prompt
@@ -44,6 +46,30 @@ class Judgement:
         d = {k: v for k, v in self.__dict__.items() if k not in ("extra", "cache_hit")}
         d.update(self.extra)
         return d
+
+
+class PartialFile:
+    """Records appended to a JSONL file while a step runs, flushed every FLUSH_EVERY records and on close, so a
+    run that dies leaves what it judged readable outside the LLM cache. Starts empty."""
+
+    FLUSH_EVERY = 50
+
+    def __init__(self, path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._f = path.open("w", encoding="utf-8", newline="\n")
+        self._n = 0
+
+    def add(self, record: dict[str, Any]) -> None:
+        self._f.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+        self._n += 1
+        if self._n % self.FLUSH_EVERY == 0:
+            self._f.flush()
+
+    def __enter__(self) -> PartialFile:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._f.close()
 
 
 def window_pairs(sections: list[dict], window: int, min_tokens: int = 0) -> list[tuple[str, str, int]]:

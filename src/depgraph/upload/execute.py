@@ -254,6 +254,7 @@ def depends_outputs(svc: UploadService) -> list[Path]:
         lay.edges_depends_within,
         lay.depends_within_judgements,
         lay.depends_within_unsure,
+        lay.depends_within_partial,
         lay.def_use,
         lay.candidates,
         lay.edges_depends_cross,

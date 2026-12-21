@@ -6,7 +6,9 @@ Each pair is asked in both directions ("A depends on B?" and "B depends on A?") 
 An edge is kept only when the answer is yes AND both quotes are found in the section texts by code.
 
 Outputs (output/<run_id>/): edges_depends_within.jsonl, depends_within_unsure.jsonl,
-depends_within_judgements.jsonl (every call), stats/g3_depends_within.json, runs/<run_id>/stats_g3.json.
+depends_within_judgements.jsonl (every call), stats/g3_depends_within.json, runs/<run_id>/stats_g3.json; all written
+only when the step ends. While it runs, every judgement is appended to depends_within_judgements.partial.jsonl
+(flushed every 50), which is removed once the files above are written and left behind by a stop or a crash.
 Stops with exit code 3 when the plan's stop rule fires after the first `depends.stop_check_calls` calls (or after
 all calls when there are fewer).
 """
@@ -28,6 +30,7 @@ from depgraph.pipeline.common import MEASURED_RUN, load_nodes, progress, section
 from depgraph.pipeline.depends import (
     STOP_MESSAGE,
     Judgement,
+    PartialFile,
     call_stats,
     failure_rates,
     judge,
@@ -59,6 +62,11 @@ def to_edge(j: Judgement, run_id: str, distance: int, prompt: str) -> Edge:
     )
 
 
+def judgement_record(j: Judgement, dist: dict[tuple[str, str], int]) -> dict[str, Any]:
+    """One line of depends_within_judgements.jsonl (and of the partial file G3 appends while it runs)."""
+    return j.record() | {"window_distance": dist[(j.source, j.target)], "pair_id": f"{j.source}=>{j.target}"}
+
+
 def run_g3(cfg: Config) -> dict[str, Any]:
     lay = cfg.layout
     read = sha256_by_name(lay.root, [lay.nodes])
@@ -74,10 +82,11 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     t0 = time.perf_counter()
     lay.running("g3").parent.mkdir(parents=True, exist_ok=True)
     lay.running("g3").write_text("", encoding="utf-8")
-    with LLMClient(cfg) as client:
+    with LLMClient(cfg) as client, PartialFile(lay.depends_within_partial) as partial:
         answers = in_order(lambda p: judge(client, prompt, nodes, p[0], p[1]), pairs, check_at, cfg.llm.concurrency)
         for k, j in enumerate(answers, 1):
             js.append(j)
+            partial.add(judgement_record(j, dist))
             progress("g3", k, len(pairs), t0, f"{sum(x.outcome == 'edge' for x in js)} edges, ")
             if k == check_at:
                 stopped = stop_rule_hit(failure_rates(js), cfg, check_at)
@@ -87,15 +96,14 @@ def run_g3(cfg: Config) -> dict[str, Any]:
 
     edges = [to_edge(j, cfg.run_id, dist[(j.source, j.target)], cfg.depends.prompt) for j in js if j.outcome == "edge"]
     unsure = [j.record() | {"window_distance": dist[(j.source, j.target)]} for j in js if j.outcome == "unsure"]
-    judgements = [
-        j.record() | {"window_distance": dist[(j.source, j.target)], "pair_id": f"{j.source}=>{j.target}"} for j in js
-    ]
+    judgements = [judgement_record(j, dist) for j in js]
     if not stopped:  # a stopped step keeps the previous files (QA-016): G5 must not load half a round
         write_jsonl(lay.edges_depends_within, edges, Edge, "edge_id")
         for r in unsure:
             r["pair_id"] = f"{r['source']}=>{r['target']}"
         write_jsonl(lay.depends_within_unsure, unsure, None, "pair_id")
         write_jsonl(lay.depends_within_judgements, judgements, None, "pair_id")
+        lay.depends_within_partial.unlink(missing_ok=True)  # the final files hold every judgement now
 
     n_sec = len(sections)
     stats = {

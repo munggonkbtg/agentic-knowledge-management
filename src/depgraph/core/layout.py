@@ -102,6 +102,12 @@ class RunLayout:
     def depends_within_unsure(self) -> Path:
         return self.root / "depends_within_unsure.jsonl"
 
+    @property
+    def depends_within_partial(self) -> Path:
+        """G3's judgements so far, appended while it runs; removed when G3 ends without a stop. A stopped or crashed
+        G3 leaves it for reading; nothing loads it (G5 reads only the files above, written at G3's end)."""
+        return self.root / "depends_within_judgements.partial.jsonl"
+
     # ---- G4 -> G5
     @property
     def def_use(self) -> Path:
