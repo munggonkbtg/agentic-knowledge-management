@@ -70,8 +70,10 @@ with `prompts/depends_counterfactual.md`. **This is the reference mode.**
 
 `depends.mode: grouped` is **experimental**: it asks once per section A with up to `max_group_tokens` of its
 candidate sections B1..BN (`prompts/depends_grouped.md`), then re-asks unclear answers (unsure, missing evidence,
-unreadable) pair by pair. It needs far fewer calls, but nobody has yet shown it finds the same edges. Measure it
-first on pairs already judged in pair mode:
+unreadable) pair by pair. Its stop rule counts the answers per B section, with the same limits as pair mode,
+before the re-ask; grouped calls whose whole answer was unusable are counted in the stats but do not stop the run.
+It needs far fewer calls, but nobody has yet shown it finds the same edges. Measure it first on pairs already judged
+in pair mode:
 
 ```
 uv run depgraph --config config/data.yaml depends-compare --judgements <run>/depends_within_judgements.jsonl --dry-run

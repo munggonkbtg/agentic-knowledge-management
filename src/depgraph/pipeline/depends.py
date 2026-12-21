@@ -250,15 +250,20 @@ def b_block(label: str, nodes: dict[str, dict], b_id: str, matched_term: str | N
     )
 
 
+def whole_call_failed(res: CallResult) -> bool:
+    """A grouped answer that gives no B a verdict: not a JSON object with a `judgements` list, or cut at max_tokens."""
+    p = res.parsed
+    return res.done_reason == "length" or not isinstance(p.get("judgements") if isinstance(p, dict) else None, list)
+
+
 def group_entries(res: CallResult, labels: list[str]) -> dict[str, dict[str, Any] | None]:
     """label -> that B's entry of the grouped answer, or None (a parse error for that B).
 
     Every B is None when the answer is not a JSON object with a `judgements` list, or was cut at max_tokens. A B is
     None when its label is missing or listed more than once. Entries with other labels are ignored."""
-    p = res.parsed
-    items = p.get("judgements") if isinstance(p, dict) else None
-    if res.done_reason == "length" or not isinstance(items, list):
+    if whole_call_failed(res):
         return dict.fromkeys(labels)
+    items: list[Any] = res.parsed["judgements"]  # type: ignore[index]
     found: dict[str, list[dict[str, Any]]] = {label: [] for label in labels}
     for item in items:
         if isinstance(item, dict) and isinstance(item.get("b"), str) and item["b"].strip() in found:
@@ -283,7 +288,8 @@ def judge_group(
 
     Each B is classified by `verdict()` as the per-pair judge does (quotes checked against A and that B). The call's
     tokens and seconds are split across its judgements, so call_stats() sums stay true; `extra` names the group's
-    call id, size and the B's label (and the matched term, in G4)."""
+    call id, size and the B's label (and the matched term, in G4), and has `group_call_failed` when the whole answer
+    gave no verdict (`whole_call_failed`)."""
     a = nodes[a_id]
     terms = matched_terms or [None] * len(b_ids)
     labels = [f"B{i}" for i in range(1, len(b_ids) + 1)]
@@ -297,12 +303,15 @@ def judge_group(
         b_labels=", ".join(labels),
     )
     entries = group_entries(res, labels)
+    failed = whole_call_failed(res)
     n = len(b_ids)
     out = []
     for i, (label, b_id, term) in enumerate(zip(labels, b_ids, terms, strict=True)):
         extra: dict[str, Any] = {"group_call_id": res.key, "group_size": n, "group_label": label}
         if term:
             extra["matched_term"] = term
+        if failed:
+            extra["group_call_failed"] = True
         out.append(
             Judgement(
                 source=a_id,
@@ -328,19 +337,15 @@ def answered_by_group(j: Judgement) -> bool:
     return "group_call_id" in j.extra and not j.extra.get("reasked")
 
 
-def group_call_rates(calls: Sequence[Sequence[Judgement]]) -> dict[str, Any]:
-    """The stop rule's rates counted per grouped call: a call counts as a parse error (missing evidence) when any of
-    its B sections has that outcome."""
-    n = len(calls)
-    pe = sum(any(j.outcome == "parse_error" for j in c) for c in calls)
-    em = sum(any(j.outcome == "yes_evidence_missing" for j in c) for c in calls)
-    return {
-        "calls": n,
-        "parse_error": pe,
-        "evidence_missing": em,
-        "parse_error_rate": round(pe / n, 4) if n else 0.0,
-        "evidence_missing_rate": round(em / n, 4) if n else 0.0,
-    }
+def group_rates(calls: Sequence[Sequence[Judgement]]) -> dict[str, Any]:
+    """The stop rule's rates over the judgements (one per B section) of these grouped calls: `failure_rates()`, as in
+    pair mode, so `calls` there counts judgements."""
+    return failure_rates([j for c in calls for j in c])
+
+
+def calls_failed_whole(calls: Sequence[Sequence[Judgement]]) -> int:
+    """Grouped calls whose whole answer gave no verdict (reported; the stop rule counts their B sections)."""
+    return sum(bool(c) and bool(c[0].extra.get("group_call_failed")) for c in calls)
 
 
 def call_usage(group: Sequence[Judgement]) -> CallResult:
@@ -378,10 +383,11 @@ def run_grouped(
     pair whose grouped outcome is unsure, yes_evidence_missing or parse_error asked again with `judge` and the
     per-pair prompt; that answer replaces the grouped one and records `reasked` and `grouped_outcome`.
 
-    The stop rule applies to the grouped calls, counted per call (`group_call_rates`), with the per-pair limits; a
-    stop ends the step before any re-ask. `terms` gives G4's matched term per (A, B). `on_judgement` gets every
-    judgement as it arrives, grouped ones and re-asked ones (G3's partial file). Returns one judgement per pair (in
-    group order), the stop record or None, and the mode's stats."""
+    The stop rule counts the grouped calls' judgements, one per B section (`failure_rates()`, the per-pair limits),
+    after the first `stop_check_at()` grouped calls and again over all of them; a stop ends the step before any
+    re-ask. Grouped calls that failed as a whole are reported, not a stop reason of their own. `terms` gives G4's
+    matched term per (A, B). `on_judgement` gets every judgement as it arrives, grouped ones and re-asked ones (G3's
+    partial file). Returns one judgement per pair (in group order), the stop record or None, and the mode's stats."""
     gprompt = load_prompt(cfg.paths.prompts, cfg.depends.grouped_prompt)
     gclient = client.with_max_tokens(cfg.depends.grouped_max_tokens)
     pass_on = on_judgement or (lambda j: None)
@@ -399,10 +405,10 @@ def run_grouped(
         for j in group_js:
             pass_on(j)
         progress(f"{tag}:grouped", k, len(groups), t0)
-        if k == check_at and (hit := stop_rule_hit(group_call_rates(calls), cfg, check_at)):
+        if k == check_at and (hit := stop_rule_hit(group_rates(calls), cfg, check_at)):
             stopped = {"step": "grouped", **hit}
             break
-    if not stopped and (hit := whole_run_hit(group_call_rates(calls), cfg, len(calls), check_at)):
+    if not stopped and (hit := whole_run_hit(group_rates(calls), cfg, len(calls), check_at)):
         stopped = {"step": "grouped", **hit}
     grouped = [j for c in calls for j in c]
 
@@ -436,11 +442,15 @@ def run_grouped(
             "outcomes": dict(Counter(j.outcome for j in grouped)),
         },
         "stop_rule": {
-            "counted": "per grouped call: a call counts when any of its B sections has the outcome",
+            "counted": (
+                "per judgement (one per B section) of the grouped calls; checked after the first `checked_after` "
+                "grouped calls and over all of them; `calls` in the rates counts judgements"
+            ),
             "checked_after": check_at,
             "limit": cfg.depends.stop_max_rate,
-            "first_calls": group_call_rates(calls[: cfg.depends.stop_check_calls]),
-            "all_calls": group_call_rates(calls),
+            "first_calls": group_rates(calls[:check_at]),
+            "all_calls": group_rates(calls),
+            "grouped_calls_failed_whole": calls_failed_whole(calls),
             "stopped": stopped,
         },
         "reasked": {

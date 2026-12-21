@@ -159,7 +159,7 @@ def test_without_reask_unclear_grouped_answers_stay_as_they_are(setup):  # type:
     assert stats["outcomes"] == {"edge": 1, "unsure": 1, "yes_evidence_missing": 1, "parse_error": 1, "no": 10}
 
 
-def test_the_stop_rule_counts_grouped_calls_and_stops_before_any_reask(setup):  # type: ignore[no-untyped-def]
+def test_the_stop_rule_counts_judgements_and_stops_before_any_reask(setup):  # type: ignore[no-untyped-def]
     server = Server(lambda a, b: "garbage", lambda a, b: pytest.fail("no re-ask after a stop"))  # type: ignore[arg-type, return-value]
     cfg = setup()(server)
     with pytest.raises(StopRuleError) as e:
@@ -167,5 +167,24 @@ def test_the_stop_rule_counts_grouped_calls_and_stops_before_any_reask(setup):  
     assert e.value.exit_code == 3 and len(server.bodies) == 2  # stop_check_calls grouped calls, one at a time
     stats = json.loads(cfg.layout.stats("g3_depends_within").read_text(encoding="utf-8"))
     assert stats["stop_rule"]["stopped"]["step"] == "grouped"
-    assert stats["stop_rule"]["stopped"]["parse_error"] == 2 and stats["stop_rule"]["checked_after"] == 2
+    # the first two grouped calls hold 2 + 3 B sections; each B of an answer that is not JSON is a parse error
+    assert stats["stop_rule"]["stopped"]["parse_error"] == 5 and stats["stop_rule"]["stopped"]["calls"] == 5
+    assert stats["stop_rule"]["checked_after"] == 2 and stats["stop_rule"]["grouped_calls_failed_whole"] == 2
     assert cfg.layout.depends_within_partial.exists() and not cfg.layout.edges_depends_within.exists()
+
+
+def test_one_bad_b_in_every_grouped_call_does_not_stop_the_run(setup):  # type: ignore[no-untyped-def]
+    """Every call leaves out its first B (a parse error for that B): 5 of 14 judgements, 0.357, under the limit of
+    0.4, although every grouped call has one. The re-ask then repairs those five."""
+
+    def first_b_left_out(a: str, b: str) -> str:
+        i = IDS.index(a)
+        return "omit" if b == next(x for x in IDS if x != a and abs(IDS.index(x) - i) <= 2) else "no"
+
+    server = Server(first_b_left_out, lambda a, b: "no")
+    stats = run_g3(setup(stop_check_calls=3, stop_max_rate=0.4)(server))
+    rule = stats["stop_rule"]
+    assert rule["stopped"] is None and rule["grouped_calls_failed_whole"] == 0
+    assert rule["first_calls"]["calls"] == 9 and rule["first_calls"]["parse_error"] == 3  # 2 + 3 + 4 B sections
+    assert rule["all_calls"]["parse_error_rate"] == round(5 / 14, 4)
+    assert stats["reasked"]["by_grouped_outcome"] == {"parse_error": 5} and stats["outcomes"] == {"no": 14}
