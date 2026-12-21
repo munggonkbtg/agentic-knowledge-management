@@ -149,7 +149,7 @@ class DependsConfig(_Section):
     mode: Literal["pair", "grouped"] = "pair"
     grouped_prompt: str = "depends_grouped"  # prompts/<name>.md of the grouped judge
     max_group_tokens: int = Field(default=6000, gt=0)  # A plus its B sections per grouped call; larger groups split
-    grouped_max_tokens: int = Field(default=4096, gt=0)  # answer budget of a grouped call (llm.max_tokens: per pair)
+    grouped_max_tokens: int = Field(default=8192, gt=0)  # answer budget of a grouped call (llm.max_tokens: per pair)
     grouped_reask: bool = True  # re-ask unsure / quote-not-found / parse-error grouped answers one pair at a time
     stop_check_calls: int = 100
     stop_max_rate: float = 0.10

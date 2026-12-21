@@ -290,7 +290,7 @@ def test_g4_grouped_names_the_matched_term_and_marks_grouped_edges(g4_grouped): 
     cfg = g4_grouped(server)
     stats = run_g4(cfg)
     grouped = [c for c in server.chats if "labelled" in c["messages"][1]["content"]]
-    assert len(grouped) == 1 and grouped[0]["max_tokens"] == 4096
+    assert len(grouped) == 1 and grouped[0]["max_tokens"] == 8192
     assert 'uses the term "Pod" and section B1 explains it' in grouped[0]["messages"][1]["content"]
     (edge,) = read_jsonl(cfg.layout.edges_depends_cross)
     assert (edge["source"], edge["target"], edge["method"]) == ("d2#a", "d1#a", "def_use+grouped-counterfactual")

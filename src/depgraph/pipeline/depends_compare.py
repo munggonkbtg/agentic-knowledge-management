@@ -191,7 +191,8 @@ def estimate(
 ) -> dict[str, Any]:
     """Planned calls and estimated tokens, without any request: the grouped prompt's fixed text and each B's label
     lines counted with the embedding tokenizer (as `n_tokens`), plus the sections' `n_tokens`; answer tokens from the
-    per-pair answers' mean completion tokens times the group size."""
+    per-pair answers' mean completion tokens times the group size, and the calls whose estimated answer exceeds
+    `depends.grouped_max_tokens` (they would be cut, every B a parse error)."""
     from depgraph.clients.embedding import embedding_token_count
 
     prompt = load_prompt(cfg.paths.prompts, cfg.depends.grouped_prompt)
@@ -216,6 +217,9 @@ def estimate(
         "prompt_tokens_fixed_per_call_estimate": fixed,
         "answer_tokens_estimate": round(mean_answer * sum(len(bs) for _, bs in calls)) if mean_answer else None,
         "answer_token_budget": len(calls) * cfg.depends.grouped_max_tokens,
+        "calls_answer_over_budget_estimate": (
+            sum(mean_answer * len(bs) > cfg.depends.grouped_max_tokens for _, bs in calls) if mean_answer else None
+        ),
         "minutes_at_max_requests_per_minute": round(len(calls) / per_minute, 1) if per_minute else None,
     }
 

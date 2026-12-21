@@ -107,7 +107,7 @@ def test_grouped_g3_asks_once_per_a_and_reasks_each_unclear_outcome_pair_by_pair
 
     grouped_bodies = [b for b in server.bodies if "labelled" in b["messages"][1]["content"]]
     assert len(grouped_bodies) == 5 and len(server.bodies) == 8  # 5 sections A, then 3 re-asks
-    assert {b["max_tokens"] for b in grouped_bodies} == {4096}  # depends.grouped_max_tokens
+    assert {b["max_tokens"] for b in grouped_bodies} == {8192}  # depends.grouped_max_tokens
     assert {b["max_tokens"] for b in server.bodies if b not in grouped_bodies} == {256}  # llm.max_tokens, as before
     # window 2 over 5 sections: s0 and s4 have 2 neighbours, s1 and s3 have 3, s2 has 4
     assert stats["mode"] == "grouped" and stats["groups"] == 5 and stats["group_sizes"] == {"2": 2, "3": 2, "4": 1}

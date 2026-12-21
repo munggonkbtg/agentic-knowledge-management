@@ -89,7 +89,7 @@ def test_report_on_a_hand_checked_example(cfg: Config, monkeypatch: pytest.Monke
     monkeypatch.setattr(llm.httpx, "Client", lambda timeout, headers: server)
     rep = run_compare(cfg, path, per_half=2, seed=1)
 
-    assert len(server.bodies) == 8 and {b["max_tokens"] for b in server.bodies} == {4096}  # 4 groups, two orders
+    assert len(server.bodies) == 8 and {b["max_tokens"] for b in server.bodies} == {8192}  # 4 groups, two orders
     # requests arrive from llm.concurrency threads in any order: compare them as a multiset of (A, B sections in order)
     sent = Counter(_a_and_bs(b["messages"][1]["content"]) for b in server.bodies)
     groups = {(a, tuple(sorted(bs, key=IDS.index))) for a, bs in sent}
@@ -131,10 +131,19 @@ def test_dry_run_plans_and_sends_nothing(cfg: Config, monkeypatch: pytest.Monkey
     plan = json.loads(capsys.readouterr().out)
     assert plan["dry_run"] is True and plan["calls"] == 8 and plan["pairs_judged_per_order"] == 12
     assert plan["prompt_tokens_estimate"] > 8 * 30 and plan["answer_tokens_estimate"] == 2 * 12 * 40
-    assert plan["answer_token_budget"] == 8 * 4096 and plan["minutes_at_max_requests_per_minute"] is None
+    assert plan["answer_token_budget"] == 8 * 8192 and plan["minutes_at_max_requests_per_minute"] is None
+    assert plan["calls_answer_over_budget_estimate"] == 0  # at most 4 B x 40 tokens
     assert not cfg.paths.cache.exists() and not cfg.layout.depends_compare.exists()  # no cache opened, nothing written
 
 
 def test_missing_judgements_file_is_a_clear_stop(cfg: Config, capsys):
     assert depgraph_main(["--config", str(cfg.config_file), "depends-compare", "--judgements", "nope.jsonl"]) == 2
     assert "not found" in capsys.readouterr().err
+
+
+def test_dry_run_counts_calls_whose_estimated_answer_exceeds_the_budget(cfg: Config):
+    """Groups of 2, 3, 4 and 3 B sections, in two orders; 40 tokens per B: over 100 are the groups of 3 and 4."""
+    path = _judgements(cfg, missing={("d#s4", "d#s3")})
+    small = cfg.model_copy(update={"depends": cfg.depends.model_copy(update={"grouped_max_tokens": 100})})
+    plan = run_compare(small, path, per_half=2, seed=1, dry_run=True)
+    assert plan["calls"] == 8 and plan["calls_answer_over_budget_estimate"] == 6

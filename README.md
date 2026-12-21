@@ -94,7 +94,7 @@ G3 finishes and kept if it stops or crashes.
 | `depends.mode` | `pair` | `pair` or `grouped` (experimental). |
 | `depends.grouped_prompt` | `depends_grouped` | Prompt for grouped calls. |
 | `depends.max_group_tokens` | `6000` | Most tokens of B text in one grouped call. |
-| `depends.grouped_max_tokens` | `4096` | Answer length for grouped calls (pair calls keep `llm.max_tokens`). |
+| `depends.grouped_max_tokens` | `8192` | Answer length for grouped calls (pair calls keep `llm.max_tokens`). |
 | `depends.grouped_reask` | `true` | Re-ask unclear grouped answers pair by pair. |
 
 ## Upload new versions (optional)

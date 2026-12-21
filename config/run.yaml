@@ -14,7 +14,9 @@ llm:
   temperature: 0.7                       # model-card values for thinking off
   top_p: 0.8
   top_k: 20
-  max_tokens: 1024                       # server context length: set >= 8192 there (longest G3 pair ~4.4k tokens)
+  # server context length: >= 8192 for pair mode (longest G3 pair ~4.4k tokens). Grouped mode needs
+  # depends.max_group_tokens + the grouped prompt's fixed text (~600) + depends.grouped_max_tokens: >= 16384 with the defaults
+  max_tokens: 1024                       # answer budget of one per-pair call
   timeout_s: 600
   max_requests_per_minute: null          # pace requests (retries included) to the gateway's limit; null = no pacing
 
@@ -59,7 +61,7 @@ depends:
   mode: pair                             # pair = one call per directed pair (reference); grouped = experimental
   grouped_prompt: depends_grouped        # grouped-mode judge prompt (prompts/<name>.md)
   max_group_tokens: 6000                 # grouped mode: A plus its B sections per call; larger groups are split
-  grouped_max_tokens: 4096               # grouped mode: answer budget of a grouped call (llm.max_tokens is per pair)
+  grouped_max_tokens: 8192               # grouped mode: answer budget of a grouped call (per-pair answers ~450 each)
   grouped_reask: true                    # grouped mode: re-ask unsure / quote-not-found / parse-error pairs one by one
   max_terms: 10                          # def-use: at most this many terms per list
   term_match_min_cosine: 0.90            # term cosine for a near match; TODO recalibrate
