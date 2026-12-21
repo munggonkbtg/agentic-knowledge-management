@@ -19,6 +19,7 @@ that is down fails fast.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
@@ -406,6 +407,15 @@ class LLMClient:
     def close(self) -> None:
         self.db.close()
         self.http.close()
+
+    def with_max_tokens(self, max_tokens: int) -> LLMClient:
+        """A client sharing this one's cache, lock, HTTP client and pacing that asks with another answer budget.
+
+        `llm.max_tokens` is part of the request and so of the cache key: its answers get their own cache entries and
+        this client's keys do not change. Close only the original."""
+        twin = copy.copy(self)
+        twin.cfg = self.cfg.model_copy(update={"llm": self.cfg.llm.model_copy(update={"max_tokens": max_tokens})})
+        return twin
 
     def __enter__(self) -> LLMClient:
         return self

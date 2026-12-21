@@ -16,6 +16,7 @@ llm:
   top_k: 20
   max_tokens: 1024                       # server context length: set >= 8192 there (longest G3 pair ~4.4k tokens)
   timeout_s: 600
+  max_requests_per_minute: null          # pace requests (retries included) to the gateway's limit; null = no pacing
 
 embedding:
   model: Qwen/Qwen3-Embedding-8B
@@ -54,6 +55,12 @@ depends:
   min_tokens: 20                         # G3 skips pairs with a shorter section, G4 the section (88, 89)
   min_term_idf: 0.25                     # G4 never matches a term in over ~78 % of 4+ pages
   prompt: depends_counterfactual      # G3/G4 judge prompt (prompts/<name>.md)
+  skip_headings: []                      # sections with one of these own headings are left out of G3 and G4
+  mode: pair                             # pair = one call per directed pair (reference); grouped = experimental
+  grouped_prompt: depends_grouped        # grouped-mode judge prompt (prompts/<name>.md)
+  max_group_tokens: 6000                 # grouped mode: A plus its B sections per call; larger groups are split
+  grouped_max_tokens: 4096               # grouped mode: answer budget of a grouped call (llm.max_tokens is per pair)
+  grouped_reask: true                    # grouped mode: re-ask unsure / quote-not-found / parse-error pairs one by one
   max_terms: 10                          # def-use: at most this many terms per list
   term_match_min_cosine: 0.90            # term cosine for a near match; TODO recalibrate
   # stop rule from the plan: after the first N calls, stop if parse failures or missing evidence exceed the rate

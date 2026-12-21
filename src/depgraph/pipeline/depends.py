@@ -6,17 +6,19 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from depgraph.clients.llm import CallResult, LLMClient, Prompt
+from depgraph.clients.llm import CallResult, LLMClient, Prompt, in_order, load_prompt
 from depgraph.core.config import Config
 from depgraph.graph.stats import timing_stats
 from depgraph.ingest.markdown import MD_LINK_RE
+from depgraph.pipeline.common import progress
 
 ANSWERS = ("yes", "no", "unsure")
 DEF_USE_PROMPT = "def_use_extract"
@@ -316,6 +318,142 @@ def judge_group(
             )
         )
     return out
+
+
+REASK_OUTCOMES = ("unsure", "yes_evidence_missing", "parse_error")  # grouped answers asked again pair by pair
+
+
+def answered_by_group(j: Judgement) -> bool:
+    """True for a judgement taken from a grouped answer (not re-asked with the per-pair judge)."""
+    return "group_call_id" in j.extra and not j.extra.get("reasked")
+
+
+def group_call_rates(calls: Sequence[Sequence[Judgement]]) -> dict[str, Any]:
+    """The stop rule's rates counted per grouped call: a call counts as a parse error (missing evidence) when any of
+    its B sections has that outcome."""
+    n = len(calls)
+    pe = sum(any(j.outcome == "parse_error" for j in c) for c in calls)
+    em = sum(any(j.outcome == "yes_evidence_missing" for j in c) for c in calls)
+    return {
+        "calls": n,
+        "parse_error": pe,
+        "evidence_missing": em,
+        "parse_error_rate": round(pe / n, 4) if n else 0.0,
+        "evidence_missing_rate": round(em / n, 4) if n else 0.0,
+    }
+
+
+def _call_usage(group: Sequence[Judgement]) -> CallResult:
+    """One grouped call's cache hit, tokens and seconds, put back together from its judgements' shares."""
+
+    def total(values: list[Any]) -> Any:
+        known = [v for v in values if v is not None]
+        return sum(known) if known else None
+
+    j0 = group[0]
+    return CallResult(
+        j0.llm_call_id,
+        None,
+        "",
+        None,
+        total([j.prompt_tokens for j in group]),
+        total([j.completion_tokens for j in group]),
+        total([j.seconds for j in group]),
+        j0.done_reason,
+        cache_hit=j0.cache_hit,
+    )
+
+
+def run_grouped(
+    cfg: Config,
+    client: LLMClient,
+    nodes: dict[str, dict],
+    groups: list[tuple[str, list[str]]],
+    pair_prompt: Prompt,
+    terms: dict[tuple[str, str], str] | None = None,
+    on_judgement: Callable[[Judgement], None] | None = None,
+    tag: str = "depends",
+) -> tuple[list[Judgement], dict[str, Any] | None, dict[str, Any]]:
+    """`depends.mode: grouped` for G3 and G4: one `judge_group` call per group, then (`depends.grouped_reask`) every
+    pair whose grouped outcome is unsure, yes_evidence_missing or parse_error asked again with `judge` and the
+    per-pair prompt; that answer replaces the grouped one and records `reasked` and `grouped_outcome`.
+
+    The stop rule applies to the grouped calls, counted per call (`group_call_rates`), with the per-pair limits; a
+    stop ends the step before any re-ask. `terms` gives G4's matched term per (A, B). `on_judgement` gets every
+    judgement as it arrives, grouped ones and re-asked ones (G3's partial file). Returns one judgement per pair (in
+    group order), the stop record or None, and the mode's stats."""
+    gprompt = load_prompt(cfg.paths.prompts, cfg.depends.grouped_prompt)
+    gclient = client.with_max_tokens(cfg.depends.grouped_max_tokens)
+    pass_on = on_judgement or (lambda j: None)
+
+    def ask(g: tuple[str, list[str]]) -> list[Judgement]:
+        a, bs = g
+        return judge_group(gclient, gprompt, nodes, a, bs, [terms.get((a, b)) for b in bs] if terms else None)
+
+    calls: list[list[Judgement]] = []
+    stopped: dict[str, Any] | None = None
+    check_at = stop_check_at(len(groups), cfg)
+    t0 = time.perf_counter()
+    for k, group_js in enumerate(in_order(ask, groups, check_at, cfg.llm.concurrency), 1):
+        calls.append(group_js)
+        for j in group_js:
+            pass_on(j)
+        progress(f"{tag}:grouped", k, len(groups), t0)
+        if k == check_at and (hit := stop_rule_hit(group_call_rates(calls), cfg, check_at)):
+            stopped = {"step": "grouped", **hit}
+            break
+    if not stopped and (hit := whole_run_hit(group_call_rates(calls), cfg, len(calls), check_at)):
+        stopped = {"step": "grouped", **hit}
+    grouped = [j for c in calls for j in c]
+
+    reasked: list[Judgement] = []
+    if not stopped and cfg.depends.grouped_reask:
+        todo = [j for j in grouped if j.outcome in REASK_OUTCOMES]
+        t1 = time.perf_counter()
+
+        def again(j: Judgement) -> Judgement:
+            return judge(client, pair_prompt, nodes, j.source, j.target, matched_term=j.extra.get("matched_term"))
+
+        for k, (old, new) in enumerate(zip(todo, in_order(again, todo, 0, cfg.llm.concurrency), strict=True), 1):
+            new.extra |= {"reasked": True, "grouped_outcome": old.outcome, "group_call_id": old.llm_call_id}
+            reasked.append(new)
+            pass_on(new)
+            progress(f"{tag}:reask", k, len(todo), t1)
+    replaced = {(j.source, j.target): j for j in reasked}
+    final = [replaced.get((j.source, j.target), j) for j in grouped]
+
+    call_usage = [_call_usage(c) for c in calls]
+    stats: dict[str, Any] = {
+        "mode": "grouped",
+        "grouped_prompt": gprompt.version,
+        "max_group_tokens": cfg.depends.max_group_tokens,
+        "grouped_max_tokens": cfg.depends.grouped_max_tokens,
+        "groups": len(groups),
+        "group_sizes": {str(n): c for n, c in sorted(Counter(len(bs) for _, bs in groups).items())},
+        "grouped_calls": {
+            **usage_stats(call_usage),
+            "truncated": sum(c[0].done_reason == "length" for c in calls),
+            "outcomes": dict(Counter(j.outcome for j in grouped)),
+        },
+        "stop_rule": {
+            "counted": "per grouped call: a call counts when any of its B sections has the outcome",
+            "checked_after": check_at,
+            "limit": cfg.depends.stop_max_rate,
+            "first_calls": group_call_rates(calls[: cfg.depends.stop_check_calls]),
+            "all_calls": group_call_rates(calls),
+            "stopped": stopped,
+        },
+        "reasked": {
+            "enabled": cfg.depends.grouped_reask,
+            "pairs": len(reasked),
+            "by_grouped_outcome": dict(Counter(j.extra["grouped_outcome"] for j in reasked)),
+            "outcomes": dict(Counter(j.outcome for j in reasked)),
+        },
+        "per_pair_calls": len(reasked),
+        "llm_calls_total": len(calls) + len(reasked),
+        "usage_all_calls": usage_stats([*call_usage, *reasked]),
+    }
+    return final, stopped, stats
 
 
 def failure_rates(js: list[Judgement]) -> dict[str, Any]:

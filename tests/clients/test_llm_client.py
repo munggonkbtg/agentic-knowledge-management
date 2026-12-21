@@ -362,3 +362,14 @@ def test_429_waits_for_retry_after_seconds_else_the_backoff(client: LLMClient, s
     client.http = _Http429(headers)  # type: ignore[assignment]
     client.call(PROBE, q="x")
     assert sleeps == [expected if expected is not None else client.cfg.llm.retry_backoff_s]
+
+
+def test_with_max_tokens_shares_the_cache_and_has_its_own_keys(client: LLMClient):
+    twin = client.with_max_tokens(4096)
+    assert twin.db is client.db and twin.http is client.http and twin.limiter is client.limiter
+    assert client.cfg.llm.max_tokens == 256 and twin.cfg.llm.max_tokens == 4096  # the original is unchanged
+    assert twin._request(PROBE, "u")["options"]["max_tokens"] == 4096
+    client.http = ScriptedHTTP(chat_answer('{"n": 1}'), chat_answer('{"n": 2}'))  # type: ignore[assignment]
+    twin.http = client.http
+    assert client.call(PROBE, q="x").parsed == {"n": 1} and twin.call(PROBE, q="x").parsed == {"n": 2}
+    assert client.call(PROBE, q="x").cache_hit and twin.call(PROBE, q="x").cache_hit

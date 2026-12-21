@@ -3,7 +3,10 @@
 Pairs: sections of one document, ordered by `order`, at most `depends.window` positions apart; a section and its
 own ancestor, sections under `depends.min_tokens` and sections whose heading is in `depends.skip_headings` are not
 paired.
-Each pair is asked in both directions ("A depends on B?" and "B depends on A?") as separate calls.
+Each pair is asked in both directions ("A depends on B?" and "B depends on A?") as separate calls
+(`depends.mode: pair`, the reference method). `depends.mode: grouped` (experimental: not yet shown to give the same
+edges; `depgraph depends-compare` measures that) asks once per section A with all its pairs' B sections, then re-asks
+unclear answers pair by pair (`depends.run_grouped`).
 An edge is kept only when the answer is yes AND both quotes are found in the section texts by code.
 
 Outputs (output/<run_id>/): edges_depends_within.jsonl, depends_within_unsure.jsonl,
@@ -31,9 +34,12 @@ from depgraph.pipeline.depends import (
     STOP_MESSAGE,
     Judgement,
     PartialFile,
+    answered_by_group,
     call_stats,
     failure_rates,
+    group_pairs,
     judge,
+    run_grouped,
     stop_check_at,
     stop_rule_hit,
     whole_run_hit,
@@ -41,7 +47,10 @@ from depgraph.pipeline.depends import (
 )
 
 
-def to_edge(j: Judgement, run_id: str, distance: int, prompt: str) -> Edge:
+def to_edge(j: Judgement, run_id: str, distance: int, prompt: str, grouped_prompt: str | None = None) -> Edge:
+    """An edge from a "yes" with both quotes found; `method` and `prompt` name the judge that gave it: the per-pair
+    judge (`window+counterfactual`) or a grouped answer (`window+grouped-counterfactual`, the grouped prompt)."""
+    grouped = answered_by_group(j)
     return Edge(
         edge_id=edge_id("DEPENDS", j.source, j.target),
         edge_type="DEPENDS",
@@ -49,7 +58,7 @@ def to_edge(j: Judgement, run_id: str, distance: int, prompt: str) -> Edge:
         target=j.target,
         cross_document=False,
         directed=True,
-        method="window+counterfactual",
+        method="window+grouped-counterfactual" if grouped else "window+counterfactual",
         run_id=run_id,
         attrs={
             "evidence_source": j.evidence_a,
@@ -57,7 +66,7 @@ def to_edge(j: Judgement, run_id: str, distance: int, prompt: str) -> Edge:
             "reason": j.reason,
             "llm_call_id": j.llm_call_id,
             "window_distance": distance,
-            "prompt": prompt,
+            "prompt": grouped_prompt if grouped and grouped_prompt else prompt,
         },
     )
 
@@ -83,19 +92,37 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     t0 = time.perf_counter()
     lay.running("g3").parent.mkdir(parents=True, exist_ok=True)
     lay.running("g3").write_text("", encoding="utf-8")
+    grouped = cfg.depends.mode == "grouped"
+    mode_stats: dict[str, Any] = {"mode": cfg.depends.mode}
     with LLMClient(cfg) as client, PartialFile(lay.depends_within_partial) as partial:
-        answers = in_order(lambda p: judge(client, prompt, nodes, p[0], p[1]), pairs, check_at, cfg.llm.concurrency)
-        for k, j in enumerate(answers, 1):
-            js.append(j)
-            partial.add(judgement_record(j, dist))
-            progress("g3", k, len(pairs), t0, f"{sum(x.outcome == 'edge' for x in js)} edges, ")
-            if k == check_at:
-                stopped = stop_rule_hit(failure_rates(js), cfg, check_at)
-                if stopped:
-                    break
-        stopped = stopped or whole_run_hit(failure_rates(js), cfg, len(js), check_at)
+        if grouped:
+            groups = group_pairs(pairs, nodes, cfg.depends.max_group_tokens)
+            js, stopped, mode_stats = run_grouped(
+                cfg,
+                client,
+                nodes,
+                groups,
+                prompt,
+                on_judgement=lambda j: partial.add(judgement_record(j, dist)),
+                tag="g3",
+            )
+        else:
+            answers = in_order(lambda p: judge(client, prompt, nodes, p[0], p[1]), pairs, check_at, cfg.llm.concurrency)
+            for k, j in enumerate(answers, 1):
+                js.append(j)
+                partial.add(judgement_record(j, dist))
+                progress("g3", k, len(pairs), t0, f"{sum(x.outcome == 'edge' for x in js)} edges, ")
+                if k == check_at:
+                    stopped = stop_rule_hit(failure_rates(js), cfg, check_at)
+                    if stopped:
+                        break
+            stopped = stopped or whole_run_hit(failure_rates(js), cfg, len(js), check_at)
 
-    edges = [to_edge(j, cfg.run_id, dist[(j.source, j.target)], cfg.depends.prompt) for j in js if j.outcome == "edge"]
+    edges = [
+        to_edge(j, cfg.run_id, dist[(j.source, j.target)], cfg.depends.prompt, cfg.depends.grouped_prompt)
+        for j in js
+        if j.outcome == "edge"
+    ]
     unsure = [j.record() | {"window_distance": dist[(j.source, j.target)]} for j in js if j.outcome == "unsure"]
     judgements = [judgement_record(j, dist) for j in js]
     if not stopped:  # a stopped step keeps the previous files (QA-016): G5 must not load half a round
@@ -136,12 +163,16 @@ def run_g3(cfg: Config) -> dict[str, Any]:
             "all_calls": failure_rates(js),
             "stopped": stopped,
         },
+        **mode_stats,
     }
+    if grouped:  # calls, cache hits, tokens and seconds count LLM calls (grouped + re-asked), not judgements
+        stats.update(mode_stats["usage_all_calls"])
+        stats["edges_by_method"] = dict(Counter(e.method for e in edges))
     if not stopped:
         outputs = [lay.edges_depends_within, lay.depends_within_unsure, lay.depends_within_judgements]
         stats |= {"inputs_sha256": read, "outputs_sha256": sha256_by_name(lay.root, outputs)}
     write_stage_stats(cfg, "g3_depends_within", "stats_g3", stats)
-    record_stage(cfg, "g3", {"edges": len(edges), "calls": len(js), "stopped": bool(stopped)})
+    record_stage(cfg, "g3", {"edges": len(edges), "calls": stats["calls"], "stopped": bool(stopped)})
     lay.running("g3").unlink(missing_ok=True)
     if stopped:
         raise StopRuleError(
