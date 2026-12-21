@@ -140,6 +140,8 @@ class DependsConfig(_Section):
     max_terms: int = 10
     term_match_min_cosine: float = 0.90
     min_tokens: int = Field(default=0, ge=0)  # G3 skips pairs with a shorter section, G4 the section (88, 89)
+    # sections whose own heading is one of these (case and surrounding spaces ignored) are left out of G3 and G4
+    skip_headings: list[str] = []
     min_term_idf: float = Field(default=0.0, ge=0.0)  # G4 never matches a term this common
     prompt: str = "depends_counterfactual"  # prompts/<name>.md the G3 / G4 judge uses
     stop_check_calls: int = 100

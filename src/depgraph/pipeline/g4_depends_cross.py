@@ -5,7 +5,8 @@
 3. Matching: a section that uses term X <-> sections in OTHER documents that define X, by exact match after
    normalisation and by embedding similarity of the terms (cosine >= depends.term_match_min_cosine).
 4. Keep depends.candidates_per_section best definers per section, ranked by term score x IDF; terms under
-   depends.min_term_idf are not matched and sections under depends.min_tokens are skipped.
+   depends.min_term_idf are not matched; sections under depends.min_tokens, and sections whose heading is in
+   depends.skip_headings, get no def-use call, so they are neither source nor target.
 5. Counterfactual test only in the direction user -> definer, with the same code evidence check as G3.
 
 Memory: the embedding model is freed before the LLM runs again. The LLM server is not asked to unload:
@@ -45,6 +46,7 @@ from depgraph.pipeline.depends import (
     Judgement,
     call_stats,
     failure_rates,
+    heading_skipped,
     judge,
     page_title,
     stop_check_at,
@@ -350,6 +352,10 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     # 1. def-use (LLM), on sections long enough to define or use anything
     long_enough = [s for s in sections if s.get("n_tokens", 0) >= cfg.depends.min_tokens]
     stats["sections_skipped_short"] = len(sections) - len(long_enough)
+    if cfg.depends.skip_headings:  # neither source nor target: such a section gets no def-use call
+        kept = [s for s in long_enough if not heading_skipped(s, cfg.depends.skip_headings)]
+        stats["sections_skipped_heading"] = len(long_enough) - len(kept)
+        long_enough = kept
     with LLMClient(cfg) as client:
         du_rows, stopped, stats["def_use"] = extract_def_use(cfg, client, nodes, long_enough)
     write_jsonl(cfg.layout.def_use, du_rows, None, "node_id")

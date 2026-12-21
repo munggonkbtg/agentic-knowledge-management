@@ -72,11 +72,27 @@ class PartialFile:
         self._f.close()
 
 
-def window_pairs(sections: list[dict], window: int, min_tokens: int = 0) -> list[tuple[str, str, int]]:
+def heading_skipped(section: dict[str, Any], skip_headings: Sequence[str]) -> bool:
+    """True when the section's own heading (the last element of its heading path) is in `skip_headings`, compared
+    case-insensitively after trimming (`depends.skip_headings`)."""
+    path = section.get("heading_path") or []
+    return bool(path) and str(path[-1]).strip().casefold() in {h.strip().casefold() for h in skip_headings}
+
+
+def window_pairs(
+    sections: list[dict],
+    window: int,
+    min_tokens: int = 0,
+    skip_headings: Sequence[str] = (),
+    skipped: Counter[str] | None = None,
+) -> list[tuple[str, str, int]]:
     """Directed (A, B, distance) pairs: both directions of every within-document pair at most `window` apart.
 
-    Skipped: a section and its own ancestor (CONTAINS already says it) and any section with
-    fewer than `min_tokens` tokens (a heading alone has nothing to depend on or explain)."""
+    Skipped: a section and its own ancestor (CONTAINS already says it), any section with fewer than `min_tokens`
+    tokens (a heading alone has nothing to depend on or explain) and any section whose heading is in
+    `skip_headings`. A skipped section keeps its place, so distances are counted as before. When `skipped` is given,
+    the directed pairs each rule removed are added to it under "nested", "short" or "heading" (the first rule that
+    applies)."""
     parent = {s["node_id"]: s.get("parent_id") for s in sections}
 
     def ancestors(node_id: str) -> set[str]:
@@ -91,6 +107,7 @@ def window_pairs(sections: list[dict], window: int, min_tokens: int = 0) -> list
     by_doc: dict[str, list[dict]] = defaultdict(list)
     for s in sections:
         by_doc[s["doc_id"]].append(s)
+    count = skipped if skipped is not None else Counter()
     out = []
     for doc in sorted(by_doc):
         secs = sorted(by_doc[doc], key=lambda s: (s["order"], s["node_id"]))
@@ -98,8 +115,13 @@ def window_pairs(sections: list[dict], window: int, min_tokens: int = 0) -> list
             for j in range(i + 1, min(len(secs), i + window + 1)):
                 a, b = secs[i]["node_id"], secs[j]["node_id"]
                 if a in lineage[b] or b in lineage[a]:
+                    count["nested"] += 2
                     continue
                 if min(secs[i].get("n_tokens", min_tokens), secs[j].get("n_tokens", min_tokens)) < min_tokens:
+                    count["short"] += 2
+                    continue
+                if any(heading_skipped(s, skip_headings) for s in (secs[i], secs[j])):
+                    count["heading"] += 2
                     continue
                 out += [(a, b, j - i), (b, a, j - i)]
     return out

@@ -95,6 +95,41 @@ def test_window_pairs_skip_ancestors_and_short_sections():
     assert len(window_pairs(secs, 5)) == 2 * 7  # without min_tokens only the 3 nested pairs go
 
 
+def _page(headings: list[str], n_tokens: int = 50) -> list[dict]:
+    return [{"node_id": f"d#{i}", "doc_id": "d", "order": i, "parent_id": "d", "n_tokens": n_tokens,
+             "heading_path": ["Page", h]} for i, h in enumerate(headings)]  # fmt: skip
+
+
+def test_skip_headings_match_the_own_heading_ignoring_case_and_spaces():
+    secs = _page(["Overview", "  WHAT'S NEXT ", "Details", "what's next?"])
+    pairs = window_pairs(secs, 5, skip_headings=["What's next"])
+    assert not any("d#1" in (a, b) for a, b, _ in pairs)  # trimmed, case ignored
+    assert any("d#3" in (a, b) for a, b, _ in pairs)  # "what's next?" is another heading
+    assert {d for a, b, d in pairs if (a, b) == ("d#0", "d#2")} == {2}  # a skipped section keeps its place
+
+
+def test_skipped_pairs_are_counted_per_rule_and_the_old_stats_value_is_unchanged():
+    from collections import Counter
+
+    from depgraph.graph.stats import count_window_pairs
+
+    secs = _page(["A", "Next", "B", "C"])
+    secs[3]["n_tokens"] = 3
+    secs[2]["parent_id"] = "d#0"  # nested under d#0
+    counts: Counter[str] = Counter()
+    pairs = window_pairs(secs, 5, min_tokens=20, skip_headings=["next"], skipped=counts)
+    # 0-2 nested; every pair with d#3 short (checked before the heading); 0-1 and 1-2 have the heading "Next"
+    assert pairs == [] and counts == {"nested": 2, "short": 6, "heading": 4}
+    assert sum(counts.values()) + len(pairs) == 2 * count_window_pairs([4], 5)
+    plain: Counter[str] = Counter()
+    old = window_pairs(secs, 5, min_tokens=20, skipped=plain)
+    assert plain["heading"] == 0 and plain["nested"] + plain["short"] == 2 * count_window_pairs([4], 5) - len(old)
+
+
+def test_skip_headings_default_is_empty(cfg):
+    assert cfg.depends.skip_headings == []
+
+
 # ---------------------------------------------------------------- judgement + cache with a fake server
 
 

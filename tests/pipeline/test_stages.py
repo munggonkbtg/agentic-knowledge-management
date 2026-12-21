@@ -222,3 +222,18 @@ def test_g4_checkpoint_fails_with_exit_4(g4_inputs: Config, llm_server):
         + str(g4_inputs.out_dir / "stats" / "g4_depends_cross.json")
     )
     assert json.loads((g4_inputs.run_dir / "stats_g4.json").read_text(encoding="utf-8"))["edges"] == 0
+
+
+def test_g4_leaves_out_sections_with_a_skipped_heading(make_config, llm_server, monkeypatch: pytest.MonkeyPatch):
+    """d1#a defines "Pod"; skipped by its heading, it gets no def-use call and is no candidate's target."""
+    cfg = make_config(depends={"window": 2, "candidates_per_section": 3, "skip_headings": [" D1#A "]})
+    write_jsonl(cfg.out_dir / "nodes.jsonl", _nodes(), None, "node_id")
+    ids = sorted(TEXTS)
+    np.save(cfg.layout.embeddings, np.eye(len(ids), dtype=np.float32))
+    cfg.layout.embedding_ids.write_text(json.dumps({"node_ids": ids}), encoding="utf-8")
+    monkeypatch.setattr(g4_depends_cross, "embed_texts", lambda cfg, texts: (np.eye(len(texts)), {"encode_seconds": 0}))
+    fake = llm_server(lambda a, b: pytest.fail("no candidate expected"))  # type: ignore[arg-type, return-value]
+    stats = run_g4(cfg, candidates_only=True)
+    assert len(fake.chats) == 3 and stats["sections_skipped_heading"] == 1
+    assert "d1#a" not in {r["node_id"] for r in read_jsonl(cfg.layout.def_use)}
+    assert read_jsonl(cfg.layout.candidates) == []

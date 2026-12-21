@@ -1,7 +1,8 @@
 """G3: DEPENDS within a document.
 
 Pairs: sections of one document, ordered by `order`, at most `depends.window` positions apart; a section and its
-own ancestor, and sections under `depends.min_tokens`, are not paired.
+own ancestor, sections under `depends.min_tokens` and sections whose heading is in `depends.skip_headings` are not
+paired.
 Each pair is asked in both directions ("A depends on B?" and "B depends on A?") as separate calls.
 An edge is kept only when the answer is yes AND both quotes are found in the section texts by code.
 
@@ -25,7 +26,6 @@ from depgraph.core.errors import StopRuleError
 from depgraph.core.files import sha256_by_name, write_jsonl
 from depgraph.core.runrecord import record_stage
 from depgraph.graph.schemas import Edge, edge_id
-from depgraph.graph.stats import count_window_pairs
 from depgraph.pipeline.common import MEASURED_RUN, load_nodes, progress, sections_of, stats_header, write_stage_stats
 from depgraph.pipeline.depends import (
     STOP_MESSAGE,
@@ -72,7 +72,8 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     read = sha256_by_name(lay.root, [lay.nodes])
     nodes = load_nodes(cfg)
     sections = sections_of(nodes)
-    pairs = window_pairs(sections, cfg.depends.window, cfg.depends.min_tokens)
+    skipped: Counter[str] = Counter()
+    pairs = window_pairs(sections, cfg.depends.window, cfg.depends.min_tokens, cfg.depends.skip_headings, skipped)
     prompt = load_prompt(cfg.paths.prompts, cfg.depends.prompt)
 
     js: list[Judgement] = []
@@ -114,10 +115,9 @@ def run_g3(cfg: Config) -> dict[str, Any]:
         "prompt": prompt.version,
         "window": cfg.depends.window,
         "min_tokens": cfg.depends.min_tokens,
-        "directed_pairs_skipped_nested_or_short": (
-            2 * count_window_pairs(list(Counter(s["doc_id"] for s in sections).values()), cfg.depends.window)
-            - len(pairs)
-        ),
+        "skip_headings": cfg.depends.skip_headings,
+        "directed_pairs_skipped_nested_or_short": skipped["nested"] + skipped["short"],
+        "directed_pairs_skipped": {k: skipped[k] for k in ("nested", "short", "heading")},
         "sections": n_sec,
         "directed_pairs_planned": len(pairs),
         "directed_pairs_checked": len(js),
