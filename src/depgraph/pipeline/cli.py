@@ -118,6 +118,14 @@ def _cache_clean(args: argparse.Namespace, cfg: Config) -> int:
     return 0
 
 
+def _depends_compare(args: argparse.Namespace, cfg: Config) -> int:
+    from depgraph.pipeline.depends_compare import run_compare
+
+    out = Path(args.out) if args.out else None
+    _print_summary(run_compare(cfg, Path(args.judgements), args.sample, args.seed, out, args.dry_run))  # incl. "pass"
+    return 0
+
+
 # ---------------------------------------------------------------- parser
 # set_defaults(handler=..., needs_config=...): with needs_config the handler gets (args, cfg), else (args).
 
@@ -146,7 +154,19 @@ def _add_stage_parsers(sub: argparse._SubParsersAction) -> None:
     cc.add_argument("--prompt-version", help="only rows of this prompt version (as stored, e.g. name@hash)")
     cc.add_argument("--model", help="only rows of this model")
     cc.add_argument("--yes", action="store_true", help="delete the rows; without it they are only listed")
-    stages = ((g0, _g0), (g1, _g1), (g2, _g2), (g3, _g3), (g4, _g4), (llm, _check_llm), (g5, _g5), (cc, _cache_clean))
+    dc = sub.add_parser(
+        "depends-compare",
+        help="experiment: grouped DEPENDS judge against existing per-pair judgements (LLM; --dry-run sends nothing)",
+    )
+    dc.add_argument("--judgements", required=True, help="per-pair judgements (depends_within_judgements.jsonl format)")
+    dc.add_argument("--sample", type=int, default=150, help="A sections per half: with an edge / without (150)")
+    dc.add_argument("--seed", type=int, default=None, help="sampling seed (default: the config's seed)")
+    dc.add_argument("--out", default=None, help="report folder (default: output/<run_id>/review/depends_compare)")
+    dc.add_argument("--dry-run", action="store_true", help="print the planned calls and estimated tokens only")
+    stages = (
+        (g0, _g0), (g1, _g1), (g2, _g2), (g3, _g3), (g4, _g4), (llm, _check_llm), (g5, _g5), (cc, _cache_clean),
+        (dc, _depends_compare),
+    )  # fmt: skip
     for parser, handler in stages:
         parser.set_defaults(handler=handler, needs_config=True)
 

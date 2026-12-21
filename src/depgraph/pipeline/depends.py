@@ -343,7 +343,7 @@ def group_call_rates(calls: Sequence[Sequence[Judgement]]) -> dict[str, Any]:
     }
 
 
-def _call_usage(group: Sequence[Judgement]) -> CallResult:
+def call_usage(group: Sequence[Judgement]) -> CallResult:
     """One grouped call's cache hit, tokens and seconds, put back together from its judgements' shares."""
 
     def total(values: list[Any]) -> Any:
@@ -422,7 +422,7 @@ def run_grouped(
     replaced = {(j.source, j.target): j for j in reasked}
     final = [replaced.get((j.source, j.target), j) for j in grouped]
 
-    call_usage = [_call_usage(c) for c in calls]
+    per_call = [call_usage(c) for c in calls]
     stats: dict[str, Any] = {
         "mode": "grouped",
         "grouped_prompt": gprompt.version,
@@ -431,7 +431,7 @@ def run_grouped(
         "groups": len(groups),
         "group_sizes": {str(n): c for n, c in sorted(Counter(len(bs) for _, bs in groups).items())},
         "grouped_calls": {
-            **usage_stats(call_usage),
+            **usage_stats(per_call),
             "truncated": sum(c[0].done_reason == "length" for c in calls),
             "outcomes": dict(Counter(j.outcome for j in grouped)),
         },
@@ -451,7 +451,7 @@ def run_grouped(
         },
         "per_pair_calls": len(reasked),
         "llm_calls_total": len(calls) + len(reasked),
-        "usage_all_calls": usage_stats([*call_usage, *reasked]),
+        "usage_all_calls": usage_stats([*per_call, *reasked]),
     }
     return final, stopped, stats
 

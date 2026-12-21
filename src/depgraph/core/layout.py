@@ -108,6 +108,11 @@ class RunLayout:
         G3 leaves it for reading; nothing loads it (G5 reads only the files above, written at G3's end)."""
         return self.root / "depends_within_judgements.partial.jsonl"
 
+    @property
+    def depends_compare(self) -> Path:
+        """Folder of `depgraph depends-compare` (report.json, disagreements.jsonl); read by people only."""
+        return self.root / "review" / "depends_compare"
+
     # ---- G4 -> G5
     @property
     def def_use(self) -> Path:
