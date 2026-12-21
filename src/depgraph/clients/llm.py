@@ -10,9 +10,11 @@ not in it, so moving a server keeps the cache. A cached call is never sent again
 stopped run resumes without repeating LLM work. HTTP errors are not cached; an answer that is not valid JSON IS cached
 (parsed_json NULL), so a re-run reproduces the same parse_error instead of asking again.
 
-Retries: transport errors (connection refused, timeouts) and HTTP 5xx are retried `llm.max_attempts` times with a
-growing pause (the first call may fail while the server loads the model); HTTP 4xx is a request error and fails at
-once. Connecting has its own short timeout (`llm.connect_timeout_s`) so a VPN that is down fails fast.
+Retries: transport errors (connection refused, timeouts), HTTP 429 and 5xx are retried `llm.max_attempts` times with
+a growing pause (the first call may fail while the server loads the model), or after the 429's `Retry-After` seconds;
+other HTTP 4xx is a request error and fails at once. `llm.max_requests_per_minute` paces the start of every request,
+retries included; cache hits are never paced. Connecting has its own short timeout (`llm.connect_timeout_s`) so a VPN
+that is down fails fast.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import re
 import sqlite3
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -142,13 +145,62 @@ def unreachable_message(llm: LLMConfig, config_file: Path | None, attempts: int,
     )
 
 
+class RateLimiter:
+    """At most `per_minute` request starts in any 60 s window, shared by every thread of one client.
+
+    A thread that would exceed the limit sleeps (holding the lock, so waiting threads start in turn) until the
+    oldest start in the window is 60 s old. `clock` and `sleep` are injectable so tests need no real waiting."""
+
+    WINDOW_S = 60.0
+
+    def __init__(
+        self,
+        per_minute: int,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self.per_minute = per_minute
+        self._clock, self._sleep = clock, sleep
+        self._starts: deque[float] = deque()
+        self._lock = threading.Lock()
+
+    def acquire(self) -> None:
+        with self._lock:
+            while True:
+                now = self._clock()
+                while self._starts and now - self._starts[0] >= self.WINDOW_S:
+                    self._starts.popleft()
+                if len(self._starts) < self.per_minute:
+                    self._starts.append(now)
+                    return
+                self._sleep(self.WINDOW_S - (now - self._starts[0]))
+
+
+def retry_after_s(r: httpx.Response) -> float | None:
+    """A `Retry-After` header given in seconds; None when absent or an HTTP date (then the backoff applies)."""
+    try:
+        value = float(r.headers.get("retry-after", ""))
+    except ValueError:
+        return None
+    return value if value >= 0 else None
+
+
 def post_chat(
-    http: httpx.Client, llm: LLMConfig, body: dict[str, Any], config_file: Path | None = None
+    http: httpx.Client,
+    llm: LLMConfig,
+    body: dict[str, Any],
+    config_file: Path | None = None,
+    limiter: RateLimiter | None = None,
 ) -> tuple[dict[str, Any], float]:
-    """POST a chat body with retries; returns (response JSON, seconds of the successful attempt)."""
+    """POST a chat body with retries; returns (response JSON, seconds of the successful attempt).
+
+    With a `limiter`, every attempt (retries included) waits for its turn first; the wait is not in the seconds."""
     url = chat_url(llm)
     last: Exception | None = None
     for attempt in range(1, llm.max_attempts + 1):
+        wait = llm.retry_backoff_s * attempt
+        if limiter is not None:
+            limiter.acquire()
         t0 = time.perf_counter()
         try:
             r = http.post(url, json=body)
@@ -174,8 +226,10 @@ def post_chat(
                     "`depgraph check-llm`)"
                 )
             last = LLMError(err)
+            if r.status_code == 429 and (after := retry_after_s(r)) is not None:
+                wait = after  # the server says when to come back
         if attempt < llm.max_attempts:
-            time.sleep(llm.retry_backoff_s * attempt)
+            time.sleep(wait)
     if isinstance(last, httpx.TransportError):
         raise LLMError(unreachable_message(llm, config_file, llm.max_attempts, last)) from last
     raise LLMError(f"LLM call failed after {llm.max_attempts} attempts: {last}") from last
@@ -346,6 +400,8 @@ class LLMClient:
             self.db.execute("ALTER TABLE calls ADD COLUMN base_url TEXT")
         self.db.commit()
         self.http = httpx.Client(timeout=http_timeout(cfg.llm), headers=auth_headers(cfg))
+        per_minute = cfg.llm.max_requests_per_minute
+        self.limiter = RateLimiter(per_minute) if per_minute else None
 
     def close(self) -> None:
         self.db.close()
@@ -400,7 +456,7 @@ class LLMClient:
 
         llm = self.cfg.llm
         body = chat_body(llm, req["messages"], req["think"], req["options"])
-        data, seconds = post_chat(self.http, llm, body, self.cfg.config_file)
+        data, seconds = post_chat(self.http, llm, body, self.cfg.config_file, self.limiter)
         ans = parse_answer(data)
         raw = ans.content
         parsed = parse_json_object(raw)

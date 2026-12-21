@@ -261,3 +261,104 @@ def test_threads_share_one_client_and_one_answer_per_prompt(client: LLMClient):
     client.http = Server()  # type: ignore[assignment]
     a, b = in_order(lambda _: client.call(PROBE, q="same"), [1, 2], alone=0, workers=2)
     assert a.raw == b.raw == client.call(PROBE, q="same").raw  # the stored answer, also for the slower call
+
+
+# ---------------------------------------------------------------- request pacing (llm.max_requests_per_minute)
+
+
+class FakeClock:
+    """Time that moves only when someone sleeps; safe to share between threads."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.slept: list[float] = []
+        self._lock = threading.Lock()
+
+    def clock(self) -> float:
+        with self._lock:
+            return self.now
+
+    def sleep(self, s: float) -> None:
+        with self._lock:
+            self.slept.append(s)
+            self.now += s
+
+
+def test_limiter_lets_n_requests_start_in_a_minute_and_holds_the_next_one_60_s():
+    t = FakeClock()
+    limiter = llm.RateLimiter(3, clock=t.clock, sleep=t.sleep)
+    starts = []
+    for _ in range(4):
+        limiter.acquire()
+        starts.append(t.clock())
+    assert starts == [0.0, 0.0, 0.0, 60.0]
+
+
+def test_limiter_never_lets_more_than_n_start_in_any_60_s_across_threads():
+    t = FakeClock()
+    limiter = llm.RateLimiter(4, clock=t.clock, sleep=t.sleep)
+    starts: list[float] = []
+    lock = threading.Lock()
+
+    def ask(_: int) -> None:
+        limiter.acquire()
+        with lock:
+            starts.append(t.clock())
+
+    list(in_order(ask, list(range(25)), alone=0, workers=5))
+    starts.sort()
+    assert len(starts) == 25
+    assert all(sum(s <= x < s + 60 for x in starts) <= 4 for s in starts)
+    assert starts[-1] >= 6 * 60  # 25 starts at 4 a minute need at least 6 full windows
+
+
+def test_client_paces_retries_but_not_cache_hits(make_config, sleeps: list[float]):
+    t = FakeClock()
+    with LLMClient(make_config(llm={"max_requests_per_minute": 1, "retry_backoff_s": 0})) as c:
+        c.limiter = llm.RateLimiter(1, clock=t.clock, sleep=t.sleep)
+        c.http = ScriptedHTTP(500, chat_answer("{}"))  # type: ignore[assignment]
+        c.call(PROBE, q="x")  # the retry is a second request: it waits for the next minute
+        assert t.slept == [60.0]
+        for _ in range(5):
+            assert c.call(PROBE, q="x").cache_hit  # served from the cache: no request, no wait
+        assert t.slept == [60.0] and len(c.http.posts) == 2  # type: ignore[attr-defined]
+
+
+def test_no_limit_means_no_limiter_and_no_wait(client: LLMClient, sleeps: list[float]):
+    assert client.limiter is None
+    client.http = ScriptedHTTP(*[chat_answer("{}")] * 3)  # type: ignore[assignment]
+    for q in "abc":
+        client.call(PROBE, q=q)
+    assert sleeps == []
+
+
+def test_the_limit_is_not_in_the_cache_key(make_config, client: LLMClient):
+    with LLMClient(make_config(llm={"max_requests_per_minute": 10})) as paced:
+        assert paced._request(PROBE, "u") == client._request(PROBE, "u")
+
+
+class _Http429:
+    """429 with the given headers, then a good answer."""
+
+    def __init__(self, headers: dict[str, str]):
+        self.headers, self.posts = headers, 0
+
+    def post(self, url: str, json: dict) -> httpx.Response:  # noqa: A002 - mirrors httpx
+        self.posts += 1
+        request = httpx.Request("POST", url)
+        if self.posts == 1:
+            return httpx.Response(429, headers=self.headers, text="slow down", request=request)
+        return httpx.Response(200, json=chat_answer("{}"), request=request)
+
+    def close(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [({"Retry-After": "17"}, 17.0), ({"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}, None), ({}, None)],
+)
+def test_429_waits_for_retry_after_seconds_else_the_backoff(client: LLMClient, sleeps: list[float], headers, expected):
+    client.http = _Http429(headers)  # type: ignore[assignment]
+    client.call(PROBE, q="x")
+    assert sleeps == [expected if expected is not None else client.cfg.llm.retry_backoff_s]

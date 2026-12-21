@@ -61,6 +61,8 @@ class LLMConfig(_Section):
     concurrency: int = Field(default=4, ge=1)  # G3 / G4 calls sent at once; 1 = one after another
     max_attempts: int = 3  # transport errors, HTTP 429 and 5xx are retried; other 4xx is not
     retry_backoff_s: float = 5  # pause after attempt k is k * retry_backoff_s
+    # at most this many HTTP requests (retries included) start in any 60 s; None = no pacing. Not in the cache key
+    max_requests_per_minute: int | None = Field(default=None, ge=1)
 
     @field_validator("base_url")
     @classmethod
