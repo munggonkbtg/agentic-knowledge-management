@@ -1,0 +1,83 @@
+{
+  "run_id": "exp-impact-01",
+  "stage": "G3 (partial, rebuilt from the LLM cache)",
+  "partial": true,
+  "why_partial": "G3 stopped at call 4,475 of 24,436 on HTTP 429 from the LLM gateway (10 requests/min limit); G3 writes its files only at its end, so these were rebuilt from cached answers with G3's own functions",
+  "created_at": "2026-12-21T09:00:43Z",
+  "code_commit": "72ed97079620f15d5cf09dcd5be771a7d13164fb",
+  "config": {
+    "llm": {
+      "api_key_header": "x-bf-vk",
+      "base_url": "http://localhost:18080/v1",
+      "concurrency": 4,
+      "connect_timeout_s": 10.0,
+      "max_attempts": 3,
+      "max_tokens": 1024,
+      "model": "deep10/Qwen3.8-Flash-Next",
+      "reasoning_effort": null,
+      "retry_backoff_s": 5.0,
+      "revision": null,
+      "temperature": 0.0,
+      "thinking": false,
+      "timeout_s": 600.0,
+      "top_k": 20,
+      "top_p": 0.8
+    },
+    "depends": {
+      "candidates_per_section": 5,
+      "max_terms": 10,
+      "min_term_idf": 0.25,
+      "min_tokens": 20,
+      "prompt": "depends_counterfactual",
+      "stop_check_calls": 100,
+      "stop_max_rate": 0.1,
+      "term_match_min_cosine": 0.9,
+      "window": 5
+    },
+    "seed": 13
+  },
+  "prompt": "depends_counterfactual@377fe6a2271a",
+  "directed_pairs_planned_full_run": 24436,
+  "directed_pairs_in_this_file": 4479,
+  "documents_total": 419,
+  "documents_started": 67,
+  "documents_complete": 66,
+  "last_document": "content/en/docs/concepts/services-networking/network-policies.md",
+  "last_document_pairs_done": "61/100",
+  "edges": 271,
+  "edges_by_distance": {
+    "1": 95,
+    "2": 58,
+    "3": 44,
+    "4": 36,
+    "5": 38
+  },
+  "calls": 4479,
+  "cache_hits": 4479,
+  "new_calls": 0,
+  "prompt_tokens": 4785418,
+  "completion_tokens": 1985102,
+  "llm_seconds_total": 49554.8,
+  "seconds_per_call_mean": 11.06,
+  "seconds_per_call_median": 8.93,
+  "outcomes": {
+    "no": 4206,
+    "edge": 271,
+    "yes_evidence_missing": 2
+  },
+  "answers": {
+    "no": 4206,
+    "yes": 273
+  },
+  "answer_truncated": 0,
+  "parse_error": 0,
+  "evidence_missing": 2,
+  "parse_error_rate": 0.0,
+  "evidence_missing_rate": 0.0004,
+  "evidence_missing_rate_among_yes": 0.0073,
+  "outputs_sha256": {
+    "edges_depends_within.jsonl": "cb29075a5cda8539d1626bd4b84f3f55eabe34efc4b2820dce91a843840e6cdf",
+    "depends_within_judgements.jsonl": "5135b2b8b0c8bc9ec28925961b60fa3d04c8d3e244fa346a9df3b5e80c699f6c",
+    "depends_within_unsure.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}
