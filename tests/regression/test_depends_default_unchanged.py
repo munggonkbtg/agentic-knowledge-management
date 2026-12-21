@@ -97,6 +97,11 @@ def _sha(obj: Any) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
+def _requests(bodies: list[dict[str, Any]]) -> str:
+    """The requests as a multiset: `in_order` sends from `llm.concurrency` threads, so arrival order varies."""
+    return _sha(sorted(json.dumps(b, sort_keys=True, ensure_ascii=False) for b in bodies))
+
+
 def _rows(path: Any) -> list[dict[str, Any]]:
     return [{k: v for k, v in r.items() if k != "seconds"} for r in read_jsonl(path)] if path.exists() else []
 
@@ -128,12 +133,12 @@ def _fingerprints(cfg: Config, monkeypatch: pytest.MonkeyPatch) -> dict[str, str
     g4_bodies = server.bodies[len(g3_bodies) :]
     return {
         "g3_pairs": _sha(pairs),
-        "g3_requests": _sha(g3_bodies),
+        "g3_requests": _requests(g3_bodies),
         "g3_cache_keys": _sha([r["llm_call_id"] for r in g3_rows]),
         "g3_edges": _sha(_rows(lay.edges_depends_within)),
         "g3_judgements": _sha(g3_rows),
         "g3_unsure": _sha(_rows(lay.depends_within_unsure)),
-        "g4_requests": _sha(g4_bodies),
+        "g4_requests": _requests(g4_bodies),
         "g4_def_use": _sha(_rows(lay.def_use)),
         "g4_candidates": _sha(_rows(lay.candidates)),
         "g4_edges": _sha(_rows(lay.edges_depends_cross)),
@@ -145,14 +150,14 @@ def _fingerprints(cfg: Config, monkeypatch: pytest.MonkeyPatch) -> dict[str, str
 CONFIG = {"depends": {"window": 3, "candidates_per_section": 2, "min_tokens": 10, "stop_check_calls": 2,
                       "stop_max_rate": 0.5}}  # fmt: skip
 
-PINNED = {  # computed on main at 72ed970
+PINNED = {  # computed on main at 72ed970 (the two request hashes: as multisets, also at 72ed970)
     "g3_pairs": "f17c4a3eccb223c8",
-    "g3_requests": "e51e0da2ad82536e",
+    "g3_requests": "d658a3e7a37dd3b6",
     "g3_cache_keys": "9550e2e3fbedbf3a",
     "g3_edges": "888c9f718f0c675c",
     "g3_judgements": "39caa3470c1a4439",
     "g3_unsure": "4f53cda18c2baa0c",
-    "g4_requests": "03c00afafff7ad2d",
+    "g4_requests": "b615be138e03c0dc",
     "g4_def_use": "353f10cfad6ab0a1",
     "g4_candidates": "3d479ce51054d9a0",
     "g4_edges": "5de087971ebbb9cc",

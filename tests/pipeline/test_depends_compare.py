@@ -4,6 +4,7 @@ run that sends nothing."""
 from __future__ import annotations
 
 import json
+from collections import Counter
 from typing import Any
 
 import pytest
@@ -76,6 +77,12 @@ def test_selection_is_seeded_balanced_and_needs_every_pair_judged(cfg: Config):
 # ---------------------------------------------------------------- report
 
 
+def _a_and_bs(user: str) -> tuple[str, tuple[str, ...]]:
+    """Section A of a grouped prompt and its B sections in the order the prompt lists them."""
+    a = next(x for x in IDS if f"<<<A\n{TEXT[x]}\nA>>>" in user)
+    return a, tuple(x for _, x in sorted((user.index(TEXT[x]), x) for x in IDS if x != a and TEXT[x] in user))
+
+
 def test_report_on_a_hand_checked_example(cfg: Config, monkeypatch: pytest.MonkeyPatch):
     path = _judgements(cfg, missing={("d#s4", "d#s3")})
     server = Server(lambda a, b: "yes" if (a, b) in GROUPED_YES else "no", lambda a, b: pytest.fail("no re-ask"))  # type: ignore[arg-type, return-value]
@@ -83,11 +90,11 @@ def test_report_on_a_hand_checked_example(cfg: Config, monkeypatch: pytest.Monke
     rep = run_compare(cfg, path, per_half=2, seed=1)
 
     assert len(server.bodies) == 8 and {b["max_tokens"] for b in server.bodies} == {4096}  # 4 groups, two orders
-    orders = [[TEXT[x] in b["messages"][1]["content"] for x in IDS] for b in server.bodies]
-    assert orders[:4] == orders[4:]  # the same groups in both halves
-    doc_first = server.bodies[0]["messages"][1]["content"]
-    rev_first = server.bodies[4]["messages"][1]["content"]
-    assert doc_first.index("<<<B1") < doc_first.index("<<<B2") and doc_first != rev_first
+    # requests arrive from llm.concurrency threads in any order: compare them as a multiset of (A, B sections in order)
+    sent = Counter(_a_and_bs(b["messages"][1]["content"]) for b in server.bodies)
+    groups = {(a, tuple(sorted(bs, key=IDS.index))) for a, bs in sent}
+    assert len(groups) == 4 and all(len(bs) > 1 for _, bs in groups)
+    assert all(sent[(a, bs)] == 1 and sent[(a, bs[::-1])] == 1 for a, bs in groups)  # document order and reversed
     for order in ("document", "reversed"):
         o = rep["orders"][order]
         assert (o["pairs"], o["per_pair_edges"], o["recovered"], o["extra_edges"]) == (12, 2, 1, 1)
