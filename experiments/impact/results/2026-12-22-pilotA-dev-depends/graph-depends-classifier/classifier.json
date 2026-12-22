@@ -1,0 +1,17 @@
+{
+  "calls": 10,
+  "cache_hits": 0,
+  "max_tokens": [
+    4096
+  ],
+  "completion_tokens": {
+    "min": 325,
+    "median": 995.0,
+    "max": 2383
+  },
+  "calls_without_token_count": 0,
+  "cut": 0,
+  "unparsable": 0,
+  "invalid": 0,
+  "failed_events": {}
+}

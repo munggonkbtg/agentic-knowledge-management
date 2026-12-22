@@ -1,0 +1,53 @@
+{
+  "settings": {
+    "code_commit": "7654431c84563a160bbdefcb48771c720bdde081",
+    "config": "config/exp_impact.yaml",
+    "config_sha256": "58fa6551fcdd8c8222b7c41fa0dab2b96f7a8d9db742f376a48bae57ed0fdfa2",
+    "run_id": "exp-impact-01",
+    "seed": 13,
+    "split": "dev",
+    "pilot_events_sha256": "22595056db70c93db500fc22945425ca502a89ed01b7166ec47ad258d0b6395f",
+    "pilot_pages": 15,
+    "dataset_commit": "63ed108d40d3458d868d2329b4244f849eaae5ad",
+    "edge_types": [
+      "REFERENCES",
+      "RELATED",
+      "DEPENDS"
+    ],
+    "depth": 2,
+    "decay": 0.5,
+    "related_criterion": "top_k:5",
+    "depends_files_sha256": [
+      "db10246d9bbfd150e3ea1c39a6f6847b2db1653ada85eb44efa5ba968257b6d5",
+      "747df7f23b7c2da65d6c63bf34d170432b3d1919e231fd8270be70c8d5247bfb"
+    ],
+    "pilot_graph_sha256": {
+      "edges_structural.jsonl": "e3cc10aabed232cbc2cedb4622263eaa8410826dd833d53036cc9e16f99f5128",
+      "edges_related.jsonl": "8d4c2ec234aa55fcd466f3b5d2ae9ddd307a3db991120d94e33b63bf4ed7e688"
+    },
+    "tie_break": "bm25",
+    "depends_model": "deep10/Qwen3.8-Flash-Next",
+    "embedding_model": "Qwen/Qwen3-Embedding-8B@1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "classifier": false
+  },
+  "started_at": "2026-12-22T21:01:24+0700",
+  "command": [
+    "run",
+    "--config",
+    "config/exp_impact.yaml",
+    "--pilot",
+    "../agentic-knowledge-management/output/exp-impact-01-g4pilotA",
+    "--pilot-graph",
+    "../agentic-knowledge-management/output/exp-impact-01-g4pilotA/pilot_graph",
+    "--split",
+    "dev",
+    "--depends-file",
+    "../agentic-knowledge-management/output/exp-impact-01-g4pilotA/pilot_graph/edges_depends_within.jsonl",
+    "../agentic-knowledge-management/output/exp-impact-01-g4pilotA/edges_depends_cross.jsonl",
+    "--depends-model",
+    "deep10/Qwen3.8-Flash-Next",
+    "--no-classifier",
+    "--out",
+    "experiments/impact/results/2026-12-22-pilotA-dev-depends/graph-depends"
+  ]
+}
