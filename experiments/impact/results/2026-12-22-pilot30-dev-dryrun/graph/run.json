@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "code_commit": "d4f2ddaf906014339e52f97fdad58ce8a1b0059e",
+    "config": "config/exp_impact.yaml",
+    "config_sha256": "58fa6551fcdd8c8222b7c41fa0dab2b96f7a8d9db742f376a48bae57ed0fdfa2",
+    "run_id": "exp-impact-01",
+    "seed": 13,
+    "split": "dev",
+    "pilot_events_sha256": "41dc17e4c65328c0e81383774b11c34d050ccf2d8fec4634d6913e45b05526c7",
+    "pilot_pages": 19,
+    "dataset_commit": "63ed108d40d3458d868d2329b4244f849eaae5ad",
+    "edge_types": [
+      "REFERENCES",
+      "RELATED"
+    ],
+    "depth": 2,
+    "decay": 0.5,
+    "related_criterion": "top_k:5",
+    "depends_file_sha256": null,
+    "depends_model": null,
+    "embedding_model": "Qwen/Qwen3-Embedding-8B@1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "classifier": false
+  },
+  "started_at": "2026-12-22T17:16:36+0700",
+  "command": [
+    "run",
+    "--config",
+    "config/exp_impact.yaml",
+    "--pilot",
+    "../agentic-knowledge-management/output/exp-impact-01-g4pilot30",
+    "--split",
+    "dev",
+    "--no-classifier",
+    "--edge-types",
+    "REFERENCES,RELATED",
+    "--out",
+    "experiments/impact/results/2026-12-22-pilot30-dev-dryrun/graph"
+  ]
+}

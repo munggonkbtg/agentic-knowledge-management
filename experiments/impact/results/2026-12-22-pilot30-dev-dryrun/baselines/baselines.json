@@ -1,0 +1,33 @@
+{
+  "code_commit": "d4f2ddaf906014339e52f97fdad58ce8a1b0059e",
+  "config": "config/exp_impact.yaml",
+  "seed": 13,
+  "split": "dev",
+  "top": 20,
+  "methods": {
+    "embed": {
+      "model": "Qwen/Qwen3-Embedding-8B",
+      "revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+      "dtype": "bfloat16",
+      "max_tokens": 4096,
+      "query_pieces": 170,
+      "seconds": 9.5,
+      "encode_seconds": 0.0,
+      "texts": 169,
+      "cached": 169,
+      "embedded": 0
+    }
+  },
+  "skipped": null,
+  "command": [
+    "baselines",
+    "--config",
+    "config/exp_impact.yaml",
+    "--pilot",
+    "../agentic-knowledge-management/output/exp-impact-01-g4pilot30",
+    "--split",
+    "dev",
+    "--out",
+    "experiments/impact/results/2026-12-22-pilot30-dev-dryrun/baselines"
+  ]
+}
