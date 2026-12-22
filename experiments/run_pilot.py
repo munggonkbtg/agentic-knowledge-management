@@ -87,6 +87,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--depends-model", help="the LLM that judged --depends-file (its rows do not name it)")
     run.add_argument("--no-classifier", action="store_true", help="no LLM call: affected units only")
     run.add_argument("--top-units", type=int, default=10, help="affected units shown to the classifier")
+    run.add_argument(
+        "--classifier-max-tokens", type=int, default=4096, help="the classifier's answer limit (not llm.max_tokens)"
+    )
     run.add_argument("--limit", type=int, help="stop after this many new events (the run can be continued)")
 
     aff = common("affected", "one event's document: ranked affected units as JSON")
@@ -274,9 +277,10 @@ def cmd_run(a: argparse.Namespace) -> int:
         from impact import classify
 
         prompt = load_prompt(cfg.paths.prompts, classify.PROMPT)
-        client = classify.make_client(cfg)
+        client = classify.make_client(cfg, max_tokens=a.classifier_max_tokens)
         settings |= {"llm_model": cfg.llm.model, "llm_revision": cfg.llm.revision, "temperature": cfg.llm.temperature,
-                     "prompt_version": prompt.version, "top_units": a.top_units}  # fmt: skip
+                     "prompt_version": prompt.version, "top_units": a.top_units,
+                     "classifier_max_tokens": a.classifier_max_tokens}  # fmt: skip
     work = a.work or a.out / "_work"
     tie_of = bm25_tie(cfg) if a.tie_break == "bm25" else None
 
@@ -286,6 +290,8 @@ def cmd_run(a: argparse.Namespace) -> int:
             top = [(x["unit_id"], texts[x["unit_id"]]) for x in line["affected"][: a.top_units]]
             document = event["document"].read_text(encoding="utf-8")
             line |= classify.classify(client, prompt, document, event["upload_as"], top)
+            if line["failure"]:
+                print(f"[pilot] {event['event_id']}: classifier {line['failure']}: {line['error']}", file=sys.stderr)
         return line
 
     a.out.mkdir(parents=True, exist_ok=True)
@@ -296,6 +302,10 @@ def cmd_run(a: argparse.Namespace) -> int:
         if client is not None:
             client.close()
     print(write_scores(cfg, events, {"graph": lines}, a.out))
+    if not a.no_classifier:
+        usage = classify.usage_report(lines)
+        (a.out / "classifier.json").write_text(json.dumps(usage, indent=2) + "\n", encoding="utf-8")
+        print("classifier: " + json.dumps(usage, indent=1))
     return 0
 
 

@@ -18,14 +18,19 @@ from depgraph.core.config import Config
 CLASSES = ("additive", "superseding", "conflicting")
 PROMPT = "impact_classify"
 MAX_REQUESTS, WINDOW_S = 10, 300.0
+MAX_TOKENS = 4096  # the classifier's own answer limit, not llm.max_tokens (which G3 / G4 use)
 
 
 def make_client(
-    cfg: Config, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep
+    cfg: Config,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    max_tokens: int = MAX_TOKENS,
 ) -> LLMClient:
+    """A client that asks with `max_tokens` as the answer limit (part of the request, so of the cache key)."""
     if cfg.llm.temperature != 0:
         raise ValueError(f"the classifier runs at temperature 0; the config has llm.temperature {cfg.llm.temperature}")
-    client = LLMClient(cfg)
+    client = LLMClient(cfg.model_copy(update={"llm": cfg.llm.model_copy(update={"max_tokens": max_tokens})}))
     client.limiter = RateLimiter(MAX_REQUESTS, clock, sleep)
     client.limiter.WINDOW_S = WINDOW_S  # the limiter counts starts per WINDOW_S; its default window is 60 s
     return client
@@ -41,7 +46,9 @@ def classify(
     max_unit_chars: int = 2000,
 ) -> dict[str, Any]:
     """`units`: (unit id, text) of the top affected units. Returns `classification` (None when the answer cannot be
-    used, with `error` saying why), `evidence_unit_ids`, `quote` and what was sent.
+    used: then `failure` is `cut` (the answer hit the token limit), `unparsable` (not a JSON object) or `invalid`
+    (a class outside the three, or evidence ids that were not shown), and `error` says why. A failure is never a
+    class. Also `evidence_unit_ids`, `quote` and what was sent and used (`llm`, with the completion tokens).
     shortcut: texts are cut by characters, not tokens; use the tokenizer if answers are cut at the model's context"""
     shown = "\n\n".join(f"[{uid}]\n{text[:max_unit_chars]}" for uid, text in units) or "(none)"
     res = client.call(
@@ -55,6 +62,7 @@ def classify(
         "classification": None,
         "evidence_unit_ids": [],
         "quote": None,
+        "failure": None,
         "error": None,
         "llm": {
             "key": res.key,
@@ -63,11 +71,17 @@ def classify(
             "units_shown": len(units),
             "document_cut": len(document) > max_document_chars,
             "done_reason": res.done_reason,
+            "prompt_tokens": res.prompt_tokens,
+            "completion_tokens": res.completion_tokens,
+            "max_tokens": client.cfg.llm.max_tokens,
         },
     }
+    if res.done_reason == "length":  # cut at the token limit: whatever part arrived is not an answer
+        out.update(failure="cut", error=f"the answer was cut at max_tokens {client.cfg.llm.max_tokens}")
+        return out
     answer = res.parsed
     if not isinstance(answer, dict):
-        out["error"] = "the answer is not a JSON object"
+        out.update(failure="unparsable", error="the answer is not a JSON object")
         return out
     ids, quote = answer.get("evidence_unit_ids"), answer.get("quote")
     out["llm"]["answered"] = answer.get("classification")
@@ -81,4 +95,29 @@ def classify(
     else:
         out.update(classification=answer["classification"], evidence_unit_ids=ids)
         out["quote"] = quote if isinstance(quote, str) else None
+    if out["error"]:
+        out["failure"] = "invalid"
     return out
+
+
+def usage_report(lines: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Over the results lines the classifier ran on: completion tokens per call (minimum, median, maximum), and
+    the failures by kind. Used to set the answer limit."""
+    import statistics
+
+    ran = [r for r in lines if "llm" in r]
+    tokens = sorted(r["llm"]["completion_tokens"] for r in ran if r["llm"].get("completion_tokens") is not None)
+    kinds = [r["failure"] for r in ran if r.get("failure")]
+    return {
+        "calls": len(ran),
+        "cache_hits": sum(bool(r["llm"]["cache_hit"]) for r in ran),
+        "max_tokens": sorted({r["llm"].get("max_tokens") for r in ran}, key=str),
+        "completion_tokens": {"min": tokens[0], "median": statistics.median(tokens), "max": tokens[-1]}
+        if tokens
+        else None,
+        "calls_without_token_count": len(ran) - len(tokens),
+        "cut": kinds.count("cut"),
+        "unparsable": kinds.count("unparsable"),
+        "invalid": kinds.count("invalid"),
+        "failed_events": {r["event_id"]: r["failure"] for r in ran if r.get("failure")},
+    }

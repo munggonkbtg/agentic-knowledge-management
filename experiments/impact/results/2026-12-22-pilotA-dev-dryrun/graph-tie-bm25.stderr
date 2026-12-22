@@ -1,0 +1,20 @@
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 1/10 syn-1d88947996f1a883-additive: 16 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 2/10 syn-1d88947996f1a883-conflicting: 18 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 3/10 syn-1d88947996f1a883-superseding: 5 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 4/10 syn-1d88947996f1a883-superseding-x: 13 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 5/10 syn-2ba4e675670cb67a-additive: 9 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 6/10 syn-2ba4e675670cb67a-conflicting: 12 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 7/10 syn-2ba4e675670cb67a-superseding-x: 17 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 8/10 syn-cd719e9edf7e624d-additive: 9 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 9/10 syn-cd719e9edf7e624d-conflicting: 19 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 10/10 syn-cd719e9edf7e624d-superseding-x: 9 units
