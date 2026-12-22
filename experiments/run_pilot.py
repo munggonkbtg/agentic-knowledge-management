@@ -69,7 +69,16 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--depth", type=int, default=2, help="edges followed from a changed section")
         p.add_argument("--decay", type=float, default=0.5, help="score factor per edge")
         p.add_argument("--related-criterion", help="RELATED rule (default: related.load_criterion of the config)")
-        p.add_argument("--depends-file", type=Path, help="DEPENDS edges or judgements (G3 / G4 output); none without")
+        p.add_argument(
+            "--depends-file", type=Path, nargs="+", default=[], help="DEPENDS edges or judgements (G3 / G4 output)"
+        )
+        p.add_argument(
+            "--pilot-graph", type=Path, help="folder with the pilot pages' edges_structural.jsonl / edges_related.jsonl"
+        )
+        p.add_argument(
+            "--tie-break", choices=("id", "bm25"), default="bm25",
+            help="order of sections at the same distance: BM25 on the changed lines (then id), or id alone",
+        )  # fmt: skip
         p.add_argument("--work", type=Path, help="scratch folder, removed after each event (default: <out>/_work)")
 
     run = common("run", "every event of the split: upload, affected units, classification, scores")
@@ -111,13 +120,17 @@ def _related_rule(cfg: Config, name: str | None) -> tuple[str, Any]:
 def _check_graph_args(a: argparse.Namespace) -> None:
     if bad := set(a.edge_types) - set(KINDS):
         raise SystemExit(f"unknown --edge-types {sorted(bad)}; choose from {KINDS}")
-    if a.depends_file is not None and not a.depends_file.is_file():
-        raise SystemExit(f"--depends-file {a.depends_file} not found")
+    for path in a.depends_file:
+        if not path.is_file():
+            raise SystemExit(f"--depends-file {path} not found")
+    if a.pilot_graph is not None and not (a.pilot_graph / "edges_structural.jsonl").is_file():
+        raise SystemExit(f"--pilot-graph {a.pilot_graph} has no edges_structural.jsonl")
 
 
 def process_event(
-    cfg: Config, a: argparse.Namespace, event: dict[str, Any], pages: frozenset[str], work: Path, rule: Any
-) -> tuple[dict[str, Any], dict[str, str]]:
+    cfg: Config, a: argparse.Namespace, event: dict[str, Any], pages: frozenset[str], work: Path, rule: Any,
+    tie_of: Callable[[dict[str, Any]], dict[str, float]] | None = None,
+) -> tuple[dict[str, Any], dict[str, str]]:  # fmt: skip
     """Upload one event into a scratch copy and list what it affects. Returns (results line, text by section id of
     the scratch run); removes the scratch copy."""
     t0 = time.perf_counter()
@@ -126,7 +139,7 @@ def process_event(
         seeds = [*diff.sections_added, *diff.sections_changed]
         ranked, used = affected_units(
             seeds, scratch.layout, rule, a.edge_types, a.depth, a.decay, a.depends_file, pages,
-            doc_id_of(event["document_path_in_kb"]),
+            doc_id_of(event["document_path_in_kb"]), a.pilot_graph, tie_of(event) if tie_of else None,
         )  # fmt: skip
         wanted = {s for s, _ in ranked}
         texts = {n["node_id"]: n["text"] or "" for n in read_jsonl(scratch.layout.nodes) if n["node_id"] in wanted}
@@ -141,10 +154,30 @@ def process_event(
         "seeds": seeds,
         "affected": [{"unit_id": s, "score": v} for s, v in ranked],
         "edges": used["edges"],
+        "depends_files": used["depends_files"],
         "embedding": g2,
         "seconds": round(time.perf_counter() - t0, 1),
     }
     return line, texts
+
+
+def bm25_tie(cfg: Config) -> Callable[[dict[str, Any]], dict[str, float]]:
+    """event -> BM25 score of every section of the base corpus for the event's changed lines (the `diff` query of
+    the baselines: lines of the document that the page it replaces does not have; the whole document for a new
+    page)."""
+    from impact.bm25 import BM25
+    from impact.harness import KnowledgeBase, changed_lines, strip_front_matter
+
+    index = BM25(KnowledgeBase.load(cfg.layout.corpus).text)
+
+    def scores(event: dict[str, Any]) -> dict[str, float]:
+        full = strip_front_matter(event["document"].read_text(encoding="utf-8"))
+        old = cfg.dataset.root / "docs" / event["document_path_in_kb"][len(KB_PREFIX) :]
+        if old.is_file():
+            full = changed_lines(full, strip_front_matter(old.read_text(encoding="utf-8"))) or full
+        return index.scores(full)
+
+    return scores
 
 
 def run_events(
@@ -204,10 +237,12 @@ def cmd_run(a: argparse.Namespace) -> int:
     cfg = load_config(a.config)
     pages, events = load_pilot(a.pilot, _incoming(cfg), a.split)
     rule_name, rule = _related_rule(cfg, a.related_criterion)
-    if "DEPENDS" in a.edge_types and a.depends_file is None:
+    if "DEPENDS" in a.edge_types and not a.depends_file:
         print("note: no --depends-file, so DEPENDS has no edges in this run", file=sys.stderr)
-    if (a.depends_file is None) != (a.depends_model is None):
+    if bool(a.depends_file) != (a.depends_model is not None):
         raise SystemExit("--depends-file and --depends-model go together")
+    if not a.no_classifier and (a.pilot / "g4.running").exists():
+        raise SystemExit(f"{a.pilot / 'g4.running'} exists: G4 is using the LLM server; no classifier until it is gone")
     settings: dict[str, Any] = {
         "code_commit": git_commit(REPO),
         "config": rel_path(cfg.config_file),
@@ -222,7 +257,13 @@ def cmd_run(a: argparse.Namespace) -> int:
         "depth": a.depth,
         "decay": a.decay,
         "related_criterion": rule_name,
-        "depends_file_sha256": file_sha256(a.depends_file),
+        "depends_files_sha256": [file_sha256(p) for p in a.depends_file],
+        "pilot_graph_sha256": {
+            n: file_sha256(a.pilot_graph / n) for n in ("edges_structural.jsonl", "edges_related.jsonl")
+        }
+        if a.pilot_graph
+        else None,
+        "tie_break": a.tie_break,
         "depends_model": a.depends_model,
         "embedding_model": f"{cfg.embedding.model}@{cfg.embedding.revision}",
         "classifier": not a.no_classifier,
@@ -237,9 +278,10 @@ def cmd_run(a: argparse.Namespace) -> int:
         settings |= {"llm_model": cfg.llm.model, "llm_revision": cfg.llm.revision, "temperature": cfg.llm.temperature,
                      "prompt_version": prompt.version, "top_units": a.top_units}  # fmt: skip
     work = a.work or a.out / "_work"
+    tie_of = bm25_tie(cfg) if a.tie_break == "bm25" else None
 
     def process(event: dict[str, Any]) -> dict[str, Any]:
-        line, texts = process_event(cfg, a, event, pages, work, rule)
+        line, texts = process_event(cfg, a, event, pages, work, rule, tie_of)
         if client is not None and prompt is not None:
             top = [(x["unit_id"], texts[x["unit_id"]]) for x in line["affected"][: a.top_units]]
             document = event["document"].read_text(encoding="utf-8")
@@ -269,7 +311,8 @@ def cmd_affected(a: argparse.Namespace) -> int:
     if event["split"] != a.split:
         raise SystemExit(f"event {a.event} is in split {event['split']}; say --split {event['split']} to run it")
     work = a.work or Path(tempfile.mkdtemp(prefix="pilot-")) / "work"
-    line, _ = process_event(cfg, a, event, pages, work, _related_rule(cfg, a.related_criterion)[1])
+    tie_of = bm25_tie(cfg) if a.tie_break == "bm25" else None
+    line, _ = process_event(cfg, a, event, pages, work, _related_rule(cfg, a.related_criterion)[1], tie_of)
     print(json.dumps(line, ensure_ascii=False, indent=1))
     return 0
 

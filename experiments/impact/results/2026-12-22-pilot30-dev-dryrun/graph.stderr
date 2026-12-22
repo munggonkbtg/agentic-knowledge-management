@@ -1,0 +1,39 @@
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 1/14 syn-0aecc59dd8ba29a3-superseding: 15 units
+W1222 17:17:32.297000 65825 torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 11129.70it/s]
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 2/14 syn-1d88947996f1a883-additive: 16 units
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 8224.49it/s]
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 3/14 syn-1d88947996f1a883-conflicting: 18 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 4/14 syn-1d88947996f1a883-superseding: 5 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 5/14 syn-1d88947996f1a883-superseding-x: 16 units
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 7298.33it/s]
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 6/14 syn-2942479a8a6ccbc2-superseding: 6 units
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 7266.34it/s]
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 7/14 syn-2ba4e675670cb67a-additive: 11 units
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 9050.62it/s]
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 8/14 syn-2ba4e675670cb67a-conflicting: 22 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 9/14 syn-2ba4e675670cb67a-superseding-x: 24 units
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 17531.33it/s]
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 10/14 syn-7aaa8cd36af8004d-superseding: 0 units
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 6163.77it/s]
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 11/14 syn-86a681c8352a0d56-superseding: 6 units
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 7520.23it/s]
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 12/14 syn-cd719e9edf7e624d-additive: 8 units
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights: 100%|██████████| 398/398 [00:00<00:00, 6998.18it/s]
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 13/14 syn-cd719e9edf7e624d-conflicting: 27 units
+G2: 3 sections are longer than embedding.max_tokens=4096; their ends are not embedded (stats: truncated_sections)
+[pilot] 14/14 syn-cd719e9edf7e624d-superseding-x: 9 units

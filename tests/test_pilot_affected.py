@@ -48,7 +48,7 @@ def test_walks_in_the_dependents_direction_with_decay(layout: RunLayout) -> None
     # a links to the changed section (1 edge); b is related to a (2 edges); c is only linked FROM x: not affected;
     # x.md#t is on the uploaded page itself
     assert got == [("a.md#1", 0.5), ("b.md#1", 0.25)]
-    assert used == {"edges": {"REFERENCES": 2, "RELATED": 2}, "depends_file": None}
+    assert used == {"edges": {"REFERENCES": 2, "RELATED": 2}, "depends_files": []}
 
 
 def test_depth_edge_types_and_pages_are_respected(layout: RunLayout) -> None:
@@ -65,19 +65,51 @@ def test_depends_only_from_the_given_file(layout: RunLayout, tmp_path: Path) -> 
     assert affected_units(["x.md#s"], layout, _always, ("DEPENDS",))[0] == []
     edges = tmp_path / "g4.jsonl"
     _write(edges, [_edge("DEPENDS", "d.md#1", "x.md#s")])
-    got, used = affected_units(["x.md#s"], layout, _always, ("DEPENDS",), depends_file=edges)
+    got, used = affected_units(["x.md#s"], layout, _always, ("DEPENDS",), depends_files=[edges])
     assert got == [("d.md#1", 0.5)]
-    assert used["depends_file"]["rows"] == 1 and used["depends_file"]["partial"] is False
+    assert used["depends_files"][0]["rows"] == 1 and used["depends_files"][0]["partial"] is False
     judged = tmp_path / "judgements.jsonl"
     _write(judged, [{"source": "d.md#1", "target": "x.md#s", "outcome": "edge"},
                     {"source": "e.md#1", "target": "x.md#s", "outcome": "no"}])  # fmt: skip
-    assert affected_units(["x.md#s"], layout, _always, ("DEPENDS",), depends_file=judged)[0] == [("d.md#1", 0.5)]
+    assert affected_units(["x.md#s"], layout, _always, ("DEPENDS",), depends_files=[judged])[0] == [("d.md#1", 0.5)]
+
+
+def test_ties_are_ordered_by_the_tie_score_then_id(layout: RunLayout, tmp_path: Path) -> None:
+    edges = tmp_path / "g4.jsonl"
+    _write(edges, [_edge("DEPENDS", "d.md#1", "x.md#s"), _edge("DEPENDS", "e.md#1", "x.md#s")])
+    kinds = ("REFERENCES", "DEPENDS")
+    plain, _ = affected_units(["x.md#s"], layout, _always, kinds, depth=1, depends_files=[edges])
+    assert [s for s, _ in plain] == ["a.md#1", "d.md#1", "e.md#1"]  # all one edge away: by id
+    tie = {"e.md#1": 3.0, "d.md#1": 1.0, "b.md#1": 9.0}
+    got, _ = affected_units(
+        ["x.md#s"], layout, _always, (*kinds, "RELATED"), depth=2, depends_files=[edges], dest_doc="x.md", tie=tie
+    )
+    # distance first (b is two edges away whatever its tie score), then the tie score, then id
+    assert [s for s, _ in got] == ["e.md#1", "d.md#1", "a.md#1", "b.md#1"]
+
+
+def test_pilot_graph_replaces_the_base_edges_but_keeps_the_uploads(layout: RunLayout, tmp_path: Path) -> None:
+    graph = tmp_path / "pilot_graph"
+    # the pilot graph: only a <-> b, and an out-of-date edge of the uploaded page (dropped)
+    _write(
+        graph / "edges_structural.jsonl",
+        [_edge("REFERENCES", "b.md#1", "a.md#1"), _edge("REFERENCES", "c.md#1", "x.md#s")],
+    )
+    _write(graph / "edges_related.jsonl", [])
+    got, used = affected_units(
+        ["x.md#s"], layout, _always, ("REFERENCES", "RELATED"), depth=2, pages={"a.md", "b.md", "c.md"},
+        dest_doc="x.md", pilot_graph=graph,
+    )  # fmt: skip
+    # a -> x comes from the scratch run (it touches the uploaded page); b -> a from the pilot graph;
+    # the scratch run's b ~ a RELATED edge is not used, nor the pilot graph's stale c -> x
+    assert got == [("a.md#1", 0.5), ("b.md#1", 0.25)]
+    assert used["edges"] == {"REFERENCES": 3, "RELATED": 1}
 
 
 def test_load_pilot_reads_pages_events_and_expected(tmp_path: Path) -> None:
     pilot, incoming = tmp_path / "pilot", tmp_path / "incoming"
     pilot.mkdir()
-    (pilot / "pilot_pages_2.txt").write_text("# note\ncontent/en/docs/a.md\ncontent/en/docs/b.md\n", encoding="utf-8")
+    (pilot / "pilot_pages.txt").write_text("# note\ncontent/en/docs/a.md\ncontent/en/docs/b.md\n", encoding="utf-8")
     rows = [
         {"event_id": f"e{i}", "split": s, "folder": f"new_knowledge/synthetic/e{i}"}
         for i, s in ((2, "test"), (1, "dev"))

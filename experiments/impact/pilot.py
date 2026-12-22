@@ -23,8 +23,7 @@ from depgraph.core.files import read_jsonl
 from depgraph.core.layout import RunLayout
 from depgraph.graph.related import Rule
 from depgraph.upload.diff import NodeDiff, node_diff
-from impact.graph import KINDS, impact_adjacency, load_edges, propagate
-from impact.harness import rank
+from impact.graph import KINDS, impact_adjacency, load_edges, propagate, read_depends
 
 KB_PREFIX = "kubernetes/docs/"  # prefix of document_path_in_kb and must_flag_documents
 ID_PREFIX = "content/en/docs/"  # dataset.yaml id_prefix
@@ -94,6 +93,10 @@ def scratch_upload(cfg: Config, event: dict[str, Any] | None, work: Path) -> tup
     return node_diff(cfg.layout.nodes, scratch.layout.nodes), scratch, info
 
 
+def _doc(node_id: str) -> str:
+    return node_id.split("#", 1)[0]
+
+
 def affected_units(
     seeds: Collection[str],
     layout: RunLayout,
@@ -101,26 +104,48 @@ def affected_units(
     kinds: Sequence[str] = KINDS,
     depth: int = 2,
     decay: float = 0.5,
-    depends_file: Path | None = None,
+    depends_files: Sequence[Path] = (),
     pages: Collection[str] | None = None,
     dest_doc: str | None = None,
+    pilot_graph: Path | None = None,
+    tie: dict[str, float] | None = None,
 ) -> tuple[list[tuple[str, float]], dict[str, Any]]:
     """Sections reached from `seeds` (the upload's added and changed sections) within `depth` edges of `kinds`,
-    best first: a section `h` edges away scores `decay**h`, ties by id. Sections of `dest_doc` and of pages outside
-    `pages` are not returned (paths may still pass through them). DEPENDS comes only from `depends_file` (G3 / G4
-    edges or judgements); without it DEPENDS has no edges. Also returns what was read."""
+    best first: a section `h` edges away scores `decay**h`. Sections with the same score are ordered by `tie`
+    (higher first, e.g. BM25 on the changed lines), then by id. Sections of `dest_doc` and of pages outside `pages`
+    are not returned. Also returns what was read.
+
+    REFERENCES and RELATED come from `layout` (the scratch run after the upload). With `pilot_graph` (a folder with
+    edges_structural.jsonl and edges_related.jsonl filtered to the pilot pages) they come from there instead, plus
+    the scratch run's edges that touch `dest_doc` and stay on `pages`: the pilot graph knows nothing of the upload,
+    and its own edges of the page being replaced are out of date. Without it, paths may pass through any page.
+    DEPENDS comes only from `depends_files` (G3 / G4 edges or judgements); without them DEPENDS has no edges."""
     bad = set(kinds) - set(KINDS)
     if bad:
         raise ValueError(f"unknown edge types {sorted(bad)}; choose from {KINDS}")
-    by_kind, info = load_edges(layout, related_rule, depends_file)
-    if depends_file is None:
-        by_kind["DEPENDS"] = []  # the run's own DEPENDS files are not the pilot's: only the file given counts
+    by_kind, _ = load_edges(layout, related_rule)
+    if pilot_graph is not None:
+        base, _ = load_edges(RunLayout(pilot_graph), related_rule)
+        allowed = {*(pages or ()), dest_doc}
+        for k in ("REFERENCES", "RELATED"):
+            fresh = [
+                e
+                for e in by_kind[k]
+                if dest_doc in (_doc(e["source"]), _doc(e["target"]))
+                and {_doc(e["source"]), _doc(e["target"])} <= allowed
+            ]
+            by_kind[k] = [e for e in base[k] if dest_doc not in (_doc(e["source"]), _doc(e["target"]))] + fresh
+    by_kind["DEPENDS"], read = [], []  # the run's own DEPENDS files are not the pilot's: only the files given count
+    for path in depends_files:
+        edges, info = read_depends(path)
+        by_kind["DEPENDS"] += edges
+        read.append(info)
     adj = impact_adjacency((e for k in kinds for e in by_kind[k]), kinds)
     doc_of = {n["node_id"]: n["doc_id"] for n in read_jsonl(layout.nodes) if n["node_type"] == "Section"}
     seed_set = set(seeds)
-    candidates = sorted(
-        s for s, d in doc_of.items() if d != dest_doc and (pages is None or d in pages) and s not in seed_set
-    )
+    candidates = [s for s, d in doc_of.items() if d != dest_doc and (pages is None or d in pages) and s not in seed_set]
     scores = propagate({}, candidates, adj, 0, depth, decay, dict.fromkeys(sorted(seed_set), 1.0))
-    used = {"edges": {k: len(by_kind[k]) for k in kinds}, "depends_file": info.get("depends_file")}
-    return [(s, round(scores[s], 6)) for s in rank(scores, candidates)], used
+    allowed_ids, tie = set(candidates), tie or {}
+    ranked = sorted((s for s in scores if s in allowed_ids), key=lambda s: (-scores[s], -tie.get(s, 0.0), s))
+    used = {"edges": {k: len(by_kind[k]) for k in kinds}, "depends_files": read}
+    return [(s, round(scores[s], 6)) for s in ranked], used
