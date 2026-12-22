@@ -1,10 +1,38 @@
 {
   "split": "dev",
   "corpus": "output/exp-impact-01/corpus",
-  "code_commit": "d1b1d3b4908a4ee2c018c11b66f4a015cc905b0a",
+  "code_commit": "d06902bee9f678e96bccff52c2900ebdcf7924dc",
   "dataset_commit": "63ed108d40d3458d868d2329b4244f849eaae5ad",
   "labels_sha256": "dc854ca010887adf0f62669f526c4b239d40b310eab1509206daa6d8eb9ed94e",
+  "config": "config/exp_impact.yaml",
   "config_sha256": "58fa6551fcdd8c8222b7c41fa0dab2b96f7a8d9db742f376a48bae57ed0fdfa2",
+  "seed": 13,
+  "embedding_model": "Qwen/Qwen3-Embedding-8B@1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+  "depends_model": null,
+  "command": [
+    "--config",
+    "config/exp_impact.yaml",
+    "--split",
+    "dev",
+    "--methods",
+    "bm25,embed,rrf,dest",
+    "--graph-base",
+    "bm25,rrf",
+    "--edge-sets",
+    "REFERENCES+RELATED",
+    "--seeds",
+    "0,5",
+    "--hops",
+    "2",
+    "--decay",
+    "0.7,0.9",
+    "--combine",
+    "sum",
+    "--only",
+    "bm25,embed,rrf,rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum,bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum",
+    "--out",
+    "experiments/impact/results/2026-12-22-dev"
+  ],
   "sections": 4158,
   "events": 130,
   "scorable_events": 93,
@@ -16,7 +44,7 @@
       "dtype": "bfloat16",
       "max_tokens": 4096,
       "query_pieces": 1215,
-      "seconds": 16.5,
+      "seconds": 2.9,
       "encode_seconds": 0.0,
       "texts": 1136,
       "cached": 1136,
@@ -57,22 +85,26 @@
     }
   },
   "seconds": {
-    "bm25/full": 2.62,
-    "bm25/diff": 0.5,
-    "embed/full": 1.92,
-    "embed/diff": 0.58,
-    "rrf/full": 0.69,
-    "rrf/diff": 0.37,
-    "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/full": 0.56,
-    "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/diff": 0.57,
-    "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/full": 0.62,
-    "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/diff": 0.64
+    "bm25/full": 2.74,
+    "bm25/diff": 0.53,
+    "embed/full": 2.52,
+    "embed/diff": 0.67,
+    "rrf/full": 0.71,
+    "rrf/diff": 0.38,
+    "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/full": 0.58,
+    "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/diff": 0.6,
+    "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/full": 0.67,
+    "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/diff": 0.66
   },
   "summary": {
     "bm25/full": {
       "all": {
         "events": 93,
         "reciprocal_rank": 0.5025,
+        "reciprocal_rank_ci95": [
+          0.4236,
+          0.5896
+        ],
         "recall@5": 0.4597,
         "recall@5_ci95": [
           0.379,
@@ -122,6 +154,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.5964,
+        "reciprocal_rank_ci95": [
+          0.4175,
+          0.7618
+        ],
         "recall@5": 0.5784,
         "recall@5_ci95": [
           0.4216,
@@ -172,6 +208,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.1907,
+          "reciprocal_rank_ci95": [
+            0.0007,
+            0.5
+          ],
           "recall@5": 0.3333,
           "recall@5_ci95": [
             0.0,
@@ -221,6 +261,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0213,
+          "reciprocal_rank_ci95": [
+            0.0213,
+            0.0213
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -270,6 +314,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.3751,
+          "reciprocal_rank_ci95": [
+            0.2282,
+            0.5244
+          ],
           "recall@5": 0.4615,
           "recall@5_ci95": [
             0.2885,
@@ -319,6 +367,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.6141,
+          "reciprocal_rank_ci95": [
+            0.4619,
+            0.7576
+          ],
           "recall@5": 0.5029,
           "recall@5_ci95": [
             0.3678,
@@ -368,6 +420,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.5463,
+          "reciprocal_rank_ci95": [
+            0.4059,
+            0.6771
+          ],
           "recall@5": 0.4461,
           "recall@5_ci95": [
             0.3235,
@@ -420,6 +476,10 @@
       "all": {
         "events": 93,
         "reciprocal_rank": 0.5908,
+        "reciprocal_rank_ci95": [
+          0.5092,
+          0.6745
+        ],
         "recall@5": 0.5403,
         "recall@5_ci95": [
           0.4615,
@@ -469,6 +529,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.6454,
+        "reciprocal_rank_ci95": [
+          0.4676,
+          0.7973
+        ],
         "recall@5": 0.6667,
         "recall@5_ci95": [
           0.5,
@@ -519,6 +583,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.1848,
+          "reciprocal_rank_ci95": [
+            0.0222,
+            0.5
+          ],
           "recall@5": 0.3333,
           "recall@5_ci95": [
             0.0,
@@ -568,6 +636,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0213,
+          "reciprocal_rank_ci95": [
+            0.0213,
+            0.0213
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -617,6 +689,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.6918,
+          "reciprocal_rank_ci95": [
+            0.5498,
+            0.8286
+          ],
           "recall@5": 0.75,
           "recall@5_ci95": [
             0.5962,
@@ -666,6 +742,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.6141,
+          "reciprocal_rank_ci95": [
+            0.4619,
+            0.7576
+          ],
           "recall@5": 0.5029,
           "recall@5_ci95": [
             0.3678,
@@ -715,6 +795,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.5463,
+          "reciprocal_rank_ci95": [
+            0.4059,
+            0.6771
+          ],
           "recall@5": 0.4461,
           "recall@5_ci95": [
             0.3235,
@@ -767,6 +851,10 @@
       "all": {
         "events": 93,
         "reciprocal_rank": 0.3713,
+        "reciprocal_rank_ci95": [
+          0.296,
+          0.4485
+        ],
         "recall@5": 0.3369,
         "recall@5_ci95": [
           0.2643,
@@ -816,6 +904,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.3408,
+        "reciprocal_rank_ci95": [
+          0.1858,
+          0.5112
+        ],
         "recall@5": 0.4069,
         "recall@5_ci95": [
           0.2206,
@@ -866,6 +958,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.1256,
+          "reciprocal_rank_ci95": [
+            0.0769,
+            0.2
+          ],
           "recall@5": 0.3333,
           "recall@5_ci95": [
             0.0,
@@ -915,6 +1011,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0769,
+          "reciprocal_rank_ci95": [
+            0.0769,
+            0.0769
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -964,6 +1064,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.1593,
+          "reciprocal_rank_ci95": [
+            0.0494,
+            0.2911
+          ],
           "recall@5": 0.1731,
           "recall@5_ci95": [
             0.0385,
@@ -1013,6 +1117,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.3392,
+          "reciprocal_rank_ci95": [
+            0.2314,
+            0.4579
+          ],
           "recall@5": 0.3563,
           "recall@5_ci95": [
             0.2299,
@@ -1062,6 +1170,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.5911,
+          "reciprocal_rank_ci95": [
+            0.4654,
+            0.7066
+          ],
           "recall@5": 0.4559,
           "recall@5_ci95": [
             0.348,
@@ -1114,6 +1226,10 @@
       "all": {
         "events": 93,
         "reciprocal_rank": 0.4777,
+        "reciprocal_rank_ci95": [
+          0.3961,
+          0.555
+        ],
         "recall@5": 0.4395,
         "recall@5_ci95": [
           0.3579,
@@ -1163,6 +1279,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.4727,
+        "reciprocal_rank_ci95": [
+          0.3022,
+          0.6548
+        ],
         "recall@5": 0.4657,
         "recall@5_ci95": [
           0.2696,
@@ -1213,6 +1333,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.5667,
+          "reciprocal_rank_ci95": [
+            0.2,
+            1.0
+          ],
           "recall@5": 0.6795,
           "recall@5_ci95": [
             0.0385,
@@ -1262,6 +1386,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0769,
+          "reciprocal_rank_ci95": [
+            0.0769,
+            0.0769
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -1311,6 +1439,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.4892,
+          "reciprocal_rank_ci95": [
+            0.3255,
+            0.6659
+          ],
           "recall@5": 0.5,
           "recall@5_ci95": [
             0.3269,
@@ -1360,6 +1492,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.3392,
+          "reciprocal_rank_ci95": [
+            0.2314,
+            0.4579
+          ],
           "recall@5": 0.3563,
           "recall@5_ci95": [
             0.2299,
@@ -1409,6 +1545,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.5911,
+          "reciprocal_rank_ci95": [
+            0.4654,
+            0.7066
+          ],
           "recall@5": 0.4559,
           "recall@5_ci95": [
             0.348,
@@ -1461,6 +1601,10 @@
       "all": {
         "events": 93,
         "reciprocal_rank": 0.5633,
+        "reciprocal_rank_ci95": [
+          0.4832,
+          0.6497
+        ],
         "recall@5": 0.5341,
         "recall@5_ci95": [
           0.4561,
@@ -1510,6 +1654,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.6698,
+        "reciprocal_rank_ci95": [
+          0.4742,
+          0.8529
+        ],
         "recall@5": 0.6471,
         "recall@5_ci95": [
           0.4608,
@@ -1560,6 +1708,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.2201,
+          "reciprocal_rank_ci95": [
+            0.0175,
+            0.5
+          ],
           "recall@5": 0.3333,
           "recall@5_ci95": [
             0.0,
@@ -1609,6 +1761,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0909,
+          "reciprocal_rank_ci95": [
+            0.0909,
+            0.0909
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -1658,6 +1814,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.3333,
+          "reciprocal_rank_ci95": [
+            0.1966,
+            0.4774
+          ],
           "recall@5": 0.4808,
           "recall@5_ci95": [
             0.2885,
@@ -1707,6 +1867,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.7165,
+          "reciprocal_rank_ci95": [
+            0.5707,
+            0.849
+          ],
           "recall@5": 0.6063,
           "recall@5_ci95": [
             0.4598,
@@ -1756,6 +1920,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.6527,
+          "reciprocal_rank_ci95": [
+            0.5265,
+            0.7713
+          ],
           "recall@5": 0.5466,
           "recall@5_ci95": [
             0.4289,
@@ -1808,6 +1976,10 @@
       "all": {
         "events": 93,
         "reciprocal_rank": 0.6374,
+        "reciprocal_rank_ci95": [
+          0.5615,
+          0.7172
+        ],
         "recall@5": 0.5986,
         "recall@5_ci95": [
           0.5233,
@@ -1857,6 +2029,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.7743,
+        "reciprocal_rank_ci95": [
+          0.6062,
+          0.9118
+        ],
         "recall@5": 0.7059,
         "recall@5_ci95": [
           0.5294,
@@ -1907,6 +2083,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.256,
+          "reciprocal_rank_ci95": [
+            0.125,
+            0.5
+          ],
           "recall@5": 0.3333,
           "recall@5_ci95": [
             0.0,
@@ -1956,6 +2136,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0909,
+          "reciprocal_rank_ci95": [
+            0.0909,
+            0.0909
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -2005,6 +2189,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.5942,
+          "reciprocal_rank_ci95": [
+            0.4438,
+            0.7448
+          ],
           "recall@5": 0.7115,
           "recall@5_ci95": [
             0.5577,
@@ -2054,6 +2242,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.7165,
+          "reciprocal_rank_ci95": [
+            0.5707,
+            0.849
+          ],
           "recall@5": 0.6063,
           "recall@5_ci95": [
             0.4598,
@@ -2103,6 +2295,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.6527,
+          "reciprocal_rank_ci95": [
+            0.5265,
+            0.7713
+          ],
           "recall@5": 0.5466,
           "recall@5_ci95": [
             0.4289,
@@ -2155,6 +2351,10 @@
       "all": {
         "events": 93,
         "reciprocal_rank": 0.5608,
+        "reciprocal_rank_ci95": [
+          0.4786,
+          0.6484
+        ],
         "recall@5": 0.5287,
         "recall@5_ci95": [
           0.4507,
@@ -2204,6 +2404,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.6688,
+        "reciprocal_rank_ci95": [
+          0.472,
+          0.8529
+        ],
         "recall@5": 0.6471,
         "recall@5_ci95": [
           0.4608,
@@ -2254,6 +2458,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.2251,
+          "reciprocal_rank_ci95": [
+            0.0323,
+            0.5
+          ],
           "recall@5": 0.3333,
           "recall@5_ci95": [
             0.0,
@@ -2303,6 +2511,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0909,
+          "reciprocal_rank_ci95": [
+            0.0909,
+            0.0909
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -2352,6 +2564,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.3238,
+          "reciprocal_rank_ci95": [
+            0.1888,
+            0.4686
+          ],
           "recall@5": 0.4615,
           "recall@5_ci95": [
             0.2885,
@@ -2401,6 +2617,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.7165,
+          "reciprocal_rank_ci95": [
+            0.5707,
+            0.849
+          ],
           "recall@5": 0.6063,
           "recall@5_ci95": [
             0.4598,
@@ -2450,6 +2670,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.6527,
+          "reciprocal_rank_ci95": [
+            0.5265,
+            0.7713
+          ],
           "recall@5": 0.5466,
           "recall@5_ci95": [
             0.4289,
@@ -2502,6 +2726,10 @@
       "all": {
         "events": 93,
         "reciprocal_rank": 0.633,
+        "reciprocal_rank_ci95": [
+          0.5529,
+          0.7158
+        ],
         "recall@5": 0.5771,
         "recall@5_ci95": [
           0.5009,
@@ -2551,6 +2779,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.7456,
+        "reciprocal_rank_ci95": [
+          0.5547,
+          0.9118
+        ],
         "recall@5": 0.6471,
         "recall@5_ci95": [
           0.4608,
@@ -2601,6 +2833,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.3194,
+          "reciprocal_rank_ci95": [
+            0.125,
+            0.5
+          ],
           "recall@5": 0.6667,
           "recall@5_ci95": [
             0.0,
@@ -2650,6 +2886,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0909,
+          "reciprocal_rank_ci95": [
+            0.0909,
+            0.0909
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -2699,6 +2939,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.5712,
+          "reciprocal_rank_ci95": [
+            0.404,
+            0.7399
+          ],
           "recall@5": 0.5962,
           "recall@5_ci95": [
             0.4231,
@@ -2748,6 +2992,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.7165,
+          "reciprocal_rank_ci95": [
+            0.5707,
+            0.849
+          ],
           "recall@5": 0.6063,
           "recall@5_ci95": [
             0.4598,
@@ -2797,6 +3045,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.6527,
+          "reciprocal_rank_ci95": [
+            0.5265,
+            0.7713
+          ],
           "recall@5": 0.5466,
           "recall@5_ci95": [
             0.4289,
@@ -2849,6 +3101,10 @@
       "all": {
         "events": 93,
         "reciprocal_rank": 0.519,
+        "reciprocal_rank_ci95": [
+          0.4364,
+          0.6037
+        ],
         "recall@5": 0.4534,
         "recall@5_ci95": [
           0.3746,
@@ -2898,6 +3154,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.6515,
+        "reciprocal_rank_ci95": [
+          0.4812,
+          0.8179
+        ],
         "recall@5": 0.6471,
         "recall@5_ci95": [
           0.4804,
@@ -2948,6 +3208,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.2039,
+          "reciprocal_rank_ci95": [
+            0.0208,
+            0.5
+          ],
           "recall@5": 0.3333,
           "recall@5_ci95": [
             0.0,
@@ -2997,6 +3261,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0714,
+          "reciprocal_rank_ci95": [
+            0.0714,
+            0.0714
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -3046,6 +3314,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.395,
+          "reciprocal_rank_ci95": [
+            0.2359,
+            0.5556
+          ],
           "recall@5": 0.4231,
           "recall@5_ci95": [
             0.25,
@@ -3095,6 +3367,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.617,
+          "reciprocal_rank_ci95": [
+            0.4682,
+            0.7593
+          ],
           "recall@5": 0.5086,
           "recall@5_ci95": [
             0.3736,
@@ -3144,6 +3420,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.5712,
+          "reciprocal_rank_ci95": [
+            0.4393,
+            0.7022
+          ],
           "recall@5": 0.4534,
           "recall@5_ci95": [
             0.3284,
@@ -3196,6 +3476,10 @@
       "all": {
         "events": 93,
         "reciprocal_rank": 0.6039,
+        "reciprocal_rank_ci95": [
+          0.5223,
+          0.6869
+        ],
         "recall@5": 0.5341,
         "recall@5_ci95": [
           0.4516,
@@ -3245,6 +3529,10 @@
       "human_checked": {
         "events": 17,
         "reciprocal_rank": 0.6964,
+        "reciprocal_rank_ci95": [
+          0.5258,
+          0.8431
+        ],
         "recall@5": 0.6471,
         "recall@5_ci95": [
           0.4804,
@@ -3295,6 +3583,10 @@
         "git|existing_knowledge_update|None": {
           "events": 3,
           "reciprocal_rank": 0.246,
+          "reciprocal_rank_ci95": [
+            0.0714,
+            0.5
+          ],
           "recall@5": 0.3333,
           "recall@5_ci95": [
             0.0,
@@ -3344,6 +3636,10 @@
         "git|new_knowledge|None": {
           "events": 1,
           "reciprocal_rank": 0.0714,
+          "reciprocal_rank_ci95": [
+            0.0714,
+            0.0714
+          ],
           "recall@5": 0.0,
           "recall@5_ci95": [
             0.0,
@@ -3393,6 +3689,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 26,
           "reciprocal_rank": 0.6936,
+          "reciprocal_rank_ci95": [
+            0.5497,
+            0.8311
+          ],
           "recall@5": 0.7115,
           "recall@5_ci95": [
             0.5577,
@@ -3442,6 +3742,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 29,
           "reciprocal_rank": 0.617,
+          "reciprocal_rank_ci95": [
+            0.4682,
+            0.7593
+          ],
           "recall@5": 0.5086,
           "recall@5_ci95": [
             0.3736,
@@ -3491,6 +3795,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 34,
           "reciprocal_rank": 0.5712,
+          "reciprocal_rank_ci95": [
+            0.4393,
+            0.7022
+          ],
           "recall@5": 0.4534,
           "recall@5_ci95": [
             0.3284,

@@ -1,10 +1,38 @@
 {
   "split": "test",
   "corpus": "output/exp-impact-01/corpus",
-  "code_commit": "d1b1d3b4908a4ee2c018c11b66f4a015cc905b0a",
+  "code_commit": "d06902bee9f678e96bccff52c2900ebdcf7924dc",
   "dataset_commit": "63ed108d40d3458d868d2329b4244f849eaae5ad",
   "labels_sha256": "ccd7fa8a14e00d4e4d6c87021917c2607bac3f4e354dd3b4f5106d04db15fc0e",
+  "config": "config/exp_impact.yaml",
   "config_sha256": "58fa6551fcdd8c8222b7c41fa0dab2b96f7a8d9db742f376a48bae57ed0fdfa2",
+  "seed": 13,
+  "embedding_model": "Qwen/Qwen3-Embedding-8B@1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+  "depends_model": null,
+  "command": [
+    "--config",
+    "config/exp_impact.yaml",
+    "--split",
+    "test",
+    "--methods",
+    "bm25,embed,rrf,dest",
+    "--graph-base",
+    "bm25,rrf",
+    "--edge-sets",
+    "REFERENCES+RELATED",
+    "--seeds",
+    "0,5",
+    "--hops",
+    "2",
+    "--decay",
+    "0.7,0.9",
+    "--combine",
+    "sum",
+    "--only",
+    "bm25,embed,rrf,rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum,bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum",
+    "--out",
+    "experiments/impact/results/2026-12-22-test"
+  ],
   "sections": 4158,
   "events": 315,
   "scorable_events": 230,
@@ -16,7 +44,7 @@
       "dtype": "bfloat16",
       "max_tokens": 4096,
       "query_pieces": 2837,
-      "seconds": 16.4,
+      "seconds": 3.2,
       "encode_seconds": 0.0,
       "texts": 2637,
       "cached": 2637,
@@ -57,22 +85,26 @@
     }
   },
   "seconds": {
-    "bm25/full": 6.77,
-    "bm25/diff": 1.05,
-    "embed/full": 4.56,
-    "embed/diff": 1.23,
-    "rrf/full": 1.62,
-    "rrf/diff": 0.85,
-    "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/full": 1.33,
-    "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/diff": 1.34,
-    "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/full": 1.38,
-    "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/diff": 1.38
+    "bm25/full": 7.53,
+    "bm25/diff": 1.1,
+    "embed/full": 5.14,
+    "embed/diff": 1.39,
+    "rrf/full": 1.7,
+    "rrf/diff": 0.9,
+    "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/full": 1.41,
+    "rrf+dest:REFERENCES+RELATED/n0/h2/d0.9/w1.0/sum/diff": 1.42,
+    "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/full": 1.4,
+    "bm25+dest:REFERENCES+RELATED/n5/h2/d0.7/w1.0/sum/diff": 1.4
   },
   "summary": {
     "bm25/full": {
       "all": {
         "events": 230,
         "reciprocal_rank": 0.4844,
+        "reciprocal_rank_ci95": [
+          0.4361,
+          0.5364
+        ],
         "recall@5": 0.4173,
         "recall@5_ci95": [
           0.374,
@@ -122,6 +154,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.4716,
+        "reciprocal_rank_ci95": [
+          0.3439,
+          0.6112
+        ],
         "recall@5": 0.4383,
         "recall@5_ci95": [
           0.3133,
@@ -172,6 +208,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.3407,
+          "reciprocal_rank_ci95": [
+            0.2547,
+            0.4314
+          ],
           "recall@5": 0.3853,
           "recall@5_ci95": [
             0.2862,
@@ -221,6 +261,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.5834,
+          "reciprocal_rank_ci95": [
+            0.5011,
+            0.6689
+          ],
           "recall@5": 0.4513,
           "recall@5_ci95": [
             0.3825,
@@ -270,6 +314,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.5149,
+          "reciprocal_rank_ci95": [
+            0.4293,
+            0.5964
+          ],
           "recall@5": 0.4143,
           "recall@5_ci95": [
             0.3417,
@@ -322,6 +370,10 @@
       "all": {
         "events": 230,
         "reciprocal_rank": 0.6026,
+        "reciprocal_rank_ci95": [
+          0.5508,
+          0.6519
+        ],
         "recall@5": 0.5328,
         "recall@5_ci95": [
           0.4858,
@@ -371,6 +423,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.6438,
+        "reciprocal_rank_ci95": [
+          0.5147,
+          0.7698
+        ],
         "recall@5": 0.6272,
         "recall@5_ci95": [
           0.4939,
@@ -421,6 +477,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.7347,
+          "reciprocal_rank_ci95": [
+            0.6474,
+            0.8161
+          ],
           "recall@5": 0.77,
           "recall@5_ci95": [
             0.6809,
@@ -470,6 +530,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.5834,
+          "reciprocal_rank_ci95": [
+            0.5011,
+            0.6689
+          ],
           "recall@5": 0.4513,
           "recall@5_ci95": [
             0.3825,
@@ -519,6 +583,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.5149,
+          "reciprocal_rank_ci95": [
+            0.4293,
+            0.5964
+          ],
           "recall@5": 0.4143,
           "recall@5_ci95": [
             0.3417,
@@ -571,6 +639,10 @@
       "all": {
         "events": 230,
         "reciprocal_rank": 0.4485,
+        "reciprocal_rank_ci95": [
+          0.3992,
+          0.4982
+        ],
         "recall@5": 0.3775,
         "recall@5_ci95": [
           0.3303,
@@ -620,6 +692,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.385,
+        "reciprocal_rank_ci95": [
+          0.2563,
+          0.5308
+        ],
         "recall@5": 0.3439,
         "recall@5_ci95": [
           0.2178,
@@ -670,6 +746,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.191,
+          "reciprocal_rank_ci95": [
+            0.1261,
+            0.2612
+          ],
           "recall@5": 0.2517,
           "recall@5_ci95": [
             0.1599,
@@ -719,6 +799,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.5124,
+          "reciprocal_rank_ci95": [
+            0.4269,
+            0.6011
+          ],
           "recall@5": 0.3761,
           "recall@5_ci95": [
             0.3019,
@@ -768,6 +852,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.5973,
+          "reciprocal_rank_ci95": [
+            0.5207,
+            0.6797
+          ],
           "recall@5": 0.4772,
           "recall@5_ci95": [
             0.4081,
@@ -820,6 +908,10 @@
       "all": {
         "events": 230,
         "reciprocal_rank": 0.5659,
+        "reciprocal_rank_ci95": [
+          0.5151,
+          0.6128
+        ],
         "recall@5": 0.5041,
         "recall@5_ci95": [
           0.4555,
@@ -869,6 +961,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.5987,
+        "reciprocal_rank_ci95": [
+          0.4547,
+          0.7359
+        ],
         "recall@5": 0.5828,
         "recall@5_ci95": [
           0.4406,
@@ -919,6 +1015,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.5826,
+          "reciprocal_rank_ci95": [
+            0.4876,
+            0.6746
+          ],
           "recall@5": 0.6737,
           "recall@5_ci95": [
             0.5758,
@@ -968,6 +1068,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.5124,
+          "reciprocal_rank_ci95": [
+            0.4269,
+            0.6011
+          ],
           "recall@5": 0.3761,
           "recall@5_ci95": [
             0.3019,
@@ -1017,6 +1121,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.5973,
+          "reciprocal_rank_ci95": [
+            0.5207,
+            0.6797
+          ],
           "recall@5": 0.4772,
           "recall@5_ci95": [
             0.4081,
@@ -1069,6 +1177,10 @@
       "all": {
         "events": 230,
         "reciprocal_rank": 0.5489,
+        "reciprocal_rank_ci95": [
+          0.4985,
+          0.6002
+        ],
         "recall@5": 0.5091,
         "recall@5_ci95": [
           0.4637,
@@ -1118,6 +1230,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.5847,
+        "reciprocal_rank_ci95": [
+          0.456,
+          0.7125
+        ],
         "recall@5": 0.5767,
         "recall@5_ci95": [
           0.4433,
@@ -1168,6 +1284,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.3653,
+          "reciprocal_rank_ci95": [
+            0.279,
+            0.4478
+          ],
           "recall@5": 0.4159,
           "recall@5_ci95": [
             0.3114,
@@ -1217,6 +1337,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.6498,
+          "reciprocal_rank_ci95": [
+            0.5674,
+            0.7296
+          ],
           "recall@5": 0.5513,
           "recall@5_ci95": [
             0.4785,
@@ -1266,6 +1390,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.6093,
+          "reciprocal_rank_ci95": [
+            0.5277,
+            0.6876
+          ],
           "recall@5": 0.5471,
           "recall@5_ci95": [
             0.4799,
@@ -1318,6 +1446,10 @@
       "all": {
         "events": 230,
         "reciprocal_rank": 0.6624,
+        "reciprocal_rank_ci95": [
+          0.6142,
+          0.7093
+        ],
         "recall@5": 0.6193,
         "recall@5_ci95": [
           0.5754,
@@ -1367,6 +1499,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.7526,
+        "reciprocal_rank_ci95": [
+          0.6294,
+          0.867
+        ],
         "recall@5": 0.6933,
         "recall@5_ci95": [
           0.57,
@@ -1417,6 +1553,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.7436,
+          "reciprocal_rank_ci95": [
+            0.6599,
+            0.8207
+          ],
           "recall@5": 0.7833,
           "recall@5_ci95": [
             0.7012,
@@ -1466,6 +1606,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.6498,
+          "reciprocal_rank_ci95": [
+            0.5674,
+            0.7296
+          ],
           "recall@5": 0.5513,
           "recall@5_ci95": [
             0.4785,
@@ -1515,6 +1659,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.6093,
+          "reciprocal_rank_ci95": [
+            0.5277,
+            0.6876
+          ],
           "recall@5": 0.5471,
           "recall@5_ci95": [
             0.4799,
@@ -1567,6 +1715,10 @@
       "all": {
         "events": 230,
         "reciprocal_rank": 0.5489,
+        "reciprocal_rank_ci95": [
+          0.4983,
+          0.6002
+        ],
         "recall@5": 0.5134,
         "recall@5_ci95": [
           0.4684,
@@ -1616,6 +1768,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.5849,
+        "reciprocal_rank_ci95": [
+          0.4566,
+          0.7125
+        ],
         "recall@5": 0.5767,
         "recall@5_ci95": [
           0.4433,
@@ -1666,6 +1822,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.365,
+          "reciprocal_rank_ci95": [
+            0.2784,
+            0.448
+          ],
           "recall@5": 0.4304,
           "recall@5_ci95": [
             0.3237,
@@ -1715,6 +1875,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.6498,
+          "reciprocal_rank_ci95": [
+            0.5674,
+            0.7296
+          ],
           "recall@5": 0.5513,
           "recall@5_ci95": [
             0.4785,
@@ -1764,6 +1928,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.6093,
+          "reciprocal_rank_ci95": [
+            0.5277,
+            0.6876
+          ],
           "recall@5": 0.5471,
           "recall@5_ci95": [
             0.4799,
@@ -1816,6 +1984,10 @@
       "all": {
         "events": 230,
         "reciprocal_rank": 0.6628,
+        "reciprocal_rank_ci95": [
+          0.6152,
+          0.7106
+        ],
         "recall@5": 0.5995,
         "recall@5_ci95": [
           0.5558,
@@ -1865,6 +2037,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.7693,
+        "reciprocal_rank_ci95": [
+          0.6456,
+          0.8806
+        ],
         "recall@5": 0.7044,
         "recall@5_ci95": [
           0.5822,
@@ -1915,6 +2091,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.7446,
+          "reciprocal_rank_ci95": [
+            0.6565,
+            0.8317
+          ],
           "recall@5": 0.7171,
           "recall@5_ci95": [
             0.6266,
@@ -1964,6 +2144,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.6498,
+          "reciprocal_rank_ci95": [
+            0.5674,
+            0.7296
+          ],
           "recall@5": 0.5513,
           "recall@5_ci95": [
             0.4785,
@@ -2013,6 +2197,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.6093,
+          "reciprocal_rank_ci95": [
+            0.5277,
+            0.6876
+          ],
           "recall@5": 0.5471,
           "recall@5_ci95": [
             0.4799,
@@ -2065,6 +2253,10 @@
       "all": {
         "events": 230,
         "reciprocal_rank": 0.4504,
+        "reciprocal_rank_ci95": [
+          0.4035,
+          0.4996
+        ],
         "recall@5": 0.4382,
         "recall@5_ci95": [
           0.3918,
@@ -2114,6 +2306,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.4848,
+        "reciprocal_rank_ci95": [
+          0.3564,
+          0.6212
+        ],
         "recall@5": 0.5106,
         "recall@5_ci95": [
           0.3772,
@@ -2164,6 +2360,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.3468,
+          "reciprocal_rank_ci95": [
+            0.2632,
+            0.4351
+          ],
           "recall@5": 0.3949,
           "recall@5_ci95": [
             0.2947,
@@ -2213,6 +2413,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.523,
+          "reciprocal_rank_ci95": [
+            0.4356,
+            0.6124
+          ],
           "recall@5": 0.4685,
           "recall@5_ci95": [
             0.3839,
@@ -2262,6 +2466,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.4715,
+          "reciprocal_rank_ci95": [
+            0.3942,
+            0.5501
+          ],
           "recall@5": 0.447,
           "recall@5_ci95": [
             0.3728,
@@ -2314,6 +2522,10 @@
       "all": {
         "events": 230,
         "reciprocal_rank": 0.5674,
+        "reciprocal_rank_ci95": [
+          0.5172,
+          0.6199
+        ],
         "recall@5": 0.5557,
         "recall@5_ci95": [
           0.5092,
@@ -2363,6 +2575,10 @@
       "human_checked": {
         "events": 30,
         "reciprocal_rank": 0.6468,
+        "reciprocal_rank_ci95": [
+          0.515,
+          0.7767
+        ],
         "recall@5": 0.6439,
         "recall@5_ci95": [
           0.505,
@@ -2413,6 +2629,10 @@
         "synthetic|existing_knowledge_update|superseding": {
           "events": 69,
           "reciprocal_rank": 0.7365,
+          "reciprocal_rank_ci95": [
+            0.6499,
+            0.8171
+          ],
           "recall@5": 0.7865,
           "recall@5_ci95": [
             0.6971,
@@ -2462,6 +2682,10 @@
         "synthetic|new_knowledge|conflicting": {
           "events": 73,
           "reciprocal_rank": 0.523,
+          "reciprocal_rank_ci95": [
+            0.4356,
+            0.6124
+          ],
           "recall@5": 0.4685,
           "recall@5_ci95": [
             0.3839,
@@ -2511,6 +2735,10 @@
         "synthetic|new_knowledge|superseding": {
           "events": 88,
           "reciprocal_rank": 0.4715,
+          "reciprocal_rank_ci95": [
+            0.3942,
+            0.5501
+          ],
           "recall@5": 0.447,
           "recall@5_ci95": [
             0.3728,
