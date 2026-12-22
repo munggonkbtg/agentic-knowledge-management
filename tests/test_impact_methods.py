@@ -26,7 +26,7 @@ from impact.graph import (
     propagate,
 )
 from impact.harness import memo, summarise_groups
-from impact.report import render
+from impact.report import render, sign_flip_p, strongest_baseline
 
 
 def words(text: str) -> int:
@@ -316,3 +316,27 @@ def test_depends_file_replaces_the_runs_depends_files(tmp_path: Path) -> None:
         by_kind, info = load_edges(lay, lambda _: True, tmp_path / name)
         assert impact_adjacency(by_kind["DEPENDS"], ("DEPENDS",)) == {"b": frozenset({"a"})}
         assert info["depends_file"]["partial"] is partial and info["edges"]["DEPENDS"] == 1
+
+
+def test_sign_flip_p() -> None:
+    assert sign_flip_p([0.0] * 5, 13) == 1.0
+    assert sign_flip_p([0.1, -0.1, 0.1, -0.1], 13) == 1.0
+    assert abs(sign_flip_p([0.1] * 5, 13) - 2 / 32) < 0.01  # exact: only all + and all - reach the sum
+    assert sign_flip_p([0.1] * 20, 13) < 0.001
+
+
+def test_paired_table_uses_the_strongest_baseline_without_a_graph() -> None:
+    def row(method: str, event: str, recall: float) -> dict[str, Any]:
+        ks = {f"{m}@{k}": recall for m in ("recall", "doc_recall", "precision") for k in (5, 10, 20, 50)}
+        extra = {"source": "s", "upload_as": "u", "classification": "c", "label_quality": None, "rank_all_found": None}
+        extra |= {"gold_sections": 1, "gold_ranks": {}, "top": []}
+        return {"method": method, "query": "diff", "event_id": event, "reciprocal_rank": recall, **ks, **extra}
+
+    scores = {"bm25": (0.0, 0.5), "rrf": (0.5, 0.5), "rrf+graph": (1.0, 0.5)}
+    rows = [row(m, e, v) for m, vs in scores.items() for e, v in zip(("e1", "e2"), vs, strict=True)]
+    summary = {f"{m}/diff": summarise_groups([r for r in rows if r["method"] == m]) for m in scores}
+    assert strongest_baseline(summary, "diff") == "rrf"  # not the graph method, though it scores higher
+    report = {"split": "dev", "sections": 1, "events": 2, "scorable_events": 2, "events_with_a_diff_query": 0}
+    text = render({**report, "seed": 7, "code_commit": "abc", "summary": summary}, rows, worst=1, query="diff")
+    assert "| rrf+graph/diff | rrf | +0.250 (+0.000..+0.500), p=1.0000, 1 / 0 |" in text
+    assert "- code_commit: `abc`" in text and "- seed: `7`" in text

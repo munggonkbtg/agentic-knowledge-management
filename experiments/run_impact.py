@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -101,6 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--depends-file", type=Path, help="DEPENDS from this G3 output (edges or judgements), not from the base run"
     )
+    ap.add_argument("--depends-model", help="the LLM that judged --depends-file (its rows do not name it)")
     ap.add_argument("--out", type=Path)
     cut = ap.add_mutually_exclusive_group()  # false alarms (D4, docs/false_alarm_metric.md, decision 114)
     cut.add_argument(
@@ -246,6 +248,8 @@ def _brief(m: dict[str, Any]) -> dict[str, Any]:
 
 def run(argv: Sequence[str]) -> int:
     a = build_parser().parse_args(argv)
+    if (a.depends_file is None) != (a.depends_model is None):
+        raise SystemExit("--depends-file and --depends-model go together")
     if a.target_recall is not None and a.split != "dev":
         raise SystemExit(
             "cut-offs are chosen on dev only: --target-recall needs --split dev; apply them with --cutoffs"
@@ -312,7 +316,12 @@ def run(argv: Sequence[str]) -> int:
         "code_commit": git_commit(REPO),
         "dataset_commit": git_commit(dataset),
         "labels_sha256": files_sha256(label_files(incoming, a.split), incoming),
+        "config": rel_path(cfg_file),  # copied into the results folder as config.yaml
         "config_sha256": file_sha256(cfg_file),
+        "seed": a.seed,
+        "embedding_model": f"{info['embed']['model']}@{info['embed']['revision']}" if "embed" in info else None,
+        "depends_model": a.depends_model,
+        "command": [str(x) for x in argv],
         "sections": len(kb.doc_of),
         "events": len(cases),
         "scorable_events": len(scorable),
@@ -329,6 +338,8 @@ def run(argv: Sequence[str]) -> int:
         }
     if a.out:
         a.out.mkdir(parents=True, exist_ok=True)
+        if cfg_file is not None:
+            shutil.copyfile(cfg_file, a.out / "config.yaml")
         with (a.out / "rows.jsonl").open("w", encoding="utf-8", newline="\n") as f:
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")

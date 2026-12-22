@@ -191,7 +191,7 @@ def summarise(rows: Sequence[dict[str, Any]], seed: int = 13) -> dict[str, Any]:
     for m in METRICS:
         vals = [float(r[m]) for r in rows]
         out[m] = round(sum(vals) / len(vals), 4)
-        if m.startswith(("recall@", "doc_recall@")):
+        if not m.startswith("precision@"):
             out[m + "_ci95"] = bootstrap_interval(vals, seed)
     out["events_all_found"] = sum(r["rank_all_found"] is not None for r in rows)
     return out

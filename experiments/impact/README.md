@@ -15,7 +15,7 @@ walking the graph find them better than methods that use no graph? Not installed
 | `graph.py` | Graph expansion from a base method's top n seeds over REFERENCES / RELATED / DEPENDS; `dest`: also from the destination page's sections, `max` or `sum` |
 | `graph.py` (LEDGER) | `ledger`: priority by edge kind, target 100 > REFERENCES 50 > DEPENDS 30 > RELATED 10, one hop from the destination page's sections and the base method's n best (LEDGER, Findings ACL 2026, Alg. 2) |
 | `false_alarms.py` | Cut-offs chosen on dev and the false alarms they give (D4, [`docs/false_alarm_metric.md`](../../docs/false_alarm_metric.md)) |
-| `report.py` | `report.md` from a results folder |
+| `report.py` | `report.md` from a results folder: 95 % bootstrap intervals, and each method paired with the strongest baseline without a graph (sign-flip test) |
 | `../run_impact.py` | Command line (`run`, `report`) |
 
 ## Data and rules
@@ -46,10 +46,14 @@ take comma lists, and every combination is run (a grid for tuning on dev):
 `--graph-base bm25,embed,rrf --edge-sets REFERENCES,RELATED --seeds 5,10,20 --hops 1,2 --decay 0.3,0.5,0.7`.
 `--methods dest` adds the destination page's sections as seeds (`--dest-weight`, `--combine max,sum`, `--seeds 0` for
 destination seeds only). DEPENDS edge sets are skipped until G3 / G4 (LLM) have written their files.
+`--depends-file <G3 output> --depends-model <LLM>` reads DEPENDS from one file instead: G3's edges, or its judgements
+(maybe of an unfinished G3, so dev only). Copy a file G3 is still writing first.
 
 False alarms (decision 114): `--target-recall 0.8` (dev only) chooses a cut-off per method and query, writes
 `cutoffs.json` and adds `false_alarms` to `summary.json`; `--cutoffs <dev results>/cutoffs.json` applies frozen
 cut-offs and never chooses. The `gate` rule needs the `embed` method in the same run.
+
+`summary.json` records the commit, config (copied as `config.yaml`), seed, models and command.
 
 `rows.jsonl` is git-ignored (`*.jsonl`); `summary.json` and `report.md` of a results folder are kept.
 

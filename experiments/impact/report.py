@@ -14,8 +14,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from impact.audit_events import read_jsonl
-from impact.harness import KS
+from impact.harness import KS, bootstrap_interval
+
+PAIRED = ("recall@10", "recall@50", "reciprocal_rank")
+FLIPS = 10_000  # sign flips of the paired test
 
 
 def _f(x: Any) -> str:
@@ -32,8 +37,8 @@ def _table(summary: dict[str, Any], group: str) -> list[str]:
         "method / query",
         "events",
         "recall@10 (95%)",
-        *(f"recall@{k}" for k in KS if k != 10),
-        "MRR",
+        *(f"recall@{k} (95%)" for k in KS if k != 10),
+        "MRR (95%)",
         "doc_recall@10",
         "precision@10",
     ]
@@ -46,11 +51,47 @@ def _table(summary: dict[str, Any], group: str) -> list[str]:
             name,
             str(s["events"]),
             _ci(s, "recall@10"),
-            *(_f(s[f"recall@{k}"]) for k in KS if k != 10),
-            _f(s["reciprocal_rank"]),
+            *(_ci(s, f"recall@{k}") for k in KS if k != 10),
+            _ci(s, "reciprocal_rank"),
             _f(s["doc_recall@10"]),
             _f(s["precision@10"]),
         ]
+        out.append("| " + " | ".join(cells) + " |")
+    return out
+
+
+def strongest_baseline(summary: dict[str, Any], query: str) -> str | None:
+    """The method without a graph (no `+` in its name) with the best recall@10 on `query`, ties by MRR, then name."""
+    base = {k.rsplit("/", 1)[0]: g["all"] for k, g in summary.items() if "+" not in k and k.endswith(f"/{query}")}
+    base = {m: s for m, s in base.items() if s.get("events")}
+    return max(sorted(base), key=lambda m: (base[m]["recall@10"], base[m]["reciprocal_rank"]), default=None)
+
+
+def sign_flip_p(diffs: Sequence[float], seed: int) -> float:
+    """Two-sided paired randomisation test of a zero mean difference: under the null, each event's sign is arbitrary."""
+    d = np.asarray(diffs, dtype=np.float64)
+    signs = np.random.default_rng(seed).choice((-1.0, 1.0), size=(FLIPS, len(d)))
+    hits = np.abs(signs @ d) >= abs(d.sum()) - 1e-9  # equal sums must count whatever the rounding
+    return float((hits.sum() + 1) / (FLIPS + 1))
+
+
+def _paired(summary: dict[str, Any], rows: Sequence[dict[str, Any]], seed: int) -> list[str]:
+    """Every method against the strongest baseline of its query kind, on the same events."""
+    by: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
+    for r in rows:
+        by.setdefault((r["method"], r["query"]), {})[r["event_id"]] = r
+    head = ["method / query", "baseline", *(f"{m} difference (95%), p, better / worse" for m in PAIRED)]
+    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for (method, query), mine in by.items():
+        best = strongest_baseline(summary, query)
+        if best is None or method == best:
+            continue
+        cells = [f"{method}/{query}", best]
+        for m in PAIRED:
+            d = [r[m] - by[best, query][e][m] for e, r in mine.items()]
+            lo, hi = bootstrap_interval(d, seed)
+            up, down = sum(x > 0 for x in d), sum(x < 0 for x in d)
+            cells.append(f"{sum(d) / len(d):+.3f} ({lo:+.3f}..{hi:+.3f}), p={sign_flip_p(d, seed):.4f}, {up} / {down}")
         out.append("| " + " | ".join(cells) + " |")
     return out
 
@@ -153,7 +194,7 @@ def _worst(rows: Sequence[dict[str, Any]], method: str, query: str, n: int) -> l
 
 
 def render(report: dict[str, Any], rows: Sequence[dict[str, Any]], worst: int, query: str) -> str:
-    summary = report["summary"]
+    summary, seed = report["summary"], report.get("seed", 13)
     lines = [
         "# Impact finding: results",
         "",
@@ -163,15 +204,28 @@ def render(report: dict[str, Any], rows: Sequence[dict[str, Any]], worst: int, q
         "",
         "Every number is a mean over events. recall@k: share of an event's labelled sections in the top k. "
         "doc_recall@k: share of its labelled documents with a section in the top k. MRR: mean reciprocal rank of "
-        "the first labelled section. Interval: 95 % bootstrap over events (seed 13).",
+        "the first labelled section. "
+        f"Interval: 95 % bootstrap over events (seed {seed}).",
         "",
         "Graph variants are named `<base>+<edges>/n<seeds>/h<hops>/d<decay>`; the graph is the knowledge base "
         "before the upload, reached from the base method's best sections (experiments/impact/graph.py).",
         "",
     ]
+    where = ("code_commit", "dataset_commit", "config", "config_sha256", "seed", "embedding_model", "depends_model")
+    lines += [*(f"- {k}: `{report[k]}`" for k in where if report.get(k) is not None), ""]
     if report.get("methods"):
         lines += ["Method settings:", "", "```json", json.dumps(report["methods"], indent=1), "```", ""]
     lines += ["## All scorable events", "", *_table(summary, "all"), ""]
+    lines += [
+        "## Paired against the strongest baseline without a graph",
+        "",
+        "Baseline: the best recall@10 among the methods without a graph, on this split and query. Difference: method "
+        f"minus baseline, mean over the same events, 95 % bootstrap interval. p: two-sided sign-flip test, {FLIPS} "
+        "flips, not corrected for the number of comparisons.",
+        "",
+        *_paired(summary, rows, seed),
+        "",
+    ]
     lines += ["## Human-checked labels only", "", *_table(summary, "human_checked"), ""]
     lines += ["## recall@10 by event type (source | upload_as | classification)", "", *_by_type(summary), ""]
     fa = report.get("false_alarms")
