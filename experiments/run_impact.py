@@ -98,6 +98,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--only", type=_names, help="exact method names to keep (settings fixed before a test run)")
     ap.add_argument("--related-criterion", help="RELATED rule (default: related.load_criterion of the config)")
+    ap.add_argument(
+        "--depends-file", type=Path, help="DEPENDS from this G3 output (edges or judgements), not from the base run"
+    )
     ap.add_argument("--out", type=Path)
     cut = ap.add_mutually_exclusive_group()  # false alarms (D4, docs/false_alarm_metric.md, decision 114)
     cut.add_argument(
@@ -183,7 +186,9 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     rules = criteria(cfg.related.thresholds, cfg.related.top_k)
     if rule_name not in rules:
         raise SystemExit(f"RELATED criterion {rule_name!r} is not one of {sorted(rules)}")
-    by_kind, edge_info = load_edges(cfg.layout, rules[rule_name])
+    by_kind, edge_info = load_edges(cfg.layout, rules[rule_name], a.depends_file)
+    if a.split != "dev" and edge_info.get("depends_file", {}).get("partial"):
+        raise SystemExit("--depends-file holds judgements, maybe of an unfinished G3: dev only")
     sets = a.edge_sets or list(EDGE_SETS)
     skipped = [s for s in sets if not all(by_kind[k] for k in EDGE_SETS[s])]
     info["graph"] = {

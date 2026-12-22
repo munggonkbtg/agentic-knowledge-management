@@ -294,3 +294,25 @@ def test_report_lists_tables_and_the_worst_events() -> None:
     worst = text.split("### bm25 / diff")[1].split("###")[0]
     assert "**e2**" in worst and "**e1**" not in worst  # worst=1: only the lowest recall
     assert "fact: A is B [B -> C]" in worst and "`g#1` (rank none)" in worst
+
+
+def test_depends_file_replaces_the_runs_depends_files(tmp_path: Path) -> None:
+    """Edge rows and judgement rows give the same edges; only outcome `edge` counts, and judgements are partial."""
+    lay = RunLayout(tmp_path)
+    rows = {
+        lay.edges_structural: [],
+        lay.edges_related: [],
+        lay.edges_depends_cross: [_edge("DEPENDS", "ignored", "b")],
+        tmp_path / "edges.jsonl": [_edge("DEPENDS", "a", "b")],
+        tmp_path / "judged.jsonl": [
+            {"source": "a", "target": "b", "outcome": "edge"},
+            {"source": "b", "target": "a", "outcome": "no"},
+            {"source": "c", "target": "a", "outcome": "yes_evidence_missing"},
+        ],
+    }
+    for path, rs in rows.items():
+        path.write_text("".join(json.dumps(r) + "\n" for r in rs), encoding="utf-8")
+    for name, partial in (("edges.jsonl", False), ("judged.jsonl", True)):
+        by_kind, info = load_edges(lay, lambda _: True, tmp_path / name)
+        assert impact_adjacency(by_kind["DEPENDS"], ("DEPENDS",)) == {"b": frozenset({"a"})}
+        assert info["depends_file"]["partial"] is partial and info["edges"]["DEPENDS"] == 1

@@ -17,7 +17,7 @@ Direction (`impact_adjacency`): an edge says who is reached when a section chang
 - RELATED: undirected, both ways.
 
 Edges come from the base run's files (`cfg.layout`), never from Neo4j. DEPENDS files exist only once G3 / G4 (LLM)
-have run; until then the DEPENDS variants are skipped, not an error.
+have run; until then the DEPENDS variants are skipped, not an error. `depends_file` reads them from one given file.
 """
 
 from __future__ import annotations
@@ -27,8 +27,9 @@ from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-from depgraph.core.files import read_jsonl
+from depgraph.core.files import read_jsonl, sha256_file
 from depgraph.core.layout import RunLayout
+from depgraph.core.runrecord import rel_path
 from depgraph.graph.related import Rule
 from impact.harness import Method, rank
 
@@ -51,10 +52,29 @@ def impact_adjacency(edges: Iterable[dict[str, Any]], kinds: Collection[str]) ->
     return {s: frozenset(t) for s, t in out.items()}
 
 
-def load_edges(layout: RunLayout, related_rule: Rule) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+def read_depends(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """DEPENDS edges of one G3 output file, and what it was. Two forms: edge rows (`edges_depends_within.jsonl`,
+    written when G3 ends) or judgement rows (`depends_within_judgements*.jsonl`), of which `outcome` "edge" are edges:
+    the rows G3 itself turns into edges. Judgement rows count as partial: G3 may not have judged every pair."""
+    rows = read_jsonl(path)
+    judged = any("outcome" in r for r in rows)
+    if judged:
+        edges = [
+            {"edge_type": "DEPENDS", "source": r["source"], "target": r["target"]}
+            for r in rows
+            if r["outcome"] == "edge"
+        ]
+    else:
+        edges = [r for r in rows if r["edge_type"] == "DEPENDS"]
+    return edges, {"file": rel_path(path), "sha256": sha256_file(path), "rows": len(rows), "partial": judged}
+
+
+def load_edges(
+    layout: RunLayout, related_rule: Rule, depends_file: Path | None = None
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
     """Edges of the base run by kind, and what was read. RELATED is filtered by `related_rule` (the run's
     `related.load_criterion`, as G5 loads it). A missing DEPENDS file leaves DEPENDS empty; a missing structural or
-    RELATED file stops, since G1 / G2 must have run."""
+    RELATED file stops, since G1 / G2 must have run. `depends_file` (`read_depends`) replaces the run's DEPENDS."""
     by_kind: dict[str, list[dict[str, Any]]] = {k: [] for k in KINDS}
     files: dict[str, int | None] = {}
 
@@ -70,9 +90,13 @@ def load_edges(layout: RunLayout, related_rule: Rule) -> tuple[dict[str, list[di
 
     by_kind["REFERENCES"] = [e for e in read(layout.edges_structural, True) if e["edge_type"] == "REFERENCES"]
     by_kind["RELATED"] = [e for e in read(layout.edges_related, True) if related_rule(e.get("attrs") or e)]
-    for path in (layout.edges_depends_within, layout.edges_depends_cross):
-        by_kind["DEPENDS"] += [e for e in read(path, False) if e["edge_type"] == "DEPENDS"]
-    return by_kind, {"files": files, "edges": {k: len(v) for k, v in by_kind.items()}}
+    info: dict[str, Any] = {"files": files}
+    if depends_file is not None:
+        by_kind["DEPENDS"], info["depends_file"] = read_depends(depends_file)
+    else:
+        for path in (layout.edges_depends_within, layout.edges_depends_cross):
+            by_kind["DEPENDS"] += [e for e in read(path, False) if e["edge_type"] == "DEPENDS"]
+    return by_kind, {**info, "edges": {k: len(v) for k, v in by_kind.items()}}
 
 
 def normalise(scores: dict[str, float], candidates: Sequence[str]) -> dict[str, float]:
