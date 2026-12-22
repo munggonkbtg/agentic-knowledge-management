@@ -17,6 +17,10 @@ walking the graph find them better than methods that use no graph? Not installed
 | `false_alarms.py` | Cut-offs chosen on dev and the false alarms they give (D4, [`docs/false_alarm_metric.md`](../../docs/false_alarm_metric.md)) |
 | `report.py` | `report.md` from a results folder: 95 % bootstrap intervals, and each method paired with the strongest baseline without a graph (sign-flip test) |
 | `../run_impact.py` | Command line (`run`, `report`) |
+| `pilot.py` | Pilot: one event's document uploaded into a scratch copy of the base run (G0-G2), and the sections of other pages reached from its added and changed sections |
+| `pilot_score.py` | Pilot scores per event and their means with bootstrap intervals, by split, expected classification and label quality |
+| `classify.py` | Pilot classifier: one LLM call per upload (additive / superseding / conflicting), `prompts/impact_classify.md` |
+| `../run_pilot.py` | Command line of the pilot (`run`, `baselines`, `score`, `affected`) |
 
 ## Data and rules
 
@@ -57,5 +61,24 @@ cut-offs and never chooses. The `gate` rule needs the `embed` method in the same
 
 `rows.jsonl` is git-ignored (`*.jsonl`); `summary.json` and `report.md` of a results folder are kept.
 
-Tests: `tests/test_impact_audit.py`, `tests/test_impact_harness.py`, `tests/test_impact_methods.py` (fake vectors,
+## Pilot
+
+A pilot is a folder with `pilot_pages*.txt` and `pilot_events.jsonl`. The base state is the whole base run
+(`config/exp_impact.yaml`, 419 pages); results are sections of the pilot pages, never of the page uploaded to.
+Scores are at section level (labels lifted from blocks). The base run and the dataset are only read.
+
+```sh
+PILOT=../agentic-knowledge-management/output/exp-impact-01-g4pilot30
+python experiments/run_pilot.py run --config config/exp_impact.yaml --pilot $PILOT --split dev \
+    --depends-file <G4 edges> --depends-model <LLM> --out experiments/impact/results/<name>
+python experiments/run_pilot.py baselines --config config/exp_impact.yaml --pilot $PILOT --split dev --out <folder>
+```
+
+`run` is one command for the whole evaluation and can be continued after a stop (same settings, same `--out`).
+`--no-classifier` makes no LLM call; `--edge-types`, `--depth`, `--decay` set the walk; DEPENDS comes only from
+`--depends-file`. The classifier needs the LLM address (`.env`), temperature 0 in the config, and is paced to 10
+requests per 5 minutes. Each event takes about a minute (G0-G2 on the copy; G2 loads the local embedding model
+for the new sections only). `--split test` only with settings fixed on dev.
+
+Tests: `tests/test_pilot_*.py` (fake LLM server on localhost), `tests/test_impact_audit.py`, `tests/test_impact_harness.py`, `tests/test_impact_methods.py` (fake vectors,
 no model, no Neo4j).
