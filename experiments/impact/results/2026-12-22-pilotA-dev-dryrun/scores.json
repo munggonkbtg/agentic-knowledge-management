@@ -1,0 +1,5600 @@
+{
+  "code_commit": "4723dd0adc35809224d96153d2052f02dc48c940",
+  "seed": 13,
+  "summary": {
+    "graph/tie-id": {
+      "all": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.1077,
+          "ci95": [
+            0.0612,
+            0.1545
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 0.7143,
+          "ci95": [
+            0.55,
+            0.9167
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 0.9286,
+          "ci95": [
+            0.7778,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 12.7,
+          "ci95": [
+            10.0,
+            15.5
+          ],
+          "n": 10
+        }
+      },
+      "split=dev": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.1077,
+          "ci95": [
+            0.0612,
+            0.1545
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 0.7143,
+          "ci95": [
+            0.55,
+            0.9167
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 0.9286,
+          "ci95": [
+            0.7778,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 12.7,
+          "ci95": [
+            10.0,
+            15.5
+          ],
+          "n": 10
+        }
+      },
+      "expected_classification=additive": {
+        "events": 3,
+        "events_with_labels": 0,
+        "recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "precision": {
+          "value": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@10": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@20": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "doc_recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 11.3333,
+          "ci95": [
+            9.0,
+            16.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=conflicting": {
+        "events": 3,
+        "events_with_labels": 3,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "precision": {
+          "value": 0.1277,
+          "ci95": [
+            0.1053,
+            0.1667
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 0.5,
+          "ci95": [
+            0.5,
+            0.5
+          ],
+          "n": 3
+        },
+        "recall@10": {
+          "value": 0.8333,
+          "ci95": [
+            0.5,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 16.3333,
+          "ci95": [
+            12.0,
+            19.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=superseding": {
+        "events": 4,
+        "events_with_labels": 4,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "precision": {
+          "value": 0.1734,
+          "ci95": [
+            0.1357,
+            0.2111
+          ],
+          "n": 4
+        },
+        "recall@5": {
+          "value": 0.875,
+          "ci95": [
+            0.625,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 11.0,
+          "ci95": [
+            7.0,
+            15.0
+          ],
+          "n": 4
+        }
+      },
+      "label_quality=LLM-generated, checked by an independent model": {
+        "events": 7,
+        "events_with_labels": 6,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "precision": {
+          "value": 0.1318,
+          "ci95": [
+            0.0795,
+            0.1801
+          ],
+          "n": 7
+        },
+        "recall@5": {
+          "value": 0.6667,
+          "ci95": [
+            0.5,
+            0.875
+          ],
+          "n": 6
+        },
+        "recall@10": {
+          "value": 0.9167,
+          "ci95": [
+            0.75,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 1
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "returned": {
+          "value": 12.7143,
+          "ci95": [
+            9.0,
+            16.1429
+          ],
+          "n": 7
+        }
+      },
+      "label_quality=human-verified": {
+        "events": 3,
+        "events_with_labels": 1,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "precision": {
+          "value": 0.0513,
+          "ci95": [
+            0.0,
+            0.1538
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 2
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 2
+        },
+        "returned": {
+          "value": 12.6667,
+          "ci95": [
+            9.0,
+            16.0
+          ],
+          "n": 3
+        }
+      }
+    },
+    "graph/tie-bm25": {
+      "all": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.1077,
+          "ci95": [
+            0.0612,
+            0.1545
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 12.7,
+          "ci95": [
+            10.0,
+            15.5
+          ],
+          "n": 10
+        }
+      },
+      "split=dev": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.1077,
+          "ci95": [
+            0.0612,
+            0.1545
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 12.7,
+          "ci95": [
+            10.0,
+            15.5
+          ],
+          "n": 10
+        }
+      },
+      "expected_classification=additive": {
+        "events": 3,
+        "events_with_labels": 0,
+        "recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "precision": {
+          "value": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@10": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@20": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "doc_recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 11.3333,
+          "ci95": [
+            9.0,
+            16.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=conflicting": {
+        "events": 3,
+        "events_with_labels": 3,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "precision": {
+          "value": 0.1277,
+          "ci95": [
+            0.1053,
+            0.1667
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 16.3333,
+          "ci95": [
+            12.0,
+            19.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=superseding": {
+        "events": 4,
+        "events_with_labels": 4,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "precision": {
+          "value": 0.1734,
+          "ci95": [
+            0.1357,
+            0.2111
+          ],
+          "n": 4
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 11.0,
+          "ci95": [
+            7.0,
+            15.0
+          ],
+          "n": 4
+        }
+      },
+      "label_quality=LLM-generated, checked by an independent model": {
+        "events": 7,
+        "events_with_labels": 6,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "precision": {
+          "value": 0.1318,
+          "ci95": [
+            0.0795,
+            0.1801
+          ],
+          "n": 7
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 1
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "returned": {
+          "value": 12.7143,
+          "ci95": [
+            9.0,
+            16.1429
+          ],
+          "n": 7
+        }
+      },
+      "label_quality=human-verified": {
+        "events": 3,
+        "events_with_labels": 1,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "precision": {
+          "value": 0.0513,
+          "ci95": [
+            0.0,
+            0.1538
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 2
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 2
+        },
+        "returned": {
+          "value": 12.6667,
+          "ci95": [
+            9.0,
+            16.0
+          ],
+          "n": 3
+        }
+      }
+    },
+    "bm25/full": {
+      "all": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "split=dev": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "expected_classification=additive": {
+        "events": 3,
+        "events_with_labels": 0,
+        "recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "precision": {
+          "value": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@10": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@20": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "doc_recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=conflicting": {
+        "events": 3,
+        "events_with_labels": 3,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "precision": {
+          "value": 0.1,
+          "ci95": [
+            0.1,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=superseding": {
+        "events": 4,
+        "events_with_labels": 4,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "precision": {
+          "value": 0.0875,
+          "ci95": [
+            0.0625,
+            0.1
+          ],
+          "n": 4
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 4
+        }
+      },
+      "label_quality=LLM-generated, checked by an independent model": {
+        "events": 7,
+        "events_with_labels": 6,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "precision": {
+          "value": 0.0786,
+          "ci95": [
+            0.05,
+            0.1
+          ],
+          "n": 7
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 1
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 7
+        }
+      },
+      "label_quality=human-verified": {
+        "events": 3,
+        "events_with_labels": 1,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "precision": {
+          "value": 0.0333,
+          "ci95": [
+            0.0,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 2
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 2
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      }
+    },
+    "bm25/diff": {
+      "all": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "split=dev": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "expected_classification=additive": {
+        "events": 3,
+        "events_with_labels": 0,
+        "recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "precision": {
+          "value": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@10": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@20": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "doc_recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=conflicting": {
+        "events": 3,
+        "events_with_labels": 3,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "precision": {
+          "value": 0.1,
+          "ci95": [
+            0.1,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=superseding": {
+        "events": 4,
+        "events_with_labels": 4,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "precision": {
+          "value": 0.0875,
+          "ci95": [
+            0.0625,
+            0.1
+          ],
+          "n": 4
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 4
+        }
+      },
+      "label_quality=LLM-generated, checked by an independent model": {
+        "events": 7,
+        "events_with_labels": 6,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "precision": {
+          "value": 0.0786,
+          "ci95": [
+            0.05,
+            0.1
+          ],
+          "n": 7
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 1
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 7
+        }
+      },
+      "label_quality=human-verified": {
+        "events": 3,
+        "events_with_labels": 1,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "precision": {
+          "value": 0.0333,
+          "ci95": [
+            0.0,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 2
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 2
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      }
+    },
+    "embed/full": {
+      "all": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "split=dev": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "expected_classification=additive": {
+        "events": 3,
+        "events_with_labels": 0,
+        "recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "precision": {
+          "value": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@10": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@20": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "doc_recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=conflicting": {
+        "events": 3,
+        "events_with_labels": 3,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "precision": {
+          "value": 0.1,
+          "ci95": [
+            0.1,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=superseding": {
+        "events": 4,
+        "events_with_labels": 4,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "precision": {
+          "value": 0.0875,
+          "ci95": [
+            0.0625,
+            0.1
+          ],
+          "n": 4
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 4
+        }
+      },
+      "label_quality=LLM-generated, checked by an independent model": {
+        "events": 7,
+        "events_with_labels": 6,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "precision": {
+          "value": 0.0786,
+          "ci95": [
+            0.05,
+            0.1
+          ],
+          "n": 7
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 1
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 7
+        }
+      },
+      "label_quality=human-verified": {
+        "events": 3,
+        "events_with_labels": 1,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "precision": {
+          "value": 0.0333,
+          "ci95": [
+            0.0,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 2
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 2
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      }
+    },
+    "embed/diff": {
+      "all": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "split=dev": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "expected_classification=additive": {
+        "events": 3,
+        "events_with_labels": 0,
+        "recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "precision": {
+          "value": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@10": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@20": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "doc_recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=conflicting": {
+        "events": 3,
+        "events_with_labels": 3,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "precision": {
+          "value": 0.1,
+          "ci95": [
+            0.1,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=superseding": {
+        "events": 4,
+        "events_with_labels": 4,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "precision": {
+          "value": 0.0875,
+          "ci95": [
+            0.0625,
+            0.1
+          ],
+          "n": 4
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 4
+        }
+      },
+      "label_quality=LLM-generated, checked by an independent model": {
+        "events": 7,
+        "events_with_labels": 6,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "precision": {
+          "value": 0.0786,
+          "ci95": [
+            0.05,
+            0.1
+          ],
+          "n": 7
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 1
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 7
+        }
+      },
+      "label_quality=human-verified": {
+        "events": 3,
+        "events_with_labels": 1,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "precision": {
+          "value": 0.0333,
+          "ci95": [
+            0.0,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 2
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 2
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      }
+    },
+    "rrf/full": {
+      "all": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "split=dev": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "expected_classification=additive": {
+        "events": 3,
+        "events_with_labels": 0,
+        "recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "precision": {
+          "value": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@10": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@20": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "doc_recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=conflicting": {
+        "events": 3,
+        "events_with_labels": 3,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "precision": {
+          "value": 0.1,
+          "ci95": [
+            0.1,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=superseding": {
+        "events": 4,
+        "events_with_labels": 4,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "precision": {
+          "value": 0.0875,
+          "ci95": [
+            0.0625,
+            0.1
+          ],
+          "n": 4
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 4
+        }
+      },
+      "label_quality=LLM-generated, checked by an independent model": {
+        "events": 7,
+        "events_with_labels": 6,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "precision": {
+          "value": 0.0786,
+          "ci95": [
+            0.05,
+            0.1
+          ],
+          "n": 7
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 1
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 7
+        }
+      },
+      "label_quality=human-verified": {
+        "events": 3,
+        "events_with_labels": 1,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "precision": {
+          "value": 0.0333,
+          "ci95": [
+            0.0,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 2
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 2
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      }
+    },
+    "rrf/diff": {
+      "all": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "split=dev": {
+        "events": 10,
+        "events_with_labels": 7,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "precision": {
+          "value": 0.065,
+          "ci95": [
+            0.04,
+            0.09
+          ],
+          "n": 10
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 7
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 10
+        }
+      },
+      "expected_classification=additive": {
+        "events": 3,
+        "events_with_labels": 0,
+        "recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "precision": {
+          "value": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@10": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "recall@20": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "doc_recall": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 3
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=conflicting": {
+        "events": 3,
+        "events_with_labels": 3,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "precision": {
+          "value": 0.1,
+          "ci95": [
+            0.1,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 3
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      },
+      "expected_classification=superseding": {
+        "events": 4,
+        "events_with_labels": 4,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "precision": {
+          "value": 0.0875,
+          "ci95": [
+            0.0625,
+            0.1
+          ],
+          "n": 4
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 4
+        },
+        "false_alarms": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "false_alarm_share": {
+          "value": null,
+          "ci95": null,
+          "n": 0
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 4
+        }
+      },
+      "label_quality=LLM-generated, checked by an independent model": {
+        "events": 7,
+        "events_with_labels": 6,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "precision": {
+          "value": 0.0786,
+          "ci95": [
+            0.05,
+            0.1
+          ],
+          "n": 7
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 6
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 1
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 7
+        }
+      },
+      "label_quality=human-verified": {
+        "events": 3,
+        "events_with_labels": 1,
+        "recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "precision": {
+          "value": 0.0333,
+          "ci95": [
+            0.0,
+            0.1
+          ],
+          "n": 3
+        },
+        "recall@5": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@10": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "recall@20": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "doc_recall": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 1
+        },
+        "false_alarms": {
+          "value": 2.0,
+          "ci95": [
+            2.0,
+            2.0
+          ],
+          "n": 2
+        },
+        "false_alarm_share": {
+          "value": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "n": 2
+        },
+        "returned": {
+          "value": 20.0,
+          "ci95": [
+            20.0,
+            20.0
+          ],
+          "n": 3
+        }
+      }
+    }
+  },
+  "events": {
+    "graph/tie-id": [
+      {
+        "event_id": "syn-1d88947996f1a883-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 16,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 18,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1111111111111111,
+        "recall@5": 0.5,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 5,
+        "gold": 1,
+        "recall": 1.0,
+        "precision": 0.2,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "human-verified",
+        "returned": 13,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.15384615384615385,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 9,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 12,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.16666666666666666,
+        "recall@5": 0.5,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 17,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.11764705882352941,
+        "recall@5": 0.5,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 9,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 19,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.10526315789473684,
+        "recall@5": 0.5,
+        "recall@10": 0.5,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 9,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.2222222222222222,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      }
+    ],
+    "graph/tie-bm25": [
+      {
+        "event_id": "syn-1d88947996f1a883-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 16,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 18,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1111111111111111,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 5,
+        "gold": 1,
+        "recall": 1.0,
+        "precision": 0.2,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "human-verified",
+        "returned": 13,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.15384615384615385,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 9,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 12,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.16666666666666666,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 17,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.11764705882352941,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 9,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 19,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.10526315789473684,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 9,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.2222222222222222,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      }
+    ],
+    "bm25/full": [
+      {
+        "event_id": "syn-1d88947996f1a883-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 1,
+        "recall": 1.0,
+        "precision": 0.05,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      }
+    ],
+    "bm25/diff": [
+      {
+        "event_id": "syn-1d88947996f1a883-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 1,
+        "recall": 1.0,
+        "precision": 0.05,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      }
+    ],
+    "embed/full": [
+      {
+        "event_id": "syn-1d88947996f1a883-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 1,
+        "recall": 1.0,
+        "precision": 0.05,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      }
+    ],
+    "embed/diff": [
+      {
+        "event_id": "syn-1d88947996f1a883-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 1,
+        "recall": 1.0,
+        "precision": 0.05,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      }
+    ],
+    "rrf/full": [
+      {
+        "event_id": "syn-1d88947996f1a883-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 1,
+        "recall": 1.0,
+        "precision": 0.05,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      }
+    ],
+    "rrf/diff": [
+      {
+        "event_id": "syn-1d88947996f1a883-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 1,
+        "recall": 1.0,
+        "precision": 0.05,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-1d88947996f1a883-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "human-verified",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-2ba4e675670cb67a-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-additive",
+        "split": "dev",
+        "expected_classification": "additive",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 0,
+        "recall": null,
+        "precision": 0.0,
+        "recall@5": null,
+        "recall@10": null,
+        "recall@20": null,
+        "doc_recall": null,
+        "false_alarms": 2,
+        "false_alarm_share": 1.0,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-conflicting",
+        "split": "dev",
+        "expected_classification": "conflicting",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      },
+      {
+        "event_id": "syn-cd719e9edf7e624d-superseding-x",
+        "split": "dev",
+        "expected_classification": "superseding",
+        "label_quality": "LLM-generated, checked by an independent model",
+        "returned": 20,
+        "gold": 2,
+        "recall": 1.0,
+        "precision": 0.1,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "recall@20": 1.0,
+        "doc_recall": 1.0,
+        "false_alarms": null,
+        "false_alarm_share": null,
+        "not_to_change_also_must_flag": 0,
+        "classified": false,
+        "predicted": null
+      }
+    ]
+  }
+}
