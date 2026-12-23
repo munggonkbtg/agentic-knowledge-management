@@ -55,6 +55,8 @@ packages = ["src/depgraph"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# the default run leaves the slow tests out; `-m slow` runs them, `-m "slow or not slow"` runs everything
+addopts = "-m 'not slow'"
 markers = [
     "real_git: run record_stage's git subprocesses instead of the conftest stub",
     "real_tokenizer: use the real embedding tokenizer instead of the conftest word-count stand-in",

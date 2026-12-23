@@ -37,19 +37,6 @@ def _lock_held_by_another_live_process(svc) -> None:  # type: ignore[no-untyped-
     svc.kb.lock.write_text(info.model_dump_json(), encoding="utf-8")
 
 
-def test_rollback_refused_inside_the_worker_is_reported_in_the_job(api):  # type: ignore[no-untyped-def]
-    client, svc, worker = api
-    job_id = queue_upload(svc, {SETUP: (NEW_SETUP, "existing_knowledge_update")})
-    svc.run(job_id)
-    _lock_held_by_another_live_process(svc)
-    r = client.post(f"/api/uploads/{job_id}/rollback")
-    assert r.status_code == 202 and r.json()["status"] == "succeeded"  # the panel now polls while it stays so
-    worker.wait()
-    job = client.get(f"/api/uploads/{job_id}").json()
-    # correct: the client can tell the rollback did not happen (an error, or a status other than the one it follows)
-    assert job["error"] or job["status"] != "succeeded"
-
-
 def test_rollback_refused_inside_the_worker_leaves_the_files_and_says_why(api):  # type: ignore[no-untyped-def]
     """QA-002. Before: the job was unchanged and only the server log said "unexpected error"."""
     client, svc, worker = api
@@ -57,7 +44,8 @@ def test_rollback_refused_inside_the_worker_leaves_the_files_and_says_why(api): 
     svc.run(job_id)
     before = client.get(f"/api/uploads/{job_id}").json()
     _lock_held_by_another_live_process(svc)
-    client.post(f"/api/uploads/{job_id}/rollback")
+    r = client.post(f"/api/uploads/{job_id}/rollback")
+    assert r.status_code == 202 and r.json()["status"] == "succeeded"  # the panel now polls while it stays so
     worker.wait()
     after = client.get(f"/api/uploads/{job_id}").json()
     assert (after["status"], after["step"]) == (before["status"], before["step"])  # nothing was rolled back

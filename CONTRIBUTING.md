@@ -24,7 +24,13 @@ uv run pytest -q
 cd web && npm run typecheck && npm test && npm run build
 ```
 
-`uv run pytest -q --ignore=tests/regression/decisions` skips the slowest cases (about two minutes instead of thirty).
+`uv run pytest -q` leaves out the tests marked `slow` and takes about two minutes. `uv run pytest -q -m slow` runs
+them: the upload-decision cases (`tests/regression/decisions/`), the large-document fuzz and the upload state machine,
+about thirty minutes. One slow file needs the marker too: `uv run pytest -q -m slow tests/regression/decisions/test_matrix.py`
+(without `-m slow` every test in it is deselected). `uv run pytest -q -m "slow or not slow"` runs everything.
+
+The decision cases read `../kms-dataset`. CI runs the slow tests nightly (from `main`) and on request, but has no
+`kms-dataset`: there the cases that need it are skipped, so run the full set locally before changing upload rules.
 
 ## Code layout
 
