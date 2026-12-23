@@ -81,7 +81,9 @@ def test_relabel_keeps_the_given_events_and_drops_unknown_sections(tmp_path: Pat
     e = _event(tmp_path, "p/a.md", "text\n", ("p/b.md#u",))
     (case,) = build_cases(_kb(), [e], None, "p/")
     (got,) = relabel([case], {"e1": {"gold": ["p/c.md#v", "p/a.md#s"], "drop": ["p/b.md#u"]}})
-    assert got.candidates == ("p/c.md#v",) and got.gold == {"p/c.md#v"}
+    assert got.candidates == case.candidates and got.gold == {"p/c.md#v"}  # dropped sections are still ranked over
+    (row,) = evaluate([got], lambda _q, c: dict.fromkeys(c, 1.0), "full", _kb().doc_of)
+    assert row["top"] == ["p/c.md#v"]
     assert relabel([case], {"other": {"gold": [], "drop": []}}) == []
 
 

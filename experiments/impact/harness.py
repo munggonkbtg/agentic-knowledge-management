@@ -57,6 +57,7 @@ class Case:
     queries: dict[str, str]  # full, diff
     candidates: tuple[str, ...]
     gold: frozenset[str]
+    drop: frozenset[str] = frozenset()  # ranked like any candidate, then left out of the scored list (`relabel`)
 
 
 def strip_front_matter(text: str) -> str:
@@ -105,14 +106,15 @@ def memo(method: Method) -> Method:
 
 
 def relabel(cases: Sequence[Case], given: dict[str, dict[str, Any]]) -> list[Case]:
-    """The cases whose event is in `given` (event id -> `gold` and `drop` section ids), with those labels: `drop`
-    leaves the candidates, and gold stays within them (never a section of the destination page)."""
+    """The cases whose event is in `given` (event id -> `gold` and `drop` section ids), with those labels. `drop`
+    sections stay candidates, so a method runs as it would without labels (a section that is not a candidate counts
+    as the destination page's: a graph seed); they leave the ranking afterwards. Gold stays within the candidates."""
     out = []
     for c in cases:
         g = given.get(c.event.event_id)
         if g is not None:
-            kept = tuple(s for s in c.candidates if s not in set(g["drop"]))
-            out.append(replace(c, candidates=kept, gold=frozenset(g["gold"]).intersection(kept)))
+            drop = frozenset(g["drop"])
+            out.append(replace(c, gold=frozenset(g["gold"]).intersection(c.candidates) - drop, drop=drop))
     return out
 
 
@@ -148,7 +150,7 @@ def rank_cases(cases: Sequence[Case], method: Method, query: str) -> dict[str, l
     out = {}
     for c in cases:
         scores = method(c.queries[query], c.candidates)
-        out[c.event.event_id] = [(s, scores[s]) for s in rank(scores, c.candidates)]
+        out[c.event.event_id] = [(s, scores[s]) for s in rank(scores, c.candidates) if s not in c.drop]
     return out
 
 
@@ -168,7 +170,7 @@ def evaluate(
         if ranked_by_event is not None:
             ranked = [s for s, _ in ranked_by_event[c.event.event_id]]
         else:
-            ranked = rank(method(c.queries[query], c.candidates), c.candidates)
+            ranked = [s for s in rank(method(c.queries[query], c.candidates), c.candidates) if s not in c.drop]
         pos = {s: i for i, s in enumerate(ranked, 1)}
         rows.append(
             {
