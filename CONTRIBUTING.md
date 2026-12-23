@@ -14,7 +14,7 @@ tokenizer (`tests/conftest.py`).
 
 ## Checks
 
-CI runs these on every push and pull request; run them before you open one:
+There is no CI. Run these before you open a pull request:
 
 ```
 uv run ruff check .
@@ -29,8 +29,7 @@ them: the upload-decision cases (`tests/regression/decisions/`), the large-docum
 about thirty minutes. One slow file needs the marker too: `uv run pytest -q -m slow tests/regression/decisions/test_matrix.py`
 (without `-m slow` every test in it is deselected). `uv run pytest -q -m "slow or not slow"` runs everything.
 
-The decision cases read `../kms-dataset`. CI runs the slow tests nightly (from `main`) and on request, but has no
-`kms-dataset`: there the cases that need it are skipped, so run the full set locally before changing upload rules.
+The decision cases read `../kms-dataset`. Run the full set before changing upload rules.
 
 ## Code layout
 
