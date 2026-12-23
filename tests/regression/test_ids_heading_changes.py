@@ -45,18 +45,11 @@ def test_combining_marks_stay_in_slugs():  # type: ignore[no-untyped-def]
     assert slug("C++") == slug("C#") == "c" and slug("🚀") == slug("!!!") == "x"
 
 
-def test_adding_a_thai_section_on_top_keeps_the_ids_of_unchanged_sections(upload_env):  # type: ignore[no-untyped-def]
-    svc, _ = upload_env
-    ids = _base(svc, THAI_V1)
-    assert TH + "มี" in ids and TH + "มิ" in ids  # Told apart by their text (was ม and ม~2)
-    diff = _plan_sections(svc, THAI_V2)
-    assert diff["changed"] == []
-
-
 def test_adding_a_thai_section_on_top_now_matches_the_english_control(upload_env):  # type: ignore[no-untyped-def]
     """QA-012: before the fix this edit reported 2 unchanged sections as changed (positional ids)."""
     svc, _ = upload_env
-    _base(svc, THAI_V1)
+    ids = _base(svc, THAI_V1)
+    assert TH + "มี" in ids and TH + "มิ" in ids  # Told apart by their text (was ม and ม~2)
     assert _plan_sections(svc, THAI_V2) == {"added": [TH + "ม"], "changed": [], "removed": []}
 
 
