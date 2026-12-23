@@ -21,7 +21,7 @@ from __future__ import annotations
 import random
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +102,18 @@ def memo(method: Method) -> Method:
         return seen[key]
 
     return run
+
+
+def relabel(cases: Sequence[Case], given: dict[str, dict[str, Any]]) -> list[Case]:
+    """The cases whose event is in `given` (event id -> `gold` and `drop` section ids), with those labels: `drop`
+    leaves the candidates, and gold stays within them (never a section of the destination page)."""
+    out = []
+    for c in cases:
+        g = given.get(c.event.event_id)
+        if g is not None:
+            kept = tuple(s for s in c.candidates if s not in set(g["drop"]))
+            out.append(replace(c, candidates=kept, gold=frozenset(g["gold"]).intersection(kept)))
+    return out
 
 
 def rank(scores: dict[str, float], candidates: Sequence[str]) -> list[str]:

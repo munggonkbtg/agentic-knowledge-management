@@ -24,6 +24,7 @@ from impact.graph import (
     load_edges,
     normalise,
     propagate,
+    shuffled_edges,
 )
 from impact.harness import memo, summarise_groups
 from impact.report import render, sign_flip_p, strongest_baseline
@@ -340,3 +341,41 @@ def test_paired_table_uses_the_strongest_baseline_without_a_graph() -> None:
     text = render({**report, "seed": 7, "code_commit": "abc", "summary": summary}, rows, worst=1, query="diff")
     assert "| rrf+graph/diff | rrf | +0.250 (+0.000..+0.500), p=1.0000, 1 / 0 |" in text
     assert "- code_commit: `abc`" in text and "- seed: `7`" in text
+
+
+# ---------------------------------------------------------------- CONTAINS, random-graph control, second-tier gold
+
+
+def test_contains_is_walked_both_ways_only_when_named() -> None:
+    edges = [_edge("CONTAINS", "parent", "child"), _edge("REFERENCES", "a", "parent")]
+    assert impact_adjacency(edges, ("CONTAINS",)) == {"parent": frozenset({"child"}), "child": frozenset({"parent"})}
+    assert "child" not in impact_adjacency(edges, ("REFERENCES", "RELATED", "DEPENDS"))
+
+
+def test_shuffled_edges_keep_degrees_and_document_crossing() -> None:
+    doc_of = {f"d{d}#s{i}": f"d{d}" for d in range(6) for i in range(5)}
+    nodes = sorted(doc_of)
+    edges = [_edge("REFERENCES", a, nodes[(i * 7 + 3) % len(nodes)]) for i, a in enumerate(nodes)]
+    edges = [e for e in edges if e["source"] != e["target"]]
+    got = shuffled_edges(edges, doc_of, 1)
+    assert got == shuffled_edges(edges, doc_of, 1) and got != edges
+    assert sorted(e["source"] for e in got) == sorted(e["source"] for e in edges)
+    assert sorted(e["target"] for e in got) == sorted(e["target"] for e in edges)
+    assert len({(e["source"], e["target"]) for e in got}) == len(edges)
+    for old, new in zip(edges, got, strict=True):
+        assert new["source"] != new["target"]
+        assert (doc_of[new["source"]] == doc_of[new["target"]]) == (doc_of[old["source"]] == doc_of[old["target"]])
+
+
+def test_second_tier_sections_take_the_strongest_agreed_label() -> None:
+    from impact.second_tier_gold import T1, T2, tiers
+
+    got = tiers(
+        {
+            "states": {T1, T2, "agreed_not_affected"},
+            "depends": {T2, "disagreement_requires_review"},
+            "open": {"agreed_not_affected", "mixed_role_requires_adjudication"},
+            "clean": {"agreed_not_affected"},
+        }
+    )
+    assert got == {"t1": {"states"}, "t2": {"depends"}, "unknown": {"open"}}

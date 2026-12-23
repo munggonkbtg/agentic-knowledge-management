@@ -15,6 +15,7 @@ Direction (`impact_adjacency`): an edge says who is reached when a section chang
 - REFERENCES A -> B (A links to B): when B changes, A has to be looked at; walked backwards only.
 - DEPENDS A -> B (A depends on B): the same, backwards only.
 - RELATED: undirected, both ways.
+- CONTAINS between two sections (heading and sub-heading): both ways. Only in edge sets that name it.
 
 Edges come from the base run's files (`cfg.layout`), never from Neo4j. DEPENDS files exist only once G3 / G4 (LLM)
 have run; until then the DEPENDS variants are skipped, not an error. `depends_file` reads them from one given file.
@@ -22,6 +23,7 @@ have run; until then the DEPENDS variants are skipped, not an error. `depends_fi
 
 from __future__ import annotations
 
+import random
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
@@ -44,7 +46,7 @@ def impact_adjacency(edges: Iterable[dict[str, Any]], kinds: Collection[str]) ->
         kind, a, b = e["edge_type"], e["source"], e["target"]
         if kind not in kinds or a == b:
             continue
-        if kind == "RELATED":
+        if kind in ("RELATED", "CONTAINS"):
             out[a].add(b)
             out[b].add(a)
         else:  # REFERENCES, DEPENDS: a -> b, so a change in b reaches a
@@ -97,6 +99,41 @@ def load_edges(
         for path in (layout.edges_depends_within, layout.edges_depends_cross):
             by_kind["DEPENDS"] += [e for e in read(path, False) if e["edge_type"] == "DEPENDS"]
     return by_kind, {**info, "edges": {k: len(v) for k, v in by_kind.items()}}
+
+
+def section_contains(layout: RunLayout, sections: Collection[str]) -> list[dict[str, Any]]:
+    """CONTAINS edges with a section at both ends (heading -> sub-heading). Document -> Section edges are left
+    out: walked, they would join every section of a page to every other."""
+    return [
+        e
+        for e in read_jsonl(layout.edges_structural)
+        if e["edge_type"] == "CONTAINS" and e["source"] in sections and e["target"] in sections
+    ]
+
+
+def shuffled_edges(edges: Sequence[dict[str, Any]], doc_of: dict[str, str], seed: int) -> list[dict[str, Any]]:
+    """Random-graph control: the same edges with targets swapped between pairs of edges (10 tries per edge). Every
+    node keeps its number of edges out and in, and an edge stays within / across documents as it was; no self-loop,
+    no repeated pair. What is lost is which section is tied to which. Give edges of one kind."""
+    rng = random.Random(seed)
+    pairs = [(e["source"], e["target"]) for e in edges]
+    have = set(pairs)
+
+    def cross(a: str, b: str) -> bool:
+        return doc_of.get(a) != doc_of.get(b)
+
+    for _ in range(10 * len(pairs) if len(pairs) > 1 else 0):
+        i, j = rng.randrange(len(pairs)), rng.randrange(len(pairs))
+        (a, b), (c, d) = pairs[i], pairs[j]
+        new = [(a, d), (c, b)]
+        if a == d or c == b or any(p in have or p[::-1] in have for p in new):
+            continue
+        if cross(a, d) != cross(a, b) or cross(c, b) != cross(c, d):
+            continue
+        have.difference_update((pairs[i], pairs[j]))
+        have.update(new)
+        pairs[i], pairs[j] = new
+    return [{**e, "source": a, "target": b} for e, (a, b) in zip(edges, pairs, strict=True)]
 
 
 def normalise(scores: dict[str, float], candidates: Sequence[str]) -> dict[str, float]:
@@ -249,4 +286,7 @@ EDGE_SETS: dict[str, tuple[str, ...]] = {
     "REFERENCES+RELATED": ("REFERENCES", "RELATED"),
     "DEPENDS": ("DEPENDS",),
     "REFERENCES+RELATED+DEPENDS": ("REFERENCES", "RELATED", "DEPENDS"),
+    # only on request (--edge-sets): the default grid stays the five sets above
+    "CONTAINS": ("CONTAINS",),
+    "REFERENCES+RELATED+CONTAINS": ("REFERENCES", "RELATED", "CONTAINS"),
 }

@@ -47,6 +47,7 @@ from impact.harness import (  # noqa: E402
     load_cases,
     memo,
     rank_cases,
+    relabel,
     summarise_groups,
 )
 
@@ -88,7 +89,19 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--queries", type=_names, default=["full", "diff"])
     ap.add_argument("--rrf-k", type=int, default=60)
     ap.add_argument("--graph-base", type=_names, default=["bm25", "embed", "rrf"], help="base methods to expand")
-    ap.add_argument("--edge-sets", type=_names, help="names from impact.graph.EDGE_SETS; default: all")
+    ap.add_argument("--edge-sets", type=_names, help="names from impact.graph.EDGE_SETS; default: all without CONTAINS")
+    ap.add_argument(
+        "--random-graphs",
+        type=int,
+        default=0,
+        help="per edge set, also this many `<set>~rand<i>` controls (impact.graph.shuffled_edges)",
+    )
+    ap.add_argument(
+        "--gold-file",
+        type=Path,
+        help="JSONL of event_id, gold, drop (section ids): only these events, with these labels; `drop` leaves "
+        "the candidates (impact/second_tier_gold.py)",
+    )
     ap.add_argument("--seeds", type=_ints, default=[10], help="seeds per query (comma list = grid)")
     ap.add_argument("--hops", type=_ints, default=[1, 2])
     ap.add_argument("--decay", type=_floats, default=[0.5])
@@ -150,6 +163,8 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
         impact_adjacency,
         ledger_method,
         load_edges,
+        section_contains,
+        shuffled_edges,
     )
 
     cfg = load_config(a.config)
@@ -191,31 +206,41 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     by_kind, edge_info = load_edges(cfg.layout, rules[rule_name], a.depends_file)
     if a.split != "dev" and edge_info.get("depends_file", {}).get("partial"):
         raise SystemExit("--depends-file holds judgements, maybe of an unfinished G3: dev only")
-    sets = a.edge_sets or list(EDGE_SETS)
-    skipped = [s for s in sets if not all(by_kind[k] for k in EDGE_SETS[s])]
+    sets = a.edge_sets or [s for s in EDGE_SETS if "CONTAINS" not in s]
+    edges_of = dict(by_kind)  # by_kind itself stays as it was: LEDGER has no CONTAINS weight
+    if any("CONTAINS" in EDGE_SETS[s] for s in sets):
+        edges_of["CONTAINS"] = section_contains(cfg.layout, kb.doc_of)
+        edge_info["edges"]["CONTAINS"] = len(edges_of["CONTAINS"])
+    skipped = [s for s in sets if not all(edges_of[k] for k in EDGE_SETS[s])]
+    variants = {"": edges_of}
+    for i in range(1, a.random_graphs + 1):
+        variants[f"~rand{i}"] = {k: shuffled_edges(v, kb.doc_of, a.seed * 1000 + i) for k, v in edges_of.items()}
     info["graph"] = {
         "related_criterion": rule_name,
         **edge_info,
         "edge_sets_skipped_no_edges": skipped,
+        "random_graphs": a.random_graphs,
         "seeds": a.seeds,
         "hops": a.hops,
         "decay": a.decay,
         "normalisation": "min-max over candidates",
         **({"dest_weight": a.dest_weight, "combine": a.combine} if "dest" in wanted else {}),
     }
-    for set_name in (s for s in sets if s not in skipped):
-        adj = impact_adjacency((e for k in EDGE_SETS[set_name] for e in by_kind[k]), EDGE_SETS[set_name])
+    for set_name, (tag, edges) in ((s, v) for s in sets if s not in skipped for v in variants.items()):
+        kinds = EDGE_SETS[set_name]
+        adj = impact_adjacency((e for k in kinds for e in edges[k]), kinds)
+        label = set_name + tag
         for b in a.graph_base:
             for n in a.seeds:
                 for h in a.hops:
                     for d in a.decay:
                         if "graph" in wanted and n > 0:
-                            out[f"{b}+{set_name}/n{n}/h{h}/d{d}"] = graph_method(base[b], adj, n, h, d)
+                            out[f"{b}+{label}/n{n}/h{h}/d{d}"] = graph_method(base[b], adj, n, h, d)
                         if "dest" not in wanted:
                             continue
                         for w in a.dest_weight:
                             for c in a.combine:
-                                out[f"{b}+dest:{set_name}/n{n}/h{h}/d{d}/w{w}/{c}"] = dest_graph_method(
+                                out[f"{b}+dest:{label}/n{n}/h{h}/d{d}/w{w}/{c}"] = dest_graph_method(
                                     base[b], adj, kb.doc_of, n, h, d, w, c
                                 )
     if "ledger" in wanted:  # one hop, all kinds at once; a kind with no edges adds nothing (DEPENDS before G3 / G4)
@@ -268,6 +293,12 @@ def run(argv: Sequence[str]) -> int:
     kb, cases = load_cases(
         corpus, dataset / "eval" / "incoming_documents", a.split, dataset / "docs", a.kb_prefix, a.id_prefix
     )
+    if a.gold_file:
+        given = {r["event_id"]: r for r in map(json.loads, a.gold_file.read_text(encoding="utf-8").splitlines())}
+        missing = sorted(set(given) - {c.event.event_id for c in cases})
+        if missing:
+            raise SystemExit(f"--gold-file events not in split {a.split}: {missing}")
+        cases = relabel(cases, given)
     scorable = [c for c in cases if c.gold]
     # every case, not only scorable ones: rank_cases ranks them all (false alarms, decision 114)
     methods, info = build_methods(a, kb, [c.queries[q] for c in cases for q in a.queries])
@@ -318,6 +349,7 @@ def run(argv: Sequence[str]) -> int:
         "labels_sha256": files_sha256(label_files(incoming, a.split), incoming),
         "config": rel_path(cfg_file),  # copied into the results folder as config.yaml
         "config_sha256": file_sha256(cfg_file),
+        **({"gold_file_sha256": file_sha256(a.gold_file)} if a.gold_file else {}),
         "seed": a.seed,
         "embedding_model": f"{info['embed']['model']}@{info['embed']['revision']}" if "embed" in info else None,
         "depends_model": a.depends_model,

@@ -13,6 +13,7 @@ from impact.harness import (
     changed_lines,
     evaluate,
     rank,
+    relabel,
     score_ranking,
     strip_front_matter,
     summarise_groups,
@@ -74,6 +75,14 @@ def test_cases_leave_out_the_destination_page_and_use_the_diff(tmp_path: Path) -
     new = _event(tmp_path, "p/new.md", "brand new\n", ())
     (case2,) = build_cases(kb, [new], docs, "p/")
     assert case2.queries["diff"] == case2.queries["full"] and len(case2.candidates) == 4
+
+
+def test_relabel_keeps_the_given_events_and_drops_unknown_sections(tmp_path: Path) -> None:
+    e = _event(tmp_path, "p/a.md", "text\n", ("p/b.md#u",))
+    (case,) = build_cases(_kb(), [e], None, "p/")
+    (got,) = relabel([case], {"e1": {"gold": ["p/c.md#v", "p/a.md#s"], "drop": ["p/b.md#u"]}})
+    assert got.candidates == ("p/c.md#v",) and got.gold == {"p/c.md#v"}
+    assert relabel([case], {"other": {"gold": [], "drop": []}}) == []
 
 
 def test_score_ranking() -> None:
