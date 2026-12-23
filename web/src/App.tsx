@@ -8,6 +8,8 @@ import { FilterPanel } from "./components/FilterPanel";
 import { SearchBox } from "./components/SearchBox";
 import { Select } from "./components/Select";
 import { Toolbar } from "./components/Toolbar";
+import { Legend } from "./components/Legend";
+import { ancestorsOf, computeView, nearestVisible, parentsOf } from "./graph/collapse";
 import { GraphCanvas, type GraphCanvasHandle, type Highlight } from "./graph/GraphCanvas";
 import { isLayoutName, type LayoutName } from "./graph/layouts";
 import { countBy, emptyGraph, mergeGraph, removeNodes, type GraphState } from "./graph/merge";
@@ -22,7 +24,7 @@ const KB_STATE: Record<KbState, string> = {
   depends_pending: "DEPENDS pending",
   stale: "Needs attention",
 };
-// Passages and Versions are loaded on demand, by expanding a section or a document
+// loaded with the rest, but not drawn at first: the graph opens as a map of pages and sections
 const DEFAULT_HIDDEN_LABELS = ["Passage", "Version"];
 // below this width the sidebar is an overlay that starts closed (matches the CSS breakpoint)
 const NARROW = "(max-width: 900px)";
@@ -69,9 +71,9 @@ export default function App() {
   const runRef = useRef(runId);
   runRef.current = runId;
   const [toShow, setToShow] = useState<{ runId: string; docId: string } | null>(null);
-  // Passages are hidden at first so the page-and-section picture reads as before
   const [hiddenLabels, setHiddenLabels] = useState<ReadonlySet<string>>(() => new Set(DEFAULT_HIDDEN_LABELS));
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<string>>(new Set());
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [selection, setSelection] = useState<Selection | null>(null);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,6 +145,7 @@ export default function App() {
       if (id === runId) return;
       setRunId(id);
       setGraph(emptyGraph());
+      setCollapsed(new Set());
       setSelection(null);
       setHighlight(null);
     },
@@ -169,17 +172,65 @@ export default function App() {
     [schema.data, hiddenLabels],
   );
 
+  const parents = useMemo(() => parentsOf(graph), [graph]);
+  const view = useMemo(
+    () => computeView(graph, parents, collapsed, hiddenLabels, hiddenTypes),
+    [graph, parents, collapsed, hiddenLabels, hiddenTypes],
+  );
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  // nodes that hold something the label filter would draw: only these can collapse
+  const clusters = useMemo(() => {
+    const found = new Set<string>();
+    parents.forEach((parent, child) => {
+      if (!hiddenLabels.has(graph.nodes.get(child)!.label)) found.add(parent);
+    });
+    return found;
+  }, [graph, parents, hiddenLabels]);
+
+  /** Open every collapsed cluster these nodes are in. */
+  const reveal = useCallback((ids: readonly string[]) => {
+    const up = parentsOf(graphRef.current);
+    const open = new Set(ids.flatMap((id) => ancestorsOf(id, up)));
+    setCollapsed((c) => ([...c].some((id) => open.has(id)) ? new Set([...c].filter((id) => !open.has(id))) : c));
+  }, []);
+  /** Centre a node once what was just set has rendered; one that the label filter hides is shown by its parent. */
+  const focusSoon = useCallback((id: string) => {
+    window.setTimeout(() => {
+      const at = nearestVisible(id, parentsOf(graphRef.current), viewRef.current);
+      if (at) canvas.current?.focus(at);
+    }, 0);
+  }, []);
+  const goTo = useCallback(
+    (id: string) => {
+      reveal([id]);
+      setSelection({ kind: "node", id });
+      focusSoon(id);
+    },
+    [reveal, focusSoon],
+  );
+  const selectEdge = useCallback(
+    (id: string) => {
+      const e = graphRef.current.edges.get(id);
+      if (e) reveal([e.source, e.target]);
+      setUploadOpen(false);
+      setSelection({ kind: "edge", id });
+    },
+    [reveal],
+  );
+
+  const complete = !!overview.data && !overview.data.truncated && !overview.data.edges_truncated;
   const toggleLabel = useCallback(
     (name: string) => {
-      if (name === "Passage" && hiddenLabels.has(name)) {
+      if (!complete && name === "Passage" && hiddenLabels.has(name)) {
         notify("info", "Passages load when you expand a section.");
       }
-      if (name === "Version" && hiddenLabels.has(name)) {
+      if (!complete && name === "Version" && hiddenLabels.has(name)) {
         notify("info", "Versions load when you expand a document.");
       }
       setHiddenLabels((h) => toggle(h, name));
     },
-    [hiddenLabels, notify],
+    [hiddenLabels, notify, complete],
   );
 
   const expand = useCallback(
@@ -208,17 +259,21 @@ export default function App() {
         const added = merged.addedNodes.length;
         graphRef.current = merged.graph;
         setGraph((g) => mergeGraph(g, payload).graph);
+        setCollapsed((c) => (c.has(id) ? toggle(c, id) : c)); // what was added sits beside it, not inside
         if (payload.edges_truncated) notify("info", "Too many relationships among these nodes: some are not shown.");
         if (payload.truncated) notify("info", "Showing the first 50 neighbours of this node.");
         else if (added === 0 && !focus) notify("info", "No new neighbours to add.");
-        if (focus) window.setTimeout(() => canvas.current?.focus(id), 450);
+        if (focus) {
+          reveal([id]);
+          focusSoon(id);
+        }
       } catch (e) {
         notify("error", (e as Error).message);
       } finally {
         setBusy(false);
       }
     },
-    [runId, schema.data, visibleTypes, visibleLabels, notify],
+    [runId, schema.data, visibleTypes, visibleLabels, notify, reveal, focusSoon],
   );
 
   const showDependents = useCallback(
@@ -228,7 +283,9 @@ export default function App() {
       try {
         const d = await api.dependents(runId, id);
         if (runRef.current !== runId) return;
+        graphRef.current = mergeGraph(graphRef.current, d.graph).graph;
         setGraph((g) => mergeGraph(g, d.graph).graph);
+        reveal([id, ...d.direct, ...d.two_hop]);
         setHiddenTypes((h) => (h.has("DEPENDS") ? toggle(h, "DEPENDS") : h));
         setHighlight({ centre: id, direct: d.direct, twoHop: d.two_hop });
         const found = `${d.direct.length} direct and ${d.two_hop.length} two-hop dependents.`;
@@ -239,7 +296,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [runId, notify],
+    [runId, notify, reveal],
   );
 
   // a job changed the graph files and Neo4j: drop every cached view of the run
@@ -309,12 +366,15 @@ export default function App() {
 
   const pickSearch = useCallback(
     (hit: SearchHit) => {
+      setUploadOpen(false);
+      setHighlight(null); // else an earlier dependents highlight would leave the result faded
+      if (isNarrow()) setSidebarOpen(false); // the overlay would cover the result
+      if (complete && graphRef.current.nodes.has(hit.node.id)) return goTo(hit.node.id); // its neighbours are here
       setGraph((g) => mergeGraph(g, { nodes: [hit.node], edges: [] }).graph);
       setSelection({ kind: "node", id: hit.node.id });
-      if (isNarrow()) setSidebarOpen(false); // the overlay would cover the result
       void expand(hit.node.id, "both", true);
     },
-    [expand],
+    [expand, goTo, complete],
   );
 
   const exportPng = () => {
@@ -326,7 +386,25 @@ export default function App() {
     a.click();
   };
 
-  const shown = useMemo(() => countBy(graph), [graph]);
+  const reset = () => {
+    if (!overview.data) return;
+    loadOverview(overview.data);
+    setCollapsed(new Set());
+    setHiddenLabels(new Set(DEFAULT_HIDDEN_LABELS));
+    setHiddenTypes(new Set());
+    window.setTimeout(() => canvas.current?.relayout(), 0);
+  };
+  const setAllCollapsed = (ids: ReadonlySet<string>) => {
+    setCollapsed(ids);
+    window.setTimeout(() => canvas.current?.fit(), 0);
+  };
+
+  const combined = useMemo(() => [...view.meta.values()].reduce((n, m) => n + m.edges.length, 0), [view]);
+  const shown = useMemo(() => countBy(view.visible), [view]);
+  const total = (counts?: Record<string, number>) =>
+    Object.values(counts ?? {}).reduce((a, b) => a + b, 0).toLocaleString();
+  const meta = selection?.kind === "edge" ? view.meta.get(selection.id) : undefined;
+  const selectedId = selection?.kind === "node" ? nearestVisible(selection.id, parents, view) : (selection?.id ?? null);
   const loadError = runs.error ?? schema.error ?? overview.error;
   const loading = runs.isLoading || overview.isLoading;
   const empty = graph.nodes.size === 0;
@@ -362,8 +440,10 @@ export default function App() {
           />
         </div>
         <p className="stats muted small" aria-live="polite">
-          <span className="num">{graph.nodes.size.toLocaleString()}</span> nodes,{" "}
-          <span className="num">{graph.edges.size.toLocaleString()}</span> relationships loaded
+          <span className="num">{view.visible.nodes.size.toLocaleString()}</span> nodes,{" "}
+          <span className="num">{view.visible.edges.size.toLocaleString()}</span> relationships on screen
+          {combined > 0 && ` (+${combined.toLocaleString()} combined between clusters)`}
+          {schema.data && ` · ${total(schema.data.labels)} and ${total(schema.data.types)} in this run`}
         </p>
         {canUpload && caps.data?.kb_state && (
           <span
@@ -412,7 +492,7 @@ export default function App() {
         )}
         <div className="panel-section help small muted">
           <p>Drag to pan, scroll to zoom, drag a node to move it.</p>
-          <p>Click for details; double-click a node to expand its neighbours.</p>
+          <p>Click a node to see its relationships; double-click a document or section to collapse or expand it.</p>
         </div>
       </nav>
       {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} aria-hidden />}
@@ -422,19 +502,19 @@ export default function App() {
           ref={canvas}
           graph={graph}
           layout={layout}
-          hiddenLabels={hiddenLabels}
-          hiddenTypes={hiddenTypes}
+          view={view}
           highlight={highlight}
+          selectedId={selectedId}
           onSelectNode={(id) => {
             if (id) setUploadOpen(false);
             setSelection(id ? { kind: "node", id } : null);
             if (!id) setHighlight(null);
           }}
-          onSelectEdge={(id) => {
-            setUploadOpen(false);
-            setSelection({ kind: "edge", id });
+          onSelectEdge={selectEdge}
+          onActivate={(id) => {
+            if (clusters.has(id)) setCollapsed((c) => toggle(c, id));
+            else void expand(id);
           }}
-          onExpand={(id) => void expand(id)}
         />
         <Toolbar
           disabled={empty}
@@ -444,9 +524,13 @@ export default function App() {
           onZoomOut={() => canvas.current?.zoom(0.8)}
           onFit={() => canvas.current?.fit()}
           onRelayout={() => canvas.current?.relayout()}
-          onReset={() => overview.data && loadOverview(overview.data)}
+          onCollapseAll={() => setAllCollapsed(new Set([...clusters].filter((id) => !parents.has(id))))}
+          onExpandAll={() => setAllCollapsed(new Set())}
+          onReset={reset}
           onExport={exportPng}
+          onFullscreenRefused={() => notify("error", "The browser refused full screen.")}
         />
+        {!sidebarOpen && schema.data && <Legend labels={visibleLabels} types={visibleTypes} />}
         {overview.data?.truncated && (
           <p className="banner">
             Large run: showing {overview.data.nodes.length.toLocaleString()} of{" "}
@@ -506,18 +590,21 @@ export default function App() {
           runId={runId}
           selection={selection}
           graph={graph}
+          meta={meta}
           busy={busy}
+          cluster={clusters.has(selection.id) ? (collapsed.has(selection.id) ? "collapsed" : "open") : null}
+          onToggleCluster={(id) => setCollapsed((c) => toggle(c, id))}
+          onSelectEdge={selectEdge}
           onExpand={(id, dir) => void expand(id, dir)}
           dependsPending={caps.data?.run_id === runId && caps.data?.kb_state !== "in_sync"}
           onDependents={(id) => void showDependents(id)}
           onRemove={(id) => {
-            setGraph((g) => removeNodes(g, [id]));
+            // a collapsed node takes its cluster with it, or the contents would spill out
+            const inside = [...view.foldedInto].filter(([, into]) => into === id).map(([n]) => n);
+            setGraph((g) => removeNodes(g, [id, ...inside]));
             setSelection(null);
           }}
-          onSelectNode={(id) => {
-            setSelection({ kind: "node", id });
-            canvas.current?.focus(id);
-          }}
+          onSelectNode={goTo}
           onClose={() => setSelection(null)}
         />
       )}

@@ -49,10 +49,21 @@ export async function get<T>(path: string, params?: Record<string, Param>, signa
   return parse<T>(await fetch(buildUrl(path, params), { signal, headers: { Accept: "application/json" } }));
 }
 
+const ALL_LABELS = ["Document", "Section", "Passage", "Version"]; // NODE_LABELS in viewer/queries.py
+
+/** The whole run. Above the server's cap: Documents and Sections, and above it again only Documents (the server's own
+ * fallback). `truncated` and `total_nodes` always speak of the whole run, so a partial graph never looks complete. */
+async function wholeGraph(runId: string, signal?: AbortSignal): Promise<GraphPayload> {
+  const { max_nodes: limit } = await get<{ max_nodes: number }>("/api/capabilities", {}, signal);
+  const load = (labels?: string[]) => get<GraphPayload>("/api/graph", { run_id: runId, labels, limit }, signal);
+  const all = await load(ALL_LABELS);
+  return all.truncated ? { ...(await load()), truncated: true, total_nodes: all.total_nodes } : all;
+}
+
 export const api = {
   runs: (signal?: AbortSignal) => get<RunInfo[]>("/api/runs", {}, signal),
   schema: (runId: string, signal?: AbortSignal) => get<SchemaInfo>("/api/schema", { run_id: runId }, signal),
-  graph: (runId: string, signal?: AbortSignal) => get<GraphPayload>("/api/graph", { run_id: runId }, signal),
+  graph: wholeGraph,
   search: (runId: string, q: string, signal?: AbortSignal) =>
     get<SearchHit[]>("/api/search", { run_id: runId, q, limit: 20 }, signal),
   node: (runId: string, nodeId: string, signal?: AbortSignal) =>

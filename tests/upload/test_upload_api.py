@@ -245,8 +245,8 @@ def test_routes_attach_only_with_config_enabled_and_loopback(env, tmp_path: Path
     plain = create_app(Settings(static_dir=static), repository=NoGraph())  # type: ignore[arg-type]
     assert "/api/uploads" not in _routes(plain)
     with TestClient(plain, base_url=BASE) as c:
-        assert c.get("/api/capabilities").json() == {"uploads": False, "limits": None, "kb_state": None,
-                                                     "pending_sections": 0, "run_id": None,
+        assert c.get("/api/capabilities").json() == {"max_nodes": 2000, "uploads": False, "limits": None,
+                                                     "kb_state": None, "pending_sections": 0, "run_id": None,
                                                      "docs_dir": None}  # fmt: skip
 
     on = create_app(Settings(static_dir=static, upload_config=svc.cfg.config_file), repository=NoGraph())  # type: ignore[arg-type]

@@ -15,6 +15,7 @@ export type JobStatus =
 export type KbState = "in_sync" | "updating" | "depends_pending" | "stale";
 
 export interface Capabilities {
+  max_nodes: number; // the largest `limit` this server accepts
   uploads: boolean;
   limits: { max_file_mb: number; max_files: number; max_job_mb: number } | null;
   kb_state: KbState | null;

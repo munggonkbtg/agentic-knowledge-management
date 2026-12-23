@@ -52,6 +52,8 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
     style: { "line-color": color, "target-arrow-color": color },
   }));
   return [
+    // around the bitmap shown while panning (GraphCanvas textureOnViewport)
+    { selector: "core", style: { "outside-texture-bg-color": theme.textHalo, "outside-texture-bg-opacity": 1 } as cytoscape.Css.Core },
     {
       selector: "node",
       style: {
@@ -67,7 +69,7 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
         "text-margin-y": 4,
         "text-outline-color": theme.textHalo,
         "text-outline-width": 2,
-        "min-zoomed-font-size": 7,
+        "min-zoomed-font-size": 8,
         "border-width": 0,
         "overlay-opacity": 0,
       },
@@ -75,7 +77,8 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
     {
       selector: 'node[label = "Document"]',
       // same shape as sections, about twice the diameter, so pages read as hubs
-      style: { width: 44, height: 44, "font-size": 12, "font-weight": 500, "text-margin-y": 6 },
+      // its font size follows the zoom (GraphCanvas applyDetail)
+      style: { width: 44, height: 44, "font-weight": 500, "text-margin-y": 6, "z-index": 2 },
     },
     {
       selector: 'node[label = "Passage"]',
@@ -88,6 +91,17 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
       style: { shape: "round-rectangle", width: 14, height: 14, "font-size": 8, "text-margin-y": 3 },
     },
     ...labelRules,
+    {
+      selector: "node.collapsed",
+      // a ring in its own colour, and larger the more it holds
+      style: {
+        width: "mapData(folded, 1, 80, 48, 110)",
+        height: "mapData(folded, 1, 80, 48, 110)",
+        "border-width": 6,
+        "border-style": "double",
+        "border-color": theme.text,
+      },
+    },
     {
       selector: "edge",
       style: {
@@ -109,6 +123,18 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
     { selector: 'edge[type = "HAS_VERSION"]', style: { width: 1.2, "arrow-scale": 0.6 } },
     { selector: 'edge[type = "SUPERSEDES"]', style: { width: 1.2, "line-style": "dashed", "line-dash-pattern": [3, 3], "arrow-scale": 0.6 } },
     {
+      selector: "edge.meta",
+      style: {
+        width: "mapData(n, 1, 30, 5, 24)",
+        label: "data(count)",
+        opacity: 0.9,
+        color: theme.text, // its font size follows the zoom, as a Document's does
+        "text-outline-color": theme.textHalo,
+      },
+    },
+    // far away: only the shape of the graph matters, and plain lines are the cheapest to draw
+    { selector: "edge.far", style: { "target-arrow-shape": "none", "line-style": "solid", opacity: 0.5 } },
+    {
       selector: "node:selected",
       style: { "border-width": 4, "border-color": theme.selection, "border-opacity": 1 },
     },
@@ -118,7 +144,7 @@ export function buildStyle(theme: Theme): cytoscape.StylesheetStyle[] {
         "text-background-color": theme.textHalo, "text-background-opacity": 1, "text-background-padding": "2px" },
     },
     { selector: ".hidden", style: { display: "none" } },
-    { selector: ".faded", style: { opacity: 0.12 } },
+    { selector: ".faded", style: { opacity: 0.1 } },
     { selector: "node.dep-centre", style: { "border-width": 4, "border-color": TYPE_COLORS.DEPENDS } },
     { selector: "node.dep-direct", style: { "border-width": 3, "border-color": TYPE_COLORS.DEPENDS, "border-style": "solid" } },
     { selector: "node.dep-two", style: { "border-width": 3, "border-color": TYPE_COLORS.DEPENDS, "border-style": "dashed" } },
