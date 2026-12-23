@@ -1,5 +1,8 @@
-"""Section / term embeddings (sentence-transformers, `embedding.model`: Qwen/Qwen3-Embedding-8B), the
-cosine helpers built on them and the embedding model's token counts.
+"""Section / term embeddings, the cosine helpers built on them and the embedding model's token counts.
+
+`embedding.provider` chooses where vectors come from: `local` (sentence-transformers, any model it loads) or `openai`
+(POST `<embedding.base_url>/embeddings`: OpenAI, vLLM, TEI, Ollama's /v1). Another API shape needs one more
+`_encode_*` function and a branch in `_encode`.
 
 torch and sentence-transformers are the optional `embed` extra: they are imported only inside `embed_texts`, so
 every other stage runs without them. The model is loaded per call and freed afterwards (the LLM and
@@ -23,9 +26,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+import httpx
 import numpy as np
 
-from depgraph.core.config import Config, EmbeddingConfig
+from depgraph.core.config import Config, EmbeddingConfig, embedding_api_key
 from depgraph.core.errors import DepgraphError, SetupError
 from depgraph.core.layout import RunLayout
 
@@ -83,9 +87,13 @@ CACHE_SCHEMA = "CREATE TABLE IF NOT EXISTS vectors (key TEXT PRIMARY KEY, dim IN
 
 
 def cache_key(emb: EmbeddingConfig, text: str) -> str:
-    """sha256 over everything that defines the vector: model, revision, dtype, prefix, max_tokens and the text."""
-    payload = json.dumps([emb.model, emb.revision, emb.dtype, emb.prefix, emb.max_tokens, text], ensure_ascii=False)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    """sha256 over everything that defines the vector: model, revision, dtype, prefix, max_tokens and the text.
+    A provider other than `local` is added, so an API model never reuses a local model's vectors; `local` keeps the
+    key it always had."""
+    parts = [emb.model, emb.revision, emb.dtype, emb.prefix, emb.max_tokens, text]
+    if emb.provider != "local":
+        parts.append(emb.provider)
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def _cache_get(db: sqlite3.Connection, keys: list[str]) -> dict[str, np.ndarray]:
@@ -134,6 +142,8 @@ def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
     """Encode `texts` with the configured embedding model and free it afterwards.
 
     `embedding.device` is passed through unchanged (cuda / mps / cpu, None = auto); only CUDA empties its cache."""
+    if cfg.embedding.provider == "openai":
+        return _encode_api(cfg, texts)
     import torch
     from sentence_transformers import SentenceTransformer
 
@@ -169,6 +179,39 @@ def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
     return vecs.astype(np.float32), info
 
 
+def _encode_api(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
+    """Encode `texts` through an OpenAI-compatible `/embeddings` endpoint, `batch_size` texts per request.
+
+    The server truncates (or rejects) inputs longer than its own limit; `embedding.max_tokens` is not sent.
+    shortcut: no retry or pacing, a failed request stops the stage; add them if a hosted API rate-limits G2"""
+    emb = cfg.embedding
+    key = embedding_api_key(cfg.config_file)
+    t0 = time.perf_counter()
+    rows: list[list[float]] = []
+    try:
+        with httpx.Client(timeout=600, headers={"Authorization": f"Bearer {key}"} if key else {}) as http:
+            for i in range(0, len(texts), emb.batch_size):
+                batch = [emb.prefix + t for t in texts[i : i + emb.batch_size]]
+                r = http.post(f"{emb.base_url}/embeddings", json={"model": emb.model, "input": batch})
+                r.raise_for_status()
+                data = sorted(r.json()["data"], key=lambda d: d["index"])
+                if len(data) != len(batch):
+                    raise ValueError(f"{len(data)} vectors for {len(batch)} texts")
+                rows += [d["embedding"] for d in data]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:  # never the key: only the type and the status
+        status = f" HTTP {e.response.status_code}" if isinstance(e, httpx.HTTPStatusError) else ""
+        raise SetupError(
+            f"STOP: embedding request to {emb.base_url}/embeddings failed ({type(e).__name__}{status}); "
+            "check EMBEDDING_BASE_URL, EMBEDDING_MODEL and EMBEDDING_API_KEY"
+        ) from None
+    vecs = normalise_rows(np.asarray(rows, dtype=np.float32)).astype(np.float32)
+    return vecs, {
+        "device": f"api:{emb.base_url}",
+        "encode_seconds": round(time.perf_counter() - t0, 2),
+        "dim": int(vecs.shape[1]),
+    }
+
+
 # ---------------------------------------------------------------- token counting
 # The embedding model's own tokenizer is the only token count in the project: tokenizer files only, no
 # model weights. A literal special-token string in content (e.g. "<|endoftext|>") counts as that special token, as the
@@ -189,10 +232,15 @@ def _tokenizer(model: str, revision: str | None) -> Any:  # transformers ships n
         ) from e
 
 
+def _emb_tokenizer(emb: EmbeddingConfig) -> Any:
+    """`embedding.tokenizer` when set (an API model has no Hugging Face repo of its own), else the model's own."""
+    return _tokenizer(emb.tokenizer, None) if emb.tokenizer else _tokenizer(emb.model, emb.revision)
+
+
 def embedding_token_count(emb: EmbeddingConfig, text: str, raw: bool = False) -> int:
     """Tokens the embedding model sees (prefix + text + special tokens), before truncation: `n_tokens_embed`.
     `raw`: the text alone, no prefix and no special tokens: `n_tokens`."""
-    tok = _tokenizer(emb.model, emb.revision)
+    tok = _emb_tokenizer(emb)
     if raw:
         return len(tok(text, add_special_tokens=False, truncation=False)["input_ids"])
     return len(tok(emb.prefix + text, add_special_tokens=True, truncation=False)["input_ids"])
@@ -201,6 +249,6 @@ def embedding_token_count(emb: EmbeddingConfig, text: str, raw: bool = False) ->
 def embedding_token_offsets(emb: EmbeddingConfig, text: str) -> list[tuple[int, int]]:
     """(start, end) character offsets of each token of `text` alone; a character split over several byte-level
     tokens gives overlapping offsets, so callers cut only at token starts."""
-    tok = _tokenizer(emb.model, emb.revision)
+    tok = _emb_tokenizer(emb)
     enc = tok(text, add_special_tokens=False, truncation=False, return_offsets_mapping=True)
     return [(int(a), int(b)) for a, b in enc["offset_mapping"]]

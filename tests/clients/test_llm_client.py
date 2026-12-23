@@ -373,3 +373,26 @@ def test_with_max_tokens_shares_the_cache_and_has_its_own_keys(client: LLMClient
     twin.http = client.http
     assert client.call(PROBE, q="x").parsed == {"n": 1} and twin.call(PROBE, q="x").parsed == {"n": 2}
     assert client.call(PROBE, q="x").cache_hit and twin.call(PROBE, q="x").cache_hit
+
+
+def test_omit_params_and_extra_body_change_the_request_and_only_then_the_cache_key(make_config, client: LLMClient):
+    opts = {"temperature": 0.7, "top_k": 20, "max_tokens": 64}
+    plain = llm.chat_body(client.cfg.llm, [], False, opts)
+    assert plain["top_k"] == 20 and "chat_template_kwargs" in plain
+    assert "body_overrides" not in client._request(PROBE, "x")  # default: the request, so the key, as before
+
+    cfg = make_config(
+        llm={
+            "omit_params": ["top_k", "chat_template_kwargs", "max_tokens"],
+            "extra_body": {"max_completion_tokens": 64},
+        }
+    )
+    body = llm.chat_body(cfg.llm, [], False, opts)
+    assert "top_k" not in body and "chat_template_kwargs" not in body and "max_tokens" not in body
+    assert body["max_completion_tokens"] == 64 and body["temperature"] == 0.7
+    with LLMClient(cfg) as strict:
+        req = strict._request(PROBE, "x")
+    assert req["body_overrides"] == {
+        "omit": ["chat_template_kwargs", "max_tokens", "top_k"],
+        "extra": {"max_completion_tokens": 64},
+    }

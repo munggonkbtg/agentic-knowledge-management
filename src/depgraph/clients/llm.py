@@ -98,6 +98,9 @@ def chat_body(llm: LLMConfig, messages: list[dict[str, str]], think: bool | str,
     body["chat_template_kwargs"] = {"enable_thinking": think not in (False, "none")}
     if isinstance(think, str):
         body["reasoning_effort"] = think
+    for k in llm.omit_params:  # servers that reject fields outside the OpenAI spec
+        body.pop(k, None)
+    body.update(llm.extra_body)
     return body
 
 
@@ -442,6 +445,8 @@ class LLMClient:
             "messages": [{"role": "system", "content": prompt.system}, {"role": "user", "content": user_text}],
         }
         req["api"] = "openai"  # part of the cache key: changing it would drop every cached answer
+        if llm.omit_params or llm.extra_body:  # they change the request, so the answer; absent = the old key
+            req["body_overrides"] = {"omit": sorted(llm.omit_params), "extra": llm.extra_body}
         return req
 
     def _cached(self, key: str) -> CallResult | None:

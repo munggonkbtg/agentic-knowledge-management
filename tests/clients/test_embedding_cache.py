@@ -125,3 +125,84 @@ def test_a_tokenizer_that_cannot_load_stops_with_a_message(monkeypatch: pytest.M
         assert isinstance(e.value.__cause__, OSError)  # kept for --debug
     finally:
         embedding._tokenizer.cache_clear()
+
+
+# ---------------------------------------------------------------- provider: openai (an /embeddings endpoint)
+
+
+def test_local_cache_key_is_the_one_it_always_was_and_an_api_provider_gets_its_own(make_config):
+    import hashlib
+    import json
+
+    emb = make_config().embedding
+    old = json.dumps([emb.model, emb.revision, emb.dtype, emb.prefix, emb.max_tokens, "text"], ensure_ascii=False)
+    assert cache_key(emb, "text") == hashlib.sha256(old.encode("utf-8")).hexdigest()
+    api = make_config(embedding={"provider": "openai", "base_url": "http://emb.invalid/v1"}).embedding
+    assert cache_key(api, "text") != cache_key(emb, "text")
+
+
+def api_server(monkeypatch: pytest.MonkeyPatch, handler: Callable[[Any], Any]) -> None:
+    import httpx
+
+    real = httpx.Client
+    monkeypatch.setattr(embedding.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+
+
+def test_api_provider_batches_keeps_order_normalises_and_sends_the_key(
+    make_config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import json
+
+    import httpx
+
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: Any) -> Any:
+        body = json.loads(request.content)
+        seen.append({"url": str(request.url), "auth": request.headers.get("authorization"), **body})
+        data = [{"index": i, "embedding": [float(len(t)), 3.0, 4.0]} for i, t in enumerate(body["input"])]
+        return httpx.Response(200, json={"data": data[::-1]})  # out of order, like some servers
+
+    api_server(monkeypatch, handler)
+    (tmp_path / ".env").write_text("EMBEDDING_API_KEY=sekret-value\n", encoding="utf-8")
+    cfg = make_config(
+        embedding={
+            "provider": "openai",
+            "base_url": "http://emb.invalid/v1",
+            "model": "m",
+            "prefix": "P: ",
+            "batch_size": 2,
+        }
+    )
+    vecs, info = embed_texts(cfg, ["a", "bbb", "cc"], tmp_path / "vec")
+    assert [s["input"] for s in seen] == [["P: a", "P: bbb"], ["P: cc"]]
+    assert {(s["url"], s["auth"], s["model"]) for s in seen} == {
+        ("http://emb.invalid/v1/embeddings", "Bearer sekret-value", "m")
+    }
+    assert vecs.shape == (3, 3) and np.allclose(np.linalg.norm(vecs, axis=1), 1.0, atol=1e-5)
+    assert vecs[1, 0] > vecs[2, 0] > vecs[0, 0]  # rows follow the texts, not the answer's order
+    assert (info["embedded"], info["dim"], info["device"]) == (3, 3, "api:http://emb.invalid/v1")
+    assert embed_texts(cfg, ["cc"], tmp_path / "vec")[1]["cached"] == 1 and len(seen) == 2  # cached: no request
+
+
+def test_api_failure_stops_with_the_settings_to_check_and_never_the_key(
+    make_config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import httpx
+
+    from depgraph.core.errors import SetupError
+
+    api_server(monkeypatch, lambda request: httpx.Response(401, json={"error": "bad key sekret-value"}))
+    (tmp_path / ".env").write_text("EMBEDDING_API_KEY=sekret-value\n", encoding="utf-8")
+    cfg = make_config(embedding={"provider": "openai", "base_url": "http://emb.invalid/v1"})
+    with pytest.raises(SetupError, match="HTTP 401.*EMBEDDING_API_KEY") as e:
+        embed_texts(cfg, ["a"], tmp_path / "vec")
+    assert "sekret-value" not in str(e.value)
+
+
+def test_token_counts_use_embedding_tokenizer_when_set(make_config, monkeypatch: pytest.MonkeyPatch):
+    asked: list[tuple[str, str | None]] = []
+    monkeypatch.setattr(embedding, "_tokenizer", lambda model, revision: asked.append((model, revision)))
+    embedding._emb_tokenizer(make_config(embedding={"revision": "abc"}).embedding)
+    embedding._emb_tokenizer(make_config(embedding={"model": "api-model", "tokenizer": "org/tok"}).embedding)
+    assert asked == [("Qwen/Qwen3-Embedding-8B", "abc"), ("org/tok", None)]

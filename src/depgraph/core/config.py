@@ -1,9 +1,9 @@
 """Load a YAML config. Every tunable value lives in config/*.yaml, never in code.
 
 Values that differ per machine may be set without a config edit: LLM_BASE_URL and LLM_MODEL (from the repo's `.env`,
-else the shell) override the yaml `llm` section, and EMBEDDING_DEVICE / EMBEDDING_DTYPE /
-EMBEDDING_BATCH_SIZE the `embedding` section. LLM_API_KEY is read the same way but never enters the Config, so it is
-never dumped into runs/.
+else the shell) override the yaml `llm` section, and the EMBEDDING_* variables in EMBEDDING_ENV_KEYS the `embedding`
+section. LLM_API_KEY and EMBEDDING_API_KEY are read the same way but never enter the Config, so they are never dumped
+into runs/.
 """
 
 from __future__ import annotations
@@ -31,8 +31,14 @@ EMBEDDING_ENV_KEYS = {
     "EMBEDDING_DEVICE": "device",
     "EMBEDDING_DTYPE": "dtype",
     "EMBEDDING_BATCH_SIZE": "batch_size",
+    "EMBEDDING_PROVIDER": "provider",
+    "EMBEDDING_MODEL": "model",
+    "EMBEDDING_REVISION": "revision",
+    "EMBEDDING_BASE_URL": "base_url",
+    "EMBEDDING_TOKENIZER": "tokenizer",
 }
 LLM_KEY_VAR = "LLM_API_KEY"  # secret: read on demand by llm_api_key(), never stored in Config
+EMBEDDING_KEY_VAR = "EMBEDDING_API_KEY"  # secret, as LLM_API_KEY: read on demand by embedding_api_key()
 # shared by the `depgraph` CLI and depgraph-upload (which must not import each other)
 UPLOAD_LOCK = ("_kb", "LOCK")  # depgraph-upload's write lock in the dataset folder
 UPLOAD_JOB_ENV = "DEPGRAPH_UPLOAD_JOB"  # set for the stages depgraph-upload runs: the CLI knows the lock is ours
@@ -63,6 +69,11 @@ class LLMConfig(_Section):
     retry_backoff_s: float = 5  # pause after attempt k is k * retry_backoff_s
     # at most this many HTTP requests (retries included) start in any 60 s; None = no pacing. Not in the cache key
     max_requests_per_minute: int | None = Field(default=None, ge=1)
+    # for servers that reject fields outside the OpenAI spec: body keys not to send (top_k, seed,
+    # chat_template_kwargs, reasoning_effort, ...) and keys to add (e.g. max_completion_tokens). Both are in the
+    # cache key when set; empty (the default) leaves the request and the key as they were
+    omit_params: list[str] = []
+    extra_body: dict[str, Any] = {}
 
     @field_validator("base_url")
     @classmethod
@@ -74,8 +85,13 @@ class LLMConfig(_Section):
 
 
 class EmbeddingConfig(_Section):
+    # local: sentence-transformers on this machine. openai: POST <base_url>/embeddings (OpenAI, vLLM, TEI, Ollama /v1)
+    provider: Literal["local", "openai"] = "local"
+    base_url: str | None = None  # provider openai only, ending in /v1
     model: str
     revision: str | None = None
+    # Hugging Face repo of the tokenizer that counts tokens; None = `model`. Set it when `model` is an API model name
+    tokenizer: str | None = None
     prefix: str = ""
     device: str | None = None  # None: sentence-transformers picks cuda, then mps, then cpu
     dtype: Literal["auto", "bfloat16", "float16", "float32"] = "auto"  # weights; the 8B model needs bf16 / fp16
@@ -87,6 +103,16 @@ class EmbeddingConfig(_Section):
     def _auto_device(cls, v: str | None) -> str | None:
         # an environment variable is always text: EMBEDDING_DEVICE=auto / null must not reach torch as a device name
         return None if v is None or v.strip().lower() in ("", "auto", "null", "none") else v.strip()
+
+    @model_validator(mode="after")
+    def _api_needs_url(self) -> EmbeddingConfig:
+        if self.base_url is not None:
+            self.base_url = self.base_url.strip().rstrip("/")
+        if self.provider == "openai" and not (self.base_url or "").startswith(("http://", "https://")):
+            raise ValueError(
+                "embedding.provider openai needs embedding.base_url / EMBEDDING_BASE_URL (http[s]://.../v1)"
+            )
+        return self
 
 
 class DatasetConfig(_Section):
@@ -292,8 +318,13 @@ def apply_llm_env(section: dict[str, Any], env_file: Path, keys: dict[str, str] 
     return used
 
 
-def llm_api_key(config_file: Path) -> str | None:
+def llm_api_key(config_file: Path, var: str = LLM_KEY_VAR) -> str | None:
     """LLM_API_KEY from the repo's `.env`, else the shell; None when unset or blank. Never logged or stored."""
     env_file = repo_root(config_file) / ".env"
     from_file = dotenv_values(env_file) if env_file.is_file() else {}
-    return (from_file.get(LLM_KEY_VAR) or os.environ.get(LLM_KEY_VAR) or "").strip() or None
+    return (from_file.get(var) or os.environ.get(var) or "").strip() or None
+
+
+def embedding_api_key(config_file: Path) -> str | None:
+    """EMBEDDING_API_KEY, read like LLM_API_KEY."""
+    return llm_api_key(config_file, EMBEDDING_KEY_VAR)

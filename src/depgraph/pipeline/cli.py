@@ -57,6 +57,14 @@ def _check_llm(args: argparse.Namespace, cfg: Config) -> int:
     return 0
 
 
+def _check_embedding(args: argparse.Namespace, cfg: Config) -> int:
+    from depgraph.clients.envcheck import check_embedding
+
+    res = check_embedding(cfg)
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res.get("ok") else 2
+
+
 def _g0(args: argparse.Namespace, cfg: Config) -> int:
     from depgraph.pipeline.g0_corpus import run_g0
 
@@ -147,6 +155,9 @@ def _add_stage_parsers(sub: argparse._SubParsersAction) -> None:
     llm = sub.add_parser(
         "check-llm", help="check the LLM endpoint (VPN up? model served? one tiny call); exit 0 ok, 2 not ok"
     )
+    emb = sub.add_parser(
+        "check-embedding", help="embed one sentence with the configured embedding model; exit 0 ok, 2 not ok"
+    )
     g5 = sub.add_parser("g5", help="load this run into Neo4j (credentials from .env) and run the checks")
     cc = sub.add_parser(
         "cache-clean", help="list (or --yes: delete) cached LLM answers that did not parse or were cut at max_tokens"
@@ -164,8 +175,8 @@ def _add_stage_parsers(sub: argparse._SubParsersAction) -> None:
     dc.add_argument("--out", default=None, help="report folder (default: output/<run_id>/review/depends_compare)")
     dc.add_argument("--dry-run", action="store_true", help="print the planned calls and estimated tokens only")
     stages = (
-        (g0, _g0), (g1, _g1), (g2, _g2), (g3, _g3), (g4, _g4), (llm, _check_llm), (g5, _g5), (cc, _cache_clean),
-        (dc, _depends_compare),
+        (g0, _g0), (g1, _g1), (g2, _g2), (g3, _g3), (g4, _g4), (llm, _check_llm), (emb, _check_embedding), (g5, _g5),
+        (cc, _cache_clean), (dc, _depends_compare),
     )  # fmt: skip
     for parser, handler in stages:
         parser.set_defaults(handler=handler, needs_config=True)

@@ -175,3 +175,29 @@ def test_min_tokens_default_off_and_never_negative(make_config):
     for section in ("related", "depends"):
         with pytest.raises(SetupError, match=f"{section}.min_tokens"):
             make_config(**{section: {"min_tokens": -1}})
+
+
+def test_embedding_env_selects_provider_model_and_tokenizer_and_the_key_stays_out(make_config, tmp_path: Path):
+    (tmp_path / ".env").write_text(
+        "EMBEDDING_PROVIDER=openai\nEMBEDDING_BASE_URL=http://emb.invalid:9000/v1/\nEMBEDDING_MODEL=my-embedder\n"
+        "EMBEDDING_TOKENIZER=org/some-tokenizer\nEMBEDDING_API_KEY=sekret-value\n",
+        encoding="utf-8",
+    )
+    cfg = make_config()
+    e = cfg.embedding
+    assert (e.provider, e.base_url, e.model, e.tokenizer) == (
+        "openai",
+        "http://emb.invalid:9000/v1",
+        "my-embedder",
+        "org/some-tokenizer",
+    )
+    from depgraph.core.config import embedding_api_key
+
+    assert embedding_api_key(cfg.config_file) == "sekret-value"
+    assert "sekret-value" not in str(cfg.dump())  # the key never enters the Config, so never runs/
+    assert "EMBEDDING_API_KEY" not in cfg.env_overrides
+
+
+def test_embedding_api_provider_needs_a_base_url(make_config):
+    with pytest.raises(SetupError, match="EMBEDDING_BASE_URL"):
+        make_config(embedding={"provider": "openai"})

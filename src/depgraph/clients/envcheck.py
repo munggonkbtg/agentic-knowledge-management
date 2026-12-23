@@ -119,6 +119,22 @@ def check_tokenizer(cfg: Config) -> dict[str, Any]:
         return {"ok": False, "model": cfg.embedding.model, "error": f"{type(e).__name__}: {e}"}
 
 
+def check_embedding(cfg: Config) -> dict[str, Any]:
+    """Embed one sentence with the configured provider (loads the local model, or calls the API); not cached."""
+    try:
+        from depgraph.clients.embedding import _encode
+
+        vecs, info = _encode(cfg, ["Pods are the smallest deployable units."])
+        return {"ok": True, "provider": cfg.embedding.provider, "model": cfg.embedding.model, **info}
+    except Exception as e:  # noqa: BLE001 - reported, not raised, like the other checks
+        return {
+            "ok": False,
+            "provider": cfg.embedding.provider,
+            "model": cfg.embedding.model,
+            "error": f"{type(e).__name__}: {e}",
+        }
+
+
 def check_neo4j(cfg: Config) -> dict[str, Any]:
     creds = load_credentials(repo_root(cfg.config_file) / ".env")
     if isinstance(creds, list):

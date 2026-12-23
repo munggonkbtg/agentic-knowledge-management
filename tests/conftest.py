@@ -12,7 +12,14 @@ import httpx
 import pytest
 import yaml
 
-from depgraph.core.config import EMBEDDING_ENV_KEYS, LLM_ENV_KEYS, LLM_KEY_VAR, Config, load_config
+from depgraph.core.config import (
+    EMBEDDING_ENV_KEYS,
+    EMBEDDING_KEY_VAR,
+    LLM_ENV_KEYS,
+    LLM_KEY_VAR,
+    Config,
+    load_config,
+)
 from depgraph.core.files import sha256_by_name, write_json
 
 REPO = Path(__file__).resolve().parent.parent
@@ -56,7 +63,7 @@ def isolate(mp: pytest.MonkeyPatch, git: bool = False, tokenizer: bool = False) 
     A shell LLM_BASE_URL etc. must not leak in (tmp repos have no .env unless a test writes one), record_stage's
     6 git subprocesses per stage (~0.35 s on Windows) are stubbed unless `git`, and the embedding tokenizer (~30 s to
     load, a download on first use) is the word-count stand-in unless `tokenizer`."""
-    for name in [*LLM_ENV_KEYS, *EMBEDDING_ENV_KEYS, LLM_KEY_VAR]:
+    for name in [*LLM_ENV_KEYS, *EMBEDDING_ENV_KEYS, LLM_KEY_VAR, EMBEDDING_KEY_VAR]:
         mp.delenv(name, raising=False)
     if not git:
         mp.setattr("depgraph.core.runrecord.git_info", lambda repo: {"commit": None, "tag": None, "dirty": None})

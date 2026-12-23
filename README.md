@@ -38,6 +38,48 @@ NEO4J_PASSWORD=...
 If G2 or G4 runs out of GPU memory, set `EMBEDDING_BATCH_SIZE=2` in `.env`. If a proxy blocks Bolt (port 7687), use
 `NEO4J_URI=https://<id>.databases.neo4j.io` instead.
 
+## Use your own models
+
+Nothing in the code names a provider. Set the models in `.env` (or in the `llm` and `embedding` sections of the config).
+
+**LLM (G3, G4).** Any server with an OpenAI-compatible `/chat/completions` works: set `LLM_BASE_URL`, `LLM_MODEL` and,
+if needed, `LLM_API_KEY`. Check it with `uv run depgraph --config config/data.yaml check-llm`.
+
+- Local servers (vLLM, llama.cpp server, LM Studio, Ollama's `/v1`): nothing else to set.
+- Hosted APIs that reject fields outside the OpenAI spec: list them in `llm.omit_params` and add what the API wants in
+  `llm.extra_body`, for example
+
+  ```yaml
+  llm:
+    omit_params: [top_k, seed, chat_template_kwargs, reasoning_effort]
+    extra_body: {max_completion_tokens: 1024}
+  ```
+
+- An API that is not OpenAI-compatible: put a gateway that translates to it in front (no code), or subclass
+  `LLMClient` in `src/depgraph/clients/llm.py` and replace `chat_body` and `parse_answer`.
+
+**Embedding model (G2, G4).** Check it with `uv run depgraph --config config/data.yaml check-embedding`.
+
+- A local model that sentence-transformers loads: set `EMBEDDING_MODEL` (and `EMBEDDING_REVISION`).
+- An OpenAI-compatible `/embeddings` endpoint (OpenAI, vLLM, TEI, Ollama's `/v1`): set `EMBEDDING_PROVIDER=openai`,
+  `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL` and, if needed, `EMBEDDING_API_KEY`. Token counts still come from a Hugging
+  Face tokenizer: set `EMBEDDING_TOKENIZER` to a repo that has one when the model's name is not such a repo. The
+  `embed` extra (torch) is not needed.
+- Another API shape: add one `_encode_<name>` function next to `_encode_api` in `src/depgraph/clients/embedding.py`.
+
+**After changing the embedding model**, in the config:
+
+| Setting | Why |
+|---|---|
+| `embedding.prefix` | The default is the instruction of Qwen3-Embedding. Use your model's own, or `""` |
+| `embedding.max_tokens` | Not above what the model accepts (512 for many small models) |
+| `embedding.dtype` | `auto` unless the model needs half precision |
+| `related.thresholds`, `depends.term_match_min_cosine` | Cosine scales differ between models. Read G2's histogram in `stats/g2_related.json` and set them again. `related.load_criterion: top_k:N` does not depend on the scale |
+
+Then run again from `g0`: token counts and passages come from the embedding tokenizer, G2 and G4 use the vectors. The
+vector size changes with the model; vectors are kept in `embeddings.npy` and a cache keyed by model, so nothing in
+Neo4j has to be rebuilt by hand and two models never share cached vectors.
+
 ## Run on your own documents
 
 1. Put `.md` files in `data/docs/` (sub-folders are fine). Link pages with relative links, e.g.
