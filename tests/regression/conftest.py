@@ -14,5 +14,8 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
-        if "tests/regression/" in item.nodeid.replace("\\", "/"):
+        node = item.nodeid.replace("\\", "/")
+        if "tests/regression/" in node:
             item.add_marker(pytest.mark.qa)
+            if "/decisions/" in node:
+                item.add_marker(pytest.mark.slow)  # about 28 minutes together: out of the default run

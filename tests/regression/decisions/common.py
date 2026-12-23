@@ -250,6 +250,8 @@ _templates: dict[str, Path] = {}
 
 
 def fresh_env(base: Path, corpus: str, edit: Callable[[Path], None] | None, over: dict[str, Any] | None) -> Env:
+    if os.environ.get("CI") and not CORPORA[corpus].exists():  # locally a missing corpus stays an error
+        pytest.skip(f"corpus {corpus} not found at {CORPORA[corpus]}")
     base.mkdir(parents=True, exist_ok=True)
     root = base / "ds"
     shutil.copytree(CORPORA[corpus], root, ignore=shutil.ignore_patterns("eval", ".git", "*.jsonl"))

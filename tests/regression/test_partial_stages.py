@@ -41,18 +41,6 @@ def test_a_failed_g4_keeps_the_previous_cross_depends_file(cfg: Config, graph: G
     assert cfg.layout.edges_depends_cross.read_bytes() == before and cfg.layout.running("g4").exists()
 
 
-def test_g5_after_a_failed_g4_does_not_pass_silently(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
-    """README: "run the stages in order". A G4 that failed (LLM down, exit 2) and a G5 run next. Correct: G5
-    refuses, or its checks fail, or its stats say that cross-document DEPENDS are missing."""
-    write_run(cfg)
-    _g4_fails_on_the_first_call(cfg, monkeypatch)
-    try:
-        stats = run_g5(cfg)
-    except DepgraphError:
-        return
-    assert not stats["checks"]["passed"] or "depends_cross" in str(stats).lower()
-
-
 def test_g5_after_a_failed_g4_refuses_and_names_the_stage(cfg: Config, graph: Graph, monkeypatch):  # type: ignore[no-untyped-def]
     """Before, G5 loaded the graph without cross-document DEPENDS and every check passed."""
     write_run(cfg)
