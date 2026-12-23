@@ -96,8 +96,8 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
-# optional heavy extras (embed) ship without type information
-module = ["torch", "torch.*", "sentence_transformers", "sentence_transformers.*", "transformers", "transformers.*"]
+# optional extras: embed ships without type information, uvicorn (viz) may not be installed
+module = ["uvicorn", "torch", "torch.*", "sentence_transformers", "sentence_transformers.*", "transformers", "transformers.*"]
 ignore_missing_imports = true
 
 # CUDA build of torch on Windows/Linux; macOS uses the default PyPI wheel (MPS)

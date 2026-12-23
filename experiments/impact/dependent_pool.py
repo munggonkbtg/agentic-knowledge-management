@@ -25,6 +25,7 @@ import random
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import NoReturn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # experiments/
 
@@ -36,7 +37,7 @@ from impact.graph import impact_adjacency, load_edges  # noqa: E402
 from impact.harness import load_cases, rank_cases  # noqa: E402
 
 
-def _no_model(*_a: object, **_k: object) -> None:
+def _no_model(*_a: object, **_k: object) -> NoReturn:
     raise SystemExit("a query is not in the embedding cache: run run_impact.py on this split first")
 
 
@@ -55,7 +56,11 @@ def main() -> int:
     cfg = load_config(a.config)
     dataset = cfg.dataset.root
     kb, cases = load_cases(
-        cfg.corpus_dir, dataset / "eval/incoming_documents", a.split, dataset / "docs", "kubernetes/docs/",
+        cfg.corpus_dir,
+        dataset / "eval/incoming_documents",
+        a.split,
+        dataset / "docs",
+        "kubernetes/docs/",
         "content/en/docs/",
     )
     facts = {}  # event id -> target_fact of the dataset's event record
@@ -67,8 +72,10 @@ def main() -> int:
     queries = ["full", "diff"]
     args = run_impact.build_parser().parse_args(["--config", str(a.config), "--methods", "bm25,embed,rrf"])
     methods, _ = run_impact.build_methods(args, kb, list(dict.fromkeys(c.queries[q] for c in cases for q in queries)))
-    rule = criteria(cfg.related.thresholds, cfg.related.top_k)[cfg.related.load_criterion]
-    by_kind, edge_info = load_edges(cfg.layout, rule, a.depends_file)
+    rule_name, rules = cfg.related.load_criterion, criteria(cfg.related.thresholds, cfg.related.top_k)
+    if rule_name not in rules:
+        raise SystemExit(f"RELATED criterion {rule_name!r} is not one of {sorted(rules)}")
+    by_kind, edge_info = load_edges(cfg.layout, rules[rule_name], a.depends_file)
     adj = {k: impact_adjacency(by_kind[k], (k,)) for k in by_kind}
 
     by_fact = defaultdict(list)
@@ -110,23 +117,33 @@ def main() -> int:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     for n, (fid, items) in enumerate(sorted(per_fact.items()), 1):
         fact = facts[by_fact[fid][0].event.event_id]
-        gold = sorted(set().union(*(c.gold for c in by_fact[fid])))
+        known = sorted(set().union(*(c.gold for c in by_fact[fid])))
         out = [
             f"# Dependent check, fact {n:02d} ({len(items)} items)\n",
             f"## The fact\n\n- Fact: {fact['description']}\n- Value in the knowledge base: `{fact['old_value']}`\n"
             "- The change: this value is replaced by a different one.\n\n"
             "Sections already known to state the value (context only, do not judge):\n",
-            *(f"- `{g}`\n" for g in gold),
+            *(f"- `{g}`\n" for g in known),
         ]
         for item, s in sorted(items):
             out.append(f"\n## Item {item}\n\nSection `{s}`\n\n````markdown\n{kb.text[s]}\n````\n")
         (a.out / "items" / f"fact_{n:02d}.md").write_text("".join(out), encoding="utf-8")
     sizes = sorted(len(v) for v in per_fact.values())
-    print(json.dumps({
-        "facts": len(per_fact), "items": len(key), "per_fact_min_median_max": [sizes[0], sizes[len(sizes) // 2], sizes[-1]],
-        "edges": edge_info.get("edges"),
-        "by_source": {k: sum(k in r["pool_sources"] for r in key) for k in sorted({x for r in key for x in r["pool_sources"]})},
-    }, indent=1))
+    print(
+        json.dumps(
+            {
+                "facts": len(per_fact),
+                "items": len(key),
+                "per_fact_min_median_max": [sizes[0], sizes[len(sizes) // 2], sizes[-1]],
+                "edges": edge_info.get("edges"),
+                "by_source": {
+                    k: sum(k in r["pool_sources"] for r in key)
+                    for k in sorted({x for r in key for x in r["pool_sources"]})
+                },
+            },
+            indent=1,
+        )
+    )
     return 0
 
 

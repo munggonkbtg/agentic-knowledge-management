@@ -65,7 +65,8 @@ def main() -> int:
                     problems["quote_missing"] += missing
                     answers[item][judge] = {
                         "grade": 0 if missing else grade,
-                        "states_old_value": (row.get("states_old_value") or "").strip().lower() == "yes" and not missing,
+                        "states_old_value": (row.get("states_old_value") or "").strip().lower() == "yes"
+                        and not missing,
                         "quote": quote,
                         "reason": row.get("reason") or "",
                         "quote_missing": missing,
@@ -76,8 +77,13 @@ def main() -> int:
         if not by_judge:
             continue
         labels = {j: label_of(v["grade"], v["states_old_value"]) for j, v in by_judge.items()}
-        rows.append({**key[item], "label": labels.popitem()[1] if len(set(labels.values())) == 1 else "disagree",
-                     "judges": by_judge})
+        rows.append(
+            {
+                **key[item],
+                "label": labels.popitem()[1] if len(set(labels.values())) == 1 else "disagree",
+                "judges": by_judge,
+            }
+        )
     a.out.parent.mkdir(parents=True, exist_ok=True)
     with a.out.open("w", encoding="utf-8", newline="\n") as f:
         for r in rows:
@@ -88,13 +94,20 @@ def main() -> int:
         for s in {s.split("/")[0] for s in r["pool_sources"]}:  # bm25/full and bm25/diff count once
             by_source[s][r["label"]] += 1
     facts = {r["fact_id"] for r in rows}
-    print(json.dumps({
-        "facts_judged": len(facts), "items_judged": len(rows), "items_unjudged": len(key) - len(rows),
-        "labels": dict(Counter(r["label"] for r in rows)),
-        "facts_with_must_review": len({r["fact_id"] for r in rows if r["label"] == "must_review"}),
-        "problems": dict(problems),
-        "by_pool_source": {k: dict(v) for k, v in sorted(by_source.items())},
-    }, indent=1))
+    print(
+        json.dumps(
+            {
+                "facts_judged": len(facts),
+                "items_judged": len(rows),
+                "items_unjudged": len(key) - len(rows),
+                "labels": dict(Counter(r["label"] for r in rows)),
+                "facts_with_must_review": len({r["fact_id"] for r in rows if r["label"] == "must_review"}),
+                "problems": dict(problems),
+                "by_pool_source": {k: dict(v) for k, v in sorted(by_source.items())},
+            },
+            indent=1,
+        )
+    )
     return 0
 
 
