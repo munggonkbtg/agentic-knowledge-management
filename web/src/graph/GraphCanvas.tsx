@@ -1,10 +1,12 @@
 import cytoscape from "cytoscape";
 import dagre from "cytoscape-dagre";
 import fcose from "cytoscape-fcose";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { GraphEdge, GraphNode } from "../api/types";
-import { reducedMotion, runLayout, type LayoutName } from "./layouts";
+import type { GraphView } from "./collapse";
+import { drawnElements, reducedMotion, runLayout, type LayoutName } from "./layouts";
 import type { GraphState } from "./merge";
+import { Minimap } from "./Minimap";
 import { buildStyle, readTheme, shortTitle, UNDIRECTED_TYPES } from "./style";
 
 cytoscape.use(fcose);
@@ -27,12 +29,12 @@ export interface GraphCanvasHandle {
 interface Props {
   graph: GraphState;
   layout: LayoutName;
-  hiddenLabels: ReadonlySet<string>;
-  hiddenTypes: ReadonlySet<string>;
+  view: GraphView;
   highlight: Highlight | null;
+  selectedId: string | null; // the selected node or relationship; its neighbourhood stands out
   onSelectNode(id: string | null): void;
   onSelectEdge(id: string): void;
-  onExpand(id: string): void;
+  onActivate(id: string): void; // double-click
 }
 
 const nodeData = (n: GraphNode) => ({
@@ -52,24 +54,134 @@ const edgeData = (e: GraphEdge) => ({
 });
 
 const ms = (duration: number) => (reducedMotion() ? 0 : duration);
-const MAX_FIXED = 800; // above this many nodes, new ones are placed around their anchor instead of a relayout
+const MAX_FIXED = 800; // above this many placed nodes, a layout that holds them all in place is too slow
+const FEW = 60; // this many new nodes (one Expand brings at most 50) then stay where they start
+const FAR = 0.35; // below this zoom, relationships are drawn plain and faint
 
-function applyFilters(cy: cytoscape.Core, labels: ReadonlySet<string>, types: ReadonlySet<string>): void {
+/** Add and remove elements so that the canvas holds exactly this graph. Collapsed-cluster lines belong to the view. */
+function syncElements(cy: cytoscape.Core, { nodes, edges }: GraphState): void {
   cy.batch(() => {
+    cy.elements().forEach((el) => {
+      if (!el.hasClass("meta") && !(el.isNode() ? nodes : edges).has(el.id())) el.remove();
+    });
+    const fresh: cytoscape.ElementDefinition[] = [];
+    nodes.forEach((n) => {
+      if (cy.getElementById(n.id).empty()) fresh.push({ group: "nodes", data: nodeData(n) });
+    });
+    edges.forEach((e) => {
+      if (cy.getElementById(e.id).empty()) fresh.push({ group: "edges", data: edgeData(e) });
+    });
+    cy.add(fresh);
+  });
+}
+
+/** Show what the view shows. A folded node keeps its offset to the collapsed node, so dragging that one moves the
+ * whole cluster. */
+export function applyView(cy: cytoscape.Core, view: GraphView, titles: GraphState["nodes"]): void {
+  cy.batch(() => {
+    // put every opened node back before any new offset is taken: a passage may come before its section
     cy.nodes().forEach((n) => {
-      n.toggleClass("hidden", labels.has(n.data("label")));
+      const fold = n.scratch("_fold") as { into: string; x: number; y: number } | undefined;
+      if (!fold || fold.into === view.foldedInto.get(n.id())) return;
+      const at = cy.getElementById(fold.into);
+      if (at.nonempty()) n.position({ x: at.position().x + fold.x, y: at.position().y + fold.y });
+      n.removeScratch("_fold");
+    });
+    cy.nodes().forEach((n) => {
+      const id = n.id();
+      const into = view.foldedInto.get(id);
+      if (into && !n.scratch("_fold")) {
+        const at = cy.getElementById(into).position();
+        n.scratch("_fold", { into, x: n.position().x - at.x, y: n.position().y - at.y });
+      }
+      const count = view.foldedCount.get(id) ?? 0;
+      n.data({ short: shortTitle(titles.get(id)?.title ?? id) + (count ? ` (+${count})` : ""), folded: count });
+      n.toggleClass("collapsed", count > 0);
+      n.toggleClass("hidden", !view.visible.nodes.has(id));
     });
     cy.edges().forEach((e) => {
-      e.toggleClass("hidden", types.has(e.data("type")));
+      if (e.hasClass("meta")) e.remove();
+      else e.toggleClass("hidden", !view.visible.edges.has(e.id()));
     });
+    cy.add(
+      [...view.meta.values()].map((m) => ({
+        group: "edges" as const,
+        classes: "meta",
+        data: { id: m.id, source: m.source, target: m.target, type: m.type, directed: !UNDIRECTED_TYPES.has(m.type), n: m.edges.length, count: `×${m.edges.length}` },
+      })),
+    );
+  });
+}
+
+/** Lay out everything drawn, from scratch. Nodes that a filter hides are left behind, so they lose their place and get
+ * a new one when they are shown again; folded ones follow their cluster. */
+export function layoutAll(cy: cytoscape.Core, layout: LayoutName, animate: boolean): void {
+  cy.batch(() => {
+    cy.nodes().forEach((n) => {
+      if (!n.hasClass("hidden")) n.scratch("_placed", true);
+      else if (!n.scratch("_fold")) n.removeScratch("_placed");
+    });
+  });
+  runLayout(cy, layout, { animate });
+}
+
+/** Give a place to the drawn nodes that have none, moving the others as little as possible. */
+export function settle(cy: cytoscape.Core, layout: LayoutName): void {
+  const drawn = drawnElements(cy).nodes();
+  const placed = drawn.filter((n) => n.scratch("_placed") === true);
+  const fresh = drawn.difference(placed);
+  if (fresh.empty()) return;
+  if (placed.empty() || layout !== "force") return layoutAll(cy, layout, placed.nonempty());
+  if (placed.length > MAX_FIXED && fresh.length > FEW) return layoutAll(cy, layout, true);
+
+  // start each new node beside a placed neighbour, on a spiral so that they do not cover each other
+  const around = new Map<string, number>();
+  cy.batch(() => {
+    fresh.forEach((n) => {
+      const beside = n.neighborhood().nodes().intersection(placed);
+      const at = beside.nonempty() ? beside[0].position() : { x: 0, y: 0 };
+      const key = beside.nonempty() ? beside[0].id() : "";
+      const i = (around.get(key) ?? 0) + 1;
+      around.set(key, i);
+      const r = 30 * Math.sqrt(i + 1);
+      n.position({ x: at.x + r * Math.cos(i * 2.4), y: at.y + r * Math.sin(i * 2.4) });
+      n.scratch("_placed", true);
+    });
+  });
+  if (placed.length <= MAX_FIXED) runLayout(cy, layout, { animate: true, fixed: placed });
+}
+
+function focusOn(cy: cytoscape.Core, id: string): void {
+  const el = cy.getElementById(id);
+  if (el.empty()) return;
+  cy.resize(); // the details panel may just have opened: centre in the space that is left
+  cy.stop(true, true).animate({ center: { eles: el }, zoom: Math.max(cy.zoom(), 1.1) }, { duration: ms(350) });
+}
+
+/** Document names and combined-line counts stay readable at any zoom; relationships lose their detail when far away.
+ * Runs on zoom, so it only touches the elements when a step is crossed. */
+function applyDetail(cy: cytoscape.Core, force = false): void {
+  const step = Math.round(Math.log2(cy.zoom()) * 2);
+  if (!force && cy.scratch("_step") === step) return;
+  cy.scratch("_step", step);
+  const far = 2 ** (step / 2) < FAR;
+  const crossed = force || cy.scratch("_far") !== far;
+  cy.scratch("_far", far);
+  const size = Math.min(72, Math.max(12, 12 / 2 ** (step / 2)));
+  cy.batch(() => {
+    cy.elements('node[label = "Document"], edge.meta').style({ "font-size": size, "text-outline-width": size / 6 });
+    if (crossed) cy.edges().not(".meta").toggleClass("far", far);
   });
 }
 
 export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCanvas(props, ref) {
   const container = useRef<HTMLDivElement>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
+  const [cyReady, setCyReady] = useState<cytoscape.Core | null>(null); // for the minimap, which mounts after it
   const latest = useRef(props);
   latest.current = props;
+  const busy = useRef(false);
+  const waiting = useRef<string | null>(null);
 
   // create once
   useEffect(() => {
@@ -80,14 +192,25 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
       minZoom: 0.05,
       maxZoom: 4,
       boxSelectionEnabled: false,
+      textureOnViewport: true, // pan and zoom move one bitmap; the graph is drawn sharp again when they end
     });
     cy.on("tap", "node", (e) => latest.current.onSelectNode(e.target.id()));
     cy.on("tap", "edge", (e) => latest.current.onSelectEdge(e.target.id()));
     cy.on("tap", (e) => {
       if (e.target === cy) latest.current.onSelectNode(null);
     });
-    cy.on("dbltap", "node", (e) => latest.current.onExpand(e.target.id()));
+    cy.on("dbltap", "node", (e) => latest.current.onActivate(e.target.id()));
+    cy.on("zoom", () => applyDetail(cy));
+    // a layout ends by fitting the graph: a focus asked for meanwhile has to wait, or the fit undoes it
+    cy.on("layoutstart", () => void (busy.current = true));
+    cy.on("layoutstop", () => {
+      busy.current = false;
+      const id = waiting.current;
+      waiting.current = null;
+      if (id) focusOn(cy, id);
+    });
     cyRef.current = cy;
+    setCyReady(cy);
 
     // canvas text is measured when drawn: draw it again once the web font is there
     const { font } = readTheme();
@@ -95,7 +218,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
       if (!cy.destroyed()) cy.style(buildStyle(readTheme()));
     });
     // the sidebar, the details panel and window resizes change the container size; Cytoscape must be told
-    const resize = new ResizeObserver(() => cy.resize());
+    const resize = new ResizeObserver(() => {
+      cy.resize();
+      // the details panel opens over the right of the canvas: keep the node it is about in sight
+      const picked = cy.nodes(":selected");
+      if (picked.empty()) return;
+      const over = picked[0].renderedPosition().x - (cy.width() - 60);
+      if (over > 0 && !cy.animated()) cy.panBy({ x: -over, y: 0 });
+    });
     if (container.current) resize.observe(container.current);
     return () => {
       resize.disconnect();
@@ -104,54 +234,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
     };
   }, []);
 
-  // sync elements with the graph state
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy) return;
-    const { nodes, edges } = props.graph;
-    const hadNodes = cy.nodes().length;
-
-    cy.batch(() => {
-      cy.elements().forEach((el) => {
-        const id = el.id();
-        const keep = el.isNode() ? nodes.has(id) : edges.has(id);
-        if (!keep) el.remove();
-      });
-    });
-
-    // start each new node next to an already placed neighbour, so the relayout moves things little
-    const placedNeighbour = new Map<string, string>();
-    edges.forEach((e) => {
-      if (cy.getElementById(e.target).nonempty()) placedNeighbour.set(e.source, e.target);
-      if (cy.getElementById(e.source).nonempty()) placedNeighbour.set(e.target, e.source);
-    });
-    const view = cy.extent();
-    const fresh: cytoscape.ElementDefinition[] = [];
-    nodes.forEach((n) => {
-      if (cy.getElementById(n.id).nonempty()) return;
-      const other = placedNeighbour.get(n.id);
-      const base = other ? cy.getElementById(other).position() : { x: (view.x1 + view.x2) / 2, y: (view.y1 + view.y2) / 2 };
-      const jitter = () => (Math.random() - 0.5) * 120;
-      fresh.push({ group: "nodes", data: nodeData(n), position: { x: base.x + jitter(), y: base.y + jitter() } });
-    });
-    edges.forEach((e) => {
-      if (cy.getElementById(e.id).empty()) fresh.push({ group: "edges", data: edgeData(e) });
-    });
-    if (fresh.length === 0) return;
-    const added = cy.add(fresh);
-    const { layout, hiddenLabels, hiddenTypes } = latest.current;
-    applyFilters(cy, hiddenLabels, hiddenTypes); // lay out what will be visible
-
-    if (hadNodes === 0) {
-      runLayout(cy, layout, { animate: false });
-    } else if (layout !== "force") {
-      runLayout(cy, layout, { animate: true }); // the other layouts are deterministic: redo them whole
-    } else if (hadNodes <= MAX_FIXED) {
-      runLayout(cy, layout, { animate: true, fixed: cy.nodes(":visible").difference(added.nodes()) });
-    } else {
-      added.nodes().layout({ name: "concentric", animate: !reducedMotion(), fit: false } as cytoscape.LayoutOptions).run();
-    }
-  }, [props.graph]);
+    syncElements(cy, props.graph);
+    applyView(cy, props.view, props.graph.nodes);
+    settle(cy, latest.current.layout);
+    applyDetail(cy, true); // new elements have no level of detail yet
+  }, [props.graph, props.view]);
 
   // layout picker
   const firstLayout = useRef(true);
@@ -161,23 +251,24 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
       return;
     }
     const cy = cyRef.current;
-    if (cy && cy.nodes().length) runLayout(cy, props.layout, { animate: true });
+    if (cy && cy.nodes().length) layoutAll(cy, props.layout, true);
   }, [props.layout]);
 
-  // filters
-  useEffect(() => {
-    const cy = cyRef.current;
-    if (cy) applyFilters(cy, props.hiddenLabels, props.hiddenTypes);
-  }, [props.hiddenLabels, props.hiddenTypes]);
-
-  // dependents highlight
+  // dependents highlight, else the neighbourhood of the selection
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy) return;
     cy.batch(() => {
-      cy.elements().removeClass("faded dep-centre dep-direct dep-two");
+      cy.elements().removeClass("faded dep-centre dep-direct dep-two").unselect();
+      const picked = props.selectedId === null ? cy.collection() : cy.getElementById(props.selectedId);
+      picked.select();
       const h = props.highlight;
-      if (!h) return;
+      if (!h) {
+        if (picked.empty()) return;
+        const near = picked.isNode() ? picked.union(picked.connectedEdges(":visible")) : picked;
+        cy.elements().difference(near.union(near.connectedNodes())).addClass("faded");
+        return;
+      }
       const ids = new Set([h.centre, ...h.direct, ...h.twoHop]);
       cy.nodes().forEach((n) => {
         if (!ids.has(n.id())) n.addClass("faded");
@@ -189,12 +280,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
       h.direct.forEach((id) => cy.getElementById(id).addClass("dep-direct"));
       h.twoHop.forEach((id) => cy.getElementById(id).addClass("dep-two"));
     });
-  }, [props.graph, props.highlight]);
+  }, [props.graph, props.view, props.highlight, props.selectedId]);
 
   useImperativeHandle(ref, () => ({
     fit: () => {
       const cy = cyRef.current;
-      cy?.stop(true, true).animate({ fit: { eles: cy.elements(":visible"), padding: 40 } }, { duration: ms(300) });
+      cy?.resize(); // a panel may just have opened or closed
+      cy?.stop(true, true).animate({ fit: { eles: drawnElements(cy), padding: 40 } }, { duration: ms(300) });
     },
     zoom: (factor) => {
       const cy = cyRef.current;
@@ -207,29 +299,34 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCa
     },
     relayout: () => {
       const cy = cyRef.current;
-      if (cy && cy.nodes().length) runLayout(cy, latest.current.layout, { animate: true });
+      cy?.resize();
+      if (cy && cy.nodes().length) layoutAll(cy, latest.current.layout, true);
     },
     focus: (id) => {
       const cy = cyRef.current;
-      const el = cy?.getElementById(id);
-      if (!cy || !el || el.empty()) return;
-      cy.elements(":selected").unselect();
-      el.select();
-      cy.stop(true, true).animate({ center: { eles: el }, zoom: Math.max(cy.zoom(), 1.1) }, { duration: ms(350) });
+      if (!cy) return;
+      if (busy.current) waiting.current = id;
+      else focusOn(cy, id);
     },
     png: () => {
       const cy = cyRef.current;
       if (!cy || cy.nodes().length === 0) return null;
-      return cy.png({ full: true, scale: 2, bg: readTheme().textHalo });
+      cy.edges().removeClass("far"); // the picture keeps its arrows, however far out the screen is zoomed
+      const url = cy.png({ full: true, scale: 2, bg: readTheme().textHalo });
+      applyDetail(cy, true);
+      return url;
     },
   }));
 
   return (
-    <div
-      ref={container}
-      className="canvas"
-      role="img"
-      aria-label="Graph canvas. Click a node or edge for details; double-click a node to expand it."
-    />
+    <>
+      <div
+        ref={container}
+        className="canvas"
+        role="img"
+        aria-label="Graph canvas. Click a node or edge for details; double-click a node to collapse or expand its cluster."
+      />
+      {cyReady && <Minimap cy={cyReady} />}
+    </>
   );
 });

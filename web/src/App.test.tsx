@@ -7,8 +7,13 @@ import App from "./App";
 
 // the canvas needs a real browser, and the upload panel has its own data: only their buttons matter here
 vi.mock("./graph/GraphCanvas", () => ({
-  GraphCanvas: forwardRef(function Canvas({ onExpand }: { onExpand(id: string): void }, _ref) {
-    return <button onClick={() => onExpand("old.md")}>expand</button>;
+  GraphCanvas: forwardRef(function Canvas({ onActivate, onSelectNode }: { onActivate(id: string): void; onSelectNode(id: string): void }, _ref) {
+    return (
+      <>
+        <button onClick={() => onActivate("old.md")}>expand</button>
+        <button className="select-node" onClick={() => onSelectNode("old.md")}>select</button>
+      </>
+    );
   }),
 }));
 vi.mock("./upload/UploadPanel", () => ({
@@ -118,5 +123,35 @@ it("clears the old run's graph when another run is picked", async () => {
   await act(async () => (root.querySelector('[role="combobox"][aria-label="Run"]') as HTMLButtonElement).click());
   await act(async () => [...root.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith("B"))!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   await settled(() => expect(loaded()).toContain("0 nodes")); // B's overview has not come back: A's nodes are gone
+  await act(async () => app.unmount());
+});
+
+it("opens on pages and sections, counts what is drawn, and folds a page on double-click", async () => {
+  const n = (id: string, label: string) => ({ ...node(id), label });
+  const e = (id: string, type: string, source: string, target: string) => ({ id, type, source, target, props: {} });
+  const { root, app, settled, loaded } = await mount((u) => {
+    if (u.pathname === "/api/schema") return json({ run_id: "A", labels: { Document: 2, Section: 1, Passage: 1 }, types: { CONTAINS: 2, RELATED: 1 } });
+    if (u.pathname === "/api/node") return json({ node: n("old.md", "Document"), properties: {}, degree: {} });
+    if (u.pathname !== "/api/graph") return undefined;
+    return json({
+      nodes: [n("old.md", "Document"), n("b.md", "Document"), n("s", "Section"), n("p", "Passage")],
+      edges: [e("1", "CONTAINS", "old.md", "s"), e("2", "CONTAINS", "s", "p"), e("3", "RELATED", "s", "b.md")],
+      truncated: false, edges_truncated: false, total_nodes: 4,
+    });
+  });
+  await settled(() => expect(loaded()).toBe("3 nodes, 2 relationships on screen · 4 and 3 in this run"));
+  const activate = [...root.querySelectorAll("button")].find((b) => b.textContent === "expand")!; // double-clicks old.md
+  await act(async () => activate.click());
+  expect(loaded()).toBe("2 nodes, 0 relationships on screen (+1 combined between clusters) · 4 and 3 in this run");
+  await act(async () => activate.click());
+  expect(loaded()).toContain("3 nodes, 2 relationships");
+
+  // hiding a collapsed page hides what is in it too
+  await act(async () => activate.click());
+  await act(async () => (root.querySelector(".select-node") as HTMLButtonElement).click());
+  const hide = () => [...root.querySelectorAll("button")].find((b) => b.textContent === "Hide");
+  await settled(() => expect(hide()).toBeTruthy());
+  await act(async () => hide()!.click());
+  expect(loaded()).toContain("1 nodes, 0 relationships");
   await act(async () => app.unmount());
 });

@@ -76,10 +76,11 @@ def health(request: Request) -> Health:
 
 
 @router.get("/capabilities", response_model=Capabilities)
-def capabilities(request: Request) -> Capabilities:
-    """Always answers: whether uploads are on and, if so, their limits and the knowledge base state."""
+def capabilities(request: Request, cfg: Cfg) -> Capabilities:
+    """Always answers: the node limit, whether uploads are on and, if so, their limits and the knowledge base state."""
     read = getattr(request.app.state, "upload_capabilities", None)
-    return Capabilities.model_validate(read()) if read is not None else Capabilities(uploads=False)
+    uploads = read() if read is not None else {"uploads": False}
+    return Capabilities.model_validate({**uploads, "max_nodes": cfg.max_nodes})
 
 
 @router.get("/runs", response_model=list[RunInfo])

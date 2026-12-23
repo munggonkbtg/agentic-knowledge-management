@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import type { Direction, GraphEdge } from "../api/types";
+import type { MetaEdge } from "../graph/collapse";
 import type { GraphState } from "../graph/merge";
-import { labelColor, typeColor } from "../graph/style";
+import { labelColor, typeColor, UNDIRECTED_TYPES } from "../graph/style";
 import { Icon } from "./Icon";
 import { PropertyTable } from "./PropertyTable";
 import { Select, type Option } from "./Select";
@@ -14,7 +15,11 @@ interface Props {
   runId: string;
   selection: Selection;
   graph: GraphState;
+  meta: MetaEdge | undefined; // set when the selected line stands for the relationships of a collapsed cluster
   busy: boolean;
+  cluster: "open" | "collapsed" | null; // null: the node holds nothing to collapse
+  onToggleCluster(id: string): void;
+  onSelectEdge(id: string): void;
   dependsPending: boolean; // DEPENDS edges may be missing, so a count of 0 proves nothing
   onExpand(id: string, direction: Direction): void;
   onDependents(id: string): void;
@@ -38,7 +43,60 @@ function Chip({ text, color }: { text: string; color: string }) {
   );
 }
 
-function NodeDetails({ runId, id, busy, dependsPending, onExpand, onDependents, onRemove }: Props & { id: string }) {
+interface Links {
+  graph: GraphState;
+  onSelectNode(id: string): void;
+  onSelectEdge(id: string): void;
+}
+
+/** The loaded relationships of a node, by type; `degree` counts all of them in Neo4j. */
+function Connections({ id, degree, graph, onSelectNode, onSelectEdge }: Links & { id: string; degree: Record<string, number> }) {
+  const byType = useMemo(() => {
+    const found: Record<string, GraphEdge[]> = {};
+    graph.edges.forEach((e) => {
+      if (e.source === id || e.target === id) (found[e.type] ??= []).push(e);
+    });
+    return found;
+  }, [graph, id]);
+  return (
+    <div className="connections">
+      {Object.entries(degree).map(([type, n]) => {
+        const edges = byType[type] ?? [];
+        return (
+          <details key={type} open={edges.length > 0 && edges.length <= 20}>
+            <summary>
+              <span className="swatch swatch-line" style={{ background: typeColor(type) }} aria-hidden />
+              {type}
+              <span className="num">{n}</span>
+            </summary>
+            <ul>
+              {edges.map((e) => {
+                const other = e.source === id ? e.target : e.source;
+                const way = e.props.directed === false ? "with" : e.source === id ? "to" : "from";
+                return (
+                  <li key={e.id}>
+                    <span className="muted small way">{way}</span>
+                    <button type="button" className="link" onClick={() => onSelectNode(other)} title={other}>
+                      {graph.nodes.get(other)?.title ?? other}
+                    </button>
+                    <button type="button" className="link small muted" onClick={() => onSelectEdge(e.id)} aria-label={`Details of this ${type} relationship`}>
+                      details
+                    </button>
+                  </li>
+                );
+              })}
+              {edges.length < n && <li className="muted small">{n - edges.length} not loaded; turn on their node label in the filter, then use Expand</li>}
+            </ul>
+          </details>
+        );
+      })}
+      {Object.keys(degree).length === 0 && <p className="muted">none</p>}
+    </div>
+  );
+}
+
+function NodeDetails(p: Props & { id: string }) {
+  const { runId, id, graph, busy, dependsPending, cluster, onToggleCluster, onExpand, onDependents, onRemove } = p;
   const [direction, setDirection] = useState<Direction>("both");
   const { data, error, isLoading } = useQuery({
     queryKey: ["node", runId, id],
@@ -56,11 +114,24 @@ function NodeDetails({ runId, id, busy, dependsPending, onExpand, onDependents, 
         <Chip text={node.label} color={labelColor(node.label)} />
         <h2>{node.title}</h2>
         {node.heading_path.length > 1 && <p className="crumbs">{node.heading_path.join(" › ")}</p>}
+        {node.doc_id && node.doc_id !== node.id && (
+          <p className="source small">
+            <span className="muted">Source document </span>
+            <button type="button" className="link" onClick={() => p.onSelectNode(node.doc_id!)} title={node.doc_id}>
+              {graph.nodes.get(node.doc_id)?.title ?? node.doc_id}
+            </button>
+          </p>
+        )}
       </header>
 
       <div className="actions">
+        {cluster && (
+          <button type="button" onClick={() => onToggleCluster(node.id)}>
+            {cluster === "open" ? "Collapse cluster" : "Open cluster"}
+          </button>
+        )}
         <div className="split">
-          <button type="button" className="primary" disabled={busy} onClick={() => onExpand(node.id, direction)}>
+          <button type="button" className="primary" disabled={busy} title="Load this node's neighbours" onClick={() => onExpand(node.id, direction)}>
             Expand
           </button>
           <Select<Direction> label="Expand direction" value={direction} options={DIRECTIONS} onChange={setDirection} />
@@ -76,21 +147,45 @@ function NodeDetails({ runId, id, busy, dependsPending, onExpand, onDependents, 
 
       <section>
         <h3>Relationships ({total})</h3>
-        <ul className="degree">
-          {Object.entries(degree).map(([t, n]) => (
-            <li key={t}>
-              <span className="swatch swatch-line" style={{ background: typeColor(t) }} aria-hidden />
-              {t}
-              <span className="num">{n}</span>
-            </li>
-          ))}
-          {total === 0 && <li className="muted">none</li>}
-        </ul>
+        <Connections id={node.id} degree={degree} graph={graph} onSelectNode={p.onSelectNode} onSelectEdge={p.onSelectEdge} />
       </section>
 
       <section>
         <h3>Properties</h3>
         <PropertyTable props={properties} />
+      </section>
+    </>
+  );
+}
+
+function MetaDetails({ meta, graph, onSelectNode, onSelectEdge }: Links & { meta: MetaEdge }) {
+  const title = (id: string) => graph.nodes.get(id)?.title ?? id;
+  return (
+    <>
+      <header className="details-head">
+        <Chip text={meta.type} color={typeColor(meta.type)} />
+        <h2>
+          {meta.edges.length} {meta.edges.length === 1 ? "relationship" : "relationships"} of a collapsed cluster
+        </h2>
+        <p className="crumbs">
+          <button type="button" className="link" onClick={() => onSelectNode(meta.source)}>{title(meta.source)}</button>
+          {UNDIRECTED_TYPES.has(meta.type) ? " and " : " to "}
+          <button type="button" className="link" onClick={() => onSelectNode(meta.target)}>{title(meta.target)}</button>
+        </p>
+      </header>
+      <section className="connections">
+        <ul>
+          {meta.edges.map((id) => {
+            const e = graph.edges.get(id)!;
+            return (
+              <li key={id}>
+                <button type="button" className="link" onClick={() => onSelectEdge(id)}>
+                  {title(e.source)} – {title(e.target)}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </section>
     </>
   );
@@ -133,7 +228,7 @@ function EdgeDetails({ edge, graph, onSelectNode }: { edge: GraphEdge; graph: Gr
 }
 
 export function DetailsPanel(props: Props) {
-  const { selection, graph, onClose } = props;
+  const { selection, graph, meta, onClose } = props;
   const edge = selection.kind === "edge" ? graph.edges.get(selection.id) : undefined;
   return (
     <aside className="details" aria-label="Details">
@@ -142,7 +237,8 @@ export function DetailsPanel(props: Props) {
       </button>
       {selection.kind === "node" && <NodeDetails {...props} id={selection.id} />}
       {selection.kind === "edge" && edge && <EdgeDetails edge={edge} graph={graph} onSelectNode={props.onSelectNode} />}
-      {selection.kind === "edge" && !edge && <p className="muted">This relationship is no longer on screen.</p>}
+      {meta && <MetaDetails meta={meta} graph={graph} onSelectNode={props.onSelectNode} onSelectEdge={props.onSelectEdge} />}
+      {selection.kind === "edge" && !edge && !meta && <p className="muted">This relationship is no longer on screen.</p>}
     </aside>
   );
 }

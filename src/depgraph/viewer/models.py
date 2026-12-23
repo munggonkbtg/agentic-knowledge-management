@@ -66,6 +66,7 @@ class Dependents(BaseModel):
 
 
 class Capabilities(BaseModel):
+    max_nodes: int  # the largest `limit` a request may ask for (DEPGRAPH_VIZ_MAX_NODES)
     uploads: bool  # the upload routes are on (DEPGRAPH_VIZ_UPLOAD_CONFIG, upload.enabled, loopback host)
     limits: dict[str, float] | None = None
     kb_state: str | None = None  # in_sync | updating | depends_pending | stale

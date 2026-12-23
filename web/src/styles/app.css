@@ -520,6 +520,38 @@ button.link:active:not(:disabled) {
   width: 1px;
   background: var(--line-2);
 }
+.minimap {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  background: var(--well);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  touch-action: none;
+}
+.legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  pointer-events: none;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.legend .swatch-dot {
+  margin: 0 3px;
+}
 .banner {
   position: absolute;
   left: 50%;
@@ -641,18 +673,41 @@ button.link:active:not(:disabled) {
 .details section {
   margin-top: 24px;
 }
-.degree {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.source {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
 }
-.degree li {
+.connections summary {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 4px 0;
+  cursor: pointer;
 }
-.degree .num {
+.connections summary .num {
+  margin-left: auto;
+}
+.connections ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.connections li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+}
+.connections .way {
+  flex: none;
+  width: 28px;
+}
+.connections li .link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connections li .link.muted {
+  flex: none;
   margin-left: auto;
 }
 .props {
@@ -981,6 +1036,10 @@ ul.plain {
   }
   .banner {
     bottom: 12px;
+  }
+  .minimap,
+  .legend {
+    display: none; /* the canvas is too small to share; the sidebar has the legend */
   }
   /* the layout picker makes the toolbar wider than a phone: let it wrap inside the canvas */
   .toolbar {

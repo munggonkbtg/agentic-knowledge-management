@@ -118,9 +118,12 @@ you edited: `add page.md --as existing_knowledge_update --dest guide/page.md --b
 
 ## Graph viewer
 
-A web page for exploring the graph G5 loaded. You can search, expand a node's neighbours, see what depends on a
-section, filter by node label and relationship type, switch layouts and export a PNG. It only reads from Neo4j. It
-needs Node.js 20.19+ or 22.12+.
+A web page for exploring the graph G5 loaded. It loads the whole run (up to `DEPGRAPH_VIZ_MAX_NODES`; a larger one opens as its
+documents and sections, or only its documents) and opens on documents and sections: turn on Passage in the filter to
+draw the passages too. The top bar compares what is on screen with the whole run. You can search, select a node to see
+its relationships, collapse a document or section into one node (double-click), see what depends on a section, filter
+by node label and relationship type, switch layouts and export a PNG. It only reads from Neo4j. It needs Node.js
+20.19+ or 22.12+.
 
 ```
 uv sync --extra embed --extra viz
@@ -145,7 +148,7 @@ Neo4j credentials come from `.env` (the keys G5 uses). Optional settings:
 | `DEPGRAPH_VIZ_ENV_FILE` | `.env` | file with the Neo4j credentials |
 | `DEPGRAPH_VIZ_DATABASE` | server default | Neo4j database (Bolt only; with an `https://` URI, add `/db/<name>` to it) |
 | `DEPGRAPH_VIZ_STATIC_DIR` | `web/dist` | built frontend |
-| `DEPGRAPH_VIZ_OVERVIEW_LIMIT` | `300` | node cap of the first view; larger runs show only Documents |
+| `DEPGRAPH_VIZ_OVERVIEW_LIMIT` | `300` | node cap of `/api/graph` when a request sets no `limit`; the web page asks for `DEPGRAPH_VIZ_MAX_NODES` |
 | `DEPGRAPH_VIZ_MAX_NODES` / `DEPGRAPH_VIZ_MAX_EDGES` | `2000` / `5000` | largest result any request may ask for |
 | `DEPGRAPH_VIZ_PREVIEW_CHARS` | `280` | section text sent with graph nodes |
 | `DEPGRAPH_VIZ_UPLOAD_CONFIG` | `config/data.yaml` if it exists | config for uploads; set it empty for a read-only viewer |

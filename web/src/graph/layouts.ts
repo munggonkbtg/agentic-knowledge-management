@@ -27,6 +27,8 @@ const byDocument = (a: cytoscape.NodeSingular, b: cytoscape.NodeSingular) =>
   (a.data("label") === "Document" ? -1 : b.data("label") === "Document" ? 1 : 0) ||
   Number(a.data("order") ?? 0) - Number(b.data("order") ?? 0);
 
+const LARGE = 1000; // above this many nodes: a quicker force layout, and no animation
+
 export interface RunOptions {
   animate: boolean;
   /** Keep these nodes where they are (force layout only): used when new nodes join an existing picture. */
@@ -35,11 +37,18 @@ export interface RunOptions {
 
 export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Run `name` over the visible elements. Returns the started layout. */
+/** What is on screen. By class, not `:visible`: Cytoscape caches that one, and only a renderer clears the cache. */
+export function drawnElements(cy: cytoscape.Core): cytoscape.Collection {
+  const nodes = cy.nodes().not(".hidden");
+  return nodes.union(nodes.edgesWith(nodes).not(".hidden"));
+}
+
+/** Run `name` over the drawn elements. Returns the started layout. */
 export function runLayout(cy: cytoscape.Core, name: LayoutName, opts: RunOptions): cytoscape.Layouts {
-  const visible = cy.elements(":visible");
+  const visible = drawnElements(cy);
   const nodes = visible.nodes();
-  const common = { animate: opts.animate && !reducedMotion(), animationDuration: 500, animationEasing: "ease-out-cubic", padding: 40, fit: true };
+  const large = nodes.length > LARGE;
+  const common = { animate: opts.animate && !large && !reducedMotion(), animationDuration: 500, animationEasing: "ease-out-cubic", padding: 40, fit: true };
 
   if (name === "hierarchical") {
     // rank along CONTAINS (document -> section -> subsection); other edge types would tangle the ranks
@@ -71,7 +80,7 @@ export function runLayout(cy: cytoscape.Core, name: LayoutName, opts: RunOptions
     .layout({
       ...common,
       name: "fcose",
-      quality: "proof",
+      quality: large ? "default" : "proof",
       randomize: !fixed,
       fit: !fixed,
       nodeRepulsion: (n: cytoscape.NodeSingular) =>
