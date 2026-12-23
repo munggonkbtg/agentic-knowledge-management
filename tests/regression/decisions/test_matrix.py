@@ -71,11 +71,14 @@ def test_matrix_row(r, make_env):
         for p in docs.rglob("*.md"):
             p.unlink()
         (docs / "guide").mkdir(exist_ok=True)
-        (docs / T).write_text(old_page)
-        (docs / "other.md").write_text("---\ntitle: Other topic\n---\n\nSee [alpha](guide/target.md#part-alpha).\n")
+        # LF on Windows too: "same bytes" compares the raw file with the upload
+        (docs / T).write_text(old_page, newline="\n")
+        (docs / "other.md").write_text(
+            "---\ntitle: Other topic\n---\n\nSee [alpha](guide/target.md#part-alpha).\n", newline="\n"
+        )
         if r["match"] == "หลายหน้า":
             (docs / "archive").mkdir()
-            (docs / "archive" / "target.md").write_text(page(body="may"))
+            (docs / "archive" / "target.md").write_text(page(body="may"), newline="\n")
 
     env = make_env("M", edit=kb)
     text = {"เดิม": old_page, "= หน้าอื่น": old_page}.get(r["bytes"]) or variant(r)
