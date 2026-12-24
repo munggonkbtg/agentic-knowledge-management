@@ -468,3 +468,24 @@ def test_edges_made_without_an_llm() -> None:
     edges, info = cochange_edges(commits, {"p", "q", "r", "s"}, min_count=2, max_files=3)
     assert [(e["source"], e["target"], e["count"]) for e in edges] == [("p", "q", 2)]
     assert edges[0]["weight"] == pytest.approx(2 / 3, abs=1e-3) and info["left out: more than max_files pages"] == 1
+
+
+def test_g3_control_edges() -> None:
+    from impact.g3_controls import control_edges
+
+    rows = [
+        {"source": f"p#{i}", "target": f"p#{i + d}", "outcome": o, "window_distance": d}
+        for d, outcomes in {1: ["edge", "edge", "no", "no", "no"], 2: ["edge", "no", "no"], 3: ["no", "no"]}.items()
+        for i, o in enumerate(outcomes)
+    ]
+    rows.append({"source": "p#9", "target": "p#8", "outcome": "yes_evidence_missing", "window_distance": 1})
+    got = control_edges(rows, samples=2, seed=1)
+    assert len(got["WINDOW"]) == len(rows)  # every judged pair
+    real = {(r["source"], r["target"]) for r in rows if r["outcome"] == "edge"}
+    distance = {(r["source"], r["target"]): r["window_distance"] for r in rows}
+    for kind in ("NOEDGE1", "NOEDGE2"):
+        pairs = [(e["source"], e["target"]) for e in got[kind]]
+        assert len(set(pairs)) == 3 and not real & set(pairs)  # as many as DEPENDS, none of them a DEPENDS edge
+        assert sorted(distance[p] for p in pairs) == [1, 1, 2]  # same count per distance; distance 3 has no edge
+        assert all(e["edge_type"] == kind for e in got[kind])
+    assert got == control_edges(list(reversed(rows)), samples=2, seed=1)  # same seed, any file order: same sample

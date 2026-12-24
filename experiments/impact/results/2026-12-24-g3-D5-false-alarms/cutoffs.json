@@ -1,0 +1,136 @@
+{
+  "split": "dev",
+  "target_recall": 0.8,
+  "code_commit": "820dd62423b00b29b042a160b5c23f1d6d484c31+dirty",
+  "dataset_commit": "1ffb074441c74847ae821af1145f03e95ed9878d",
+  "labels_sha256": "dc854ca010887adf0f62669f526c4b239d40b310eab1509206daa6d8eb9ed94e",
+  "config_sha256": "0b6d2048a35cdf7c2983da0dbbf3922f18b38728b7f973e8cb41a092fb17f0b3",
+  "cutoffs": {
+    "rrf/full": {
+      "rank": {
+        "kind": "rank",
+        "k": 40
+      }
+    },
+    "rrf/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 17
+      }
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS/n5/h2/d0.9/full": {
+      "rank": {
+        "kind": "rank",
+        "k": 39
+      }
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 18
+      }
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS/n5/h2/d0.9/full": {
+      "rank": {
+        "kind": "rank",
+        "k": 107
+      }
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 55
+      }
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand1/n5/h2/d0.9/full": {
+      "rank": {
+        "kind": "rank",
+        "k": 45
+      }
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand1/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 26
+      }
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand1/n5/h2/d0.9/full": {
+      "rank": null
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand1/n5/h2/d0.9/diff": {
+      "rank": null
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand2/n5/h2/d0.9/full": {
+      "rank": {
+        "kind": "rank",
+        "k": 40
+      }
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand2/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 26
+      }
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand2/n5/h2/d0.9/full": {
+      "rank": null
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand2/n5/h2/d0.9/diff": {
+      "rank": null
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand3/n5/h2/d0.9/full": {
+      "rank": {
+        "kind": "rank",
+        "k": 55
+      }
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand3/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 26
+      }
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand3/n5/h2/d0.9/full": {
+      "rank": null
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand3/n5/h2/d0.9/diff": {
+      "rank": null
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand4/n5/h2/d0.9/full": {
+      "rank": {
+        "kind": "rank",
+        "k": 42
+      }
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand4/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 25
+      }
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand4/n5/h2/d0.9/full": {
+      "rank": null
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand4/n5/h2/d0.9/diff": {
+      "rank": null
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand5/n5/h2/d0.9/full": {
+      "rank": {
+        "kind": "rank",
+        "k": 43
+      }
+    },
+    "grrf:REFERENCES+RELATED+DEPENDS~rand5/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 26
+      }
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand5/n5/h2/d0.9/full": {
+      "rank": null
+    },
+    "graphrank:REFERENCES+RELATED+DEPENDS~rand5/n5/h2/d0.9/diff": {
+      "rank": null
+    }
+  }
+}
