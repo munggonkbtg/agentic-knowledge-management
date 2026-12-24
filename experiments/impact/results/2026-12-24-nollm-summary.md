@@ -76,3 +76,27 @@ COCHANGE edges (41 left).
 - Settings were chosen and scored on dev. The test split was not run.
 - What is lost without an LLM: DEPENDS edges with their evidence quotes, and the additive / superseding /
   conflicting classifier.
+
+## R7: test split, one locked setting (run once, 2026-12-24)
+
+Setting fixed on dev before the run: RRF(BM25, embed) + a REFERENCES+RELATED ranker + a TERM ranker (df_max 10, top 5),
+seeds 5, hops 2, decay 0.9, k 60. Folder `2026-12-24-nollm-R7-test`. 315 events, 230 scorable, all synthetic.
+
+| `diff` query, n = 230 | recall@10 | recall@50 | MRR |
+|---|---|---|---|
+| BM25 | 0.685 | 0.869 | 0.603 |
+| embed | 0.625 | 0.872 | 0.566 |
+| RRF | 0.752 | 0.947 | 0.662 |
+| RRF + REFERENCES+RELATED + TERM rankers | 0.785 | 0.967 | 0.667 |
+| difference (95% CI), paired p | +0.033 (+0.004, +0.063), 0.031 | +0.020 (+0.001, +0.038), 0.040 | +0.005, 0.80 |
+
+- Against its 5 random graphs: 0.785 against 0.674, p < 0.001.
+- Per event: better on 39, worse on 21, the same on 170.
+- `full` query: recall@10 0.649 -> 0.686 (+0.037, p 0.018), recall@50 0.894 -> 0.928 (p 0.002).
+- Events with human-checked labels (30): 0.810 -> 0.844.
+- By type: replacing a page 0.876 -> 0.888; new page, conflicting 0.714 -> 0.756; new page, superseding 0.684 -> 0.727.
+
+By the criteria fixed before the runs this is "better" (at least +0.03, p < 0.05, recall@50 not lower, above the
+random graphs), by a narrow margin: the difference is 0.033 against a threshold of 0.03 and its interval reaches
+down to +0.004. No scorable test event comes from Git, so this says nothing yet about real edits. The run embedded
+1,654 new query pieces with the local model (G4 had not started).
