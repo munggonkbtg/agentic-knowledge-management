@@ -16,7 +16,8 @@ uv sync --extra embed
 ```
 
 You need Python 3.11+ and [uv](https://docs.astral.sh/uv/). G2 and G4 run the embedding model
-(`Qwen/Qwen3-Embedding-8B`) on an NVIDIA GPU with 20 GB+ VRAM; the first run downloads about 16 GB of weights.
+(`Qwen/Qwen3-Embedding-8B`) on a GPU: NVIDIA with 20 GB+ VRAM, or Apple Silicon through MPS. The first run downloads
+about 16 GB of weights.
 The other stages need no GPU.
 
 For the Kubernetes configs (`config/dev.yaml`, `config/run.yaml`) also clone

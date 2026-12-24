@@ -18,7 +18,7 @@ llm:
   top_k: 20
   max_tokens: 1024                       # server context length: set >= 8192 there (longest G3 pair ~4.4k tokens)
   timeout_s: 600
-  max_requests_per_minute: 2
+  max_requests_per_minute: 3
 
 embedding:
   model: Qwen/Qwen3-Embedding-8B

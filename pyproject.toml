@@ -20,8 +20,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# heavy: only needed for G2 / G4 embedding. Install with `uv sync --extra embed`. Target-machine requirements for
-# Qwen3-Embedding-8B (GPU, disk, HF_HOME): README "Run machine requirements".
+# heavy: only needed for G2 / G4 embedding. Install with `uv sync --extra embed`. GPU and disk needs of the
+# default embedding model: README "Install".
 embed = [
     "torch>=2.6",
     "sentence-transformers>=3.0",  # >=2.7 for Qwen3-Embedding's last-token pooling

@@ -48,7 +48,7 @@ scope:
 
 related:
   # TODO: calibrated for e5 (cosines 0.72-1.0); recalibrate from G2's Qwen3 cosine histogram.
-  # Researcher decision 2026-12-01: per-section top-k neighbours plus high fixed cutoffs.
+  # per-section top-k neighbours plus high fixed cutoffs
   thresholds: [0.90, 0.92, 0.94, 0.96]   # cosine cutoffs
   top_k: [5, 10]                         # nearest neighbours per section (by cosine, ties by node_id)
   load_criterion: "top_k:5"              # loaded into Neo4j; others stay in JSONL

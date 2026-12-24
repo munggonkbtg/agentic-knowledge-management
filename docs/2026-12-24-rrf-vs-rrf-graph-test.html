@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RRF vs RRF + graph on the test split</title>
+
+    <!-- Fonts (Swiss Modern preset): Archivo for display, Nunito for body -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&family=Nunito:wght@400;700&display=swap">
+
+    <style>
+        /* ===========================================
+           CSS CUSTOM PROPERTIES (THEME)
+           Change these to change the whole look
+           =========================================== */
+        :root {
+            /* Colors: Swiss Modern (white, black, one red accent) */
+            --stage-bg: #111111;
+            --slide-bg: #ffffff;
+            --text-primary: #0a0a0a;
+            --text-secondary: #5c5c5c;
+            --rule: #0a0a0a;
+            --grid-line: rgba(10, 10, 10, 0.06);
+            --bar: #c9c9c9;
+            --bar-baseline: #0a0a0a;
+            --bar-control: #8a8a8a;
+            --accent: #ff3300;
+
+            /* Typography, authored at the 1920x1080 stage size */
+            --font-display: 'Archivo', 'Helvetica Neue', sans-serif;
+            --font-body: 'Nunito', 'Helvetica Neue', sans-serif;
+            --title-size: 66px;
+            --subtitle-size: 26px;
+            --body-size: 24px;
+
+            /* Spacing, authored at the 1920x1080 stage size */
+            --slide-padding: 96px;
+
+            /* Animation: fast and quiet */
+            --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+            --duration-normal: 0.5s;
+        }
+
+        /* ===========================================
+           BASE STYLES
+           =========================================== */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        /* ===========================================
+           FIXED 16:9 STAGE: MANDATORY BASE STYLES
+           (full contents of the skill's viewport-base.css)
+           Slides are authored at 1920x1080 and scaled as a whole.
+           =========================================== */
+
+        /* 1. Lock the browser viewport */
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: var(--stage-bg, #000);
+        }
+
+        /* 2. Full-window deck viewport */
+        .deck-viewport {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            background: var(--stage-bg, #000);
+        }
+
+        /* 3. Fixed 16:9 design canvas.
+           JavaScript sets transform: translate(...) scale(...). */
+        .deck-stage {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 1920px;
+            height: 1080px;
+            overflow: hidden;
+            transform-origin: 0 0;
+            background: var(--slide-bg, #fff);
+        }
+
+        /* 4. Slides stack inside the fixed stage.
+           Content must be laid out at 1920x1080, not reflowed per device. */
+        .slide {
+            position: absolute;
+            inset: 0;
+            width: 1920px;
+            height: 1080px;
+            overflow: hidden;
+            display: block;
+            visibility: hidden;
+            opacity: 0;
+            pointer-events: none;
+            background: var(--slide-bg, #fff);
+        }
+
+        .slide.active,
+        .slide.visible {
+            visibility: visible;
+            opacity: 1;
+            pointer-events: auto;
+            z-index: 1;
+        }
+
+        /* 5. Keep media inside authored slide bounds */
+        img,
+        video,
+        canvas,
+        svg {
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        /* 6. Presentation chrome stays outside the slide design system */
+        .deck-controls {
+            position: fixed;
+            left: 50%;
+            bottom: 22px;
+            transform: translateX(-50%);
+            z-index: 1000;
+        }
+
+        /* 7. Print one fixed-size slide per page */
+        @media print {
+            html,
+            body {
+                width: 1920px;
+                height: auto;
+                overflow: visible;
+                background: #fff;
+            }
+
+            .deck-viewport {
+                position: static;
+                overflow: visible;
+                background: #fff;
+            }
+
+            .deck-stage {
+                position: static;
+                width: auto;
+                height: auto;
+                transform: none !important;
+                background: none;
+            }
+
+            .slide {
+                position: relative;
+                display: block !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                pointer-events: auto !important;
+                width: 1920px;
+                height: 1080px;
+                break-after: page;
+                page-break-after: always;
+            }
+
+            .slide:last-child {
+                break-after: auto;
+                page-break-after: auto;
+            }
+
+            .deck-controls {
+                display: none !important;
+            }
+        }
+
+        /* 8. Reduced motion */
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.2s !important;
+            }
+        }
+
+        /* ===========================================
+           SLIDE FRAME
+           Visible layout grid (the Swiss Modern signature) behind the content
+           =========================================== */
+        .slide {
+            font-family: var(--font-body);
+            color: var(--text-primary);
+            background-color: var(--slide-bg);
+            background-image:
+                linear-gradient(var(--grid-line) 2px, transparent 2px),
+                linear-gradient(90deg, var(--grid-line) 2px, transparent 2px);
+            background-size: 96px 96px;
+        }
+
+        .slide-content {
+            position: absolute;
+            inset: 76px var(--slide-padding) 72px var(--slide-padding);
+        }
+
+        /* ===========================================
+           BREADCRUMBS
+           Where this slide sits: topic / experiment / this slide. Sits above the title, in the top margin.
+           =========================================== */
+        .breadcrumbs {
+            position: absolute;
+            left: var(--slide-padding);
+            top: 30px;
+        }
+
+        .breadcrumbs ol {
+            list-style: none;
+            display: flex;
+            font-family: var(--font-display);
+            font-weight: 500;
+            font-size: 20px;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+        }
+
+        .breadcrumbs li + li::before {
+            content: "/";
+            margin: 0 14px;
+            color: var(--text-secondary);
+        }
+
+        .breadcrumbs [aria-current] { color: var(--accent); font-weight: 800; }
+
+        /* ===========================================
+           TITLE BLOCK
+           =========================================== */
+        h1 {
+            font-family: var(--font-display);
+            font-weight: 800;
+            font-size: var(--title-size);
+            line-height: 1.06;
+            letter-spacing: -0.02em;
+            max-width: 1620px;
+        }
+
+        .subtitle {
+            margin-top: 22px;
+            font-size: var(--subtitle-size);
+            line-height: 1.3;
+            color: var(--text-secondary);
+        }
+
+        /* ===========================================
+           MAIN AREA: chart on the left, three figures on the right
+           =========================================== */
+        .main {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 266px;
+            height: 540px;
+            display: grid;
+            grid-template-columns: 1008px 624px;
+            column-gap: 96px;
+        }
+
+        /* --- Bar chart, drawn with plain HTML and CSS ---
+           To change a value: edit the number in .bar-value and the --v of that bar (0 to 1). */
+        .chart {
+            display: flex;
+            flex-direction: column;
+            border-top: 4px solid var(--rule);
+            padding-top: 18px;
+        }
+
+        .chart-title {
+            font-family: var(--font-display);
+            font-weight: 500;
+            font-size: 26px;
+        }
+
+        .plot {
+            position: relative;
+            margin-top: 44px;
+            height: 360px;      /* the value axis: 0 at the bottom, 1 at the top */
+            margin-left: 64px;  /* room for the axis numbers */
+        }
+
+        .axis-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: calc(var(--at) * 100%);
+            border-top: 2px solid rgba(10, 10, 10, 0.12);
+        }
+
+        .axis-line span {
+            position: absolute;
+            left: -64px;
+            top: -14px;
+            width: 48px;
+            text-align: right;
+            font-size: 20px;
+            color: var(--text-secondary);
+        }
+
+        .axis-line.zero { border-top-color: var(--rule); }
+
+        .bars {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            align-items: end;
+            padding: 0 12px;
+        }
+
+        .bar-slot {
+            position: relative;
+            height: 100%;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+        }
+
+        .bar {
+            position: relative;
+            width: 104px;
+            height: calc(var(--v) * 100%);
+            background: var(--bar);
+            transform-origin: bottom;
+            transform: scaleY(0);
+            transition: transform 0.7s var(--ease-out-expo);
+        }
+
+        .slide.visible .bar { transform: scaleY(1); }
+        .bar-slot:nth-child(2) .bar { transition-delay: 0.06s; }
+        .bar-slot:nth-child(3) .bar { transition-delay: 0.12s; }
+        .bar-slot:nth-child(4) .bar { transition-delay: 0.18s; }
+        .bar-slot:nth-child(5) .bar { transition-delay: 0.24s; }
+
+        .bar.baseline { background: var(--bar-baseline); }
+        .bar.control { background: var(--bar-control); }
+        .bar.best { background: var(--accent); }
+
+        .bar-value {
+            position: absolute;
+            left: 50%;
+            bottom: calc(var(--v) * 100% + 8px);
+            transform: translateX(-50%);
+            font-family: var(--font-display);
+            font-weight: 800;
+            font-size: 26px;
+        }
+
+        .bar-slot.best .bar-value { color: var(--accent); }
+
+        .bar-labels {
+            margin-left: 64px;
+            margin-top: 14px;
+            padding: 0 12px;
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            font-size: 22px;
+            line-height: 1.2;
+            text-align: center;
+        }
+
+        .bar-labels span { padding: 0 6px; }
+
+        /* --- Three figures --- */
+        .figures {
+            display: grid;
+            grid-template-rows: repeat(3, 1fr);
+            row-gap: 24px;
+        }
+
+        .figure {
+            border-top: 4px solid var(--rule);
+            padding-top: 16px;
+            display: grid;
+            grid-template-columns: 276px 1fr;
+            column-gap: 24px;
+            align-items: start;
+        }
+
+        .figure-number {
+            font-family: var(--font-display);
+            font-weight: 800;
+            font-size: 70px;
+            line-height: 1;
+            letter-spacing: -0.03em;
+            white-space: nowrap;
+        }
+
+        .figure.gain .figure-number { color: var(--accent); }
+
+        .figure-label {
+            font-size: var(--body-size);
+            line-height: 1.3;
+            padding-top: 4px;
+        }
+
+        /* ===========================================
+           DATASET SLIDE: three counts, a split bar, one real event
+           =========================================== */
+        .counts {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            column-gap: 32px;
+        }
+
+        .count {
+            border-top: 4px solid var(--rule);
+            padding-top: 16px;
+        }
+
+        .count .figure-number { margin-bottom: 10px; }
+        .count.scored .figure-number { color: var(--accent); }
+
+        .split { margin-top: 44px; }
+
+        /* The segments share the width in proportion to their counts (flex-grow = count) */
+        .split-bar {
+            margin-top: 18px;
+            display: flex;
+            height: 64px;
+        }
+
+        .split-bar div {
+            display: flex;
+            align-items: center;
+            padding-left: 18px;
+            font-family: var(--font-display);
+            font-weight: 800;
+            font-size: 30px;
+            color: #ffffff;
+        }
+
+        .split-bar .s1 { flex: 88; background: var(--bar-baseline); }
+        .split-bar .s2 { flex: 73; background: #5c5c5c; }
+        .split-bar .s3 { flex: 69; background: var(--bar); color: var(--text-primary); }
+
+        .split-legend {
+            margin-top: 12px;
+            display: flex;
+            font-size: 22px;
+            line-height: 1.25;
+        }
+
+        .split-legend span { padding: 0 18px; }
+        .split-legend .s1 { flex: 88; padding-left: 0; }
+        .split-legend .s2 { flex: 73; }
+        .split-legend .s3 { flex: 69; }
+
+        .split-note {
+            margin-top: 22px;
+            font-size: 22px;
+            color: var(--text-secondary);
+        }
+
+        .event {
+            border-top: 4px solid var(--rule);
+            padding-top: 18px;
+        }
+
+        .event p { font-size: var(--body-size); line-height: 1.3; margin-top: 14px; }
+
+        .event-values {
+            margin-top: 26px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            column-gap: 24px;
+        }
+
+        .event-values .figure-number { font-size: 58px; }
+        .event-values .new .figure-number { color: var(--accent); }
+        .event-values .figure-label { padding-top: 8px; }
+
+        .event-list {
+            margin-top: 10px;
+            list-style: none;
+            font-size: 22px;
+            line-height: 1.3;
+        }
+
+        .event-list li {
+            margin-top: 10px;
+            padding-left: 28px;
+            position: relative;
+        }
+
+        .event-list li::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 9px;
+            width: 12px;
+            height: 12px;
+            background: var(--accent);
+        }
+
+        /* ===========================================
+           LIMITS LINE
+           =========================================== */
+        .limits {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            border-top: 2px solid var(--rule);
+            padding-top: 16px;
+            font-size: 23px;
+            line-height: 1.35;
+            color: var(--text-secondary);
+        }
+
+        .limits strong { color: var(--text-primary); }
+
+        /* ===========================================
+           ANIMATIONS
+           Triggered by .visible on the active slide
+           =========================================== */
+        .reveal {
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity var(--duration-normal) var(--ease-out-expo),
+                        transform var(--duration-normal) var(--ease-out-expo);
+        }
+
+        .slide.visible .reveal { opacity: 1; transform: translateY(0); }
+
+        .reveal.d1 { transition-delay: 0.05s; }
+        .reveal.d2 { transition-delay: 0.12s; }
+        .reveal.d3 { transition-delay: 0.2s; }
+        .reveal.d4 { transition-delay: 0.28s; }
+        .reveal.d5 { transition-delay: 0.36s; }
+
+        /* ===========================================
+           DECK CHROME (outside the stage): page count and edit button
+           =========================================== */
+        .deck-controls {
+            font-family: var(--font-body);
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.55);
+        }
+
+        /* Visibility of the edit button is set by JS classes only (hover needs a delay) */
+        .edit-hotzone {
+            position: fixed; top: 0; left: 0;
+            width: 80px; height: 80px;
+            z-index: 10000;
+            cursor: pointer;
+        }
+
+        .edit-toggle {
+            position: fixed; top: 16px; left: 16px;
+            width: 44px; height: 44px;
+            border: 2px solid #0a0a0a;
+            background: #ffffff;
+            font-size: 20px;
+            cursor: pointer;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            z-index: 10001;
+        }
+
+        .edit-toggle.show,
+        .edit-toggle.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .edit-toggle.active { background: var(--accent); }
+
+        [contenteditable="true"] { outline: 2px dashed var(--accent); outline-offset: 4px; }
+    </style>
+</head>
+<body>
+    <div class="deck-viewport">
+        <main class="deck-stage" id="deckStage">
+
+            <!-- =========================================
+                 SLIDE 1: the test dataset
+                 Speaker notes:
+                 Source: kms-dataset, kubernetes/eval/incoming_documents (test split) and the run summary of
+                 experiments/impact/results/2026-12-24-nollm-R7-test. Knowledge base = Kubernetes docs at
+                 2021-01-01. 315 test events, 230 with labelled sections. The other 85: 84 additive documents
+                 (nothing in the base has to change) and 1 Git event. Labelled sections per event: 1 in 40
+                 events, 2 in 102, 3 in 54, 4 or more in 34. Example event: syn-86def7428f6b197f-conflicting.
+                 ========================================= -->
+            <section class="slide active" aria-label="Slide 1 of 3">
+                <nav class="breadcrumbs reveal" aria-label="Breadcrumb">
+                    <ol>
+                        <li data-edit>Cross-document impact</li>
+                        <li data-edit>No-LLM graph + RRF</li>
+                        <li data-edit aria-current="page">Test dataset</li>
+                    </ol>
+                </nav>
+                <div class="slide-content">
+                    <h1 class="reveal" data-edit>The test set: 230 uploaded documents, scored against a fixed snapshot of the Kubernetes docs</h1>
+                    <p class="subtitle reveal d1" data-edit>Each event is one incoming document · the system must rank the sections of other documents that now have to change</p>
+
+                    <div class="main">
+                        <div>
+                            <!-- Three counts -->
+                            <div class="counts reveal d2">
+                                <div class="count">
+                                    <div class="figure-number" data-edit>419</div>
+                                    <div class="figure-label" data-edit>pages in the knowledge base (docs as of 2021-01-01)</div>
+                                </div>
+                                <div class="count">
+                                    <div class="figure-number" data-edit>4,158</div>
+                                    <div class="figure-label" data-edit>sections that can be ranked</div>
+                                </div>
+                                <div class="count scored">
+                                    <div class="figure-number" data-edit>230</div>
+                                    <div class="figure-label" data-edit>scored events, out of 315 in the test split</div>
+                                </div>
+                            </div>
+
+                            <!-- Split of the 230 scored events by type -->
+                            <div class="split reveal d3" role="img" aria-label="The 230 scored events by type: 88 new pages that replace a value, 73 new pages that contradict the base, 69 edits of an existing page.">
+                                <div class="chart-title" data-edit>The 230 scored events by type</div>
+                                <div class="split-bar">
+                                    <div class="s1">88</div>
+                                    <div class="s2">73</div>
+                                    <div class="s3">69</div>
+                                </div>
+                                <div class="split-legend">
+                                    <span class="s1" data-edit>new page that replaces a value (superseding)</span>
+                                    <span class="s2" data-edit>new page that contradicts the base (conflicting)</span>
+                                    <span class="s3" data-edit>edit of an existing page (superseding)</span>
+                                </div>
+                                <p class="split-note" data-edit>The other 85 events have no labelled sections (84 additive documents, 1 from Git) and are not scored.</p>
+                            </div>
+                        </div>
+
+                        <!-- One real event -->
+                        <div class="event reveal d4">
+                            <div class="chart-title" data-edit>One real event</div>
+                            <p data-edit>A new page about adding nodes to a kubeadm cluster states a different expiry time for bootstrap tokens.</p>
+                            <div class="event-values">
+                                <div>
+                                    <div class="figure-number" data-edit>24 hours</div>
+                                    <div class="figure-label" data-edit>in the knowledge base</div>
+                                </div>
+                                <div class="new">
+                                    <div class="figure-number" data-edit>48 hours</div>
+                                    <div class="figure-label" data-edit>in the new page</div>
+                                </div>
+                            </div>
+                            <p data-edit>Correct answer: the 2 sections of other pages that still say 24 hours.</p>
+                            <ul class="event-list">
+                                <li data-edit>kubeadm implementation details: Create a bootstrap token</li>
+                                <li data-edit>Creating a cluster with kubeadm: Joining your nodes</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <p class="limits reveal d5" data-edit><strong>How the labels were made:</strong> each document was written by an LLM around one fact of the knowledge base; the labels are the sections that state the old value. A second model checked 200 events and a person checked 30. Events have 1 to 10 labelled sections, most often 2.</p>
+                </div>
+            </section>
+
+            <!-- =========================================
+                 SLIDE 2: results (slide 1 of the source PowerPoint)
+                 Speaker notes:
+                 Source: experiments/impact/results/2026-12-24-nollm-R7-test (branch exp/no-llm-graph-rrf).
+                 Run once with settings fixed on the dev split: RRF k=60, graph rankers REFERENCES+RELATED
+                 and TERM (df_max 10), seeds 5, hops 2, decay 0.9. Random graph = mean of 5 graphs with edge
+                 ends shuffled. recall@50: 0.947 to 0.967 (p = 0.040). Real vs random graph: p < 0.001.
+                 ========================================= -->
+            <section class="slide" aria-label="Slide 2 of 3">
+                <nav class="breadcrumbs reveal" aria-label="Breadcrumb">
+                    <ol>
+                        <li data-edit>Cross-document impact</li>
+                        <li data-edit>No-LLM graph + RRF</li>
+                        <li data-edit aria-current="page">Results</li>
+                    </ol>
+                </nav>
+                <div class="slide-content">
+                    <h1 class="reveal" data-edit>A graph built without LLM calls finds slightly more of the affected sections than RRF alone</h1>
+                    <p class="subtitle reveal d1" data-edit>Test split: 230 events on 419 Kubernetes doc pages · recall@10 = share of the labelled sections ranked in the top 10</p>
+
+                    <div class="main">
+                        <!-- Chart: recall@10 by method -->
+                        <div class="chart reveal d2" role="img" aria-label="Bar chart of recall@10 by method. BM25 0.685, embed 0.625, RRF 0.752, RRF plus random graph 0.674, RRF plus real graph 0.785.">
+                            <div class="chart-title" data-edit>recall@10 by method</div>
+                            <div class="plot">
+                                <div class="axis-line" style="--at: 1"><span>1.0</span></div>
+                                <div class="axis-line" style="--at: 0.8"><span>0.8</span></div>
+                                <div class="axis-line" style="--at: 0.6"><span>0.6</span></div>
+                                <div class="axis-line" style="--at: 0.4"><span>0.4</span></div>
+                                <div class="axis-line" style="--at: 0.2"><span>0.2</span></div>
+                                <div class="axis-line zero" style="--at: 0"><span>0.0</span></div>
+                                <div class="bars">
+                                    <div class="bar-slot" style="--v: 0.685"><div class="bar"></div><div class="bar-value">0.685</div></div>
+                                    <div class="bar-slot" style="--v: 0.625"><div class="bar"></div><div class="bar-value">0.625</div></div>
+                                    <div class="bar-slot" style="--v: 0.752"><div class="bar baseline"></div><div class="bar-value">0.752</div></div>
+                                    <div class="bar-slot" style="--v: 0.674"><div class="bar control"></div><div class="bar-value">0.674</div></div>
+                                    <div class="bar-slot best" style="--v: 0.785"><div class="bar best"></div><div class="bar-value">0.785</div></div>
+                                </div>
+                            </div>
+                            <div class="bar-labels">
+                                <span data-edit>BM25</span>
+                                <span data-edit>embed</span>
+                                <span data-edit>RRF</span>
+                                <span data-edit>RRF + random graph</span>
+                                <span data-edit>RRF + real graph</span>
+                            </div>
+                        </div>
+
+                        <!-- Three figures -->
+                        <div class="figures">
+                            <div class="figure gain reveal d3">
+                                <div class="figure-number" data-edit>+0.033</div>
+                                <div class="figure-label" data-edit>recall@10: 0.752 to 0.785<br>95% CI +0.004 to +0.063<br>p = 0.031</div>
+                            </div>
+                            <div class="figure reveal d4">
+                                <div class="figure-number" data-edit>39 : 21</div>
+                                <div class="figure-label" data-edit>39 events better, 21 worse<br>170 unchanged</div>
+                            </div>
+                            <div class="figure reveal d5">
+                                <div class="figure-number" data-edit>0.674</div>
+                                <div class="figure-label" data-edit>Random graph is worse than no graph: the gain comes from correct edges</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="limits reveal d5" data-edit><strong>Limits:</strong> all test events are synthetic (30 of 230 checked by a person), not yet confirmed on real edits · the gain is small · MRR is unchanged (0.662 vs 0.667) · embeddings still come from an LLM-family model</p>
+                </div>
+            </section>
+
+            <!-- =========================================
+                 SLIDE 3: ablation, readings ranker (idea from NVIDIA auto-ontology)
+                 Speaker notes:
+                 Source: experiments/impact/results/2026-12-24-readings-test (branch exp/auto-ontology-readings).
+                 Run once. Baseline = the locked no-LLM setting of 2026-12-24 (RRF + REFERENCES+RELATED ranker +
+                 TERM ranker), reproduced exactly: 0.785 / 0.967 / 0.667. Locked on dev (93 events) by recall@10:
+                 readings ranker, any kind, another value, sentence key, top 20. Reported beside it: same kind.
+                 Shuffled = mean of 5 runs with the keys dealt at random. recall@50 0.967 to 0.972.
+                 By type, locked setting: edit of a page 0.888 to 0.874, new page superseding 0.727 to 0.753,
+                 new page conflicting 0.756 to 0.753. Pre-set rule for "better": +0.03, p < 0.05.
+                 ========================================= -->
+            <section class="slide" aria-label="Slide 3 of 3">
+                <nav class="breadcrumbs reveal" aria-label="Breadcrumb">
+                    <ol>
+                        <li data-edit>Cross-document impact</li>
+                        <li data-edit>No-LLM graph + RRF</li>
+                        <li data-edit aria-current="page">Ablation: readings ranker</li>
+                    </ol>
+                </nav>
+                <div class="slide-content">
+                    <h1 class="reveal" data-edit>Ablation: a ranker that matches stated values adds no clear gain on top of the graph</h1>
+                    <p class="subtitle reveal d1" data-edit>One more ranker in the RRF, built by rules without LLM calls · it ranks the sections that state the same thing with another value, such as 24 hours against 48 hours</p>
+
+                    <div class="main">
+                        <!-- Chart: recall@10 by method -->
+                        <div class="chart reveal d2" role="img" aria-label="Bar chart of recall@10 by method. RRF 0.752, RRF plus graph 0.785, RRF plus graph plus readings with shuffled keys 0.782, RRF plus graph plus readings, the locked setting, 0.789, RRF plus graph plus readings of the same kind 0.800.">
+                            <div class="chart-title" data-edit>recall@10 by method</div>
+                            <div class="plot">
+                                <div class="axis-line" style="--at: 1"><span>1.0</span></div>
+                                <div class="axis-line" style="--at: 0.8"><span>0.8</span></div>
+                                <div class="axis-line" style="--at: 0.6"><span>0.6</span></div>
+                                <div class="axis-line" style="--at: 0.4"><span>0.4</span></div>
+                                <div class="axis-line" style="--at: 0.2"><span>0.2</span></div>
+                                <div class="axis-line zero" style="--at: 0"><span>0.0</span></div>
+                                <div class="bars">
+                                    <div class="bar-slot" style="--v: 0.752"><div class="bar"></div><div class="bar-value">0.752</div></div>
+                                    <div class="bar-slot" style="--v: 0.785"><div class="bar baseline"></div><div class="bar-value">0.785</div></div>
+                                    <div class="bar-slot" style="--v: 0.782"><div class="bar control"></div><div class="bar-value">0.782</div></div>
+                                    <div class="bar-slot best" style="--v: 0.789"><div class="bar best"></div><div class="bar-value">0.789</div></div>
+                                    <div class="bar-slot" style="--v: 0.800"><div class="bar"></div><div class="bar-value">0.800</div></div>
+                                </div>
+                            </div>
+                            <div class="bar-labels">
+                                <span data-edit>RRF</span>
+                                <span data-edit>RRF + real graph</span>
+                                <span data-edit>RRF + graph + readings, keys shuffled</span>
+                                <span data-edit>RRF + graph + readings (locked setting)</span>
+                                <span data-edit>RRF + graph + readings, same kind only</span>
+                            </div>
+                        </div>
+
+                        <!-- Three figures -->
+                        <div class="figures">
+                            <div class="figure gain reveal d3">
+                                <div class="figure-number" data-edit>+0.005</div>
+                                <div class="figure-label" data-edit>recall@10: 0.785 to 0.789<br>95% CI -0.013 to +0.023<br>p = 0.63, not a difference</div>
+                            </div>
+                            <div class="figure reveal d4">
+                                <div class="figure-number" data-edit>10 : 8</div>
+                                <div class="figure-label" data-edit>10 events better, 8 worse<br>212 unchanged</div>
+                            </div>
+                            <div class="figure reveal d5">
+                                <div class="figure-number" data-edit>55%</div>
+                                <div class="figure-label" data-edit>of the labelled sections hold a value the rules can read (321 of 583)</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="limits reveal d5" data-edit><strong>Limits:</strong> the same-kind variant gives +0.015 (p = 0.097), also under the +0.03 set before the run · MRR falls from 0.667 to 0.643 (p = 0.16) · rules read only numbers, units and versions · third run on this test split, all events synthetic</p>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Deck chrome, outside the slide stage -->
+    <nav class="deck-controls" aria-label="Slide position"><span id="pageCount">1 / 3</span></nav>
+    <div class="edit-hotzone"></div>
+    <button class="edit-toggle" id="editToggle" title="Edit mode (E)" aria-label="Toggle edit mode">✏️</button>
+
+    <script>
+        /* ===========================================
+           SLIDE PRESENTATION CONTROLLER
+           Scales the 1920x1080 stage to the window and moves between slides
+           =========================================== */
+        class SlidePresentation {
+            constructor() {
+                this.slides = document.querySelectorAll('.slide');
+                this.currentSlide = 0;
+                this.stage = document.getElementById('deckStage');
+                this.pageCount = document.getElementById('pageCount');
+                this.setupStageScale();
+                this.setupKeyboardNav();
+                this.setupTouchNav();
+                this.setupWheelNav();
+                this.showSlide(0);
+            }
+
+            // One uniform transform: the slide letterboxes, it never reflows
+            setupStageScale() {
+                const scale = () => {
+                    const factor = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+                    const x = (window.innerWidth - 1920 * factor) / 2;
+                    const y = (window.innerHeight - 1080 * factor) / 2;
+                    this.stage.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
+                };
+                scale();
+                window.addEventListener('resize', scale);
+            }
+
+            setupKeyboardNav() {
+                document.addEventListener('keydown', (e) => {
+                    if (e.target.isContentEditable) return;  // typing in edit mode
+                    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); this.next(); }
+                    if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.prev(); }
+                });
+            }
+
+            setupTouchNav() {
+                let startX = 0;
+                document.addEventListener('touchstart', (e) => { startX = e.changedTouches[0].clientX; }, { passive: true });
+                document.addEventListener('touchend', (e) => {
+                    const dx = e.changedTouches[0].clientX - startX;
+                    if (Math.abs(dx) > 50) { dx < 0 ? this.next() : this.prev(); }
+                }, { passive: true });
+            }
+
+            setupWheelNav() {
+                let locked = false;
+                document.addEventListener('wheel', (e) => {
+                    if (locked || Math.abs(e.deltaY) < 30) return;
+                    locked = true;
+                    e.deltaY > 0 ? this.next() : this.prev();
+                    setTimeout(() => { locked = false; }, 600);
+                }, { passive: true });
+            }
+
+            next() { this.showSlide(this.currentSlide + 1); }
+            prev() { this.showSlide(this.currentSlide - 1); }
+
+            showSlide(index) {
+                this.currentSlide = Math.max(0, Math.min(index, this.slides.length - 1));
+                this.slides.forEach((slide, i) => {
+                    slide.classList.toggle('active', i === this.currentSlide);
+                    // .visible is set one frame later so the entrance transitions run
+                    if (i === this.currentSlide) requestAnimationFrame(() => slide.classList.add('visible'));
+                    else slide.classList.remove('visible');
+                });
+                this.pageCount.textContent = `${this.currentSlide + 1} / ${this.slides.length}`;
+            }
+        }
+
+        /* ===========================================
+           INLINE EDITOR
+           Press E or use the top-left corner: click any text to change it.
+           Changes are kept in this browser (localStorage); Ctrl/Cmd+S downloads the edited file.
+           =========================================== */
+        class InlineEditor {
+            constructor() {
+                this.isActive = false;
+                this.key = 'frontend-slides:' + location.pathname;
+                this.fields = Array.from(document.querySelectorAll('[data-edit]'));
+                this.restore();
+                this.fields.forEach((el) => el.addEventListener('input', () => this.save()));
+            }
+
+            toggleEditMode() {
+                this.isActive = !this.isActive;
+                this.fields.forEach((el) => el.setAttribute('contenteditable', this.isActive ? 'true' : 'false'));
+                const toggle = document.getElementById('editToggle');
+                toggle.classList.toggle('active', this.isActive);
+                toggle.classList.toggle('show', this.isActive);
+            }
+
+            save() {
+                try { localStorage.setItem(this.key, JSON.stringify(this.fields.map((el) => el.innerHTML))); } catch (e) { /* storage may be off */ }
+            }
+
+            restore() {
+                try {
+                    const saved = JSON.parse(localStorage.getItem(this.key) || 'null');
+                    if (Array.isArray(saved) && saved.length === this.fields.length) {
+                        this.fields.forEach((el, i) => { el.innerHTML = saved[i]; });
+                    }
+                } catch (e) { /* nothing saved */ }
+            }
+
+            exportFile() {
+                const wasActive = this.isActive;
+                if (wasActive) this.toggleEditMode();
+                const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+                a.download = location.pathname.split('/').pop() || 'presentation.html';
+                a.click();
+                URL.revokeObjectURL(a.href);
+                if (wasActive) this.toggleEditMode();
+            }
+        }
+
+        new SlidePresentation();
+        const editor = new InlineEditor();
+
+        // 1. Click on the edit button
+        const editToggle = document.getElementById('editToggle');
+        editToggle.addEventListener('click', () => editor.toggleEditMode());
+
+        // 2. Hover on the top-left corner, with a 400ms grace period before hiding
+        const hotzone = document.querySelector('.edit-hotzone');
+        let hideTimeout = null;
+        const hideLater = () => {
+            hideTimeout = setTimeout(() => { if (!editor.isActive) editToggle.classList.remove('show'); }, 400);
+        };
+        hotzone.addEventListener('mouseenter', () => { clearTimeout(hideTimeout); editToggle.classList.add('show'); });
+        hotzone.addEventListener('mouseleave', hideLater);
+        editToggle.addEventListener('mouseenter', () => clearTimeout(hideTimeout));
+        editToggle.addEventListener('mouseleave', hideLater);
+
+        // 3. Click on the corner itself
+        hotzone.addEventListener('click', () => editor.toggleEditMode());
+
+        // 4. Keyboard: E toggles edit mode, Ctrl/Cmd+S saves the edited file
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); editor.exportFile(); return; }
+            if ((e.key === 'e' || e.key === 'E') && !e.target.isContentEditable) editor.toggleEditMode();
+        });
+    </script>
+</body>
+</html>
