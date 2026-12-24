@@ -82,3 +82,26 @@ for the new sections only). `--split test` only with settings fixed on dev.
 
 Tests: `tests/test_pilot_*.py` (fake LLM server on localhost), `tests/test_impact_audit.py`, `tests/test_impact_harness.py`, `tests/test_impact_methods.py` (fake vectors,
 no model, no Neo4j).
+
+## Within-document task (pilot, 2026-12-24)
+
+One section of a page changes; which other sections of the same page are affected? This is LEDGER's setting.
+Cases: `kms-dataset/kubernetes/eval/within_doc/` (see its README: AI labels of one judge, not gold).
+
+    uv run python experiments/impact/within_doc.py build --config config/exp_impact.yaml        # cases.jsonl
+    uv run python experiments/impact/within_doc.py review-pack --config config/exp_impact.yaml  # diffs to review
+    uv run python experiments/run_impact.py --config config/exp_impact.yaml --split dev \
+        --within-cases ../kms-dataset/kubernetes/eval/within_doc/cases.jsonl \
+        --methods bm25,embed,rrf,dest,ledger,ppr,nearest,random --graph-base rrf --seeds 0,5 --hops 2 --decay 0.9 \
+        --combine sum --ledger-direction impact,both --out experiments/impact/results/<date>
+
+With `--within-cases` the candidates are the page's sections but the changed one, and `dest`, `ledger` and `ppr` start
+from the changed section (`graph.page_rest`). recall@1 and @3 are reported too: a page has a median of 15 sections.
+
+Methods added for this (named in `--methods`, not in the default):
+- `ppr`: personalised PageRank with HippoRAG 2's settings (damping 0.5, every candidate restarts at score x 0.05) on our
+  edges. It is not HippoRAG 2 itself, which builds its own phrase graph. Works on the cross-document task too.
+- `nearest`: distance from the changed section in page order (within-document only). `random`: chance.
+- `--ledger-direction both`: LEDGER also takes the units a target points at (`~both` in the method name).
+
+Settings are the ones fixed on the cross-document dev split; nothing is tuned on these cases.
