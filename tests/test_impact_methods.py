@@ -501,3 +501,14 @@ def test_recall_within_a_token_budget() -> None:
     assert got["recall@450t"] == round(2 / 3, 4)  # a, b, c = 450
     assert got["recall@2000t"] == 1.0 and got["tokens_all_found"] == 950
     assert budget_recall(["a"], frozenset({"a", "d"}), tokens, [100])["tokens_all_found"] is None  # d not ranked
+
+
+def test_t2_on_the_page_of_a_t1() -> None:
+    from impact.t2_same_page import cell, split_gold
+
+    ranks = {"a.md#t1": 1, "a.md#dep": 23, "a.md#dep2": None, "b.md#far": 4}
+    groups = split_gold(ranks, {"a.md#t1"})
+    assert groups == {"t1": ["a.md#t1"], "t2_same": ["a.md#dep", "a.md#dep2"], "t2_other": ["b.md#far"]}
+    assert cell(ranks, {"a.md#t1"}, "a.md#dep", 10) == "T1 found, T2 missed"
+    assert cell(ranks, {"a.md#t1"}, "a.md#dep", 50) == "T1 found, T2 found"
+    assert cell(ranks, {"a.md#t1"}, "a.md#dep2", 50) == "T1 found, T2 missed"  # not ranked counts as missed
