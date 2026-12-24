@@ -126,6 +126,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--ledger-direction", type=_names, default=["impact"], help="impact (who is affected) and / or both (ledger)"
     )
     ap.add_argument(
+        "--ledger-kinds",
+        type=_names,
+        help="edge kinds LEDGER walks, each a + list (e.g. CONTAINS+RELATED); default: all",
+    )
+    ap.add_argument("--budgets", type=_ints, default=[], help="token budgets: adds recall@<B>t (context packing)")
+    ap.add_argument(
         "--within-cases", type=Path, help="within-document task: cases.jsonl of impact/within_doc.py, not the events"
     )
     ap.add_argument(
@@ -337,7 +343,12 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     if "ledger" in wanted:  # one hop, all kinds at once; a kind with no edges adds nothing (DEPENDS before G3 / G4)
         from impact.graph import both_ways
 
-        adjs = {k: impact_adjacency(v, (k,)) for k, v in by_kind.items()}
+        if a.ledger_kinds and any("CONTAINS" in ks for ks in a.ledger_kinds):
+            edges_of.setdefault("CONTAINS", section_contains(cfg.layout, kb.doc_of))
+        adjs = {k: impact_adjacency(edges_of[k], (k,)) for k in [*by_kind, "CONTAINS"] if k in edges_of}
+        kind_sets = (
+            {f"[{ks}]": tuple(ks.split("+")) for ks in a.ledger_kinds} if a.ledger_kinds else {"": tuple(by_kind)}
+        )
         directed = {"impact": adjs, "both": {k: both_ways(v) for k, v in adjs.items()}}
         info["ledger"] = {
             "weights": {p: LEDGER_PRESETS[p] for p in a.ledger_weights},
@@ -352,9 +363,10 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
                         name = (
                             f"{b}+ledger" + ("" if p == "default" else f":{p}") + ("" if way == "impact" else "~both")
                         )
-                        out[f"{name}/n{n}"] = ledger_method(
-                            base[b], directed[way], kb.doc_of, n, LEDGER_PRESETS[p], dest_of
-                        )
+                        for tag, kinds in kind_sets.items():
+                            out[f"{name}{tag}/n{n}"] = ledger_method(
+                                base[b], {k: directed[way][k] for k in kinds}, kb.doc_of, n, LEDGER_PRESETS[p], dest_of
+                            )
     return out, info
 
 
@@ -388,6 +400,12 @@ def run(argv: Sequence[str]) -> int:
 
         cfg = load_config(a.config)
         corpus, dataset, cfg_file = cfg.layout.corpus, dataset or cfg.dataset.root, cfg.config_file
+    tokens: dict[str, int] | None = None
+    if a.budgets:  # section sizes as G0 counted them
+        if not a.config:
+            raise SystemExit("--budgets needs --config: token counts come from the base run's nodes.jsonl")
+        nodes = map(json.loads, cfg.layout.nodes.read_text(encoding="utf-8").splitlines())
+        tokens = {n["node_id"]: n["n_tokens"] for n in nodes if n["node_type"] == "Section"}
     if dataset is None:
         raise SystemExit("--dataset is required with --corpus")
     if a.within_cases:
@@ -424,7 +442,7 @@ def run(argv: Sequence[str]) -> int:
         for query in a.queries:
             t0 = time.perf_counter()
             ranked = rank_cases(cases, method, query)
-            got = evaluate(cases, method, query, kb.doc_of, ranked)
+            got = evaluate(cases, method, query, kb.doc_of, ranked, tokens, a.budgets)
             seconds[f"{name}/{query}"] = round(time.perf_counter() - t0, 2)
             rows += [{"method": name, "query": query, **r} for r in got]
             summary[f"{name}/{query}"] = summarise_groups(got, a.seed)

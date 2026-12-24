@@ -489,3 +489,15 @@ def test_g3_control_edges() -> None:
         assert sorted(distance[p] for p in pairs) == [1, 1, 2]  # same count per distance; distance 3 has no edge
         assert all(e["edge_type"] == kind for e in got[kind])
     assert got == control_edges(list(reversed(rows)), samples=2, seed=1)  # same seed, any file order: same sample
+
+
+def test_recall_within_a_token_budget() -> None:
+    from impact.harness import budget_recall
+
+    tokens = {"a": 100, "b": 300, "c": 50, "d": 500}
+    got = budget_recall(["a", "b", "c", "d"], frozenset({"a", "c", "d"}), tokens, [100, 399, 450, 2000])
+    assert got["recall@100t"] == round(1 / 3, 4)  # a fits exactly
+    assert got["recall@399t"] == round(1 / 3, 4)  # b would pass 399: packing stops, c is not reached
+    assert got["recall@450t"] == round(2 / 3, 4)  # a, b, c = 450
+    assert got["recall@2000t"] == 1.0 and got["tokens_all_found"] == 950
+    assert budget_recall(["a"], frozenset({"a", "d"}), tokens, [100])["tokens_all_found"] is None  # d not ranked

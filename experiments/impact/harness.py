@@ -184,6 +184,33 @@ def score_ranking(ranked: Sequence[str], gold: frozenset[str], doc_of: dict[str,
     return out
 
 
+def budget_recall(
+    ranked: Sequence[str], gold: frozenset[str], tokens: dict[str, int], budgets: Sequence[int]
+) -> dict[str, Any]:
+    """Recall when the ranking is packed into a context of at most B tokens, as LEDGER packs its context (step 4):
+    sections best first until the next one would pass the budget. `tokens_all_found`: the context that holds every
+    labelled section (None if one is not ranked)."""
+    out: dict[str, Any] = {}
+    total, need, left = 0, None, len(gold)
+    packed = dict.fromkeys(budgets, 0)
+    open_budgets = set(budgets)
+    for s in ranked:
+        total += tokens[s]
+        open_budgets = {b for b in open_budgets if total <= b}  # a budget closes at the first section that passes it
+        if s in gold:
+            left -= 1
+            for b in open_budgets:
+                packed[b] += 1
+            if not left:
+                need = total
+        if not left and not open_budgets:
+            break
+    for b in budgets:
+        out[f"recall@{b}t"] = round(packed[b] / len(gold), 4)
+    out["tokens_all_found"] = need
+    return out
+
+
 def rank_cases(cases: Sequence[Case], method: Method, query: str) -> dict[str, list[tuple[str, float]]]:
     """Every case (scorable or not) ranked by `method` on the `query` kind: event id -> (section, score), best
     first. One call per case: the recall rows and the false-alarm counts both read it (decision 114)."""
@@ -200,6 +227,8 @@ def evaluate(
     query: str,
     doc_of: dict[str, str],
     ranked_by_event: dict[str, list[tuple[str, float]]] | None = None,
+    tokens: dict[str, int] | None = None,
+    budgets: Sequence[int] = (),
 ) -> list[dict[str, Any]]:
     """One row per scorable case for `method` run on the `query` kind (full / diff); `ranked_by_event` (from
     `rank_cases`) saves calling the method again."""
@@ -220,6 +249,7 @@ def evaluate(
                 "classification": c.event.classification,
                 "label_quality": c.event.label_quality,
                 **score_ranking(ranked, c.gold, doc_of),
+                **(budget_recall(ranked, c.gold, tokens, budgets) if tokens and budgets else {}),
                 "top": ranked[:10],
                 "gold_ranks": {s: pos.get(s) for s in sorted(c.gold)},  # None = not ranked
                 "fact": c.event.fact,

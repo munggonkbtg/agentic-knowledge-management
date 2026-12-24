@@ -252,11 +252,19 @@ def dest_graph_method(
 # Alg. 2 step 3: a section's priority adds one weight per edge kind that ties it to a target. Their Table 10: any
 # weights that keep target > REFERENCES > DEPENDS > RELATED give the same result (within 1 pp); uniform weights
 # fall to baseline. CONTAINS is left out: here it ends at Document nodes, which have no text (decision 73).
-LEDGER_WEIGHTS: dict[str, float] = {"target": 100.0, "REFERENCES": 50.0, "DEPENDS": 30.0, "RELATED": 10.0}
+# CONTAINS (section -> sub-section, `section_contains`) is only walked on request (`--ledger-kinds`); its weight sits
+# between DEPENDS and RELATED, the paper's priority order.
+LEDGER_WEIGHTS: dict[str, float] = {
+    "target": 100.0,
+    "REFERENCES": 50.0,
+    "DEPENDS": 30.0,
+    "CONTAINS": 20.0,
+    "RELATED": 10.0,
+}
 
 
 def _w(target: float, ref: float, dep: float, rel: float) -> dict[str, float]:
-    return {"target": target, "REFERENCES": ref, "DEPENDS": dep, "RELATED": rel}
+    return {"target": target, "REFERENCES": ref, "DEPENDS": dep, "CONTAINS": (dep + rel) / 2, "RELATED": rel}
 
 
 # Table 10's rows (`--ledger-weights`). `scaled` is not `default` here: the added base score (<= 1) ties REL's 1.
