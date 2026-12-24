@@ -25,9 +25,11 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from depgraph.core.files import read_jsonl, sha256_file
 from depgraph.core.layout import RunLayout
@@ -37,6 +39,28 @@ from impact.harness import Method, rank
 
 KINDS = ("REFERENCES", "RELATED", "DEPENDS")
 Adjacency = dict[str, frozenset[str]]  # section -> sections to look at when it changes
+# candidates -> the sections that changed (graph seeds / LEDGER targets). None: every section that is not a candidate,
+# right for the cross-document task only (candidates = all but the destination page).
+DestOf = Callable[[Sequence[str]], Collection[str]]
+
+
+def page_rest(doc_of: dict[str, str]) -> DestOf:
+    """`DestOf` of the within-document task: the sections of the candidates' page that are not candidates (the
+    trigger). Candidates must be of one page."""
+    by_doc: dict[str, set[str]] = defaultdict(set)
+    for s, d in doc_of.items():
+        by_doc[d].add(s)
+    return lambda candidates: by_doc[doc_of[candidates[0]]].difference(candidates) if candidates else ()
+
+
+def both_ways(adj: Adjacency) -> Adjacency:
+    """`adj` with every edge also walked backwards. LEDGER's Alg. 2 takes a target's upstream and downstream units."""
+    out: dict[str, set[str]] = defaultdict(set)
+    for s, ts in adj.items():
+        for t in ts:
+            out[s].add(t)
+            out[t].add(s)
+    return {s: frozenset(t) for s, t in out.items()}
 
 
 def impact_adjacency(edges: Iterable[dict[str, Any]], kinds: Collection[str]) -> Adjacency:
@@ -205,6 +229,7 @@ def dest_graph_method(
     decay: float,
     weight: float,
     combine: str,
+    dest_of: DestOf | None = None,
 ) -> Method:
     """Graph expansion that also starts from the page the document is uploaded to.
 
@@ -214,7 +239,8 @@ def dest_graph_method(
     every = frozenset(sections)
 
     def run(query: str, candidates: Sequence[str]) -> dict[str, float]:
-        dest = {s: weight for s in sorted(every.difference(candidates))}
+        found = every.difference(candidates) if dest_of is None else dest_of(candidates)
+        dest = {s: weight for s in sorted(found)}
         return propagate(base(query, candidates), candidates, adj, seeds, hops, decay, dest, combine)
 
     return run
@@ -268,13 +294,80 @@ def ledger_method(
     sections: Collection[str],
     seeds: int,
     weights: dict[str, float] = LEDGER_WEIGHTS,
+    dest_of: DestOf | None = None,
 ) -> Method:
     """The destination page's sections are `sections` minus the candidates (as in `dest_graph_method`); a new page
     has none, so only the `seeds` best candidates are targets (with `seeds` 0 the result is the base ranking)."""
     every = frozenset(sections)
 
     def run(query: str, candidates: Sequence[str]) -> dict[str, float]:
-        return ledger_scores(base(query, candidates), candidates, adjs, seeds, every.difference(candidates), weights)
+        dest = every.difference(candidates) if dest_of is None else dest_of(candidates)
+        return ledger_scores(base(query, candidates), candidates, adjs, seeds, dest, weights)
+
+    return run
+
+
+# ---------------------------------------------------------------- baselines that are not ours
+def ppr_method(
+    base: Method,
+    adj: Adjacency,
+    sections: Collection[str],
+    seeds: int,
+    dest_of: DestOf | None = None,
+    damping: float = 0.5,
+    passage_weight: float = 0.05,
+    rounds: int = 50,
+) -> Method:
+    """Personalised PageRank with HippoRAG 2's settings (Gutierrez et al., ICML 2025) on OUR graph: not HippoRAG 2
+    itself, which builds its own phrase graph. Restart weights: every candidate at its normalised base score x
+    `passage_weight` (their passage nodes), the `seeds` best candidates at their full score and the changed sections
+    (`dest_of`) at 1 (their phrase seeds). A step follows an edge of `adj` with probability `damping`; from a
+    section without edges the walk restarts. Score = the walk's share of time at the section."""
+    nodes = sorted(set(sections) | set(adj) | {t for ts in adj.values() for t in ts})
+    at = {s: i for i, s in enumerate(nodes)}
+    src = np.array([at[s] for s, ts in sorted(adj.items()) for _ in ts], dtype=np.int64)
+    dst = np.array([at[t] for _, ts in sorted(adj.items()) for t in sorted(ts)], dtype=np.int64)
+    out_deg = np.bincount(src, minlength=len(nodes))
+    step = 1.0 / out_deg[src] if len(src) else np.zeros(0)
+    every = frozenset(sections)
+
+    def run(query: str, candidates: Sequence[str]) -> dict[str, float]:
+        norm = normalise(base(query, candidates), candidates)
+        restart = np.zeros(len(nodes))
+        for s, v in norm.items():
+            restart[at[s]] = v * passage_weight
+        for s in rank(norm, candidates)[:seeds]:
+            restart[at[s]] = norm[s]
+        for s in every.difference(candidates) if dest_of is None else dest_of(candidates):
+            restart[at[s]] = 1.0
+        if restart.sum() <= 0:
+            return dict(norm)
+        restart /= restart.sum()
+        p = restart.copy()
+        for _ in range(rounds):  # the error shrinks by `damping` each round: 0.5**50 is far below float noise
+            moved = np.bincount(dst, weights=p[src] * step, minlength=len(nodes))
+            p = (1 - damping) * restart + damping * (moved + p[out_deg == 0].sum() * restart)
+        return {s: float(p[at[s]]) for s in candidates if p[at[s]] > 0}
+
+    return run
+
+
+def nearest_method(order: dict[str, int], dest_of: DestOf) -> Method:
+    """Position baseline: the closer a section is to a changed section in page order, the higher. No text, no graph."""
+
+    def run(_query: str, candidates: Sequence[str]) -> dict[str, float]:
+        changed = [order[s] for s in dest_of(candidates)]
+        return {s: -float(min(abs(order[s] - c) for c in changed)) for s in candidates} if changed else {}
+
+    return run
+
+
+def random_method(seed: int) -> Method:
+    """Chance: a random order of the candidates, the same on every run."""
+
+    def run(query: str, candidates: Sequence[str]) -> dict[str, float]:
+        rng = random.Random(f"{seed}|{query}|{len(candidates)}")
+        return {s: rng.random() for s in candidates}
 
     return run
 

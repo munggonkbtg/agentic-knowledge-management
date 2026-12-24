@@ -26,7 +26,7 @@ from impact.graph import (
     propagate,
     shuffled_edges,
 )
-from impact.harness import memo, summarise_groups
+from impact.harness import KS, memo, summarise_groups
 from impact.report import render, sign_flip_p, strongest_baseline
 
 
@@ -269,7 +269,7 @@ def _row(method: str, event: str, recall: float) -> dict[str, Any]:
         "gold_ranks": {"g#1": 1 if recall else None, "g#2": None},
         "fact": "A is B [B -> C]",
     }
-    for k in (5, 10, 20, 50):
+    for k in KS:
         r |= {f"recall@{k}": recall, f"precision@{k}": recall / k, f"doc_recall@{k}": recall}
     return r
 
@@ -328,7 +328,7 @@ def test_sign_flip_p() -> None:
 
 def test_paired_table_uses_the_strongest_baseline_without_a_graph() -> None:
     def row(method: str, event: str, recall: float) -> dict[str, Any]:
-        ks = {f"{m}@{k}": recall for m in ("recall", "doc_recall", "precision") for k in (5, 10, 20, 50)}
+        ks = {f"{m}@{k}": recall for m in ("recall", "doc_recall", "precision") for k in KS}
         extra = {"source": "s", "upload_as": "u", "classification": "c", "label_quality": None, "rank_all_found": None}
         extra |= {"gold_sections": 1, "gold_ranks": {}, "top": []}
         return {"method": method, "query": "diff", "event_id": event, "reciprocal_rank": recall, **ks, **extra}
@@ -379,3 +379,36 @@ def test_second_tier_sections_take_the_strongest_agreed_label() -> None:
         }
     )
     assert got == {"t1": {"states"}, "t2": {"depends"}, "unknown": {"open"}}
+
+
+def test_within_document_targets_ppr_and_position() -> None:
+    from impact.graph import both_ways, nearest_method, page_rest, ppr_method, random_method
+
+    doc_of = {"p#t": "p", "p#a": "p", "p#b": "p", "q#x": "q"}
+    dest_of = page_rest(doc_of)
+    cands = ["p#a", "p#b"]
+    assert set(dest_of(cands)) == {"p#t"}  # not q#x, which `sections - candidates` would add
+
+    def base(_q: str, _c: Any) -> dict[str, float]:
+        return {"p#a": 1.0, "p#b": 0.2}
+
+    # p#b depends on p#t: a change of p#t reaches p#b. Without dest_of the other page's section is a target too.
+    adjs = {"DEPENDS": impact_adjacency([_edge("DEPENDS", "p#b", "p#t"), _edge("DEPENDS", "p#a", "q#x")], ("DEPENDS",))}
+    within = ledger_method(base, adjs, doc_of, 0, dest_of=dest_of)("q", cands)
+    assert within["p#b"] > within["p#a"]
+    cross = ledger_method(base, adjs, doc_of, 0)("q", cands)
+    assert cross["p#a"] > cross["p#b"]
+    # both ways: p#t depends on p#a is found from the target p#t too
+    up = {"DEPENDS": both_ways(impact_adjacency([_edge("DEPENDS", "p#t", "p#a")], ("DEPENDS",)))}
+    assert ledger_method(base, up, doc_of, 0, dest_of=dest_of)("q", cands)["p#a"] > 30
+
+    # PageRank by hand: restart only at p#t, one edge p#t -> p#a, p#a has no edge out (restart).
+    # p_t = (1 - d) + d * p_a and p_a = d * p_t  =>  p_a = d / (1 + d) = 1/3 for d = 0.5
+    adj = {"p#t": frozenset({"p#a"})}
+    got = ppr_method(lambda _q, _c: {}, adj, doc_of, 0, dest_of, damping=0.5)("q", cands)
+    assert got == {"p#a": pytest.approx(1 / 3)}
+
+    near = nearest_method({"p#t": 5, "p#a": 9, "p#b": 6, "q#x": 0}, dest_of)("q", cands)
+    assert near["p#b"] > near["p#a"]
+    rnd = random_method(1)
+    assert rnd("q", cands) == rnd("q", cands) and set(rnd("q", cands)) == set(cands)

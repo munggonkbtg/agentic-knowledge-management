@@ -18,6 +18,15 @@ sections as seeds at each `--dest-weight`, combined by each `--combine`; `--seed
 (each `--graph-base`; targets: the destination page's sections and the `--seeds` best; ranked by edge kind with
 each `--ledger-weights` preset of impact.graph.LEDGER_PRESETS, LEDGER's Table 10 rows).
 Every method but bm25 needs `--config`.
+Only when named: ppr (personalised PageRank with HippoRAG 2's settings on each edge set; needs `--config`), random
+(chance) and, with `--within-cases`, nearest (distance from the changed section in page order).
+
+    # within-document task: one section changes, which other sections of the same page are affected?
+    uv run python experiments/run_impact.py --config config/exp_impact.yaml --split dev \
+        --within-cases ../kms-dataset/kubernetes/eval/within_doc/cases.jsonl --out experiments/impact/results/<date>
+
+There the candidates are the page's other sections, and dest / ledger / ppr start from the changed section.
+`--ledger-direction both` also ranks the sections a target points at (LEDGER's Alg. 2: upstream and downstream).
 
 Writes `<out>/rows.jsonl` (one row per method, query and scorable event) and `<out>/summary.json`.
 Use the dev split to choose methods and settings. Do not run test until the researcher says so.
@@ -43,6 +52,7 @@ from impact.false_alarms import SENSITIVITY, choose, gates_of, kinds_for, measur
 from impact.harness import (  # noqa: E402
     KnowledgeBase,
     Method,
+    build_within_cases,
     evaluate,
     load_cases,
     memo,
@@ -51,8 +61,10 @@ from impact.harness import (  # noqa: E402
     summarise_groups,
 )
 
-ALL_METHODS = ("bm25", "embed", "rrf", "graph", "dest", "ledger")
-NEED_CONFIG = {"embed", "rrf", "graph", "dest", "ledger"}
+ALL_METHODS = ("bm25", "embed", "rrf", "graph", "dest", "ledger")  # the default with --config
+NAMED_ONLY = ("ppr", "nearest", "random")
+NEED_CONFIG = {"embed", "rrf", "graph", "dest", "ledger", "ppr"}
+GRAPH_METHODS = {"graph", "dest", "ledger", "ppr"}
 
 
 def _floats(text: str) -> list[float]:
@@ -110,6 +122,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--ledger-weights", type=_names, default=["default"], help="names from impact.graph.LEDGER_PRESETS (ledger)"
     )
+    ap.add_argument(
+        "--ledger-direction", type=_names, default=["impact"], help="impact (who is affected) and / or both (ledger)"
+    )
+    ap.add_argument(
+        "--within-cases", type=Path, help="within-document task: cases.jsonl of impact/within_doc.py, not the events"
+    )
     ap.add_argument("--only", type=_names, help="exact method names to keep (settings fixed before a test run)")
     ap.add_argument("--related-criterion", help="RELATED rule (default: related.load_criterion of the config)")
     ap.add_argument(
@@ -128,9 +146,13 @@ def build_parser() -> argparse.ArgumentParser:
 def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) -> tuple[dict[str, Method], dict]:
     """Methods by name, and what was used to build them (written into summary.json)."""
     wanted = a.methods or (list(ALL_METHODS) if a.config else ["bm25"])
-    unknown = set(wanted) - set(ALL_METHODS)
+    unknown = set(wanted) - set(ALL_METHODS) - set(NAMED_ONLY)
     if unknown:
-        raise SystemExit(f"unknown methods {sorted(unknown)}; choose from {ALL_METHODS}")
+        raise SystemExit(f"unknown methods {sorted(unknown)}; choose from {ALL_METHODS + NAMED_ONLY}")
+    if "nearest" in wanted and not a.within_cases:
+        raise SystemExit("nearest needs --within-cases: it ranks by distance from the changed section")
+    if set(a.ledger_direction) - {"impact", "both"}:
+        raise SystemExit("--ledger-direction takes impact and / or both")
     if not a.config and NEED_CONFIG & set(wanted):
         raise SystemExit(f"{sorted(NEED_CONFIG & set(wanted))} need --config (a base run with G2)")
     if "ledger" in wanted:  # checked before the slow embedding step
@@ -142,8 +164,16 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     info: dict[str, Any] = {}
     index = BM25(kb.text)
     base: dict[str, Method] = {"bm25": memo(lambda query, _candidates: index.scores(query))}
+    from impact.graph import nearest_method, page_rest, random_method
+
+    dest_of = page_rest(kb.doc_of) if a.within_cases else None  # None: the sections that are not candidates
+    plain: dict[str, Method] = {}
+    if "random" in wanted:
+        plain["random"] = random_method(a.seed)
+    if dest_of is not None and "nearest" in wanted:
+        plain["nearest"] = nearest_method({s: kb.units[s]["order"] for s in kb.doc_of}, dest_of)
     if not NEED_CONFIG & set(wanted):
-        return {"bm25": base["bm25"]}, info
+        return {**({"bm25": base["bm25"]} if "bm25" in wanted else {}), **plain}, info
 
     from depgraph.clients.embedding import (
         embed_texts,
@@ -163,6 +193,7 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
         impact_adjacency,
         ledger_method,
         load_edges,
+        ppr_method,
         section_contains,
         shuffled_edges,
     )
@@ -195,8 +226,8 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     }
     base["embed"] = memo(EmbeddingScores(row_of, matrix, encoded))
     base["rrf"] = memo(rrf_method([base["bm25"], base["embed"]], a.rrf_k))
-    out = {m: base[m] for m in ("bm25", "embed", "rrf") if m in wanted}
-    if not {"graph", "dest", "ledger"} & set(wanted):
+    out = {**{m: base[m] for m in ("bm25", "embed", "rrf") if m in wanted}, **plain}
+    if not GRAPH_METHODS & set(wanted):
         return out, info
 
     rule_name = a.related_criterion or cfg.related.load_criterion
@@ -232,6 +263,8 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
         label = set_name + tag
         for b in a.graph_base:
             for n in a.seeds:
+                if "ppr" in wanted:
+                    out[f"{b}+ppr:{label}/n{n}"] = ppr_method(base[b], adj, kb.doc_of, n, dest_of)
                 for h in a.hops:
                     for d in a.decay:
                         if "graph" in wanted and n > 0:
@@ -241,20 +274,29 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
                         for w in a.dest_weight:
                             for c in a.combine:
                                 out[f"{b}+dest:{label}/n{n}/h{h}/d{d}/w{w}/{c}"] = dest_graph_method(
-                                    base[b], adj, kb.doc_of, n, h, d, w, c
+                                    base[b], adj, kb.doc_of, n, h, d, w, c, dest_of
                                 )
     if "ledger" in wanted:  # one hop, all kinds at once; a kind with no edges adds nothing (DEPENDS before G3 / G4)
+        from impact.graph import both_ways
+
         adjs = {k: impact_adjacency(v, (k,)) for k, v in by_kind.items()}
+        directed = {"impact": adjs, "both": {k: both_ways(v) for k, v in adjs.items()}}
         info["ledger"] = {
             "weights": {p: LEDGER_PRESETS[p] for p in a.ledger_weights},
             "seeds": a.seeds,
+            "direction": a.ledger_direction,
             "kinds_with_edges": [k for k, v in by_kind.items() if v],
         }
         for b in a.graph_base:
             for n in a.seeds:  # n 0: the destination page alone is the target
-                for p in a.ledger_weights:  # "default" keeps the name of runs before the presets
-                    name = f"{b}+ledger/n{n}" if p == "default" else f"{b}+ledger:{p}/n{n}"
-                    out[name] = ledger_method(base[b], adjs, kb.doc_of, n, LEDGER_PRESETS[p])
+                for p in a.ledger_weights:  # "default" / "impact" keep the names of runs before the options
+                    for way in a.ledger_direction:
+                        name = (
+                            f"{b}+ledger" + ("" if p == "default" else f":{p}") + ("" if way == "impact" else "~both")
+                        )
+                        out[f"{name}/n{n}"] = ledger_method(
+                            base[b], directed[way], kb.doc_of, n, LEDGER_PRESETS[p], dest_of
+                        )
     return out, info
 
 
@@ -290,9 +332,16 @@ def run(argv: Sequence[str]) -> int:
         corpus, dataset, cfg_file = cfg.layout.corpus, dataset or cfg.dataset.root, cfg.config_file
     if dataset is None:
         raise SystemExit("--dataset is required with --corpus")
-    kb, cases = load_cases(
-        corpus, dataset / "eval" / "incoming_documents", a.split, dataset / "docs", a.kb_prefix, a.id_prefix
-    )
+    if a.within_cases:
+        if a.gold_file or a.cutoffs or a.target_recall is not None:
+            raise SystemExit("--within-cases does not go with --gold-file, --target-recall or --cutoffs")
+        kb = KnowledgeBase.load(corpus)
+        lines = a.within_cases.read_text(encoding="utf-8").splitlines()
+        cases = build_within_cases(kb, [json.loads(x) for x in lines if x.strip()], a.split)
+    else:
+        kb, cases = load_cases(
+            corpus, dataset / "eval" / "incoming_documents", a.split, dataset / "docs", a.kb_prefix, a.id_prefix
+        )
     if a.gold_file:
         given = {r["event_id"]: r for r in map(json.loads, a.gold_file.read_text(encoding="utf-8").splitlines())}
         missing = sorted(set(given) - {c.event.event_id for c in cases})
@@ -341,12 +390,15 @@ def run(argv: Sequence[str]) -> int:
                 }
     incoming = dataset / "eval" / "incoming_documents"
     report = {
+        "task": "within-document" if a.within_cases else "cross-document",
         "split": a.split,
         "corpus": rel_path(corpus),  # relative to the repository (decision 113)
         # where the numbers came from (QA-023, decision 113)
         "code_commit": git_commit(REPO),
         "dataset_commit": git_commit(dataset),
-        "labels_sha256": files_sha256(label_files(incoming, a.split), incoming),
+        "labels_sha256": file_sha256(a.within_cases)
+        if a.within_cases
+        else files_sha256(label_files(incoming, a.split), incoming),
         "config": rel_path(cfg_file),  # copied into the results folder as config.yaml
         "config_sha256": file_sha256(cfg_file),
         **({"gold_file_sha256": file_sha256(a.gold_file)} if a.gold_file else {}),
@@ -384,7 +436,10 @@ def run(argv: Sequence[str]) -> int:
                 "cutoffs": cutoffs,
             }
             (a.out / "cutoffs.json").write_text(json.dumps(frozen_out, indent=2) + "\n", encoding="utf-8")
-    brief = {k: {m: v["all"].get(m) for m in ("recall@10", "recall@50", "reciprocal_rank")} for k, v in summary.items()}
+    brief = {
+        k: {m: v["all"].get(m) for m in ("recall@3", "recall@10", "recall@50", "reciprocal_rank")}
+        for k, v in summary.items()
+    }
     print(json.dumps(brief, indent=1))
     return 0
 

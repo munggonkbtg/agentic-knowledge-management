@@ -115,3 +115,24 @@ def test_bootstrap_interval_is_seeded_and_brackets_the_mean() -> None:
     lo, hi = bootstrap_interval(vals, seed=13)
     assert (lo, hi) == bootstrap_interval(vals, seed=13)
     assert lo <= 0.625 <= hi
+
+
+def test_within_cases_keep_candidates_on_the_trigger_page() -> None:
+    from impact.harness import build_within_cases
+
+    kb = _kb()
+    page = sorted(s for s, d in kb.doc_of.items() if d == kb.doc_of[min(kb.doc_of)])
+    other = sorted(s for s in kb.doc_of if s not in page)
+    row = {
+        "case_id": "c1", "source": "git", "split": "dev", "doc_id": kb.doc_of[page[0]], "trigger_section": page[0],
+        "gold_sections": page[1:2], "drop_sections": [], "query_full": "f", "query_diff": "d", "label_quality": "x",
+    }  # fmt: skip
+    (case,) = build_within_cases(kb, [row, {**row, "case_id": "c2", "split": "test"}], "dev")
+    assert case.candidates == tuple(page[1:]) and case.gold == frozenset(page[1:2])
+    assert case.queries == {"full": "f", "diff": "d"} and case.event.source == "within-git"
+    try:
+        build_within_cases(kb, [{**row, "gold_sections": other[:1]}], "dev")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("gold on another page must be refused")

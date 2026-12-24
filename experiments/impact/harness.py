@@ -28,7 +28,7 @@ from typing import Any
 from impact.audit_events import Event, load_events, read_jsonl, section_of
 
 Method = Callable[[str, Sequence[str]], dict[str, float]]
-KS = (5, 10, 20, 50)
+KS = (1, 3, 5, 10, 20, 50)  # 1 and 3 for the within-document task: a page has a median of 15 sections
 _FRONT_MATTER = re.compile(r"\A---\s*\n.*?\n---\s*\n", re.DOTALL)
 
 
@@ -89,6 +89,46 @@ def build_cases(kb: KnowledgeBase, events: Sequence[Event], docs_dir: Path | Non
             )
         )
     return out
+
+
+def build_within_cases(kb: KnowledgeBase, rows: Sequence[dict[str, Any]], split: str) -> list[Case]:
+    """Within-document task (`impact/within_doc.py` writes the rows): one section of a page changes (the trigger);
+    which other sections of the SAME page have to be looked at? Candidates are the page's sections but the trigger;
+    `drop_sections` (labelled unsure) are ranked, then left out of the scored list. Both queries hold only the
+    trigger's text (its new text / its changed lines)."""
+    by_doc: dict[str, list[str]] = {}
+    for s, d in kb.doc_of.items():
+        by_doc.setdefault(d, []).append(s)
+    out = []
+    for r in rows:
+        if r["split"] != split:
+            continue
+        trigger, page = r["trigger_section"], by_doc[r["doc_id"]]
+        gold, drop = frozenset(r["gold_sections"]), frozenset(r["drop_sections"])
+        if trigger not in page or trigger in gold | drop or not gold | drop <= set(page):
+            raise ValueError(f"{r['case_id']}: trigger and labels must be different sections of {r['doc_id']}")
+        event = Event(
+            event_id=r["case_id"],
+            source="within-" + r["source"],
+            upload_as="section_edit",
+            classification=None,
+            label_quality=r["label_quality"],
+            dest_doc_id=r["doc_id"],
+            must_flag_units=tuple(sorted(gold)),
+            not_to_change=(),
+            old_value=None,
+            document=Path(trigger),  # never read: the queries come from the row
+        )
+        out.append(
+            Case(
+                event=event,
+                queries={"full": r["query_full"], "diff": r["query_diff"]},
+                candidates=tuple(sorted(s for s in page if s != trigger)),
+                gold=gold,
+                drop=drop,
+            )
+        )
+    return sorted(out, key=lambda c: c.event.event_id)
 
 
 def memo(method: Method) -> Method:
