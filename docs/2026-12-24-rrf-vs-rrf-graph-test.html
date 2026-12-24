@@ -589,12 +589,13 @@
                  (nothing in the base has to change) and 1 Git event. Labelled sections per event: 1 in 40
                  events, 2 in 102, 3 in 54, 4 or more in 34. Example event: syn-86def7428f6b197f-conflicting.
                  ========================================= -->
-            <section class="slide active" aria-label="Slide 1 of 3">
+            <section class="slide active" aria-label="Slide 1 of 4">
                 <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
                     <ol>
                         <li data-edit aria-current="page">Test dataset</li>
                         <li data-edit aria-label="Next slide: Results">Results</li>
                         <li data-edit aria-label="Next slide: Ablation: readings ranker">Ablation: readings ranker</li>
+                        <li data-edit aria-label="Next slide: T2 on the page of T1">T2 on the page of T1</li>
                     </ol>
                 </nav>
                 <div class="slide-content">
@@ -670,12 +671,13 @@
                  and TERM (df_max 10), seeds 5, hops 2, decay 0.9. Random graph = mean of 5 graphs with edge
                  ends shuffled. recall@50: 0.947 to 0.967 (p = 0.040). Real vs random graph: p < 0.001.
                  ========================================= -->
-            <section class="slide" aria-label="Slide 2 of 3">
+            <section class="slide" aria-label="Slide 2 of 4">
                 <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
                     <ol>
                         <li data-edit aria-label="Previous slide: Test dataset">Test dataset</li>
                         <li data-edit aria-current="page">Results</li>
                         <li data-edit aria-label="Next slide: Ablation: readings ranker">Ablation: readings ranker</li>
+                        <li data-edit aria-label="Next slide: T2 on the page of T1">T2 on the page of T1</li>
                     </ol>
                 </nav>
                 <div class="slide-content">
@@ -742,12 +744,13 @@
                  By type, locked setting: edit of a page 0.888 to 0.874, new page superseding 0.727 to 0.753,
                  new page conflicting 0.756 to 0.753. Pre-set rule for "better": +0.03, p < 0.05.
                  ========================================= -->
-            <section class="slide" aria-label="Slide 3 of 3">
+            <section class="slide" aria-label="Slide 3 of 4">
                 <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
                     <ol>
                         <li data-edit aria-label="Previous slide: Test dataset">Test dataset</li>
                         <li data-edit aria-label="Previous slide: Results">Results</li>
                         <li data-edit aria-current="page">Ablation: readings ranker</li>
+                        <li data-edit aria-label="Next slide: T2 on the page of T1">T2 on the page of T1</li>
                     </ol>
                 </nav>
                 <div class="slide-content">
@@ -803,11 +806,88 @@
                 </div>
             </section>
 
+            <!-- =========================================
+                 SLIDE 4: T2 sections on the page of a T1 section (expanded test set)
+                 Speaker notes:
+                 T1 = a section that states the old value. T2 = a section that must change but does not state it.
+                 Source: kms-dataset, kubernetes/eval/rq1_second_tier (ai_main_v1, ai_samepage_v1, ai_conflict_v1,
+                 ai_test_ext_v1, ai_test_ext_conflict_v1), measured 2026-12-24. 222 scored test events, 73 of them
+                 (33 facts) have a T2 section on the page of a T1 section: 161 such sections summed over events,
+                 83 distinct. Bars = sections found in the top 10, pooled. Tests are on the mean per fact:
+                 graph without LLM -0.008 (p 0.78), graph with DEPENDS +0.018 (p 0.63), readings -0.008 (p 0.75);
+                 smallest detectable difference 0.07 to 0.11. Random edges = mean of 5 samples. Top 20: RRF 97,
+                 graph 89, DEPENDS graph 98, readings 89. Top 50: 121, 121, 123, 120.
+                 All T1 in the top 10 (of 564): RRF 384, graph 397, DEPENDS graph 380, readings 408.
+                 All T2 in the top 10 (of 529): RRF 176, graph 194, DEPENDS graph 174, readings 197.
+                 The differences in the T1 and all-T2 totals were not tested.
+                 ========================================= -->
+            <section class="slide" aria-label="Slide 4 of 4">
+                <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
+                    <ol>
+                        <li data-edit aria-label="Previous slide: Test dataset">Test dataset</li>
+                        <li data-edit aria-label="Previous slide: Results">Results</li>
+                        <li data-edit aria-label="Previous slide: Ablation: readings ranker">Ablation: readings ranker</li>
+                        <li data-edit aria-current="page">T2 on the page of T1</li>
+                    </ol>
+                </nav>
+                <div class="slide-content">
+                    <h1 class="reveal" data-edit>Sections that must change without stating the old value: no method finds clearly more of them than RRF</h1>
+                    <p class="subtitle reveal d1" data-edit>T1 = a section that states the old value · T2 = a section that must change but does not state it · here: the T2 sections on the same page as a T1 section, 73 test events</p>
+
+                    <div class="main">
+                        <!-- Chart: same-page T2 sections found in the top 10 -->
+                        <div class="chart reveal d2" role="img" aria-label="Bar chart of the T2 sections on the page of a T1 section found in the top 10, out of 161. RRF 65, RRF plus graph without LLM 67, RRF plus graph with DEPENDS 66, the same graph with random edges in place of DEPENDS 67.4, RRF plus graph plus readings ranker 69.">
+                            <div class="chart-title" data-edit>same-page T2 sections found in the top 10, out of 161 (bar height = share)</div>
+                            <div class="plot">
+                                <div class="axis-line" style="--at: 1"><span>1.0</span></div>
+                                <div class="axis-line" style="--at: 0.8"><span>0.8</span></div>
+                                <div class="axis-line" style="--at: 0.6"><span>0.6</span></div>
+                                <div class="axis-line" style="--at: 0.4"><span>0.4</span></div>
+                                <div class="axis-line" style="--at: 0.2"><span>0.2</span></div>
+                                <div class="axis-line zero" style="--at: 0"><span>0.0</span></div>
+                                <div class="bars">
+                                    <div class="bar-slot" style="--v: 0.404"><div class="bar baseline"></div><div class="bar-value">65</div></div>
+                                    <div class="bar-slot" style="--v: 0.416"><div class="bar"></div><div class="bar-value">67</div></div>
+                                    <div class="bar-slot" style="--v: 0.410"><div class="bar"></div><div class="bar-value">66</div></div>
+                                    <div class="bar-slot" style="--v: 0.419"><div class="bar control"></div><div class="bar-value">67.4</div></div>
+                                    <div class="bar-slot best" style="--v: 0.429"><div class="bar best"></div><div class="bar-value">69</div></div>
+                                </div>
+                            </div>
+                            <div class="bar-labels">
+                                <span data-edit>RRF</span>
+                                <span data-edit>RRF + graph without LLM</span>
+                                <span data-edit>RRF + graph with DEPENDS (LLM)</span>
+                                <span data-edit>same graph, random edges for DEPENDS</span>
+                                <span data-edit>RRF + graph + readings ranker</span>
+                            </div>
+                        </div>
+
+                        <!-- Three figures -->
+                        <div class="figures">
+                            <div class="figure gain reveal d3">
+                                <div class="figure-number" data-edit>40%</div>
+                                <div class="figure-label" data-edit>RRF: 65 of 161 in the top 10<br>97 in the top 20</div>
+                            </div>
+                            <div class="figure reveal d4">
+                                <div class="figure-number" data-edit>p &ge; 0.63</div>
+                                <div class="figure-label" data-edit>every method vs RRF<br>-0.008 to +0.018 per fact<br>none is a difference</div>
+                            </div>
+                            <div class="figure reveal d5">
+                                <div class="figure-number" data-edit>33%</div>
+                                <div class="figure-label" data-edit>of all T2 in the RRF top 10<br>176 of 529<br>T1: 68%, 384 of 564</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="limits reveal d5" data-edit><strong>Limits:</strong> most labels of this expanded set come from one model and a second model has not confirmed them · the 73 events come from 33 facts and events of one fact share labels · the totals for T1 and all T2 were not tested · the test split has been scored several times, all events synthetic</p>
+                </div>
+            </section>
+
         </main>
     </div>
 
     <!-- Deck chrome, outside the slide stage -->
-    <nav class="deck-controls" aria-label="Slide position"><span id="pageCount">1 / 3</span></nav>
+    <nav class="deck-controls" aria-label="Slide position"><span id="pageCount">1 / 4</span></nav>
     <div class="edit-hotzone"></div>
     <button class="edit-toggle" id="editToggle" title="Edit mode (E)" aria-label="Toggle edit mode">✏️</button>
 
