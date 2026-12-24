@@ -223,7 +223,7 @@
         }
 
         .breadcrumbs li + li::before {
-            content: "/";
+            content: "\203A";
             margin: 0 14px;
             color: var(--text-secondary);
         }
@@ -590,11 +590,11 @@
                  events, 2 in 102, 3 in 54, 4 or more in 34. Example event: syn-86def7428f6b197f-conflicting.
                  ========================================= -->
             <section class="slide active" aria-label="Slide 1 of 3">
-                <nav class="breadcrumbs reveal" aria-label="Breadcrumb">
+                <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
                     <ol>
-                        <li data-edit>Cross-document impact</li>
-                        <li data-edit>No-LLM graph + RRF</li>
                         <li data-edit aria-current="page">Test dataset</li>
+                        <li data-edit aria-label="Next slide: Results">Results</li>
+                        <li data-edit aria-label="Next slide: Ablation: readings ranker">Ablation: readings ranker</li>
                     </ol>
                 </nav>
                 <div class="slide-content">
@@ -671,11 +671,11 @@
                  ends shuffled. recall@50: 0.947 to 0.967 (p = 0.040). Real vs random graph: p < 0.001.
                  ========================================= -->
             <section class="slide" aria-label="Slide 2 of 3">
-                <nav class="breadcrumbs reveal" aria-label="Breadcrumb">
+                <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
                     <ol>
-                        <li data-edit>Cross-document impact</li>
-                        <li data-edit>No-LLM graph + RRF</li>
+                        <li data-edit aria-label="Previous slide: Test dataset">Test dataset</li>
                         <li data-edit aria-current="page">Results</li>
+                        <li data-edit aria-label="Next slide: Ablation: readings ranker">Ablation: readings ranker</li>
                     </ol>
                 </nav>
                 <div class="slide-content">
@@ -743,10 +743,10 @@
                  new page conflicting 0.756 to 0.753. Pre-set rule for "better": +0.03, p < 0.05.
                  ========================================= -->
             <section class="slide" aria-label="Slide 3 of 3">
-                <nav class="breadcrumbs reveal" aria-label="Breadcrumb">
+                <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
                     <ol>
-                        <li data-edit>Cross-document impact</li>
-                        <li data-edit>No-LLM graph + RRF</li>
+                        <li data-edit aria-label="Previous slide: Test dataset">Test dataset</li>
+                        <li data-edit aria-label="Previous slide: Results">Results</li>
                         <li data-edit aria-current="page">Ablation: readings ranker</li>
                     </ol>
                 </nav>
