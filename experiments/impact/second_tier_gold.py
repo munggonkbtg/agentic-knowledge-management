@@ -40,7 +40,13 @@ from impact.harness import bootstrap_interval  # noqa: E402
 from impact.report import sign_flip_p  # noqa: E402
 
 T1, T2 = "agreed_must_update_T1", "agreed_must_update_T2"
-UNKNOWN = ("disagreement_requires_review", "mixed_role_requires_adjudication")
+# agreed_should_review: both judges are unsure, so the answer is as unknown as a disagreement (none in the dev pilot)
+UNKNOWN = (
+    "disagreement_requires_review",
+    "mixed_role_requires_adjudication",
+    "agreed_should_review",
+    "agreed_cannot_judge",
+)
 SHOWN = ("recall@5", "recall@10", "recall@20", "reciprocal_rank", "doc_recall@10", "judged@10")
 
 
