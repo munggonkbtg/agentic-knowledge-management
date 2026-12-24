@@ -62,9 +62,9 @@ from impact.harness import (  # noqa: E402
 )
 
 ALL_METHODS = ("bm25", "embed", "rrf", "graph", "dest", "ledger")  # the default with --config
-NAMED_ONLY = ("ppr", "nearest", "random")
-NEED_CONFIG = {"embed", "rrf", "graph", "dest", "ledger", "ppr"}
-GRAPH_METHODS = {"graph", "dest", "ledger", "ppr"}
+NAMED_ONLY = ("ppr", "nearest", "random", "grrf", "rm3")
+NEED_CONFIG = {"embed", "rrf", "graph", "dest", "ledger", "ppr", "grrf", "rm3"}
+GRAPH_METHODS = {"graph", "dest", "ledger", "ppr", "grrf"}
 
 
 def _floats(text: str) -> list[float]:
@@ -127,6 +127,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--within-cases", type=Path, help="within-document task: cases.jsonl of impact/within_doc.py, not the events"
+    )
+    ap.add_argument(
+        "--extra-edges",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="JSONL edge files of kinds the base run does not have (impact/nollm_edges.py: TERM between sections, "
+        "COCHANGE between documents); each kind becomes an edge set of its own name",
+    )
+    ap.add_argument(
+        "--grrf",
+        nargs="*",
+        default=[],
+        help="grrf: one method per value; a value is a comma list of edge sets (A+B = one walk over both kinds), "
+        "each set one more ranker in the RRF of bm25 and embed. COCHANGE ranks by document edges",
     )
     ap.add_argument("--only", type=_names, help="exact method names to keep (settings fixed before a test run)")
     ap.add_argument("--related-criterion", help="RELATED rule (default: related.load_criterion of the config)")
@@ -227,6 +242,12 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
     base["embed"] = memo(EmbeddingScores(row_of, matrix, encoded))
     base["rrf"] = memo(rrf_method([base["bm25"], base["embed"]], a.rrf_k))
     out = {**{m: base[m] for m in ("bm25", "embed", "rrf") if m in wanted}, **plain}
+    if "rm3" in wanted:  # no graph: BM25 on the query expanded from RRF's best sections, alone and as a third ranker
+        from impact.graph import rm3_method
+
+        base["rm3"] = memo(rm3_method(base["rrf"], index, kb.text))
+        out["rm3"] = base["rm3"]
+        out["rrf3:rm3"] = rrf_method([base["bm25"], base["embed"], base["rm3"]], a.rrf_k)
     if not GRAPH_METHODS & set(wanted):
         return out, info
 
@@ -239,10 +260,23 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
         raise SystemExit("--depends-file holds judgements, maybe of an unfinished G3: dev only")
     sets = a.edge_sets or [s for s in EDGE_SETS if "CONTAINS" not in s]
     edges_of = dict(by_kind)  # by_kind itself stays as it was: LEDGER has no CONTAINS weight
-    if any("CONTAINS" in EDGE_SETS[s] for s in sets):
+    for path in a.extra_edges:  # kinds made without the base run (no-LLM experiments)
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                e = json.loads(line)
+                edges_of.setdefault(e["edge_type"], []).append(e)
+    edge_sets = {**EDGE_SETS, **{k: (k,) for k in edges_of if k not in EDGE_SETS}}
+    grrf_specs = [[s.strip() for s in spec.split(",") if s.strip()] for spec in a.grrf] if "grrf" in wanted else []
+    for name in [s for spec in grrf_specs for s in spec] + sets:
+        edge_sets.setdefault(name, tuple(name.split("+")))  # A+B: one walk over both kinds
+    used = {k for s in [*sets, *(s for spec in grrf_specs for s in spec)] for k in edge_sets[s]}
+    if "CONTAINS" in used:
         edges_of["CONTAINS"] = section_contains(cfg.layout, kb.doc_of)
-        edge_info["edges"]["CONTAINS"] = len(edges_of["CONTAINS"])
-    skipped = [s for s in sets if not all(edges_of[k] for k in EDGE_SETS[s])]
+    unknown_kinds = sorted(used - set(edges_of))
+    if unknown_kinds:
+        raise SystemExit(f"no edges of kind {unknown_kinds}: give their file with --extra-edges")
+    edge_info["edges"].update({k: len(v) for k, v in edges_of.items()})
+    skipped = [s for s in sets if not all(edges_of[k] for k in edge_sets[s])]
     variants = {"": edges_of}
     for i in range(1, a.random_graphs + 1):
         variants[f"~rand{i}"] = {k: shuffled_edges(v, kb.doc_of, a.seed * 1000 + i) for k, v in edges_of.items()}
@@ -258,7 +292,9 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
         **({"dest_weight": a.dest_weight, "combine": a.combine} if "dest" in wanted else {}),
     }
     for set_name, (tag, edges) in ((s, v) for s in sets if s not in skipped for v in variants.items()):
-        kinds = EDGE_SETS[set_name]
+        kinds = edge_sets[set_name]
+        if "COCHANGE" in kinds:
+            continue  # document-level edges: only grrf ranks by them
         adj = impact_adjacency((e for k in kinds for e in edges[k]), kinds)
         label = set_name + tag
         for b in a.graph_base:
@@ -276,6 +312,28 @@ def build_methods(a: argparse.Namespace, kb: KnowledgeBase, queries: list[str]) 
                                 out[f"{b}+dest:{label}/n{n}/h{h}/d{d}/w{w}/{c}"] = dest_graph_method(
                                     base[b], adj, kb.doc_of, n, h, d, w, c, dest_of
                                 )
+    if grrf_specs:
+        from impact.graph import doc_rank_method, doc_weights, graph_rank_method
+
+        info["grrf"] = {"specs": a.grrf, "rankers": "bm25, embed, then one per edge set", "rrf_k": a.rrf_k}
+        for tag, edges in variants.items():
+            for spec in grrf_specs:
+                for n in a.seeds:
+                    for h in a.hops:
+                        for d in a.decay:
+                            rankers = []
+                            for set_name in spec:
+                                kinds = edge_sets[set_name]
+                                if kinds == ("COCHANGE",):
+                                    w = doc_weights(edges["COCHANGE"])
+                                    rankers.append(doc_rank_method(base["rrf"], w, kb.doc_of, n, dest_of))
+                                else:
+                                    adj = impact_adjacency((e for k in kinds for e in edges[k]), kinds)
+                                    rankers.append(graph_rank_method(base["rrf"], adj, kb.doc_of, n, h, d, dest_of))
+                            name = f"grrf:{','.join(spec)}{tag}/n{n}/h{h}/d{d}"
+                            out[name] = rrf_method([base["bm25"], base["embed"], *rankers], a.rrf_k)
+                            if len(spec) == 1:  # the graph's ranking alone, to see what it holds
+                                out[f"graphrank:{spec[0]}{tag}/n{n}/h{h}/d{d}"] = rankers[0]
     if "ledger" in wanted:  # one hop, all kinds at once; a kind with no edges adds nothing (DEPENDS before G3 / G4)
         from impact.graph import both_ways
 

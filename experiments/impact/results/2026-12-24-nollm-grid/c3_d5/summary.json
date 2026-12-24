@@ -1,0 +1,3280 @@
+{
+  "task": "cross-document",
+  "split": "dev",
+  "corpus": "output/exp-impact-01/corpus",
+  "code_commit": "820dd62423b00b29b042a160b5c23f1d6d484c31+dirty",
+  "dataset_commit": "1ffb074441c74847ae821af1145f03e95ed9878d",
+  "labels_sha256": "dc854ca010887adf0f62669f526c4b239d40b310eab1509206daa6d8eb9ed94e",
+  "config": "config/exp_impact.yaml",
+  "config_sha256": "0b6d2048a35cdf7c2983da0dbbf3922f18b38728b7f973e8cb41a092fb17f0b3",
+  "seed": 13,
+  "embedding_model": "Qwen/Qwen3-Embedding-8B@1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+  "depends_model": null,
+  "command": [
+    "--config",
+    "../agentic-knowledge-management/config/exp_impact.yaml",
+    "--split",
+    "dev",
+    "--methods",
+    "rrf,grrf",
+    "--extra-edges",
+    "experiments/impact/edges_nollm/cochange_min3.jsonl",
+    "experiments/impact/edges_nollm/term_df5.jsonl",
+    "--grrf",
+    "COCHANGE",
+    "TERM",
+    "REFERENCES+RELATED,TERM,COCHANGE",
+    "--seeds",
+    "5",
+    "--hops",
+    "2",
+    "--decay",
+    "0.9",
+    "--queries",
+    "diff",
+    "--out",
+    "experiments/impact/results/2026-12-24-nollm-grid/c3_d5"
+  ],
+  "sections": 4158,
+  "events": 130,
+  "scorable_events": 93,
+  "events_with_a_diff_query": 32,
+  "methods": {
+    "embed": {
+      "model": "Qwen/Qwen3-Embedding-8B",
+      "revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+      "dtype": "bfloat16",
+      "max_tokens": 4096,
+      "query_pieces": 750,
+      "seconds": 6.4,
+      "encode_seconds": 0.0,
+      "texts": 738,
+      "cached": 738,
+      "embedded": 0
+    },
+    "graph": {
+      "related_criterion": "top_k:5",
+      "files": {
+        "edges_structural.jsonl": 6441,
+        "edges_related.jsonl": 38389,
+        "edges_depends_within.jsonl": null,
+        "edges_depends_cross.jsonl": null
+      },
+      "edges": {
+        "REFERENCES": 2283,
+        "RELATED": 13371,
+        "DEPENDS": 0,
+        "COCHANGE": 41,
+        "TERM": 5343
+      },
+      "edge_sets_skipped_no_edges": [
+        "DEPENDS",
+        "REFERENCES+RELATED+DEPENDS"
+      ],
+      "random_graphs": 0,
+      "seeds": [
+        5
+      ],
+      "hops": [
+        2
+      ],
+      "decay": [
+        0.9
+      ],
+      "normalisation": "min-max over candidates"
+    },
+    "grrf": {
+      "specs": [
+        "COCHANGE",
+        "TERM",
+        "REFERENCES+RELATED,TERM,COCHANGE"
+      ],
+      "rankers": "bm25, embed, then one per edge set",
+      "rrf_k": 60
+    }
+  },
+  "seconds": {
+    "rrf/diff": 3.91,
+    "grrf:COCHANGE/n5/h2/d0.9/diff": 0.98,
+    "graphrank:COCHANGE/n5/h2/d0.9/diff": 0.28,
+    "grrf:TERM/n5/h2/d0.9/diff": 0.97,
+    "graphrank:TERM/n5/h2/d0.9/diff": 0.32,
+    "grrf:REFERENCES+RELATED,TERM,COCHANGE/n5/h2/d0.9/diff": 1.54
+  },
+  "summary": {
+    "rrf/diff": {
+      "all": {
+        "events": 93,
+        "reciprocal_rank": 0.6374,
+        "reciprocal_rank_ci95": [
+          0.5615,
+          0.7172
+        ],
+        "recall@1": 0.2491,
+        "recall@1_ci95": [
+          0.1909,
+          0.31
+        ],
+        "recall@3": 0.4615,
+        "recall@3_ci95": [
+          0.3871,
+          0.5439
+        ],
+        "recall@5": 0.5986,
+        "recall@5_ci95": [
+          0.5233,
+          0.6729
+        ],
+        "recall@10": 0.702,
+        "recall@10_ci95": [
+          0.6294,
+          0.7751
+        ],
+        "recall@20": 0.84,
+        "recall@20_ci95": [
+          0.781,
+          0.8937
+        ],
+        "recall@50": 0.9161,
+        "recall@50_ci95": [
+          0.8726,
+          0.957
+        ],
+        "doc_recall@1": 0.3781,
+        "doc_recall@1_ci95": [
+          0.3172,
+          0.4409
+        ],
+        "doc_recall@3": 0.6434,
+        "doc_recall@3_ci95": [
+          0.5735,
+          0.7168
+        ],
+        "doc_recall@5": 0.7849,
+        "doc_recall@5_ci95": [
+          0.7186,
+          0.8441
+        ],
+        "doc_recall@10": 0.8781,
+        "doc_recall@10_ci95": [
+          0.8262,
+          0.9283
+        ],
+        "doc_recall@20": 0.9462,
+        "doc_recall@20_ci95": [
+          0.9068,
+          0.9785
+        ],
+        "doc_recall@50": 0.991,
+        "doc_recall@50_ci95": [
+          0.9767,
+          1.0
+        ],
+        "precision@1": 0.5054,
+        "precision@3": 0.319,
+        "precision@5": 0.2495,
+        "precision@10": 0.1527,
+        "precision@20": 0.0941,
+        "precision@50": 0.0413,
+        "events_all_found": 93
+      },
+      "human_checked": {
+        "events": 17,
+        "reciprocal_rank": 0.7743,
+        "reciprocal_rank_ci95": [
+          0.6062,
+          0.9118
+        ],
+        "recall@1": 0.3284,
+        "recall@1_ci95": [
+          0.1863,
+          0.4804
+        ],
+        "recall@3": 0.6471,
+        "recall@3_ci95": [
+          0.4902,
+          0.7941
+        ],
+        "recall@5": 0.7059,
+        "recall@5_ci95": [
+          0.5294,
+          0.8627
+        ],
+        "recall@10": 0.7255,
+        "recall@10_ci95": [
+          0.5588,
+          0.8726
+        ],
+        "recall@20": 0.8775,
+        "recall@20_ci95": [
+          0.7696,
+          0.9657
+        ],
+        "recall@50": 0.9167,
+        "recall@50_ci95": [
+          0.8382,
+          0.9853
+        ],
+        "doc_recall@1": 0.4902,
+        "doc_recall@1_ci95": [
+          0.3627,
+          0.6274
+        ],
+        "doc_recall@3": 0.7157,
+        "doc_recall@3_ci95": [
+          0.5686,
+          0.8529
+        ],
+        "doc_recall@5": 0.7745,
+        "doc_recall@5_ci95": [
+          0.6177,
+          0.9118
+        ],
+        "doc_recall@10": 0.8922,
+        "doc_recall@10_ci95": [
+          0.7941,
+          0.9804
+        ],
+        "doc_recall@20": 0.9706,
+        "doc_recall@20_ci95": [
+          0.9118,
+          1.0
+        ],
+        "doc_recall@50": 0.9706,
+        "doc_recall@50_ci95": [
+          0.9118,
+          1.0
+        ],
+        "precision@1": 0.6471,
+        "precision@3": 0.4314,
+        "precision@5": 0.2941,
+        "precision@10": 0.1529,
+        "precision@20": 0.0912,
+        "precision@50": 0.0388,
+        "events_all_found": 17
+      },
+      "by_type": {
+        "git|existing_knowledge_update|None": {
+          "events": 3,
+          "reciprocal_rank": 0.256,
+          "reciprocal_rank_ci95": [
+            0.125,
+            0.5
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.3333,
+          "recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@5": 0.3333,
+          "recall@5_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@10": 0.6795,
+          "recall@10_ci95": [
+            0.0385,
+            1.0
+          ],
+          "recall@20": 0.7051,
+          "recall@20_ci95": [
+            0.1154,
+            1.0
+          ],
+          "recall@50": 0.7051,
+          "recall@50_ci95": [
+            0.1154,
+            1.0
+          ],
+          "doc_recall@1": 0.6667,
+          "doc_recall@1_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@3": 0.6667,
+          "doc_recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@5": 0.7778,
+          "doc_recall@5_ci95": [
+            0.3333,
+            1.0
+          ],
+          "doc_recall@10": 0.8889,
+          "doc_recall@10_ci95": [
+            0.6667,
+            1.0
+          ],
+          "doc_recall@20": 1.0,
+          "doc_recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.1111,
+          "precision@5": 0.0667,
+          "precision@10": 0.1,
+          "precision@20": 0.0833,
+          "precision@50": 0.0333,
+          "events_all_found": 3
+        },
+        "git|new_knowledge|None": {
+          "events": 1,
+          "reciprocal_rank": 0.0909,
+          "reciprocal_rank_ci95": [
+            0.0909,
+            0.0909
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.0,
+          "recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@5": 0.0,
+          "recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@10": 0.0,
+          "recall@10_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@20": 1.0,
+          "recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "recall@50": 1.0,
+          "recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@1": 0.0,
+          "doc_recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@3": 0.0,
+          "doc_recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@5": 0.0,
+          "doc_recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@10": 1.0,
+          "doc_recall@10_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@20": 1.0,
+          "doc_recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.0,
+          "precision@5": 0.0,
+          "precision@10": 0.0,
+          "precision@20": 0.05,
+          "precision@50": 0.02,
+          "events_all_found": 1
+        },
+        "synthetic|existing_knowledge_update|superseding": {
+          "events": 26,
+          "reciprocal_rank": 0.5942,
+          "reciprocal_rank_ci95": [
+            0.4438,
+            0.7448
+          ],
+          "recall@1": 0.3462,
+          "recall@1_ci95": [
+            0.1923,
+            0.5
+          ],
+          "recall@3": 0.5385,
+          "recall@3_ci95": [
+            0.3654,
+            0.7115
+          ],
+          "recall@5": 0.7115,
+          "recall@5_ci95": [
+            0.5577,
+            0.8654
+          ],
+          "recall@10": 0.7692,
+          "recall@10_ci95": [
+            0.6154,
+            0.9038
+          ],
+          "recall@20": 0.8654,
+          "recall@20_ci95": [
+            0.7308,
+            0.9808
+          ],
+          "recall@50": 0.9423,
+          "recall@50_ci95": [
+            0.8462,
+            1.0
+          ],
+          "doc_recall@1": 0.4615,
+          "doc_recall@1_ci95": [
+            0.3077,
+            0.6346
+          ],
+          "doc_recall@3": 0.6731,
+          "doc_recall@3_ci95": [
+            0.5192,
+            0.8269
+          ],
+          "doc_recall@5": 0.7885,
+          "doc_recall@5_ci95": [
+            0.6538,
+            0.9231
+          ],
+          "doc_recall@10": 0.8654,
+          "doc_recall@10_ci95": [
+            0.7308,
+            0.9808
+          ],
+          "doc_recall@20": 0.9423,
+          "doc_recall@20_ci95": [
+            0.8462,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.4615,
+          "precision@3": 0.2564,
+          "precision@5": 0.2,
+          "precision@10": 0.1115,
+          "precision@20": 0.0635,
+          "precision@50": 0.0269,
+          "events_all_found": 26
+        },
+        "synthetic|new_knowledge|conflicting": {
+          "events": 29,
+          "reciprocal_rank": 0.7165,
+          "reciprocal_rank_ci95": [
+            0.5707,
+            0.849
+          ],
+          "recall@1": 0.2644,
+          "recall@1_ci95": [
+            0.181,
+            0.3448
+          ],
+          "recall@3": 0.4655,
+          "recall@3_ci95": [
+            0.3362,
+            0.6006
+          ],
+          "recall@5": 0.6063,
+          "recall@5_ci95": [
+            0.4598,
+            0.7443
+          ],
+          "recall@10": 0.6954,
+          "recall@10_ci95": [
+            0.5632,
+            0.8132
+          ],
+          "recall@20": 0.8391,
+          "recall@20_ci95": [
+            0.7443,
+            0.9224
+          ],
+          "recall@50": 0.9224,
+          "recall@50_ci95": [
+            0.8477,
+            0.977
+          ],
+          "doc_recall@1": 0.3563,
+          "doc_recall@1_ci95": [
+            0.2816,
+            0.4195
+          ],
+          "doc_recall@3": 0.6724,
+          "doc_recall@3_ci95": [
+            0.569,
+            0.7759
+          ],
+          "doc_recall@5": 0.8333,
+          "doc_recall@5_ci95": [
+            0.7356,
+            0.9195
+          ],
+          "doc_recall@10": 0.9023,
+          "doc_recall@10_ci95": [
+            0.8333,
+            0.9598
+          ],
+          "doc_recall@20": 0.954,
+          "doc_recall@20_ci95": [
+            0.9081,
+            0.9885
+          ],
+          "doc_recall@50": 0.9885,
+          "doc_recall@50_ci95": [
+            0.9655,
+            1.0
+          ],
+          "precision@1": 0.6207,
+          "precision@3": 0.3793,
+          "precision@5": 0.2966,
+          "precision@10": 0.1724,
+          "precision@20": 0.1052,
+          "precision@50": 0.0469,
+          "events_all_found": 29
+        },
+        "synthetic|new_knowledge|superseding": {
+          "events": 34,
+          "reciprocal_rank": 0.6527,
+          "reciprocal_rank_ci95": [
+            0.5265,
+            0.7713
+          ],
+          "recall@1": 0.1912,
+          "recall@1_ci95": [
+            0.1225,
+            0.2598
+          ],
+          "recall@3": 0.424,
+          "recall@3_ci95": [
+            0.3137,
+            0.5343
+          ],
+          "recall@5": 0.5466,
+          "recall@5_ci95": [
+            0.4289,
+            0.6544
+          ],
+          "recall@10": 0.6789,
+          "recall@10_ci95": [
+            0.5564,
+            0.7868
+          ],
+          "recall@20": 0.8284,
+          "recall@20_ci95": [
+            0.7328,
+            0.9142
+          ],
+          "recall@50": 0.9069,
+          "recall@50_ci95": [
+            0.8358,
+            0.9657
+          ],
+          "doc_recall@1": 0.3186,
+          "doc_recall@1_ci95": [
+            0.25,
+            0.3872
+          ],
+          "doc_recall@3": 0.6127,
+          "doc_recall@3_ci95": [
+            0.5,
+            0.7206
+          ],
+          "doc_recall@5": 0.7647,
+          "doc_recall@5_ci95": [
+            0.6667,
+            0.8529
+          ],
+          "doc_recall@10": 0.8627,
+          "doc_recall@10_ci95": [
+            0.7696,
+            0.9412
+          ],
+          "doc_recall@20": 0.9363,
+          "doc_recall@20_ci95": [
+            0.8529,
+            0.9902
+          ],
+          "doc_recall@50": 0.9853,
+          "doc_recall@50_ci95": [
+            0.9559,
+            1.0
+          ],
+          "precision@1": 0.5,
+          "precision@3": 0.3431,
+          "precision@5": 0.2706,
+          "precision@10": 0.1765,
+          "precision@20": 0.1103,
+          "precision@50": 0.0488,
+          "events_all_found": 34
+        }
+      }
+    },
+    "grrf:COCHANGE/n5/h2/d0.9/diff": {
+      "all": {
+        "events": 93,
+        "reciprocal_rank": 0.5538,
+        "reciprocal_rank_ci95": [
+          0.4799,
+          0.63
+        ],
+        "recall@1": 0.198,
+        "recall@1_ci95": [
+          0.1407,
+          0.2572
+        ],
+        "recall@3": 0.4131,
+        "recall@3_ci95": [
+          0.336,
+          0.491
+        ],
+        "recall@5": 0.5367,
+        "recall@5_ci95": [
+          0.4579,
+          0.6156
+        ],
+        "recall@10": 0.668,
+        "recall@10_ci95": [
+          0.5941,
+          0.7432
+        ],
+        "recall@20": 0.8077,
+        "recall@20_ci95": [
+          0.7432,
+          0.869
+        ],
+        "recall@50": 0.9081,
+        "recall@50_ci95": [
+          0.86,
+          0.9534
+        ],
+        "doc_recall@1": 0.3154,
+        "doc_recall@1_ci95": [
+          0.2527,
+          0.3871
+        ],
+        "doc_recall@3": 0.5842,
+        "doc_recall@3_ci95": [
+          0.5161,
+          0.6595
+        ],
+        "doc_recall@5": 0.7706,
+        "doc_recall@5_ci95": [
+          0.7025,
+          0.8387
+        ],
+        "doc_recall@10": 0.8692,
+        "doc_recall@10_ci95": [
+          0.8172,
+          0.9211
+        ],
+        "doc_recall@20": 0.9462,
+        "doc_recall@20_ci95": [
+          0.9068,
+          0.9785
+        ],
+        "doc_recall@50": 0.991,
+        "doc_recall@50_ci95": [
+          0.9767,
+          1.0
+        ],
+        "precision@1": 0.3871,
+        "precision@3": 0.2796,
+        "precision@5": 0.2215,
+        "precision@10": 0.143,
+        "precision@20": 0.0898,
+        "precision@50": 0.0409,
+        "events_all_found": 93
+      },
+      "human_checked": {
+        "events": 17,
+        "reciprocal_rank": 0.6292,
+        "reciprocal_rank_ci95": [
+          0.4639,
+          0.7882
+        ],
+        "recall@1": 0.201,
+        "recall@1_ci95": [
+          0.0784,
+          0.3431
+        ],
+        "recall@3": 0.5343,
+        "recall@3_ci95": [
+          0.3676,
+          0.7059
+        ],
+        "recall@5": 0.6667,
+        "recall@5_ci95": [
+          0.5,
+          0.8137
+        ],
+        "recall@10": 0.7549,
+        "recall@10_ci95": [
+          0.5882,
+          0.902
+        ],
+        "recall@20": 0.8627,
+        "recall@20_ci95": [
+          0.7451,
+          0.9608
+        ],
+        "recall@50": 0.9314,
+        "recall@50_ci95": [
+          0.8529,
+          1.0
+        ],
+        "doc_recall@1": 0.3333,
+        "doc_recall@1_ci95": [
+          0.1863,
+          0.5
+        ],
+        "doc_recall@3": 0.6961,
+        "doc_recall@3_ci95": [
+          0.5588,
+          0.8333
+        ],
+        "doc_recall@5": 0.8039,
+        "doc_recall@5_ci95": [
+          0.6569,
+          0.9216
+        ],
+        "doc_recall@10": 0.8922,
+        "doc_recall@10_ci95": [
+          0.7941,
+          0.9804
+        ],
+        "doc_recall@20": 0.9706,
+        "doc_recall@20_ci95": [
+          0.9118,
+          1.0
+        ],
+        "doc_recall@50": 0.9706,
+        "doc_recall@50_ci95": [
+          0.9118,
+          1.0
+        ],
+        "precision@1": 0.4118,
+        "precision@3": 0.3333,
+        "precision@5": 0.2706,
+        "precision@10": 0.1647,
+        "precision@20": 0.0912,
+        "precision@50": 0.04,
+        "events_all_found": 17
+      },
+      "by_type": {
+        "git|existing_knowledge_update|None": {
+          "events": 3,
+          "reciprocal_rank": 0.256,
+          "reciprocal_rank_ci95": [
+            0.125,
+            0.5
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.3333,
+          "recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@5": 0.3333,
+          "recall@5_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@10": 0.6795,
+          "recall@10_ci95": [
+            0.0385,
+            1.0
+          ],
+          "recall@20": 0.7051,
+          "recall@20_ci95": [
+            0.1154,
+            1.0
+          ],
+          "recall@50": 0.7051,
+          "recall@50_ci95": [
+            0.1154,
+            1.0
+          ],
+          "doc_recall@1": 0.6667,
+          "doc_recall@1_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@3": 0.6667,
+          "doc_recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@5": 0.7778,
+          "doc_recall@5_ci95": [
+            0.3333,
+            1.0
+          ],
+          "doc_recall@10": 0.8889,
+          "doc_recall@10_ci95": [
+            0.6667,
+            1.0
+          ],
+          "doc_recall@20": 1.0,
+          "doc_recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.1111,
+          "precision@5": 0.0667,
+          "precision@10": 0.1,
+          "precision@20": 0.0833,
+          "precision@50": 0.0333,
+          "events_all_found": 3
+        },
+        "git|new_knowledge|None": {
+          "events": 1,
+          "reciprocal_rank": 0.0909,
+          "reciprocal_rank_ci95": [
+            0.0909,
+            0.0909
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.0,
+          "recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@5": 0.0,
+          "recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@10": 0.0,
+          "recall@10_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@20": 1.0,
+          "recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "recall@50": 1.0,
+          "recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@1": 0.0,
+          "doc_recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@3": 0.0,
+          "doc_recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@5": 0.0,
+          "doc_recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@10": 1.0,
+          "doc_recall@10_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@20": 1.0,
+          "doc_recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.0,
+          "precision@5": 0.0,
+          "precision@10": 0.0,
+          "precision@20": 0.05,
+          "precision@50": 0.02,
+          "events_all_found": 1
+        },
+        "synthetic|existing_knowledge_update|superseding": {
+          "events": 26,
+          "reciprocal_rank": 0.4932,
+          "reciprocal_rank_ci95": [
+            0.352,
+            0.6389
+          ],
+          "recall@1": 0.25,
+          "recall@1_ci95": [
+            0.0962,
+            0.4038
+          ],
+          "recall@3": 0.4808,
+          "recall@3_ci95": [
+            0.3077,
+            0.6538
+          ],
+          "recall@5": 0.6731,
+          "recall@5_ci95": [
+            0.5192,
+            0.8462
+          ],
+          "recall@10": 0.7885,
+          "recall@10_ci95": [
+            0.6346,
+            0.9231
+          ],
+          "recall@20": 0.8462,
+          "recall@20_ci95": [
+            0.7115,
+            0.9615
+          ],
+          "recall@50": 0.9423,
+          "recall@50_ci95": [
+            0.8462,
+            1.0
+          ],
+          "doc_recall@1": 0.3654,
+          "doc_recall@1_ci95": [
+            0.1923,
+            0.5577
+          ],
+          "doc_recall@3": 0.5962,
+          "doc_recall@3_ci95": [
+            0.4423,
+            0.75
+          ],
+          "doc_recall@5": 0.7692,
+          "doc_recall@5_ci95": [
+            0.6154,
+            0.9038
+          ],
+          "doc_recall@10": 0.8462,
+          "doc_recall@10_ci95": [
+            0.7115,
+            0.9615
+          ],
+          "doc_recall@20": 0.9423,
+          "doc_recall@20_ci95": [
+            0.8462,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.3077,
+          "precision@3": 0.2179,
+          "precision@5": 0.1923,
+          "precision@10": 0.1154,
+          "precision@20": 0.0615,
+          "precision@50": 0.0269,
+          "events_all_found": 26
+        },
+        "synthetic|new_knowledge|conflicting": {
+          "events": 29,
+          "reciprocal_rank": 0.6169,
+          "reciprocal_rank_ci95": [
+            0.4685,
+            0.7576
+          ],
+          "recall@1": 0.2098,
+          "recall@1_ci95": [
+            0.1236,
+            0.296
+          ],
+          "recall@3": 0.408,
+          "recall@3_ci95": [
+            0.273,
+            0.546
+          ],
+          "recall@5": 0.5402,
+          "recall@5_ci95": [
+            0.3994,
+            0.681
+          ],
+          "recall@10": 0.6437,
+          "recall@10_ci95": [
+            0.5115,
+            0.7759
+          ],
+          "recall@20": 0.7816,
+          "recall@20_ci95": [
+            0.6724,
+            0.8822
+          ],
+          "recall@50": 0.9138,
+          "recall@50_ci95": [
+            0.8362,
+            0.9713
+          ],
+          "doc_recall@1": 0.3161,
+          "doc_recall@1_ci95": [
+            0.2299,
+            0.3965
+          ],
+          "doc_recall@3": 0.6207,
+          "doc_recall@3_ci95": [
+            0.523,
+            0.7241
+          ],
+          "doc_recall@5": 0.8161,
+          "doc_recall@5_ci95": [
+            0.7069,
+            0.9138
+          ],
+          "doc_recall@10": 0.8908,
+          "doc_recall@10_ci95": [
+            0.8103,
+            0.9598
+          ],
+          "doc_recall@20": 0.954,
+          "doc_recall@20_ci95": [
+            0.9081,
+            0.9885
+          ],
+          "doc_recall@50": 0.9885,
+          "doc_recall@50_ci95": [
+            0.9655,
+            1.0
+          ],
+          "precision@1": 0.4828,
+          "precision@3": 0.3218,
+          "precision@5": 0.2621,
+          "precision@10": 0.1621,
+          "precision@20": 0.0983,
+          "precision@50": 0.0462,
+          "events_all_found": 29
+        },
+        "synthetic|new_knowledge|superseding": {
+          "events": 34,
+          "reciprocal_rank": 0.5862,
+          "reciprocal_rank_ci95": [
+            0.459,
+            0.7095
+          ],
+          "recall@1": 0.1716,
+          "recall@1_ci95": [
+            0.098,
+            0.2475
+          ],
+          "recall@3": 0.3848,
+          "recall@3_ci95": [
+            0.2794,
+            0.4951
+          ],
+          "recall@5": 0.4632,
+          "recall@5_ci95": [
+            0.3554,
+            0.5686
+          ],
+          "recall@10": 0.6152,
+          "recall@10_ci95": [
+            0.4951,
+            0.7206
+          ],
+          "recall@20": 0.8039,
+          "recall@20_ci95": [
+            0.7034,
+            0.8946
+          ],
+          "recall@50": 0.8922,
+          "recall@50_ci95": [
+            0.8039,
+            0.9608
+          ],
+          "doc_recall@1": 0.2549,
+          "doc_recall@1_ci95": [
+            0.1765,
+            0.3284
+          ],
+          "doc_recall@3": 0.5539,
+          "doc_recall@3_ci95": [
+            0.451,
+            0.6569
+          ],
+          "doc_recall@5": 0.7549,
+          "doc_recall@5_ci95": [
+            0.6618,
+            0.8431
+          ],
+          "doc_recall@10": 0.8627,
+          "doc_recall@10_ci95": [
+            0.7696,
+            0.9412
+          ],
+          "doc_recall@20": 0.9363,
+          "doc_recall@20_ci95": [
+            0.8529,
+            0.9902
+          ],
+          "doc_recall@50": 0.9853,
+          "doc_recall@50_ci95": [
+            0.9559,
+            1.0
+          ],
+          "precision@1": 0.4118,
+          "precision@3": 0.3137,
+          "precision@5": 0.2294,
+          "precision@10": 0.1559,
+          "precision@20": 0.1059,
+          "precision@50": 0.0482,
+          "events_all_found": 34
+        }
+      }
+    },
+    "graphrank:COCHANGE/n5/h2/d0.9/diff": {
+      "all": {
+        "events": 93,
+        "reciprocal_rank": 0.1386,
+        "reciprocal_rank_ci95": [
+          0.0771,
+          0.2049
+        ],
+        "recall@1": 0.043,
+        "recall@1_ci95": [
+          0.0188,
+          0.0708
+        ],
+        "recall@3": 0.1048,
+        "recall@3_ci95": [
+          0.0565,
+          0.164
+        ],
+        "recall@5": 0.1183,
+        "recall@5_ci95": [
+          0.0663,
+          0.1792
+        ],
+        "recall@10": 0.1344,
+        "recall@10_ci95": [
+          0.0789,
+          0.1971
+        ],
+        "recall@20": 0.1344,
+        "recall@20_ci95": [
+          0.0789,
+          0.1971
+        ],
+        "recall@50": 0.1344,
+        "recall@50_ci95": [
+          0.0789,
+          0.1971
+        ],
+        "doc_recall@1": 0.0771,
+        "doc_recall@1_ci95": [
+          0.0394,
+          0.1201
+        ],
+        "doc_recall@3": 0.1362,
+        "doc_recall@3_ci95": [
+          0.0806,
+          0.2007
+        ],
+        "doc_recall@5": 0.1362,
+        "doc_recall@5_ci95": [
+          0.0806,
+          0.2007
+        ],
+        "doc_recall@10": 0.1362,
+        "doc_recall@10_ci95": [
+          0.0806,
+          0.2007
+        ],
+        "doc_recall@20": 0.1362,
+        "doc_recall@20_ci95": [
+          0.0806,
+          0.2007
+        ],
+        "doc_recall@50": 0.1362,
+        "doc_recall@50_ci95": [
+          0.0806,
+          0.2007
+        ],
+        "precision@1": 0.1075,
+        "precision@3": 0.0753,
+        "precision@5": 0.0495,
+        "precision@10": 0.028,
+        "precision@20": 0.014,
+        "precision@50": 0.0056,
+        "events_all_found": 7
+      },
+      "human_checked": {
+        "events": 17,
+        "reciprocal_rank": 0.0735,
+        "reciprocal_rank_ci95": [
+          0.0,
+          0.2059
+        ],
+        "recall@1": 0.0147,
+        "recall@1_ci95": [
+          0.0,
+          0.0441
+        ],
+        "recall@3": 0.0147,
+        "recall@3_ci95": [
+          0.0,
+          0.0441
+        ],
+        "recall@5": 0.0882,
+        "recall@5_ci95": [
+          0.0,
+          0.2353
+        ],
+        "recall@10": 0.0882,
+        "recall@10_ci95": [
+          0.0,
+          0.2353
+        ],
+        "recall@20": 0.0882,
+        "recall@20_ci95": [
+          0.0,
+          0.2353
+        ],
+        "recall@50": 0.0882,
+        "recall@50_ci95": [
+          0.0,
+          0.2353
+        ],
+        "doc_recall@1": 0.0294,
+        "doc_recall@1_ci95": [
+          0.0,
+          0.0882
+        ],
+        "doc_recall@3": 0.0882,
+        "doc_recall@3_ci95": [
+          0.0,
+          0.2353
+        ],
+        "doc_recall@5": 0.0882,
+        "doc_recall@5_ci95": [
+          0.0,
+          0.2353
+        ],
+        "doc_recall@10": 0.0882,
+        "doc_recall@10_ci95": [
+          0.0,
+          0.2353
+        ],
+        "doc_recall@20": 0.0882,
+        "doc_recall@20_ci95": [
+          0.0,
+          0.2353
+        ],
+        "doc_recall@50": 0.0882,
+        "doc_recall@50_ci95": [
+          0.0,
+          0.2353
+        ],
+        "precision@1": 0.0588,
+        "precision@3": 0.0196,
+        "precision@5": 0.0353,
+        "precision@10": 0.0176,
+        "precision@20": 0.0088,
+        "precision@50": 0.0035,
+        "events_all_found": 1
+      },
+      "by_type": {
+        "git|existing_knowledge_update|None": {
+          "events": 3,
+          "reciprocal_rank": 0.0833,
+          "reciprocal_rank_ci95": [
+            0.0,
+            0.25
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.0,
+          "recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@5": 0.3333,
+          "recall@5_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@10": 0.3333,
+          "recall@10_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@20": 0.3333,
+          "recall@20_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@50": 0.3333,
+          "recall@50_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@1": 0.0,
+          "doc_recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@3": 0.3333,
+          "doc_recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@5": 0.3333,
+          "doc_recall@5_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@10": 0.3333,
+          "doc_recall@10_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@20": 0.3333,
+          "doc_recall@20_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@50": 0.3333,
+          "doc_recall@50_ci95": [
+            0.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.0,
+          "precision@5": 0.0667,
+          "precision@10": 0.0333,
+          "precision@20": 0.0167,
+          "precision@50": 0.0067,
+          "events_all_found": 1
+        },
+        "git|new_knowledge|None": {
+          "events": 1,
+          "reciprocal_rank": 0.0,
+          "reciprocal_rank_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.0,
+          "recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@5": 0.0,
+          "recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@10": 0.0,
+          "recall@10_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@20": 0.0,
+          "recall@20_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@50": 0.0,
+          "recall@50_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@1": 0.0,
+          "doc_recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@3": 0.0,
+          "doc_recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@5": 0.0,
+          "doc_recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@10": 0.0,
+          "doc_recall@10_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@20": 0.0,
+          "doc_recall@20_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@50": 0.0,
+          "doc_recall@50_ci95": [
+            0.0,
+            0.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.0,
+          "precision@5": 0.0,
+          "precision@10": 0.0,
+          "precision@20": 0.0,
+          "precision@50": 0.0,
+          "events_all_found": 0
+        },
+        "synthetic|existing_knowledge_update|superseding": {
+          "events": 26,
+          "reciprocal_rank": 0.1538,
+          "reciprocal_rank_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "recall@1": 0.0577,
+          "recall@1_ci95": [
+            0.0,
+            0.1154
+          ],
+          "recall@3": 0.1538,
+          "recall@3_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "recall@5": 0.1538,
+          "recall@5_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "recall@10": 0.1538,
+          "recall@10_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "recall@20": 0.1538,
+          "recall@20_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "recall@50": 0.1538,
+          "recall@50_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "doc_recall@1": 0.1154,
+          "doc_recall@1_ci95": [
+            0.0192,
+            0.2308
+          ],
+          "doc_recall@3": 0.1538,
+          "doc_recall@3_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "doc_recall@5": 0.1538,
+          "doc_recall@5_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "doc_recall@10": 0.1538,
+          "doc_recall@10_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "doc_recall@20": 0.1538,
+          "doc_recall@20_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "doc_recall@50": 0.1538,
+          "doc_recall@50_ci95": [
+            0.0385,
+            0.2885
+          ],
+          "precision@1": 0.1154,
+          "precision@3": 0.0769,
+          "precision@5": 0.0462,
+          "precision@10": 0.0231,
+          "precision@20": 0.0115,
+          "precision@50": 0.0046,
+          "events_all_found": 3
+        },
+        "synthetic|new_knowledge|conflicting": {
+          "events": 29,
+          "reciprocal_rank": 0.1264,
+          "reciprocal_rank_ci95": [
+            0.0287,
+            0.2471
+          ],
+          "recall@1": 0.0316,
+          "recall@1_ci95": [
+            0.0,
+            0.069
+          ],
+          "recall@3": 0.0776,
+          "recall@3_ci95": [
+            0.0115,
+            0.1695
+          ],
+          "recall@5": 0.0862,
+          "recall@5_ci95": [
+            0.0115,
+            0.1839
+          ],
+          "recall@10": 0.1207,
+          "recall@10_ci95": [
+            0.0287,
+            0.2299
+          ],
+          "recall@20": 0.1207,
+          "recall@20_ci95": [
+            0.0287,
+            0.2299
+          ],
+          "recall@50": 0.1207,
+          "recall@50_ci95": [
+            0.0287,
+            0.2299
+          ],
+          "doc_recall@1": 0.0632,
+          "doc_recall@1_ci95": [
+            0.0172,
+            0.1264
+          ],
+          "doc_recall@3": 0.1264,
+          "doc_recall@3_ci95": [
+            0.0345,
+            0.2356
+          ],
+          "doc_recall@5": 0.1264,
+          "doc_recall@5_ci95": [
+            0.0345,
+            0.2356
+          ],
+          "doc_recall@10": 0.1264,
+          "doc_recall@10_ci95": [
+            0.0345,
+            0.2356
+          ],
+          "doc_recall@20": 0.1264,
+          "doc_recall@20_ci95": [
+            0.0345,
+            0.2356
+          ],
+          "doc_recall@50": 0.1264,
+          "doc_recall@50_ci95": [
+            0.0345,
+            0.2356
+          ],
+          "precision@1": 0.1034,
+          "precision@3": 0.069,
+          "precision@5": 0.0483,
+          "precision@10": 0.031,
+          "precision@20": 0.0155,
+          "precision@50": 0.0062,
+          "events_all_found": 2
+        },
+        "synthetic|new_knowledge|superseding": {
+          "events": 34,
+          "reciprocal_rank": 0.1464,
+          "reciprocal_rank_ci95": [
+            0.0434,
+            0.2682
+          ],
+          "recall@1": 0.0466,
+          "recall@1_ci95": [
+            0.0074,
+            0.0956
+          ],
+          "recall@3": 0.1029,
+          "recall@3_ci95": [
+            0.0294,
+            0.1961
+          ],
+          "recall@5": 0.1029,
+          "recall@5_ci95": [
+            0.0294,
+            0.1961
+          ],
+          "recall@10": 0.1176,
+          "recall@10_ci95": [
+            0.0392,
+            0.2108
+          ],
+          "recall@20": 0.1176,
+          "recall@20_ci95": [
+            0.0392,
+            0.2108
+          ],
+          "recall@50": 0.1176,
+          "recall@50_ci95": [
+            0.0392,
+            0.2108
+          ],
+          "doc_recall@1": 0.0686,
+          "doc_recall@1_ci95": [
+            0.0147,
+            0.1323
+          ],
+          "doc_recall@3": 0.1176,
+          "doc_recall@3_ci95": [
+            0.0392,
+            0.2108
+          ],
+          "doc_recall@5": 0.1176,
+          "doc_recall@5_ci95": [
+            0.0392,
+            0.2108
+          ],
+          "doc_recall@10": 0.1176,
+          "doc_recall@10_ci95": [
+            0.0392,
+            0.2108
+          ],
+          "doc_recall@20": 0.1176,
+          "doc_recall@20_ci95": [
+            0.0392,
+            0.2108
+          ],
+          "doc_recall@50": 0.1176,
+          "doc_recall@50_ci95": [
+            0.0392,
+            0.2108
+          ],
+          "precision@1": 0.1176,
+          "precision@3": 0.0882,
+          "precision@5": 0.0529,
+          "precision@10": 0.0294,
+          "precision@20": 0.0147,
+          "precision@50": 0.0059,
+          "events_all_found": 1
+        }
+      }
+    },
+    "grrf:TERM/n5/h2/d0.9/diff": {
+      "all": {
+        "events": 93,
+        "reciprocal_rank": 0.5934,
+        "reciprocal_rank_ci95": [
+          0.5188,
+          0.669
+        ],
+        "recall@1": 0.2079,
+        "recall@1_ci95": [
+          0.1487,
+          0.2679
+        ],
+        "recall@3": 0.4848,
+        "recall@3_ci95": [
+          0.4077,
+          0.5654
+        ],
+        "recall@5": 0.582,
+        "recall@5_ci95": [
+          0.5058,
+          0.6558
+        ],
+        "recall@10": 0.7468,
+        "recall@10_ci95": [
+          0.6742,
+          0.8145
+        ],
+        "recall@20": 0.8852,
+        "recall@20_ci95": [
+          0.8304,
+          0.9319
+        ],
+        "recall@50": 0.9586,
+        "recall@50_ci95": [
+          0.9246,
+          0.9839
+        ],
+        "doc_recall@1": 0.3387,
+        "doc_recall@1_ci95": [
+          0.276,
+          0.4014
+        ],
+        "doc_recall@3": 0.6989,
+        "doc_recall@3_ci95": [
+          0.6272,
+          0.7706
+        ],
+        "doc_recall@5": 0.8029,
+        "doc_recall@5_ci95": [
+          0.7384,
+          0.8638
+        ],
+        "doc_recall@10": 0.9158,
+        "doc_recall@10_ci95": [
+          0.8674,
+          0.957
+        ],
+        "doc_recall@20": 0.9839,
+        "doc_recall@20_ci95": [
+          0.966,
+          1.0
+        ],
+        "doc_recall@50": 0.9964,
+        "doc_recall@50_ci95": [
+          0.9892,
+          1.0
+        ],
+        "precision@1": 0.4194,
+        "precision@3": 0.3405,
+        "precision@5": 0.2538,
+        "precision@10": 0.1677,
+        "precision@20": 0.0984,
+        "precision@50": 0.0437,
+        "events_all_found": 93
+      },
+      "human_checked": {
+        "events": 17,
+        "reciprocal_rank": 0.6891,
+        "reciprocal_rank_ci95": [
+          0.5336,
+          0.8277
+        ],
+        "recall@1": 0.2647,
+        "recall@1_ci95": [
+          0.1176,
+          0.4412
+        ],
+        "recall@3": 0.6667,
+        "recall@3_ci95": [
+          0.5,
+          0.8235
+        ],
+        "recall@5": 0.701,
+        "recall@5_ci95": [
+          0.5343,
+          0.8529
+        ],
+        "recall@10": 0.8382,
+        "recall@10_ci95": [
+          0.701,
+          0.951
+        ],
+        "recall@20": 0.951,
+        "recall@20_ci95": [
+          0.8824,
+          1.0
+        ],
+        "recall@50": 0.9804,
+        "recall@50_ci95": [
+          0.9412,
+          1.0
+        ],
+        "doc_recall@1": 0.402,
+        "doc_recall@1_ci95": [
+          0.2451,
+          0.5686
+        ],
+        "doc_recall@3": 0.7647,
+        "doc_recall@3_ci95": [
+          0.6177,
+          0.8922
+        ],
+        "doc_recall@5": 0.7843,
+        "doc_recall@5_ci95": [
+          0.6373,
+          0.9118
+        ],
+        "doc_recall@10": 0.8824,
+        "doc_recall@10_ci95": [
+          0.7353,
+          1.0
+        ],
+        "doc_recall@20": 1.0,
+        "doc_recall@20_ci95": [
+          1.0,
+          1.0
+        ],
+        "doc_recall@50": 1.0,
+        "doc_recall@50_ci95": [
+          1.0,
+          1.0
+        ],
+        "precision@1": 0.4706,
+        "precision@3": 0.451,
+        "precision@5": 0.2941,
+        "precision@10": 0.1824,
+        "precision@20": 0.1029,
+        "precision@50": 0.0424,
+        "events_all_found": 17
+      },
+      "by_type": {
+        "git|existing_knowledge_update|None": {
+          "events": 3,
+          "reciprocal_rank": 0.2509,
+          "reciprocal_rank_ci95": [
+            0.0526,
+            0.5
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.3333,
+          "recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@5": 0.3462,
+          "recall@5_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@10": 0.3462,
+          "recall@10_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@20": 0.6923,
+          "recall@20_ci95": [
+            0.0769,
+            1.0
+          ],
+          "recall@50": 0.7179,
+          "recall@50_ci95": [
+            0.1538,
+            1.0
+          ],
+          "doc_recall@1": 0.3333,
+          "doc_recall@1_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@3": 0.6667,
+          "doc_recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@5": 0.7778,
+          "doc_recall@5_ci95": [
+            0.3333,
+            1.0
+          ],
+          "doc_recall@10": 0.8889,
+          "doc_recall@10_ci95": [
+            0.6667,
+            1.0
+          ],
+          "doc_recall@20": 1.0,
+          "doc_recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.1111,
+          "precision@5": 0.1333,
+          "precision@10": 0.0667,
+          "precision@20": 0.0667,
+          "precision@50": 0.04,
+          "events_all_found": 3
+        },
+        "git|new_knowledge|None": {
+          "events": 1,
+          "reciprocal_rank": 0.0714,
+          "reciprocal_rank_ci95": [
+            0.0714,
+            0.0714
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.0,
+          "recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@5": 0.0,
+          "recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@10": 0.0,
+          "recall@10_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@20": 1.0,
+          "recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "recall@50": 1.0,
+          "recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@1": 0.0,
+          "doc_recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@3": 0.0,
+          "doc_recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@5": 0.0,
+          "doc_recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@10": 0.0,
+          "doc_recall@10_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@20": 1.0,
+          "doc_recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.0,
+          "precision@5": 0.0,
+          "precision@10": 0.0,
+          "precision@20": 0.05,
+          "precision@50": 0.02,
+          "events_all_found": 1
+        },
+        "synthetic|existing_knowledge_update|superseding": {
+          "events": 26,
+          "reciprocal_rank": 0.574,
+          "reciprocal_rank_ci95": [
+            0.4269,
+            0.72
+          ],
+          "recall@1": 0.3269,
+          "recall@1_ci95": [
+            0.1731,
+            0.5
+          ],
+          "recall@3": 0.5577,
+          "recall@3_ci95": [
+            0.3846,
+            0.7308
+          ],
+          "recall@5": 0.6538,
+          "recall@5_ci95": [
+            0.5,
+            0.8077
+          ],
+          "recall@10": 0.7692,
+          "recall@10_ci95": [
+            0.6154,
+            0.9038
+          ],
+          "recall@20": 0.9231,
+          "recall@20_ci95": [
+            0.8269,
+            1.0
+          ],
+          "recall@50": 0.9808,
+          "recall@50_ci95": [
+            0.9423,
+            1.0
+          ],
+          "doc_recall@1": 0.4231,
+          "doc_recall@1_ci95": [
+            0.2692,
+            0.5962
+          ],
+          "doc_recall@3": 0.6923,
+          "doc_recall@3_ci95": [
+            0.5192,
+            0.8462
+          ],
+          "doc_recall@5": 0.7885,
+          "doc_recall@5_ci95": [
+            0.6538,
+            0.9231
+          ],
+          "doc_recall@10": 0.9423,
+          "doc_recall@10_ci95": [
+            0.8462,
+            1.0
+          ],
+          "doc_recall@20": 0.9808,
+          "doc_recall@20_ci95": [
+            0.9423,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.4231,
+          "precision@3": 0.2692,
+          "precision@5": 0.1846,
+          "precision@10": 0.1115,
+          "precision@20": 0.0654,
+          "precision@50": 0.0277,
+          "events_all_found": 26
+        },
+        "synthetic|new_knowledge|conflicting": {
+          "events": 29,
+          "reciprocal_rank": 0.6333,
+          "reciprocal_rank_ci95": [
+            0.5051,
+            0.7597
+          ],
+          "recall@1": 0.1868,
+          "recall@1_ci95": [
+            0.1063,
+            0.2644
+          ],
+          "recall@3": 0.4741,
+          "recall@3_ci95": [
+            0.3592,
+            0.5919
+          ],
+          "recall@5": 0.5718,
+          "recall@5_ci95": [
+            0.454,
+            0.6868
+          ],
+          "recall@10": 0.773,
+          "recall@10_ci95": [
+            0.6638,
+            0.8678
+          ],
+          "recall@20": 0.908,
+          "recall@20_ci95": [
+            0.819,
+            0.9741
+          ],
+          "recall@50": 0.9626,
+          "recall@50_ci95": [
+            0.8994,
+            1.0
+          ],
+          "doc_recall@1": 0.3563,
+          "doc_recall@1_ci95": [
+            0.2873,
+            0.4195
+          ],
+          "doc_recall@3": 0.7471,
+          "doc_recall@3_ci95": [
+            0.6609,
+            0.8333
+          ],
+          "doc_recall@5": 0.8793,
+          "doc_recall@5_ci95": [
+            0.8104,
+            0.9425
+          ],
+          "doc_recall@10": 0.9598,
+          "doc_recall@10_ci95": [
+            0.9138,
+            1.0
+          ],
+          "doc_recall@20": 0.9885,
+          "doc_recall@20_ci95": [
+            0.9655,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.4483,
+          "precision@3": 0.3793,
+          "precision@5": 0.2828,
+          "precision@10": 0.1931,
+          "precision@20": 0.1155,
+          "precision@50": 0.0497,
+          "events_all_found": 29
+        },
+        "synthetic|new_knowledge|superseding": {
+          "events": 34,
+          "reciprocal_rank": 0.6198,
+          "reciprocal_rank_ci95": [
+            0.4951,
+            0.7415
+          ],
+          "recall@1": 0.1593,
+          "recall@1_ci95": [
+            0.0956,
+            0.2279
+          ],
+          "recall@3": 0.4657,
+          "recall@3_ci95": [
+            0.3456,
+            0.5882
+          ],
+          "recall@5": 0.5735,
+          "recall@5_ci95": [
+            0.451,
+            0.6912
+          ],
+          "recall@10": 0.7647,
+          "recall@10_ci95": [
+            0.6569,
+            0.8578
+          ],
+          "recall@20": 0.8505,
+          "recall@20_ci95": [
+            0.7623,
+            0.9314
+          ],
+          "recall@50": 0.9583,
+          "recall@50_ci95": [
+            0.9167,
+            0.9926
+          ],
+          "doc_recall@1": 0.2696,
+          "doc_recall@1_ci95": [
+            0.201,
+            0.3382
+          ],
+          "doc_recall@3": 0.6863,
+          "doc_recall@3_ci95": [
+            0.5686,
+            0.799
+          ],
+          "doc_recall@5": 0.7745,
+          "doc_recall@5_ci95": [
+            0.6716,
+            0.8677
+          ],
+          "doc_recall@10": 0.8873,
+          "doc_recall@10_ci95": [
+            0.8039,
+            0.9608
+          ],
+          "doc_recall@20": 0.9804,
+          "doc_recall@20_ci95": [
+            0.951,
+            1.0
+          ],
+          "doc_recall@50": 0.9902,
+          "doc_recall@50_ci95": [
+            0.9706,
+            1.0
+          ],
+          "precision@1": 0.4412,
+          "precision@3": 0.3922,
+          "precision@5": 0.3,
+          "precision@10": 0.2029,
+          "precision@20": 0.1132,
+          "precision@50": 0.0518,
+          "events_all_found": 34
+        }
+      }
+    },
+    "graphrank:TERM/n5/h2/d0.9/diff": {
+      "all": {
+        "events": 93,
+        "reciprocal_rank": 0.5085,
+        "reciprocal_rank_ci95": [
+          0.4208,
+          0.5952
+        ],
+        "recall@1": 0.1882,
+        "recall@1_ci95": [
+          0.1317,
+          0.2455
+        ],
+        "recall@3": 0.3647,
+        "recall@3_ci95": [
+          0.2885,
+          0.4409
+        ],
+        "recall@5": 0.4296,
+        "recall@5_ci95": [
+          0.3538,
+          0.5049
+        ],
+        "recall@10": 0.5447,
+        "recall@10_ci95": [
+          0.4632,
+          0.6228
+        ],
+        "recall@20": 0.7037,
+        "recall@20_ci95": [
+          0.6243,
+          0.7778
+        ],
+        "recall@50": 0.8149,
+        "recall@50_ci95": [
+          0.7385,
+          0.8799
+        ],
+        "doc_recall@1": 0.276,
+        "doc_recall@1_ci95": [
+          0.2115,
+          0.3387
+        ],
+        "doc_recall@3": 0.4749,
+        "doc_recall@3_ci95": [
+          0.3996,
+          0.5502
+        ],
+        "doc_recall@5": 0.5878,
+        "doc_recall@5_ci95": [
+          0.509,
+          0.6649
+        ],
+        "doc_recall@10": 0.7724,
+        "doc_recall@10_ci95": [
+          0.7079,
+          0.8387
+        ],
+        "doc_recall@20": 0.8889,
+        "doc_recall@20_ci95": [
+          0.8351,
+          0.9391
+        ],
+        "doc_recall@50": 0.9534,
+        "doc_recall@50_ci95": [
+          0.9104,
+          0.9892
+        ],
+        "precision@1": 0.3763,
+        "precision@3": 0.2545,
+        "precision@5": 0.1785,
+        "precision@10": 0.1172,
+        "precision@20": 0.0812,
+        "precision@50": 0.0376,
+        "events_all_found": 77
+      },
+      "human_checked": {
+        "events": 17,
+        "reciprocal_rank": 0.6415,
+        "reciprocal_rank_ci95": [
+          0.4479,
+          0.8275
+        ],
+        "recall@1": 0.2696,
+        "recall@1_ci95": [
+          0.1225,
+          0.4265
+        ],
+        "recall@3": 0.5196,
+        "recall@3_ci95": [
+          0.3333,
+          0.7157
+        ],
+        "recall@5": 0.5784,
+        "recall@5_ci95": [
+          0.3922,
+          0.7549
+        ],
+        "recall@10": 0.6765,
+        "recall@10_ci95": [
+          0.5098,
+          0.8333
+        ],
+        "recall@20": 0.8431,
+        "recall@20_ci95": [
+          0.6961,
+          0.9706
+        ],
+        "recall@50": 0.9216,
+        "recall@50_ci95": [
+          0.7843,
+          1.0
+        ],
+        "doc_recall@1": 0.3529,
+        "doc_recall@1_ci95": [
+          0.1863,
+          0.5294
+        ],
+        "doc_recall@3": 0.5784,
+        "doc_recall@3_ci95": [
+          0.3922,
+          0.7647
+        ],
+        "doc_recall@5": 0.6667,
+        "doc_recall@5_ci95": [
+          0.5,
+          0.8235
+        ],
+        "doc_recall@10": 0.8137,
+        "doc_recall@10_ci95": [
+          0.6569,
+          0.9412
+        ],
+        "doc_recall@20": 0.8529,
+        "doc_recall@20_ci95": [
+          0.7059,
+          0.9706
+        ],
+        "doc_recall@50": 0.9412,
+        "doc_recall@50_ci95": [
+          0.8235,
+          1.0
+        ],
+        "precision@1": 0.5294,
+        "precision@3": 0.3333,
+        "precision@5": 0.2235,
+        "precision@10": 0.1353,
+        "precision@20": 0.0912,
+        "precision@50": 0.0412,
+        "events_all_found": 15
+      },
+      "by_type": {
+        "git|existing_knowledge_update|None": {
+          "events": 3,
+          "reciprocal_rank": 0.2333,
+          "reciprocal_rank_ci95": [
+            0.0,
+            0.5
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.3333,
+          "recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@5": 0.3462,
+          "recall@5_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@10": 0.359,
+          "recall@10_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@20": 0.3718,
+          "recall@20_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@50": 0.3718,
+          "recall@50_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@1": 0.3333,
+          "doc_recall@1_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@3": 0.6667,
+          "doc_recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@5": 0.7778,
+          "doc_recall@5_ci95": [
+            0.3333,
+            1.0
+          ],
+          "doc_recall@10": 0.8889,
+          "doc_recall@10_ci95": [
+            0.6667,
+            1.0
+          ],
+          "doc_recall@20": 1.0,
+          "doc_recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.1111,
+          "precision@5": 0.1333,
+          "precision@10": 0.1,
+          "precision@20": 0.0667,
+          "precision@50": 0.0267,
+          "events_all_found": 1
+        },
+        "git|new_knowledge|None": {
+          "events": 1,
+          "reciprocal_rank": 0.0,
+          "reciprocal_rank_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.0,
+          "recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@5": 0.0,
+          "recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@10": 0.0,
+          "recall@10_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@20": 0.0,
+          "recall@20_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@50": 0.0,
+          "recall@50_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@1": 0.0,
+          "doc_recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@3": 0.0,
+          "doc_recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@5": 0.0,
+          "doc_recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@10": 0.0,
+          "doc_recall@10_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@20": 0.0,
+          "doc_recall@20_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@50": 0.0,
+          "doc_recall@50_ci95": [
+            0.0,
+            0.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.0,
+          "precision@5": 0.0,
+          "precision@10": 0.0,
+          "precision@20": 0.0,
+          "precision@50": 0.0,
+          "events_all_found": 0
+        },
+        "synthetic|existing_knowledge_update|superseding": {
+          "events": 26,
+          "reciprocal_rank": 0.5409,
+          "reciprocal_rank_ci95": [
+            0.3794,
+            0.695
+          ],
+          "recall@1": 0.3269,
+          "recall@1_ci95": [
+            0.1731,
+            0.5
+          ],
+          "recall@3": 0.5385,
+          "recall@3_ci95": [
+            0.3462,
+            0.7308
+          ],
+          "recall@5": 0.6346,
+          "recall@5_ci95": [
+            0.4615,
+            0.8077
+          ],
+          "recall@10": 0.7115,
+          "recall@10_ci95": [
+            0.5385,
+            0.8654
+          ],
+          "recall@20": 0.7692,
+          "recall@20_ci95": [
+            0.6154,
+            0.9038
+          ],
+          "recall@50": 0.8269,
+          "recall@50_ci95": [
+            0.6731,
+            0.9615
+          ],
+          "doc_recall@1": 0.4231,
+          "doc_recall@1_ci95": [
+            0.2692,
+            0.5962
+          ],
+          "doc_recall@3": 0.6923,
+          "doc_recall@3_ci95": [
+            0.5192,
+            0.8462
+          ],
+          "doc_recall@5": 0.7692,
+          "doc_recall@5_ci95": [
+            0.6154,
+            0.9038
+          ],
+          "doc_recall@10": 0.8654,
+          "doc_recall@10_ci95": [
+            0.7308,
+            0.9808
+          ],
+          "doc_recall@20": 0.8654,
+          "doc_recall@20_ci95": [
+            0.7308,
+            0.9808
+          ],
+          "doc_recall@50": 0.9231,
+          "doc_recall@50_ci95": [
+            0.8077,
+            1.0
+          ],
+          "precision@1": 0.4231,
+          "precision@3": 0.2564,
+          "precision@5": 0.1769,
+          "precision@10": 0.1,
+          "precision@20": 0.0538,
+          "precision@50": 0.0231,
+          "events_all_found": 23
+        },
+        "synthetic|new_knowledge|conflicting": {
+          "events": 29,
+          "reciprocal_rank": 0.4804,
+          "reciprocal_rank_ci95": [
+            0.3297,
+            0.6297
+          ],
+          "recall@1": 0.1465,
+          "recall@1_ci95": [
+            0.0805,
+            0.2184
+          ],
+          "recall@3": 0.2356,
+          "recall@3_ci95": [
+            0.1494,
+            0.3276
+          ],
+          "recall@5": 0.2989,
+          "recall@5_ci95": [
+            0.1954,
+            0.408
+          ],
+          "recall@10": 0.4713,
+          "recall@10_ci95": [
+            0.3506,
+            0.5977
+          ],
+          "recall@20": 0.681,
+          "recall@20_ci95": [
+            0.546,
+            0.8103
+          ],
+          "recall@50": 0.8448,
+          "recall@50_ci95": [
+            0.7126,
+            0.954
+          ],
+          "doc_recall@1": 0.2414,
+          "doc_recall@1_ci95": [
+            0.1667,
+            0.3218
+          ],
+          "doc_recall@3": 0.3506,
+          "doc_recall@3_ci95": [
+            0.2586,
+            0.454
+          ],
+          "doc_recall@5": 0.4943,
+          "doc_recall@5_ci95": [
+            0.3736,
+            0.6207
+          ],
+          "doc_recall@10": 0.7874,
+          "doc_recall@10_ci95": [
+            0.6839,
+            0.8851
+          ],
+          "doc_recall@20": 0.9368,
+          "doc_recall@20_ci95": [
+            0.8736,
+            0.9885
+          ],
+          "doc_recall@50": 0.9885,
+          "doc_recall@50_ci95": [
+            0.9655,
+            1.0
+          ],
+          "precision@1": 0.3793,
+          "precision@3": 0.2069,
+          "precision@5": 0.1517,
+          "precision@10": 0.1207,
+          "precision@20": 0.0897,
+          "precision@50": 0.0441,
+          "events_all_found": 26
+        },
+        "synthetic|new_knowledge|superseding": {
+          "events": 34,
+          "reciprocal_rank": 0.5469,
+          "reciprocal_rank_ci95": [
+            0.4134,
+            0.6823
+          ],
+          "recall@1": 0.1397,
+          "recall@1_ci95": [
+            0.0784,
+            0.2083
+          ],
+          "recall@3": 0.3554,
+          "recall@3_ci95": [
+            0.2623,
+            0.4534
+          ],
+          "recall@5": 0.4044,
+          "recall@5_ci95": [
+            0.3088,
+            0.5049
+          ],
+          "recall@10": 0.5123,
+          "recall@10_ci95": [
+            0.402,
+            0.6324
+          ],
+          "recall@20": 0.723,
+          "recall@20_ci95": [
+            0.6029,
+            0.8333
+          ],
+          "recall@50": 0.8431,
+          "recall@50_ci95": [
+            0.7402,
+            0.9363
+          ],
+          "doc_recall@1": 0.1961,
+          "doc_recall@1_ci95": [
+            0.1274,
+            0.2696
+          ],
+          "doc_recall@3": 0.4118,
+          "doc_recall@3_ci95": [
+            0.3186,
+            0.5049
+          ],
+          "doc_recall@5": 0.5294,
+          "doc_recall@5_ci95": [
+            0.4167,
+            0.6373
+          ],
+          "doc_recall@10": 0.701,
+          "doc_recall@10_ci95": [
+            0.5833,
+            0.8088
+          ],
+          "doc_recall@20": 0.8824,
+          "doc_recall@20_ci95": [
+            0.8039,
+            0.9559
+          ],
+          "doc_recall@50": 0.9706,
+          "doc_recall@50_ci95": [
+            0.9216,
+            1.0
+          ],
+          "precision@1": 0.3824,
+          "precision@3": 0.3137,
+          "precision@5": 0.2118,
+          "precision@10": 0.1324,
+          "precision@20": 0.0985,
+          "precision@50": 0.0453,
+          "events_all_found": 27
+        }
+      }
+    },
+    "grrf:REFERENCES+RELATED,TERM,COCHANGE/n5/h2/d0.9/diff": {
+      "all": {
+        "events": 93,
+        "reciprocal_rank": 0.5761,
+        "reciprocal_rank_ci95": [
+          0.5032,
+          0.6595
+        ],
+        "recall@1": 0.2142,
+        "recall@1_ci95": [
+          0.1577,
+          0.2751
+        ],
+        "recall@3": 0.4444,
+        "recall@3_ci95": [
+          0.3728,
+          0.5206
+        ],
+        "recall@5": 0.5654,
+        "recall@5_ci95": [
+          0.4857,
+          0.6452
+        ],
+        "recall@10": 0.7562,
+        "recall@10_ci95": [
+          0.6845,
+          0.8226
+        ],
+        "recall@20": 0.8579,
+        "recall@20_ci95": [
+          0.7978,
+          0.9081
+        ],
+        "recall@50": 0.9479,
+        "recall@50_ci95": [
+          0.9129,
+          0.9767
+        ],
+        "doc_recall@1": 0.3512,
+        "doc_recall@1_ci95": [
+          0.2885,
+          0.4193
+        ],
+        "doc_recall@3": 0.6703,
+        "doc_recall@3_ci95": [
+          0.6004,
+          0.7455
+        ],
+        "doc_recall@5": 0.7778,
+        "doc_recall@5_ci95": [
+          0.7097,
+          0.8405
+        ],
+        "doc_recall@10": 0.9247,
+        "doc_recall@10_ci95": [
+          0.8817,
+          0.9624
+        ],
+        "doc_recall@20": 0.9785,
+        "doc_recall@20_ci95": [
+          0.957,
+          0.9964
+        ],
+        "doc_recall@50": 0.9964,
+        "doc_recall@50_ci95": [
+          0.9892,
+          1.0
+        ],
+        "precision@1": 0.4086,
+        "precision@3": 0.3082,
+        "precision@5": 0.2409,
+        "precision@10": 0.1656,
+        "precision@20": 0.0946,
+        "precision@50": 0.043,
+        "events_all_found": 93
+      },
+      "human_checked": {
+        "events": 17,
+        "reciprocal_rank": 0.7701,
+        "reciprocal_rank_ci95": [
+          0.6078,
+          0.9118
+        ],
+        "recall@1": 0.3284,
+        "recall@1_ci95": [
+          0.1863,
+          0.4853
+        ],
+        "recall@3": 0.6618,
+        "recall@3_ci95": [
+          0.5,
+          0.8088
+        ],
+        "recall@5": 0.7353,
+        "recall@5_ci95": [
+          0.5686,
+          0.8922
+        ],
+        "recall@10": 0.8529,
+        "recall@10_ci95": [
+          0.7157,
+          0.9608
+        ],
+        "recall@20": 0.9118,
+        "recall@20_ci95": [
+          0.8333,
+          0.9804
+        ],
+        "recall@50": 0.9706,
+        "recall@50_ci95": [
+          0.9118,
+          1.0
+        ],
+        "doc_recall@1": 0.4412,
+        "doc_recall@1_ci95": [
+          0.2843,
+          0.598
+        ],
+        "doc_recall@3": 0.7843,
+        "doc_recall@3_ci95": [
+          0.6373,
+          0.9118
+        ],
+        "doc_recall@5": 0.7843,
+        "doc_recall@5_ci95": [
+          0.6373,
+          0.9118
+        ],
+        "doc_recall@10": 0.9412,
+        "doc_recall@10_ci95": [
+          0.8529,
+          1.0
+        ],
+        "doc_recall@20": 0.9706,
+        "doc_recall@20_ci95": [
+          0.9118,
+          1.0
+        ],
+        "doc_recall@50": 1.0,
+        "doc_recall@50_ci95": [
+          1.0,
+          1.0
+        ],
+        "precision@1": 0.6471,
+        "precision@3": 0.451,
+        "precision@5": 0.3176,
+        "precision@10": 0.1882,
+        "precision@20": 0.0971,
+        "precision@50": 0.0424,
+        "events_all_found": 17
+      },
+      "by_type": {
+        "git|existing_knowledge_update|None": {
+          "events": 3,
+          "reciprocal_rank": 0.2639,
+          "reciprocal_rank_ci95": [
+            0.125,
+            0.5
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.3333,
+          "recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@5": 0.3333,
+          "recall@5_ci95": [
+            0.0,
+            1.0
+          ],
+          "recall@10": 0.6923,
+          "recall@10_ci95": [
+            0.0769,
+            1.0
+          ],
+          "recall@20": 0.7051,
+          "recall@20_ci95": [
+            0.1154,
+            1.0
+          ],
+          "recall@50": 0.7179,
+          "recall@50_ci95": [
+            0.1538,
+            1.0
+          ],
+          "doc_recall@1": 0.6667,
+          "doc_recall@1_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@3": 0.6667,
+          "doc_recall@3_ci95": [
+            0.0,
+            1.0
+          ],
+          "doc_recall@5": 0.7778,
+          "doc_recall@5_ci95": [
+            0.3333,
+            1.0
+          ],
+          "doc_recall@10": 0.8889,
+          "doc_recall@10_ci95": [
+            0.6667,
+            1.0
+          ],
+          "doc_recall@20": 1.0,
+          "doc_recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.1111,
+          "precision@5": 0.0667,
+          "precision@10": 0.1333,
+          "precision@20": 0.0833,
+          "precision@50": 0.04,
+          "events_all_found": 3
+        },
+        "git|new_knowledge|None": {
+          "events": 1,
+          "reciprocal_rank": 0.0909,
+          "reciprocal_rank_ci95": [
+            0.0909,
+            0.0909
+          ],
+          "recall@1": 0.0,
+          "recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@3": 0.0,
+          "recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@5": 0.0,
+          "recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@10": 0.0,
+          "recall@10_ci95": [
+            0.0,
+            0.0
+          ],
+          "recall@20": 1.0,
+          "recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "recall@50": 1.0,
+          "recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@1": 0.0,
+          "doc_recall@1_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@3": 0.0,
+          "doc_recall@3_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@5": 0.0,
+          "doc_recall@5_ci95": [
+            0.0,
+            0.0
+          ],
+          "doc_recall@10": 1.0,
+          "doc_recall@10_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@20": 1.0,
+          "doc_recall@20_ci95": [
+            1.0,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.0,
+          "precision@3": 0.0,
+          "precision@5": 0.0,
+          "precision@10": 0.0,
+          "precision@20": 0.05,
+          "precision@50": 0.02,
+          "events_all_found": 1
+        },
+        "synthetic|existing_knowledge_update|superseding": {
+          "events": 26,
+          "reciprocal_rank": 0.5834,
+          "reciprocal_rank_ci95": [
+            0.4331,
+            0.7292
+          ],
+          "recall@1": 0.3462,
+          "recall@1_ci95": [
+            0.1923,
+            0.5
+          ],
+          "recall@3": 0.5192,
+          "recall@3_ci95": [
+            0.3462,
+            0.6923
+          ],
+          "recall@5": 0.6923,
+          "recall@5_ci95": [
+            0.5385,
+            0.8462
+          ],
+          "recall@10": 0.8654,
+          "recall@10_ci95": [
+            0.75,
+            0.9615
+          ],
+          "recall@20": 0.9423,
+          "recall@20_ci95": [
+            0.8462,
+            1.0
+          ],
+          "recall@50": 0.9808,
+          "recall@50_ci95": [
+            0.9423,
+            1.0
+          ],
+          "doc_recall@1": 0.4808,
+          "doc_recall@1_ci95": [
+            0.3269,
+            0.6538
+          ],
+          "doc_recall@3": 0.6731,
+          "doc_recall@3_ci95": [
+            0.5192,
+            0.8269
+          ],
+          "doc_recall@5": 0.7692,
+          "doc_recall@5_ci95": [
+            0.6154,
+            0.9038
+          ],
+          "doc_recall@10": 0.9808,
+          "doc_recall@10_ci95": [
+            0.9423,
+            1.0
+          ],
+          "doc_recall@20": 0.9808,
+          "doc_recall@20_ci95": [
+            0.9423,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.4615,
+          "precision@3": 0.2436,
+          "precision@5": 0.2,
+          "precision@10": 0.1231,
+          "precision@20": 0.0673,
+          "precision@50": 0.0277,
+          "events_all_found": 26
+        },
+        "synthetic|new_knowledge|conflicting": {
+          "events": 29,
+          "reciprocal_rank": 0.5821,
+          "reciprocal_rank_ci95": [
+            0.4507,
+            0.7208
+          ],
+          "recall@1": 0.1724,
+          "recall@1_ci95": [
+            0.0977,
+            0.2557
+          ],
+          "recall@3": 0.4368,
+          "recall@3_ci95": [
+            0.319,
+            0.5575
+          ],
+          "recall@5": 0.5316,
+          "recall@5_ci95": [
+            0.3994,
+            0.6638
+          ],
+          "recall@10": 0.7126,
+          "recall@10_ci95": [
+            0.5891,
+            0.8305
+          ],
+          "recall@20": 0.8592,
+          "recall@20_ci95": [
+            0.7529,
+            0.9483
+          ],
+          "recall@50": 0.9626,
+          "recall@50_ci95": [
+            0.9138,
+            1.0
+          ],
+          "doc_recall@1": 0.3161,
+          "doc_recall@1_ci95": [
+            0.2356,
+            0.3908
+          ],
+          "doc_recall@3": 0.7184,
+          "doc_recall@3_ci95": [
+            0.6092,
+            0.8161
+          ],
+          "doc_recall@5": 0.8333,
+          "doc_recall@5_ci95": [
+            0.7471,
+            0.9138
+          ],
+          "doc_recall@10": 0.9483,
+          "doc_recall@10_ci95": [
+            0.8966,
+            0.9885
+          ],
+          "doc_recall@20": 0.9885,
+          "doc_recall@20_ci95": [
+            0.9655,
+            1.0
+          ],
+          "doc_recall@50": 1.0,
+          "doc_recall@50_ci95": [
+            1.0,
+            1.0
+          ],
+          "precision@1": 0.4138,
+          "precision@3": 0.3563,
+          "precision@5": 0.2621,
+          "precision@10": 0.1759,
+          "precision@20": 0.1086,
+          "precision@50": 0.0497,
+          "events_all_found": 29
+        },
+        "synthetic|new_knowledge|superseding": {
+          "events": 34,
+          "reciprocal_rank": 0.6071,
+          "reciprocal_rank_ci95": [
+            0.4849,
+            0.7241
+          ],
+          "recall@1": 0.174,
+          "recall@1_ci95": [
+            0.1029,
+            0.2451
+          ],
+          "recall@3": 0.4167,
+          "recall@3_ci95": [
+            0.3113,
+            0.5172
+          ],
+          "recall@5": 0.5343,
+          "recall@5_ci95": [
+            0.4118,
+            0.652
+          ],
+          "recall@10": 0.7377,
+          "recall@10_ci95": [
+            0.6275,
+            0.8407
+          ],
+          "recall@20": 0.8015,
+          "recall@20_ci95": [
+            0.6985,
+            0.8946
+          ],
+          "recall@50": 0.9289,
+          "recall@50_ci95": [
+            0.875,
+            0.9779
+          ],
+          "doc_recall@1": 0.2647,
+          "doc_recall@1_ci95": [
+            0.1912,
+            0.3333
+          ],
+          "doc_recall@3": 0.6471,
+          "doc_recall@3_ci95": [
+            0.5441,
+            0.7549
+          ],
+          "doc_recall@5": 0.7598,
+          "doc_recall@5_ci95": [
+            0.6618,
+            0.8529
+          ],
+          "doc_recall@10": 0.8627,
+          "doc_recall@10_ci95": [
+            0.7598,
+            0.9461
+          ],
+          "doc_recall@20": 0.9657,
+          "doc_recall@20_ci95": [
+            0.9265,
+            1.0
+          ],
+          "doc_recall@50": 0.9902,
+          "doc_recall@50_ci95": [
+            0.9706,
+            1.0
+          ],
+          "precision@1": 0.4118,
+          "precision@3": 0.3431,
+          "precision@5": 0.2765,
+          "precision@10": 0.1971,
+          "precision@20": 0.1059,
+          "precision@50": 0.05,
+          "events_all_found": 34
+        }
+      }
+    }
+  }
+}

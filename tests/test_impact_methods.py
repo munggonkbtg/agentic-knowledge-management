@@ -412,3 +412,59 @@ def test_within_document_targets_ppr_and_position() -> None:
     assert near["p#b"] > near["p#a"]
     rnd = random_method(1)
     assert rnd("q", cands) == rnd("q", cands) and set(rnd("q", cands)) == set(cands)
+
+
+def test_graph_as_a_ranker_fused_by_rrf() -> None:
+    from impact.bm25 import BM25
+    from impact.graph import doc_rank_method, doc_weights, graph_rank_method, rm3_method
+
+    doc_of = {"d#1": "d", "a#1": "a", "a#2": "a", "b#1": "b", "c#1": "c"}
+    cands = ["a#1", "a#2", "b#1", "c#1"]  # d is the page being replaced
+
+    def base(_q: str, _c: Any) -> dict[str, float]:
+        return {"a#1": 1.0, "a#2": 0.5, "b#1": 0.2}
+
+    # a#2 links to d#1, so a change of d#1 reaches a#2; c#1 is tied to a#2 (TERM, both ways)
+    adj = impact_adjacency([_edge("REFERENCES", "a#2", "d#1"), _edge("TERM", "c#1", "a#2")], ("REFERENCES", "TERM"))
+    got = graph_rank_method(base, adj, doc_of, 0, 2, 0.5)("q", cands)
+    assert set(got) == {"a#2", "c#1"}  # the walk only: a#1, the base's best, is not ranked
+    assert got["a#2"] == pytest.approx(0.5, abs=1e-5) and got["c#1"] == pytest.approx(0.25, abs=1e-5)
+    # no edges: the graph ranks nothing, and the fusion is the fusion of the others
+    nothing = graph_rank_method(base, {}, doc_of, 5, 2, 0.5)
+    assert nothing("q", cands) == {}
+    assert rrf_method([base, nothing])("q", cands) == rrf_method([base])("q", cands)
+    # hand-computed RRF, k = 60: a#2 is 2nd in base and 1st in the graph
+    fused = rrf_method([base, graph_rank_method(base, adj, doc_of, 0, 2, 0.5)])("q", cands)
+    assert fused["a#2"] == pytest.approx(1 / 62 + 1 / 61) and fused["a#1"] == pytest.approx(1 / 61)
+
+    # document edges: d was edited together with a (weight 0.5); b and c have no edge to d
+    w = doc_weights([{"edge_type": "COCHANGE", "source": "d", "target": "a", "weight": 0.5}])
+    by_doc = doc_rank_method(base, w, doc_of, 0)("q", cands)
+    assert by_doc == {"a#1": pytest.approx(0.5), "a#2": pytest.approx(0.5 * 0.5)}  # x normalised base score
+
+    # feedback: "zeta" is not in the query but in the best section, so the section that only has "zeta" is found
+    text = {"a#1": "alpha zeta zeta", "a#2": "beta", "b#1": "zeta gamma", "c#1": "delta"}
+    index = BM25(text)
+    assert "b#1" not in index.scores("alpha")
+    assert "b#1" in rm3_method(lambda _q, _c: {"a#1": 1.0}, index, text, top=1, terms=2)("alpha", cands)
+
+
+def test_edges_made_without_an_llm() -> None:
+    from impact.nollm_edges import cochange_edges, term_edges, terms_of
+
+    assert terms_of("Set `kubectl apply` with --dry-run on a StatefulSet at spec.replicas or 1.20") == {
+        "kubectl apply",
+        "--dry-run",
+        "statefulset",
+        "spec.replicas",
+    }
+    doc_of = {"a#1": "a", "a#2": "a", "b#1": "b", "c#1": "c", "d#1": "d"}
+    text = {"a#1": "`foo-bar` x", "a#2": "`foo-bar`", "b#1": "uses `foo-bar`", "c#1": "`common`", "d#1": "`common`"}
+    text = {s: t + " `everywhere`" for s, t in text.items()}  # in all 4 pages: over df_max 2, no edge
+    got = {(e["source"], e["target"]) for e in term_edges(text, doc_of, df_max=2, top_k=5)}
+    assert got == {("a#1", "b#1"), ("a#2", "b#1"), ("c#1", "d#1")}  # never inside one page
+
+    commits = [["p", "q"], ["p", "q", "r"], ["p"], ["q", "zz-not-a-page"], ["p", "q", "r", "s"]]
+    edges, info = cochange_edges(commits, {"p", "q", "r", "s"}, min_count=2, max_files=3)
+    assert [(e["source"], e["target"], e["count"]) for e in edges] == [("p", "q", 2)]
+    assert edges[0]["weight"] == pytest.approx(2 / 3, abs=1e-3) and info["left out: more than max_files pages"] == 1

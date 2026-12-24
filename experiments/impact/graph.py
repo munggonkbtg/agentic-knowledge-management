@@ -70,7 +70,7 @@ def impact_adjacency(edges: Iterable[dict[str, Any]], kinds: Collection[str]) ->
         kind, a, b = e["edge_type"], e["source"], e["target"]
         if kind not in kinds or a == b:
             continue
-        if kind in ("RELATED", "CONTAINS"):
+        if kind in ("RELATED", "CONTAINS", "TERM"):  # undirected kinds
             out[a].add(b)
             out[b].add(a)
         else:  # REFERENCES, DEPENDS: a -> b, so a change in b reaches a
@@ -186,8 +186,8 @@ def propagate(
     their normalised score) and `extra_seeds` (at the score given). `combine`: "max" keeps the higher of the two
     (the plan's rule), "sum" adds them, so sections reached from the seeds stay ordered by their own base score.
     Paths may pass through non-candidates (the destination page); the harness drops those from the ranking."""
-    if combine not in ("max", "sum"):
-        raise ValueError(f"combine must be max or sum, got {combine!r}")
+    if combine not in ("max", "sum", "via"):
+        raise ValueError(f"combine must be max, sum or via, got {combine!r}")
     norm = normalise(base, candidates)
     frontier = {s: norm[s] for s in rank(norm, candidates)[:seeds]}
     for s, w in (extra_seeds or {}).items():
@@ -204,6 +204,8 @@ def propagate(
             if w > via.get(t, 0.0):
                 via[t] = w
         frontier = reached
+    if combine == "via":  # what the walk reached, and nothing of the base score
+        return via
     if combine == "sum":
         return {t: norm.get(t, 0.0) + via.get(t, 0.0) for t in norm.keys() | via.keys()}
     out = dict(norm)
@@ -303,6 +305,94 @@ def ledger_method(
     def run(query: str, candidates: Sequence[str]) -> dict[str, float]:
         dest = every.difference(candidates) if dest_of is None else dest_of(candidates)
         return ledger_scores(base(query, candidates), candidates, adjs, seeds, dest, weights)
+
+    return run
+
+
+# ---------------------------------------------------------------- the graph as one more ranker, fused by RRF
+_TIE = 1e-6  # the base score only orders sections the graph scores the same
+
+
+def graph_rank_method(
+    base: Method,
+    adj: Adjacency,
+    sections: Collection[str],
+    seeds: int,
+    hops: int,
+    decay: float,
+    dest_of: DestOf | None = None,
+) -> Method:
+    """A ranking from the graph alone: the sections a walk reaches from the changed sections (weight 1) and the
+    `seeds` best of `base`, scored by the walk (`propagate`, combine "via"). A section the walk does not reach is
+    not ranked, so in an RRF it adds nothing. Sections the walk scores the same are ordered by `base`."""
+    every = frozenset(sections)
+
+    def run(query: str, candidates: Sequence[str]) -> dict[str, float]:
+        got = base(query, candidates)
+        found = every.difference(candidates) if dest_of is None else dest_of(candidates)
+        via = propagate(got, candidates, adj, seeds, hops, decay, dict.fromkeys(sorted(found), 1.0), "via")
+        norm = normalise(got, candidates)
+        return {s: v + _TIE * norm.get(s, 0.0) for s, v in via.items()}
+
+    return run
+
+
+def doc_weights(edges: Iterable[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """Document-level undirected edges (`source`, `target`, `weight`) as doc -> doc -> weight."""
+    out: dict[str, dict[str, float]] = defaultdict(dict)
+    for e in edges:
+        a, b, w = e["source"], e["target"], float(e.get("weight", 1.0))
+        if a != b:
+            out[a][b] = max(w, out[a].get(b, 0.0))
+            out[b][a] = max(w, out[b].get(a, 0.0))
+    return dict(out)
+
+
+def doc_rank_method(
+    base: Method,
+    weights: dict[str, dict[str, float]],
+    doc_of: dict[str, str],
+    seeds: int,
+    dest_of: DestOf | None = None,
+) -> Method:
+    """A ranking from document-level edges (COCHANGE: pages edited in the same commits). Source documents: those
+    of the changed sections (strength 1) and of the `seeds` best of `base` (their normalised score). A document's
+    score is its strongest `source strength x edge weight`; a section scores `document score x its normalised base
+    score`, so a long page does not fill the ranking with sections that have nothing to do with the query.
+    Sections of documents with no edge to a source are not ranked."""
+    every = frozenset(doc_of)
+
+    def run(query: str, candidates: Sequence[str]) -> dict[str, float]:
+        norm = normalise(base(query, candidates), candidates)
+        source: dict[str, float] = {}
+        for s in rank(norm, candidates)[:seeds]:
+            source[doc_of[s]] = max(source.get(doc_of[s], 0.0), norm[s])
+        for s in every.difference(candidates) if dest_of is None else dest_of(candidates):
+            source[doc_of[s]] = 1.0
+        doc_score: dict[str, float] = {}
+        for d, strength in sorted(source.items()):
+            for other, w in weights.get(d, {}).items():
+                doc_score[other] = max(doc_score.get(other, 0.0), strength * w)
+        return {s: doc_score[doc_of[s]] * v for s, v in norm.items() if v > 0 and doc_score.get(doc_of[s], 0.0) > 0}
+
+    return run
+
+
+def rm3_method(base: Method, index: Any, text: dict[str, str], top: int = 5, terms: int = 20) -> Method:
+    """Pseudo-relevance feedback without a graph (in the spirit of RM3): the query plus the `terms` strongest words
+    (tf x idf, summed) of `base`'s `top` sections, scored by BM25 (`index`: impact.bm25.BM25). It uses what the
+    graph methods use, the top results, but no edges."""
+    from collections import Counter
+
+    from impact.bm25 import tokenize
+
+    def run(query: str, candidates: Sequence[str]) -> dict[str, float]:
+        weight: Counter[str] = Counter()
+        for s in rank(base(query, candidates), candidates)[:top]:
+            for term, n in Counter(tokenize(text[s])).items():
+                weight[term] += n * index.idf.get(term, 0.0)
+        extra = [t for t, _ in sorted(weight.items(), key=lambda x: (-x[1], x[0]))[:terms]]
+        return index.scores(query + "\n" + " ".join(extra))
 
     return run
 

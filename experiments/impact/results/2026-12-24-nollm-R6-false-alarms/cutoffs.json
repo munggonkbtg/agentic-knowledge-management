@@ -1,0 +1,71 @@
+{
+  "split": "dev",
+  "target_recall": 0.8,
+  "code_commit": "820dd62423b00b29b042a160b5c23f1d6d484c31+dirty",
+  "dataset_commit": "1ffb074441c74847ae821af1145f03e95ed9878d",
+  "labels_sha256": "dc854ca010887adf0f62669f526c4b239d40b310eab1509206daa6d8eb9ed94e",
+  "config_sha256": "0b6d2048a35cdf7c2983da0dbbf3922f18b38728b7f973e8cb41a092fb17f0b3",
+  "cutoffs": {
+    "embed/diff": {
+      "score": {
+        "kind": "score",
+        "tau": 0.6246910748694995
+      }
+    },
+    "rrf/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 17
+      },
+      "gate": {
+        "kind": "gate",
+        "k": 20,
+        "tau": 0.59
+      }
+    },
+    "grrf:TERM/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 14
+      },
+      "gate": {
+        "kind": "gate",
+        "k": 20,
+        "tau": 0.6
+      }
+    },
+    "graphrank:TERM/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 48
+      },
+      "gate": {
+        "kind": "gate",
+        "k": 50,
+        "tau": 0.46
+      }
+    },
+    "grrf:REFERENCES+RELATED,TERM/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 14
+      },
+      "gate": {
+        "kind": "gate",
+        "k": 20,
+        "tau": 0.59
+      }
+    },
+    "grrf:REFERENCES+RELATED,TERM,COCHANGE/n5/h2/d0.9/diff": {
+      "rank": {
+        "kind": "rank",
+        "k": 15
+      },
+      "gate": {
+        "kind": "gate",
+        "k": 20,
+        "tau": 0.56
+      }
+    }
+  }
+}
