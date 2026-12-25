@@ -536,6 +536,8 @@ def _fingerprint(cfg: Config, inputs: dict[str, Any]) -> str:
         "run_id": cfg.run_id,
         "scope": cfg.scope.model_dump(),
         "embedding": [cfg.embedding.model, cfg.embedding.revision, cfg.embedding.prefix, cfg.embedding.max_tokens],
+        # token counts come from it; added only when set, so the fingerprints of earlier runs stay as they are
+        **({"tokenizer": cfg.embedding.tokenizer} if cfg.embedding.tokenizer else {}),
         "passage": [PASSAGE_VERSION, cfg.passage.model_dump(), cfg.passage_max_tokens],
         "inputs": inputs,
     }

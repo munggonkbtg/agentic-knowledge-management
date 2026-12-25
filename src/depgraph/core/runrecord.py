@@ -53,7 +53,11 @@ REPO = Path(__file__).resolve().parents[3]  # src/depgraph/core/runrecord.py -> 
 
 def git_commit(folder: Path) -> str | None:
     info = git_info(folder) if folder.is_dir() else {"commit": None}
-    return None if info["commit"] is None else info["commit"] + ("+dirty" if info.get("dirty") else "")
+    if info["commit"] is None:
+        return None
+    if folder.resolve() != REPO and _git(folder, "rev-parse", "--show-toplevel") == str(REPO):
+        return None  # a data folder inside this repository (git-ignored): HEAD is the code's commit, not the data's
+    return info["commit"] + ("+dirty" if info.get("dirty") else "")
 
 
 def file_sha256(path: Path | None) -> str | None:

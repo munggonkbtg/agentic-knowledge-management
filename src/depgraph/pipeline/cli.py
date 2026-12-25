@@ -114,7 +114,14 @@ def _cache_clean(args: argparse.Namespace, cfg: Config) -> int:
     from depgraph.clients.llm import bad_rows, delete_rows
 
     path = cfg.paths.cache / "llm.sqlite"
-    rows = bad_rows(path, args.prompt_version, args.model)
+    wrong_shape: list[str] = []  # call ids a stopped G3 / G4 of this run counted as parse errors
+    for name in ("g3_depends_within", "g4_depends_cross"):
+        try:
+            stats = json.loads(cfg.layout.stats(name).read_text(encoding="utf-8"))
+            wrong_shape += stats.get("parse_error_call_ids", [])
+        except (OSError, ValueError, AttributeError):
+            pass
+    rows = bad_rows(path, args.prompt_version, args.model, wrong_shape)
     groups = Counter((r[1], r[2], r[3]) for r in rows)
     if args.yes and rows:
         delete_rows(path, [r[0] for r in rows])

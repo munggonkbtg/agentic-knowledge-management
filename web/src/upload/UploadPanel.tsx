@@ -95,9 +95,10 @@ export function UploadPanel({ caps, jobId, onJobId, onFinished, onShow, onClose 
       setError((e as Error).message);
       return false;
     } finally {
-      setBusy(false);
+      // refetch first: a drop in between would number its files from the stale job and replace the ones just sent
       await qc.invalidateQueries({ queryKey: ["upload-job"] });
       await qc.invalidateQueries({ queryKey: ["capabilities"] });
+      setBusy(false);
     }
   };
 

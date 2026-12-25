@@ -39,6 +39,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "src")]  # experiments/ is not installed; src/ of this checkout first
 
 from depgraph.core.config import Config, load_config  # noqa: E402
+from depgraph.core.errors import DepgraphError  # noqa: E402
 from depgraph.core.files import read_jsonl  # noqa: E402
 from depgraph.core.runrecord import REPO, file_sha256, git_commit, rel_path  # noqa: E402
 from depgraph.graph.related import criteria  # noqa: E402
@@ -342,16 +343,19 @@ def cmd_baselines(a: argparse.Namespace) -> int:
     cases = build_cases(kb, listed, cfg.dataset.root / "docs", ID_PREFIX)
     queries = [c.queries[q] for c in cases for q in a.queries]
     skipped: str | None = None
+
+    def args_for(methods: list[str]) -> argparse.Namespace:  # the parser's defaults: build_methods reads many
+        return run_impact.build_parser().parse_args(["--config", str(a.config), "--methods", ",".join(methods)])
+
     try:
-        methods, info = run_impact.build_methods(
-            argparse.Namespace(methods=a.methods, config=a.config, rrf_k=60), kb, queries
-        )
-    except Exception as e:  # the local embedding model or G2's vectors are not usable: BM25 alone, and say so
+        methods, info = run_impact.build_methods(args_for(a.methods), kb, queries)
+    # the local embedding model or G2's vectors are not usable: BM25 alone, and say so. A code error is raised
+    except (DepgraphError, OSError, ImportError, RuntimeError) as e:
         if a.methods == ["bm25"]:
             raise
         skipped = f"{type(e).__name__}: {e}"
         print(f"embed and rrf skipped ({skipped})", file=sys.stderr)
-        methods, info = run_impact.build_methods(argparse.Namespace(methods=["bm25"], config=None), kb, queries)
+        methods, info = run_impact.build_methods(args_for(["bm25"]), kb, queries)
     named: dict[str, list[dict[str, Any]]] = {}
     a.out.mkdir(parents=True, exist_ok=True)
     for name, method in methods.items():

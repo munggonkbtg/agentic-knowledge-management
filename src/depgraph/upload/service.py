@@ -64,6 +64,7 @@ from depgraph.upload.store import (
     docs_sha256,
     normalize_dest_path,
     normalize_filename,
+    spelled_as_in_docs,
     stage_bytes,
 )
 from depgraph.upload.versions import (
@@ -118,6 +119,10 @@ class UploadService:
         self._edits = threading.Lock()
         self.recovered = self.recover()
 
+    def _dest(self, path: str) -> str:
+        """A path under docs/ as a person gave it: checked, NFC, and spelled as docs/ spells it where it exists."""
+        return spelled_as_in_docs(self.kb.docs, normalize_dest_path(path))
+
     # ---------------------------------------------------------------- reading
 
     def state(self) -> KBState:
@@ -168,7 +173,7 @@ class UploadService:
 
     def versions_of(self, doc_path: str) -> list[VersionRecord]:
         """Every version of one document (oldest first); 404 when it has none."""
-        doc_id = self.id_prefix + normalize_dest_path(doc_path)
+        doc_id = self.id_prefix + self._dest(doc_path)
         rows = sorted((r for r in load_version_records(self.kb.versions) if r.doc_id == doc_id), key=lambda r: r.order)
         if not rows:
             raise UploadRejected(f"no versions for {doc_path}", status=404)
@@ -293,7 +298,7 @@ class UploadService:
                 raise UploadRejected("upload_as must be new_knowledge or existing_knowledge_update")
             f.upload_as = upload_as
         if dest_path is not None:
-            path = normalize_dest_path(dest_path)
+            path = self._dest(dest_path)
             check_not_nested(path, self.kb.docs, self.kb.docs_dir)
             if path != f.dest_path:
                 f.base_version = None  # it named a version of the other page
@@ -323,7 +328,7 @@ class UploadService:
     def add_delete(self, job_id: str, dest_path: str, reason: str, replaced_by: str | None = None) -> Job:
         """Remove a document from docs/ when this job is committed; checked fully at plan."""
         job = self._editable(job_id)
-        path = normalize_dest_path(dest_path)
+        path = self._dest(dest_path)
         if not reason.strip():
             raise UploadRejected(f"{path}: a delete needs a reason")
         check_note("delete reason", reason)
@@ -331,7 +336,7 @@ class UploadService:
             raise UploadRejected(f"{path} is not in docs/; nothing to delete", status=404)
         if any(d.dest_path == path for d in job.deletes):
             raise UploadRejected(f"{path} is already deleted in this job", status=409)
-        replaced = normalize_dest_path(replaced_by) if replaced_by else None
+        replaced = self._dest(replaced_by) if replaced_by else None
         job.deletes.append(DeleteEntry(dest_path=path, reason=reason.strip(), replaced_by=replaced))
         jobs_mod.save_job(self.kb, job)
         return job
@@ -339,7 +344,7 @@ class UploadService:
     @_serial
     def remove_delete(self, job_id: str, dest_path: str) -> Job:
         job = self._editable(job_id)
-        path = normalize_dest_path(dest_path)
+        path = self._dest(dest_path)
         if not any(d.dest_path == path for d in job.deletes):
             raise UploadRejected(f"{path} is not deleted in this job", status=404)
         job.deletes = [d for d in job.deletes if d.dest_path != path]
@@ -472,7 +477,7 @@ class UploadService:
         if not reason.strip():
             raise UploadRejected("a purge needs a reason", status=422)
         check_note("purge reason", reason)
-        doc_id = self.id_prefix + normalize_dest_path(doc_path)
+        doc_id = self.id_prefix + self._dest(doc_path)
         check_purgeable(load_version_records(self.kb.versions), doc_id, order)
         if not execute:
             return steps.purge_find(self, doc_id, order, reason.strip(), self.kb.kb / "purge_dry_run")[0]

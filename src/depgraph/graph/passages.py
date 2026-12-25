@@ -40,7 +40,8 @@ HEADING_SEP = " > "
 _LIST_ITEM = re.compile(r"^(?:[-*+]|\d+[.)])(?:\s|$)")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|(?<=[。！？])\s*")
 _SPACE = re.compile(r"\s+")
-SETEXT_UNDERLINE = re.compile(r"\A {0,3}(?:=+|-+)[ \t]*(?:\n|\Z)")
+# the rest of a setext heading: its further text lines (no blank line among them) and the underline
+SETEXT_UNDERLINE = re.compile(r"\A(?:[^\n]*\S[^\n]*\n)*? {0,3}(?:=+|-+)[ \t]*(?:\n|\Z)")
 
 
 @dataclass(frozen=True)
@@ -340,7 +341,7 @@ def section_body(section_text: str, heading_level: int) -> str:
     head, _, body = section_text.partition("\n")
     if head.lstrip().startswith("#"):
         return body
-    return SETEXT_UNDERLINE.sub("", body, count=1)  # `Title` + `=====`: the heading takes two lines
+    return SETEXT_UNDERLINE.sub("", body, count=1)  # `Title` + `=====`: the heading takes two lines, or more
 
 
 def coverage_ok(

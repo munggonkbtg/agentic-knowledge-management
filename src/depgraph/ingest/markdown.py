@@ -55,7 +55,7 @@ def source_lines(text: str) -> list[str]:
 def clean(text: str, is_code: bool = False) -> str:
     """Normalisation after dialect rendering: drop HTML comments, trailing spaces, runs of spaces (not in code),
     3+ blank lines; strip; NFC."""
-    t = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    t = _drop_comments(text)
     lines = [ln.rstrip() for ln in t.split("\n")]
     if not is_code:
         lines = [_WS_RE.sub(" ", ln) for ln in lines]
@@ -63,6 +63,23 @@ def clean(text: str, is_code: bool = False) -> str:
     if not is_code:
         t = t.strip()
     return unicodedata.normalize("NFC", t)
+
+
+def _drop_comments(text: str) -> str:
+    """Remove HTML comments, but keep what a code block or a code span shows: that is the page's content."""
+    if "<!--" not in text:
+        return text
+    lines = source_lines(text)
+
+    def prose(a: int, b: int) -> str:
+        return _COMMENT_RE.sub(lambda m: m.group(0) if m.group(1) else "", "".join(lines[a:b]))
+
+    out, at = [], 0
+    for t in MD.parse(text):
+        if t.type in ("fence", "code_block") and t.map and t.map[0] >= at:
+            out += [prose(at, t.map[0]), "".join(lines[t.map[0] : t.map[1]])]
+            at = t.map[1]
+    return "".join([*out, prose(at, len(lines))])
 
 
 def slug(s: str) -> str:
@@ -126,6 +143,7 @@ def classify_href(href: str, docs_url_prefix: str | None = None, site_hosts: tup
 
 HTML_LINK_RE = re.compile(r"""<a\s[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""", re.I | re.S)
 CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\n[ \t]*\n).)+?\1", re.S)  # a code span never crosses a blank line
+_COMMENT_RE = re.compile(CODE_SPAN_RE.pattern + r"|<!--.*?-->", re.S)  # group 1 is set for a code span (kept)
 MD_LINK_RE = re.compile(r"!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])")  # [text](url), [text][ref] -> text
 
 
@@ -350,6 +368,7 @@ class _Block:
     kind: str  # heading | paragraph | list | code_block | table
     level: int = 0
     heading_inline: str = ""
+    end: int = 0  # heading: the line after it (a setext heading takes two lines or more)
 
 
 def _top_blocks(body: str) -> list[_Block]:
@@ -359,7 +378,7 @@ def _top_blocks(body: str) -> list[_Block]:
         if t.level != 0 or t.map is None:
             continue
         if t.type == "heading_open":
-            out.append(_Block(t.map[0], "heading", int(t.tag[1]), toks[i + 1].content))
+            out.append(_Block(t.map[0], "heading", int(t.tag[1]), toks[i + 1].content, t.map[1]))
         elif t.type in BLOCK_TYPE:
             out.append(_Block(t.map[0], BLOCK_TYPE[t.type]))
     return out
@@ -484,9 +503,12 @@ def parse_document(
             at = list(accumulate(map(len, lines[s:e]), initial=0))
             inner = [b for b in inner if not any(x < at[b.start - s] < y for x, y in whole)]
         spans: list[tuple[int, int, str]] = []
+        # lines between the heading and the first block (link reference definitions make no block) go to that block
+        body_start = next((h.end for h in heads if level and s <= h.start < e), s)
         for k, b in enumerate(inner):
             be = inner[k + 1].start if k + 1 < len(inner) else e
-            spans.append((b.start, be, b.kind))
+            lead = k == 0 and b.start > body_start and span(body_start, b.start).strip()
+            spans.append((body_start if lead else b.start, be, b.kind))
         merged: list[list[Any]] = []
         pending_start = None
         for a, b_, kind in spans:

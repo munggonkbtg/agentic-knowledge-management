@@ -21,7 +21,7 @@ from depgraph.core.files import iter_jsonl
 from depgraph.graph.schemas import UploadAs, VersionRecord
 from depgraph.graph.versions import load_version_records
 from depgraph.ingest import run_ingest
-from depgraph.ingest.dataset import SPEC_FILE, load_spec, matches
+from depgraph.ingest.dataset import SPEC_FILE, decode, load_spec, matches
 from depgraph.upload.match import Known, Library, describe, find_matches, name_key, profile
 from depgraph.upload.review import Review, history_reviews, parts, update_reviews
 from depgraph.upload.store import Detected, KBPaths, UploadRejected, check_destinations, detect, docs_sha256
@@ -368,7 +368,7 @@ def plan_upload(
         documents_updated=sorted(p.doc_id for p in previews if p.doc_id in old_docs and not p.unchanged),
         sections=_merge([diff_sections(old_sec.get(d, {}), new_sec.get(d, {})) for d in all_docs]),
         newly_resolved_links=links(before - after),
-        newly_broken_links=broken + [k for _, k in moved if k.reason and k.reason.startswith(REACHES)],
+        newly_broken_links=broken + [k for _, k in moved if k.reason and k.reason.startswith((REACHES, LEFT))],
         warnings=warnings,
         deletes=gone,
         reviews=reviews,
@@ -499,10 +499,14 @@ def _reviews(
     if why:
         out.append(("R4", f"{f.dest_path}: {' and '.join(why)}; is this the right document?"))
     stored = [kb.history / r.history_path for r in records if r.history_path and not r.purged_at]
-    versions = [parts(x.read_text(encoding="utf-8"))[0].get("version") for x in stored if x.is_file()]
-    old = (kb.docs / f.dest_path).read_text(encoding="utf-8")
+    # decode() as ingest reads them: a page with a byte that is not UTF-8 is in the graph, so it can be updated
+    versions = [parts(decode(x.read_bytes()))[0].get("version") for x in stored if x.is_file()]
+    old = decode((kb.docs / f.dest_path).read_bytes())
     versions.append(parts(old)[0].get("version"))
     out += update_reviews(f.dest_path, old, text, len(p.sections.removed), len(old_sections), versions)
+    if not p.in_scope and old_sections:  # e.g. `draft: true` added: no text is lost, so R3 and R4 say nothing
+        out.append(("R20", f"{f.dest_path}: leaves the graph ({p.out_of_scope_reason}); all {len(old_sections)} of its "
+                           "sections are removed"))  # fmt: skip
     return out + history_reviews(f.dest_path, f.sha256, f.base_version, records)
 
 
@@ -533,6 +537,7 @@ def _titled(path: str, text: str) -> tuple[set[str], str, set[str]]:
 
 
 REACHES = "now reaches "
+LEFT = "its page left the graph"
 
 
 def _moved_links(
@@ -559,6 +564,8 @@ def _moved_links(
         if not any(h == raw or (raw[:2] in ("[[", "{{") and h in raw) for h in dead[e["source"]]):
             # edges of one block to one target are joined, so a link may have no edge of its own
             why = REACHES + (to or (was if (e["source"], was) in pairs else "another page"))
+            if was in new["excluded"]:  # out of scope now: the link reaches no page of the graph
+                why = LEFT
         out.append((was, Link(doc_id=src, unit_id=e["source"], href=raw, reason=why)))
     return out
 

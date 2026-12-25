@@ -5,7 +5,7 @@ without a reason.
 R3 much of the text goes · R4 keeps no section · R5 the bytes of an older version · R6 edited from another version ·
 R7 version, date or status goes back · R8 marked new but the path exists · R10 same bytes as another page · R11 looks
 like an update of another page · R12 like several pages · R15 twice in one job · R17 a sentence negated · R18 links of
-other pages lose their target · R19 only front matter changes.
+other pages lose their target · R19 only front matter changes · R20 the page leaves the graph's scope.
 
 Pure functions; plan.py calls them. The texts quote nothing from the page body: they are kept in job.json. Nothing
 here decides what is newer: that is the uploader's `base_version`.
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -28,7 +28,7 @@ LOST_SHARE = 0.3
 DATE_KEYS = ("date", "updated", "last_updated", "lastmod", "modified")
 FINAL = {"final", "approved", "published", "released", "living"}
 NOT_FINAL = {"draft", "review", "in review", "last call", "proposed", "wip"}
-WORD_RE = re.compile(r"[a-z0-9]+|[^\x00-\x7f\s]")  # a Thai character counts as one word: Thai has no spaces
+RUN_RE = re.compile(r"[a-z0-9]+|[^\x00-\x7f\s]+")
 # shortcut: one line at a time, negation words only; a contradiction in other words needs a classifier (Q10)
 NEGATION_RE = re.compile(r"\b(?:not|never|no)\b|(?<=can)not\b|n['’]t\b|ไม่|ห้าม", re.I)
 
@@ -54,10 +54,26 @@ def parts(text: str) -> tuple[dict[str, Any], str]:
     return {str(k).lower(): v for k, v in fm.items()}, body
 
 
+def _tokens(text: str) -> Iterator[str]:
+    """Words; a run of non-ASCII letters (Thai has no spaces) gives its runs of three characters."""
+    for run in RUN_RE.findall(text.casefold()):
+        if run.isascii():
+            yield run
+        else:
+            yield from (run[i : i + 3] for i in range(max(1, len(run) - 2)))
+
+
 def lost_share(old: str, new: str) -> float:
-    """Share of the old body's words that the new body no longer has (moved text is not lost)."""
-    a, b = (Counter(WORD_RE.findall(t.casefold())) for t in (old, new))
-    return sum((a - b).values()) / max(1, sum(a.values()))
+    """Share of the old body's words that the new body no longer has. Paragraphs found again word for word are
+    kept (a moved paragraph is not lost); each other old paragraph is measured against the new paragraph, among
+    those that are not such copies, that keeps most of it. So words that only appear somewhere else in the new
+    text do not cancel a removed paragraph."""
+    a, b = ([w for p in re.split(r"\n\s*\n", t) if (w := tuple(_tokens(p)))] for t in (old, new))
+    left = Counter(b)
+    changed = [p for p in a if not left[p] or left.subtract([p])]  # subtract() returns None: one copy is used up
+    rest = [Counter(q) for q in left.elements()]
+    lost = sum(min((sum((Counter(p) - q).values()) for q in rest), default=len(p)) for p in changed)
+    return lost / max(1, sum(map(len, a)))
 
 
 def negated(old: str, new: str) -> int:

@@ -135,6 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--depends-model", help="the LLM that judged --depends-file (its rows do not name it)")
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--overwrite", action="store_true", help="write into an --out folder that already has results")
     cut = ap.add_mutually_exclusive_group()  # false alarms (D4, docs/false_alarm_metric.md, decision 114)
     cut.add_argument(
         "--target-recall", type=float, help="choose cut-offs reaching this mean recall (dev only); write cutoffs.json"
@@ -315,6 +316,8 @@ def _brief(m: dict[str, Any]) -> dict[str, Any]:
 
 def run(argv: Sequence[str]) -> int:
     a = build_parser().parse_args(argv)
+    if a.out and (a.out / "summary.json").exists() and not a.overwrite:  # a test run may point at its cutoffs.json
+        raise SystemExit(f"{a.out} already holds results; choose another --out, or add --overwrite")
     if (a.depends_file is None) != (a.depends_model is None):
         raise SystemExit("--depends-file and --depends-model go together")
     if a.target_recall is not None and a.split != "dev":
@@ -418,6 +421,8 @@ def run(argv: Sequence[str]) -> int:
         report["false_alarms"] = {
             "target_recall": a.target_recall if a.target_recall is not None else (frozen or {}).get("target_recall"),
             "cutoffs_from": "chosen on this run" if a.target_recall is not None else rel_path(a.cutoffs),
+            # the path alone would still name the file after a dev re-run replaced it
+            **({} if a.target_recall is not None else {"cutoffs_sha256": file_sha256(a.cutoffs)}),
             "methods": alarms,
         }
     if a.out:

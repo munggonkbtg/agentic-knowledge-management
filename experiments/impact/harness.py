@@ -118,6 +118,8 @@ def build_within_cases(kb: KnowledgeBase, rows: Sequence[dict[str, Any]], split:
             not_to_change=(),
             old_value=None,
             document=Path(trigger),  # never read: the queries come from the row
+            # sections A and B that state one fact give the cases A->B and B->A: one observation, not two
+            cluster=f"{r['provenance']['fact_id']}|{r['doc_id']}" if r["source"] == "fact" else None,
         )
         out.append(
             Case(
@@ -219,6 +221,7 @@ def evaluate(
                 "upload_as": c.event.upload_as,
                 "classification": c.event.classification,
                 "label_quality": c.event.label_quality,
+                "cluster": c.event.cluster or c.event.event_id,
                 **score_ranking(ranked, c.gold, doc_of),
                 "top": ranked[:10],
                 "gold_ranks": {s: pos.get(s) for s in sorted(c.gold)},  # None = not ranked
@@ -231,10 +234,27 @@ def evaluate(
 METRICS = ("reciprocal_rank", *(f"{m}@{k}" for m in ("recall", "doc_recall", "precision") for k in KS))
 
 
-def bootstrap_interval(values: Sequence[float], seed: int, n: int = 2000) -> tuple[float, float]:
-    """95 % percentile interval of the mean, resampling events."""
+def by_cluster(values: Sequence[float], clusters: Sequence[str] | None) -> list[list[float]] | None:
+    """The values of each cluster, or None when every value is its own cluster (independent events)."""
+    if clusters is None or len(set(clusters)) == len(values):
+        return None
+    groups: dict[str, list[float]] = {}
+    for v, c in zip(values, clusters, strict=True):
+        groups.setdefault(c, []).append(v)
+    return list(groups.values())
+
+
+def bootstrap_interval(
+    values: Sequence[float], seed: int, n: int = 2000, clusters: Sequence[str] | None = None
+) -> tuple[float, float]:
+    """95 % percentile interval of the mean, resampling events; with `clusters` (one name per value), whole
+    clusters: events of one cluster are not independent."""
     rng = random.Random(seed)
-    means = sorted(sum(rng.choices(values, k=len(values))) / len(values) for _ in range(n))
+    if groups := by_cluster(values, clusters):
+        picks = ([v for g in rng.choices(groups, k=len(groups)) for v in g] for _ in range(n))
+        means = sorted(sum(p) / len(p) for p in picks)
+    else:
+        means = sorted(sum(rng.choices(values, k=len(values))) / len(values) for _ in range(n))
     return round(means[int(0.025 * n)], 4), round(means[int(0.975 * n) - 1], 4)
 
 
@@ -246,9 +266,13 @@ def summarise(rows: Sequence[dict[str, Any]], seed: int = 13) -> dict[str, Any]:
         vals = [float(r[m]) for r in rows]
         out[m] = round(sum(vals) / len(vals), 4)
         if not m.startswith("precision@"):
-            out[m + "_ci95"] = bootstrap_interval(vals, seed)
+            clusters = [r.get("cluster") or r["event_id"] for r in rows]
+            out[m + "_ci95"] = bootstrap_interval(vals, seed, clusters=clusters)
     out["events_all_found"] = sum(r["rank_all_found"] is not None for r in rows)
     return out
+
+
+HUMAN_CHECKED = ("human-verified", "human-reviewed", "gold")  # label_quality values a person stands behind
 
 
 def group_key(row: dict[str, Any]) -> str:
@@ -261,7 +285,7 @@ def summarise_groups(rows: Sequence[dict[str, Any]], seed: int = 13) -> dict[str
         groups.setdefault(group_key(r), []).append(r)
     return {
         "all": summarise(rows, seed),
-        "human_checked": summarise([r for r in rows if r["label_quality"] in ("human-verified", "gold")], seed),
+        "human_checked": summarise([r for r in rows if r["label_quality"] in HUMAN_CHECKED], seed),
         "by_type": {k: summarise(v, seed) for k, v in sorted(groups.items())},
     }
 

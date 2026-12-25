@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from typing import Any
@@ -48,6 +49,17 @@ def progress(tag: str, k: int, n: int, t0: float, detail: str = "") -> None:
     """Log `[tag] k/n calls, <detail>Ns` every PROGRESS_EVERY calls and at the last one."""
     if k % PROGRESS_EVERY == 0 or k == n:
         log.info("[%s] %d/%d calls, %s%.0fs", tag, k, n, detail, time.perf_counter() - t0)
+
+
+def keep_inputs_record(cfg: Config, name: str, stats: dict[str, Any]) -> None:
+    """A stage that stopped keeps its earlier edge files: keep the record of the nodes.jsonl they were built
+    from too, so G5 still refuses them once the section texts have changed."""
+    try:
+        old = json.loads(cfg.layout.stats(name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(old, dict) and "inputs_sha256" in old:
+        stats["inputs_sha256"] = old["inputs_sha256"]
 
 
 def write_stage_stats(cfg: Config, name: str, run_name: str, stats: dict[str, Any]) -> None:

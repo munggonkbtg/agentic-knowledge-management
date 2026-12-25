@@ -41,7 +41,15 @@ from depgraph.core.files import sha256_by_name, write_jsonl
 from depgraph.core.runrecord import record_stage
 from depgraph.graph.schemas import Edge, edge_id
 from depgraph.graph.stats import cross_document_ordered_pairs
-from depgraph.pipeline.common import MEASURED_RUN, load_nodes, progress, sections_of, stats_header, write_stage_stats
+from depgraph.pipeline.common import (
+    MEASURED_RUN,
+    keep_inputs_record,
+    load_nodes,
+    progress,
+    sections_of,
+    stats_header,
+    write_stage_stats,
+)
 from depgraph.pipeline.depends import (
     DEF_USE_PROMPT,
     STOP_MESSAGE,
@@ -208,6 +216,8 @@ def to_edge(j: Judgement, c: Candidate, run_id: str, prompt: str, grouped_prompt
 def _finish(cfg: Config, stats: dict[str, Any], t_start: float, code: int | None) -> dict[str, Any]:
     """Write the stats and run record; raise StopRuleError for code 3 (first-calls rule) or 4 (post-G4 checkpoint)."""
     stats["wall_seconds"] = round(time.perf_counter() - t_start, 1)
+    if code == 3:
+        keep_inputs_record(cfg, "g4_depends_cross", stats)
     write_stage_stats(cfg, "g4_depends_cross", "stats_g4", stats)
     record_stage(cfg, "g4", {"edges": stats.get("edges"), "stopped": stats.get("stopped")})
     cfg.layout.running("g4").unlink(missing_ok=True)
@@ -379,6 +389,7 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     write_jsonl(cfg.layout.def_use, du_rows, None, "node_id")
     if stopped:
         stats["stopped"] = stopped
+        stats["parse_error_call_ids"] = sorted({r["llm_call_id"] for r in du_rows if not r["parse_ok"]})  # cache-clean
         return _finish(cfg, stats, t_start, 3)
 
     # 2-4. indexes, matching, candidates (embeddings of terms)
@@ -401,6 +412,7 @@ def run_g4(cfg: Config, candidates_only: bool = False) -> dict[str, Any]:
     stats["counterfactual"].update(mode_stats)
     if stopped:
         stats["stopped"] = stopped
+        stats["parse_error_call_ids"] = sorted({j.llm_call_id for j in js if j.outcome == "parse_error"})  # cache-clean
         return _finish(cfg, stats, t_start, 3)
     outputs = [lay.def_use, lay.candidates, lay.edges_depends_cross, lay.depends_cross_judgements]
     stats["inputs_sha256"] = read

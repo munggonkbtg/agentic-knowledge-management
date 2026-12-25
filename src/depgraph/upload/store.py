@@ -158,6 +158,23 @@ def normalize_dest_path(path: str) -> str:
     return p
 
 
+def spelled_as_in_docs(docs: Path, path: str) -> str:
+    """`path` (normalised, NFC) with each part spelled as docs/ has it: a folder or file whose name is the same
+    after NFC keeps its own bytes (a page made by old macOS, or unzipped from it, is NFD), so that page's doc_id
+    is found and it can be updated (QA-013)."""
+    cur, out = docs, []
+    for part in path.split("/"):
+        try:
+            names = {e.name for e in cur.iterdir()}
+        except OSError:
+            names = set()
+        if part not in names:
+            part = next((n for n in sorted(names) if unicodedata.normalize("NFC", n) == part), part)
+        out.append(part)
+        cur = cur / part
+    return "/".join(out)
+
+
 def check_not_nested(path: str, docs: Path, docs_dir: str) -> None:
     """Refuse `docs/guide/a.md`: the path is already under docs/, so the file would land in docs/docs/. Only the
     first folder counts (`api/docs/a.md` is a real sub-folder), case-insensitive as on macOS and Windows; an
@@ -281,7 +298,7 @@ def detect(dest_path: str, sha256: str, current: Mapping[str, str]) -> Collision
     it would be the same file."""
     key = path_key(dest_path)
     same_key = [p for p in current if path_key(p) == key and p != dest_path]
-    if same_key:
+    if same_key and dest_path not in current:  # twins already in docs/ are each updated at their own path (QA-014)
         raise UploadRejected(
             f"path {dest_path!r} differs from the existing {same_key[0]!r} only in letter case; "
             f"upload to {same_key[0]!r} to update it",

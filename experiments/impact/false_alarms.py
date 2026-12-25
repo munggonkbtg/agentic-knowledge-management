@@ -21,7 +21,7 @@ import statistics
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from impact.harness import Case, bootstrap_interval, group_key
+from impact.harness import HUMAN_CHECKED, Case, bootstrap_interval, group_key
 
 Ranked = Mapping[str, Sequence[tuple[str, float]]]  # event id -> (section, score), best first
 Gates = Mapping[str, Mapping[str, float]]  # event id -> section -> `embed` cosine
@@ -148,7 +148,7 @@ def measure(
         f = flagged(rule, ranked[c.event.event_id], _gate(gates, c))
         got = (len(f), len({doc_of[s] for s in f}))
         every.append(got)
-        if c.event.label_quality in ("human-verified", "gold"):
+        if c.event.label_quality in HUMAN_CHECKED:
             checked.append(got)
         e = c.event
         key = group_key({"source": e.source, "upload_as": e.upload_as, "classification": e.classification})

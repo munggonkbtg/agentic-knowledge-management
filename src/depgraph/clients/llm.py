@@ -275,8 +275,19 @@ def strip_thinking(text: str) -> str:
 
 
 def parse_json_object(text: str) -> dict[str, Any] | None:
-    """First balanced {...} in the answer after removing thinking and code fences; None if not JSON."""
-    s = strip_thinking(text)
+    """First balanced {...} in the answer after removing thinking and code fences; None if not JSON. An answer
+    that only parses with its `<think>` kept (the tag is quoted inside a JSON string) is read that way."""
+    got = _first_object(strip_thinking(text))
+    if got is not None:
+        return got
+    t = text.strip()
+    while m := THINK_RE.match(t):  # leading thinking only
+        t = t[m.end() :].lstrip()
+    quoted = 0 <= t.find("{") < t.lower().find("<think>")  # the object opens before the tag
+    return _first_object(t) if quoted else None
+
+
+def _first_object(s: str) -> dict[str, Any] | None:
     s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s.strip())
     start = s.find("{")
     while start != -1:
@@ -327,19 +338,25 @@ CREATE TABLE IF NOT EXISTS calls (
 """
 
 
-def bad_rows(cache_file: Path, prompt_version: str | None = None, model: str | None = None) -> list[tuple[str, ...]]:
-    """(key, prompt_version, model, why) of cached answers that never parsed or were cut at max_tokens (QA-015).
+def bad_rows(
+    cache_file: Path, prompt_version: str | None = None, model: str | None = None, wrong_shape: Sequence[str] = ()
+) -> list[tuple[str, ...]]:
+    """(key, prompt_version, model, why) of cached answers that never parsed or were cut at max_tokens (QA-015),
+    and of the keys in `wrong_shape`: answers a stage read as JSON of the wrong shape, which only it can tell.
     They stay cached on purpose (the key layout is pinned); `depgraph cache-clean` removes them."""
     if not cache_file.is_file():
         return []
     db = sqlite3.connect(cache_file)
     try:
         sql = (
-            "SELECT key, prompt_version, model, CASE WHEN parsed_json IS NULL THEN 'not_parsed' ELSE 'length' END "
-            "FROM calls WHERE (parsed_json IS NULL OR done_reason = 'length')"
+            "SELECT key, prompt_version, model, CASE WHEN parsed_json IS NULL THEN 'not_parsed' "
+            "WHEN done_reason = 'length' THEN 'length' ELSE 'wrong_shape' END "
+            "FROM calls "
+            "WHERE (parsed_json IS NULL OR done_reason = 'length' OR key IN (SELECT value FROM json_each(?)))"
             " AND (? IS NULL OR prompt_version = ?) AND (? IS NULL OR model = ?) ORDER BY key"
         )
-        return [tuple(r) for r in db.execute(sql, (prompt_version, prompt_version, model, model))]
+        args = (json.dumps(list(wrong_shape)), prompt_version, prompt_version, model, model)
+        return [tuple(r) for r in db.execute(sql, args)]
     finally:
         db.close()
 

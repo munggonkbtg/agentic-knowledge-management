@@ -4,7 +4,9 @@ Everything is at section level: `must_flag_units` and `related_units_not_to_chan
 the section holding them (`audit_events.section_of`); sections of the page the document is uploaded to never count.
 
 Per event:
-- recall and precision of the whole returned list against the must-flag sections, recall@5/10/20;
+- recall and precision of the whole returned list against the must-flag sections, recall@5/10/20. Whole-list
+  precision depends on how many sections a run returns, so compare runs by precision@5/10/20 (hits in the first k,
+  over k, events with labels only);
 - false alarms: not-to-change sections that were returned (a section that is also must-flag is not one);
 - document recall against `must_flag_documents`;
 - the predicted classification against `expected_classification`.
@@ -25,8 +27,8 @@ from impact.pilot import doc_id_of
 
 CLASSES = ("additive", "superseding", "conflicting")
 KS = (5, 10, 20)
-MEANS = ("recall", "precision", *(f"recall@{k}" for k in KS), "doc_recall", "false_alarms", "false_alarm_share",
-         "returned")  # fmt: skip
+MEANS = ("recall", "precision", *(f"{m}@{k}" for m in ("recall", "precision") for k in KS), "doc_recall",
+         "false_alarms", "false_alarm_share", "returned")  # fmt: skip
 GROUPS = ("split", "expected_classification", "label_quality")
 NO_ANSWER = "none"
 
@@ -62,6 +64,8 @@ def score_event(event: dict[str, Any], result: dict[str, Any], units: dict[str, 
         "recall": _share(sum(hits), len(gold)),
         "precision": _share(sum(hits), len(ranked)),
         **{f"recall@{k}": _share(sum(hits[:k]), len(gold)) for k in KS},
+        # over k, not over what was returned, and on labelled events only: the same for a short and a long list
+        **{f"precision@{k}": sum(hits[:k]) / k if gold else None for k in KS},
         "doc_recall": _share(len(gold_docs & {_doc(s) for s in ranked}), len(gold_docs)),
         "false_alarms": len(quiet & set(ranked)) if quiet else None,
         "false_alarm_share": _share(len(quiet & set(ranked)), len(quiet)),
@@ -149,7 +153,8 @@ def summarise_all(rows: Sequence[dict[str, Any]], seed: int = 13) -> dict[str, A
 
 # ---------------------------------------------------------------- markdown
 
-COLUMNS = ("recall", "precision", "recall@5", "recall@10", "recall@20", "doc_recall", "false_alarms", "returned",
+COLUMNS = ("recall", "precision", "recall@5", "recall@10", "recall@20", "precision@5", "precision@10", "precision@20",
+           "doc_recall", "false_alarms", "returned",
            "accuracy", "macro_f1", "f1_additive", "f1_superseding", "f1_conflicting")  # fmt: skip
 
 

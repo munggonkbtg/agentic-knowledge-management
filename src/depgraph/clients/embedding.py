@@ -122,24 +122,47 @@ def embed_texts(cfg: Config, texts: list[str], cache_dir: Path | None = None) ->
         found = _cache_get(db, list(dict.fromkeys(keys)))
         missing = {k: t for k, t in zip(keys, texts, strict=True) if k not in found}  # one encode per distinct text
         info: dict[str, Any] = {"encode_seconds": 0.0}
-        if missing:
-            vecs, info = _encode(cfg, list(missing.values()))
-            new = dict(zip(missing, vecs, strict=True))
+        todo = list(missing.items())
+        _held["keep"] = True  # one model load for all the chunks
+        # saved chunk by chunk: a run that fails late (GPU memory, a rate limit) starts again from where it stopped
+        for i in range(0, len(todo), SAVE_EVERY):
+            chunk = todo[i : i + SAVE_EVERY]
+            vecs, part = _encode(cfg, [t for _, t in chunk])
+            new = dict(zip((k for k, _ in chunk), vecs, strict=True))
             db.executemany(
                 "INSERT OR REPLACE INTO vectors (key, dim, vec) VALUES (?, ?, ?)",
                 [(k, int(v.shape[0]), v.astype(np.float32).tobytes()) for k, v in new.items()],
             )
             db.commit()
             found.update(new)
+            seconds = info["encode_seconds"] + part.get("encode_seconds", 0.0)
+            loaded = {k: v for k, v in info.items() if k == "load_seconds"}  # of the first chunk: the one model load
+            info = {**part, **loaded, "encode_seconds": round(seconds, 2)}
     finally:
+        _release_model()
         db.close()
     out = np.stack([found[k] for k in keys]).astype(np.float32) if keys else np.zeros((0, 0), dtype=np.float32)
     n_new = sum(1 for k in keys if k in missing)
     return out, {**info, "texts": len(texts), "cached": len(texts) - n_new, "embedded": n_new}
 
 
+SAVE_EVERY = 256  # texts encoded between two commits to the cache
+_held: dict[str, Any] = {}  # `keep` while embed_texts encodes chunk after chunk, and the local `model` it loaded
+
+
+def _release_model() -> None:
+    model = _held.pop("model", None)
+    _held.clear()
+    if model is not None and model.device.type == "cuda":
+        import torch
+
+        del model
+        torch.cuda.empty_cache()
+
+
 def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
-    """Encode `texts` with the configured embedding model and free it afterwards.
+    """Encode `texts` with the configured embedding model and free it afterwards (embed_texts keeps it loaded
+    between its chunks, and frees it at the end).
 
     `embedding.device` is passed through unchanged (cuda / mps / cpu, None = auto); only CUDA empties its cache."""
     if cfg.embedding.provider == "openai":
@@ -149,7 +172,11 @@ def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
 
     emb = cfg.embedding
     t0 = time.perf_counter()
-    model = SentenceTransformer(emb.model, revision=emb.revision, device=emb.device, model_kwargs={"dtype": emb.dtype})
+    model = _held.get("model")
+    if model is None:
+        model = SentenceTransformer(
+            emb.model, revision=emb.revision, device=emb.device, model_kwargs={"dtype": emb.dtype}
+        )
     model.max_seq_length = emb.max_tokens  # longer inputs are truncated
     load_s = time.perf_counter() - t0
     t1 = time.perf_counter()
@@ -173,6 +200,9 @@ def _encode(cfg: Config, texts: list[str]) -> tuple[np.ndarray, dict[str, Any]]:
     on_cuda = model.device.type == "cuda"
     if on_cuda:
         info["gpu_peak_mem_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
+    if "keep" in _held:
+        _held["model"] = model
+        return vecs.astype(np.float32), info
     del model  # free GPU memory before anything else runs
     if on_cuda:
         torch.cuda.empty_cache()

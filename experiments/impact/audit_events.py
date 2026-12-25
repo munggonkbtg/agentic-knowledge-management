@@ -59,6 +59,7 @@ class Event:
     not_to_change: tuple[str, ...]
     old_value: str | None
     document: Path
+    cluster: str | None = None  # events that are not independent share it (within-document cases of one fact, one page)
     fact: str | None = None  # `fact` of expected.json as one line (statement, old -> new), for reports only
 
 

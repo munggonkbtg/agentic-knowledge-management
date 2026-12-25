@@ -29,7 +29,15 @@ from depgraph.core.errors import StopRuleError
 from depgraph.core.files import sha256_by_name, write_jsonl
 from depgraph.core.runrecord import record_stage
 from depgraph.graph.schemas import Edge, edge_id
-from depgraph.pipeline.common import MEASURED_RUN, load_nodes, progress, sections_of, stats_header, write_stage_stats
+from depgraph.pipeline.common import (
+    MEASURED_RUN,
+    keep_inputs_record,
+    load_nodes,
+    progress,
+    sections_of,
+    stats_header,
+    write_stage_stats,
+)
 from depgraph.pipeline.depends import (
     STOP_MESSAGE,
     Judgement,
@@ -172,6 +180,9 @@ def run_g3(cfg: Config) -> dict[str, Any]:
     if not stopped:
         outputs = [lay.edges_depends_within, lay.depends_within_unsure, lay.depends_within_judgements]
         stats |= {"inputs_sha256": read, "outputs_sha256": sha256_by_name(lay.root, outputs)}
+    else:
+        keep_inputs_record(cfg, "g3_depends_within", stats)
+        stats["parse_error_call_ids"] = sorted({j.llm_call_id for j in js if j.outcome == "parse_error"})  # cache-clean
     write_stage_stats(cfg, "g3_depends_within", "stats_g3", stats)
     record_stage(cfg, "g3", {"edges": len(edges), "calls": stats["calls"], "stopped": bool(stopped)})
     lay.running("g3").unlink(missing_ok=True)

@@ -97,8 +97,12 @@ def _size(p: Path) -> int:
     return p.stat().st_size if p.is_file() else sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
 
 
-def _places(kb: KBPaths, v: VersionRecord, doc_path: str, jobs: Sequence[Job]) -> list[Path]:
+def _places(kb: KBPaths, v: VersionRecord, doc_path: str, jobs: Sequence[Job], every_job: Sequence[Job]) -> list[Path]:
     out = [kb.history / v.history_path] if v.history_path else []
+    for j in every_job:  # the same bytes staged by any other job (a draft, a job rolled back): no version names them
+        jp = kb.job(j.job_id)
+        same = [jp.incoming_file(f.file_id) for f in j.files if f.sha256 == v.content_hash]
+        out += [*same, jp.preview] if same else []
     for j in jobs:
         jp = kb.job(j.job_id)
         if j.job_id == v.job_id:  # the creator: the uploaded file itself
@@ -166,7 +170,7 @@ def find(
     nxt = next((r for r in records if r.doc_id == v.doc_id and r.order == v.order + 1), None)
     ended_by = v.deleted_by_job or (nxt.job_id if nxt else None)  # a deleted last version: the delete job (117)
     jobs = carrier_jobs(jobs_oldest_first, v, ended_by or "")
-    paths = _places(kb, v, doc_path, jobs)
+    paths = list(dict.fromkeys(_places(kb, v, doc_path, jobs, jobs_oldest_first)))
     llm: list[str] = []
     emb: list[str] = []
     source = kb.history / v.history_path if v.history_path else None

@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 
 from impact.audit_events import read_jsonl
-from impact.harness import KS, bootstrap_interval
+from impact.harness import KS, bootstrap_interval, by_cluster
 
 PAIRED = ("recall@10", "recall@50", "reciprocal_rank")
 FLIPS = 10_000  # sign flips of the paired test
@@ -89,9 +89,12 @@ def _paired(summary: dict[str, Any], rows: Sequence[dict[str, Any]], seed: int) 
         cells = [f"{method}/{query}", best]
         for m in PAIRED:
             d = [r[m] - by[best, query][e][m] for e, r in mine.items()]
-            lo, hi = bootstrap_interval(d, seed)
+            clusters = [r.get("cluster") or e for e, r in mine.items()]
+            lo, hi = bootstrap_interval(d, seed, clusters=clusters)
             up, down = sum(x > 0 for x in d), sum(x < 0 for x in d)
-            cells.append(f"{sum(d) / len(d):+.3f} ({lo:+.3f}..{hi:+.3f}), p={sign_flip_p(d, seed):.4f}, {up} / {down}")
+            # the signs of one cluster flip together: its events are not independent
+            p = sign_flip_p([sum(g) for g in by_cluster(d, clusters) or [[x] for x in d]], seed)
+            cells.append(f"{sum(d) / len(d):+.3f} ({lo:+.3f}..{hi:+.3f}), p={p:.4f}, {up} / {down}")
         out.append("| " + " | ".join(cells) + " |")
     return out
 

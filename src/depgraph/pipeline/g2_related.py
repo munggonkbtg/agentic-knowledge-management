@@ -167,6 +167,8 @@ def _fingerprint(cfg: Config, sections: list[dict]) -> str:
         "dtype": cfg.embedding.dtype,
         "prefix": cfg.embedding.prefix,
         "max_tokens": cfg.embedding.max_tokens,
+        # as in the cache key; added only when not local, so the fingerprints of earlier runs stay as they are
+        **({"provider": cfg.embedding.provider} if cfg.embedding.provider != "local" else {}),
         "sections": [(s["node_id"], s["content_hash"]) for s in sections],
     }
     return sha256_text(json.dumps(parts, sort_keys=True))
