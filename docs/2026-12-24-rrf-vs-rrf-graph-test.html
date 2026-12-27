@@ -349,7 +349,7 @@
             transform: translateX(-50%);
             font-family: var(--font-display);
             font-weight: 800;
-            font-size: 26px;
+            font-size: 34px;
         }
 
         .bar-slot.best .bar-value { color: var(--accent); }
@@ -378,7 +378,7 @@
             border-top: 4px solid var(--rule);
             padding-top: 16px;
             display: grid;
-            grid-template-columns: 276px 1fr;
+            grid-template-columns: 316px 1fr;
             column-gap: 24px;
             align-items: start;
         }
@@ -386,7 +386,7 @@
         .figure-number {
             font-family: var(--font-display);
             font-weight: 800;
-            font-size: 70px;
+            font-size: 80px;
             line-height: 1;
             letter-spacing: -0.03em;
             white-space: nowrap;
@@ -401,7 +401,7 @@
         }
 
         /* ===========================================
-           DATASET SLIDE: three counts, a split bar, one real event
+           DATASET SLIDE: three counts, one real event
            =========================================== */
         .counts {
             display: grid;
@@ -414,51 +414,13 @@
             padding-top: 16px;
         }
 
-        .count .figure-number { margin-bottom: 10px; }
+        .count .figure-number { margin-bottom: 10px; font-size: 104px; }
         .count.scored .figure-number { color: var(--accent); }
 
-        .split { margin-top: 44px; }
-
-        /* The segments share the width in proportion to their counts (flex-grow = count) */
-        .split-bar {
-            margin-top: 18px;
-            display: flex;
-            height: 64px;
-        }
-
-        .split-bar div {
-            display: flex;
-            align-items: center;
-            padding-left: 18px;
-            font-family: var(--font-display);
-            font-weight: 800;
-            font-size: 30px;
-            color: #ffffff;
-        }
-
-        .split-bar .s1 { flex: 88; background: var(--bar-baseline); }
-        .split-bar .s2 { flex: 73; background: #5c5c5c; }
-        .split-bar .s3 { flex: 69; background: var(--bar); color: var(--text-primary); }
-
-        .split-legend {
-            margin-top: 12px;
-            display: flex;
-            font-size: 22px;
-            line-height: 1.25;
-        }
-
-        .split-legend span { padding: 0 18px; }
-        .split-legend .s1 { flex: 88; padding-left: 0; }
-        .split-legend .s2 { flex: 73; }
-        .split-legend .s3 { flex: 69; }
-
-        .split-note {
-            margin-top: 22px;
-            font-size: 22px;
-            color: var(--text-secondary);
-        }
+        .main.stack { display: block; }
 
         .event {
+            margin-top: 40px;
             border-top: 4px solid var(--rule);
             padding-top: 18px;
         }
@@ -468,11 +430,11 @@
         .event-values {
             margin-top: 26px;
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            column-gap: 24px;
+            grid-template-columns: repeat(3, 1fr);  /* same columns as .counts */
+            column-gap: 32px;
         }
 
-        .event-values .figure-number { font-size: 58px; }
+        .event-values .figure-number { font-size: 120px; }
         .event-values .new .figure-number { color: var(--accent); }
         .event-values .figure-label { padding-top: 8px; }
 
@@ -586,8 +548,14 @@
                  Source: kms-dataset, kubernetes/eval/incoming_documents (test split) and the run summary of
                  experiments/impact/results/2026-12-24-nollm-R7-test. Knowledge base = Kubernetes docs at
                  2021-01-01. 315 test events, 230 with labelled sections. The other 85: 84 additive documents
-                 (nothing in the base has to change) and 1 Git event. Labelled sections per event: 1 in 40
-                 events, 2 in 102, 3 in 54, 4 or more in 34. Example event: syn-86def7428f6b197f-conflicting.
+                 (nothing in the base has to change) and 1 Git event. Scored events by type (not on the slide): 88 new pages
+                 that supersede a value, 73 new pages that conflict with the base, 69 edits of an existing page.
+                 Labelled sections per event: 1 in 40
+                 events, 2 in 102, 3 in 54, 4 or more in 34. Example event: syn-86def7428f6b197f-conflicting; its 2 labelled sections are
+                 "kubeadm implementation details: Create a bootstrap token" and "Creating a cluster with kubeadm:
+                 Joining your nodes". Labels: each document was written by an LLM around one fact of the knowledge
+                 base; the labels are the sections that state the old value. A second model checked 200 events
+                 and a person checked 30.
                  ========================================= -->
             <section class="slide active" aria-label="Slide 1 of 4">
                 <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
@@ -599,48 +567,31 @@
                     </ol>
                 </nav>
                 <div class="slide-content">
-                    <h1 class="reveal" data-edit>The test set: 230 uploaded documents, scored against a fixed snapshot of the Kubernetes docs</h1>
-                    <p class="subtitle reveal d1" data-edit>Each event is one incoming document · the system must rank the sections of other documents that now have to change</p>
+                    <h1 class="reveal" data-edit>Test set: 230 events on a fixed snapshot of the Kubernetes docs</h1>
+                    <p class="subtitle reveal d1" data-edit>One event = one incoming document · task: rank the sections that must change</p>
 
-                    <div class="main">
+                    <div class="main stack">
                         <div>
                             <!-- Three counts -->
                             <div class="counts reveal d2">
                                 <div class="count">
                                     <div class="figure-number" data-edit>419</div>
-                                    <div class="figure-label" data-edit>pages in the knowledge base (docs as of 2021-01-01)</div>
+                                    <div class="figure-label" data-edit>pages</div>
                                 </div>
                                 <div class="count">
                                     <div class="figure-number" data-edit>4,158</div>
-                                    <div class="figure-label" data-edit>sections that can be ranked</div>
+                                    <div class="figure-label" data-edit>sections</div>
                                 </div>
                                 <div class="count scored">
                                     <div class="figure-number" data-edit>230</div>
-                                    <div class="figure-label" data-edit>scored events, out of 315 in the test split</div>
+                                    <div class="figure-label" data-edit>test events</div>
                                 </div>
-                            </div>
-
-                            <!-- Split of the 230 scored events by type -->
-                            <div class="split reveal d3" role="img" aria-label="The 230 scored events by type: 88 new pages that replace a value, 73 new pages that contradict the base, 69 edits of an existing page.">
-                                <div class="chart-title" data-edit>The 230 scored events by type</div>
-                                <div class="split-bar">
-                                    <div class="s1">88</div>
-                                    <div class="s2">73</div>
-                                    <div class="s3">69</div>
-                                </div>
-                                <div class="split-legend">
-                                    <span class="s1" data-edit>new page that replaces a value (superseding)</span>
-                                    <span class="s2" data-edit>new page that contradicts the base (conflicting)</span>
-                                    <span class="s3" data-edit>edit of an existing page (superseding)</span>
-                                </div>
-                                <p class="split-note" data-edit>The other 85 events have no labelled sections (84 additive documents, 1 from Git) and are not scored.</p>
                             </div>
                         </div>
 
                         <!-- One real event -->
                         <div class="event reveal d4">
-                            <div class="chart-title" data-edit>One real event</div>
-                            <p data-edit>A new page about adding nodes to a kubeadm cluster states a different expiry time for bootstrap tokens.</p>
+                            <div class="chart-title" data-edit>Example: bootstrap token expiry</div>
                             <div class="event-values">
                                 <div>
                                     <div class="figure-number" data-edit>24 hours</div>
@@ -650,16 +601,15 @@
                                     <div class="figure-number" data-edit>48 hours</div>
                                     <div class="figure-label" data-edit>in the new page</div>
                                 </div>
+                                <div>
+                                    <div class="figure-number" data-edit>2</div>
+                                    <div class="figure-label" data-edit>sections still say 24 hours: the answer</div>
+                                </div>
                             </div>
-                            <p data-edit>Correct answer: the 2 sections of other pages that still say 24 hours.</p>
-                            <ul class="event-list">
-                                <li data-edit>kubeadm implementation details: Create a bootstrap token</li>
-                                <li data-edit>Creating a cluster with kubeadm: Joining your nodes</li>
-                            </ul>
                         </div>
                     </div>
 
-                    <p class="limits reveal d5" data-edit><strong>How the labels were made:</strong> each document was written by an LLM around one fact of the knowledge base; the labels are the sections that state the old value. A second model checked 200 events and a person checked 30. Events have 1 to 10 labelled sections, most often 2.</p>
+                    <p class="limits reveal d5" data-edit><strong>Labels:</strong> synthetic events · 200 checked by a second model, 30 by a person · most often 2 labelled sections per event</p>
                 </div>
             </section>
 
@@ -670,6 +620,9 @@
                  Run once with settings fixed on the dev split: RRF k=60, graph rankers REFERENCES+RELATED
                  and TERM (df_max 10), seeds 5, hops 2, decay 0.9. Random graph = mean of 5 graphs with edge
                  ends shuffled. recall@50: 0.947 to 0.967 (p = 0.040). Real vs random graph: p < 0.001.
+                 Limits (none on the slide): all events are synthetic; the gain is small; MRR is unchanged
+                 (0.662 vs 0.667); 30 of 230 events checked by a person, not yet confirmed on real edits;
+                 embeddings still come from an LLM-family model.
                  ========================================= -->
             <section class="slide" aria-label="Slide 2 of 4">
                 <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
@@ -681,8 +634,8 @@
                     </ol>
                 </nav>
                 <div class="slide-content">
-                    <h1 class="reveal" data-edit>A graph built without LLM calls finds slightly more of the affected sections than RRF alone</h1>
-                    <p class="subtitle reveal d1" data-edit>Test split: 230 events on 419 Kubernetes doc pages · recall@10 = share of the labelled sections ranked in the top 10</p>
+                    <h1 class="reveal" data-edit>No-LLM graph: recall@10 from 0.752 to 0.785</h1>
+                    <p class="subtitle reveal d1" data-edit>230 test events · recall@10 = share of the labelled sections in the top 10</p>
 
                     <div class="main">
                         <!-- Chart: recall@10 by method -->
@@ -716,20 +669,19 @@
                         <div class="figures">
                             <div class="figure gain reveal d3">
                                 <div class="figure-number" data-edit>+0.033</div>
-                                <div class="figure-label" data-edit>recall@10: 0.752 to 0.785<br>95% CI +0.004 to +0.063<br>p = 0.031</div>
+                                <div class="figure-label" data-edit>recall@10, p = 0.031<br>CI +0.004 to +0.063</div>
                             </div>
                             <div class="figure reveal d4">
                                 <div class="figure-number" data-edit>39 : 21</div>
-                                <div class="figure-label" data-edit>39 events better, 21 worse<br>170 unchanged</div>
+                                <div class="figure-label" data-edit>events better : worse<br>170 unchanged</div>
                             </div>
                             <div class="figure reveal d5">
                                 <div class="figure-number" data-edit>0.674</div>
-                                <div class="figure-label" data-edit>Random graph is worse than no graph: the gain comes from correct edges</div>
+                                <div class="figure-label" data-edit>random graph:<br>worse than no graph</div>
                             </div>
                         </div>
                     </div>
 
-                    <p class="limits reveal d5" data-edit><strong>Limits:</strong> all test events are synthetic (30 of 230 checked by a person), not yet confirmed on real edits · the gain is small · MRR is unchanged (0.662 vs 0.667) · embeddings still come from an LLM-family model</p>
                 </div>
             </section>
 
@@ -743,6 +695,9 @@
                  Shuffled = mean of 5 runs with the keys dealt at random. recall@50 0.967 to 0.972.
                  By type, locked setting: edit of a page 0.888 to 0.874, new page superseding 0.727 to 0.753,
                  new page conflicting 0.756 to 0.753. Pre-set rule for "better": +0.03, p < 0.05.
+                 Limits (none on the slide): the same-kind variant gives +0.015 (p = 0.097), also under the +0.03 set
+                 before the run; MRR falls from 0.667 to 0.643 (p = 0.16); the rules read only numbers, units and
+                 versions; third run on this test split; all events are synthetic.
                  ========================================= -->
             <section class="slide" aria-label="Slide 3 of 4">
                 <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
@@ -754,8 +709,8 @@
                     </ol>
                 </nav>
                 <div class="slide-content">
-                    <h1 class="reveal" data-edit>Ablation: a ranker that matches stated values adds no clear gain on top of the graph</h1>
-                    <p class="subtitle reveal d1" data-edit>One more ranker in the RRF, built by rules without LLM calls · it ranks the sections that state the same thing with another value, such as 24 hours against 48 hours</p>
+                    <h1 class="reveal" data-edit>Readings ranker: +0.005, not a difference</h1>
+                    <p class="subtitle reveal d1" data-edit>A rule-based ranker for sections that state another value, such as 24 hours against 48 hours</p>
 
                     <div class="main">
                         <!-- Chart: recall@10 by method -->
@@ -778,10 +733,10 @@
                             </div>
                             <div class="bar-labels">
                                 <span data-edit>RRF</span>
-                                <span data-edit>RRF + real graph</span>
-                                <span data-edit>RRF + graph + readings, keys shuffled</span>
-                                <span data-edit>RRF + graph + readings (locked setting)</span>
-                                <span data-edit>RRF + graph + readings, same kind only</span>
+                                <span data-edit>+ graph</span>
+                                <span data-edit>+ readings, keys shuffled</span>
+                                <span data-edit>+ readings (locked)</span>
+                                <span data-edit>+ readings, same kind</span>
                             </div>
                         </div>
 
@@ -789,20 +744,19 @@
                         <div class="figures">
                             <div class="figure gain reveal d3">
                                 <div class="figure-number" data-edit>+0.005</div>
-                                <div class="figure-label" data-edit>recall@10: 0.785 to 0.789<br>95% CI -0.013 to +0.023<br>p = 0.63, not a difference</div>
+                                <div class="figure-label" data-edit>recall@10, p = 0.63<br>CI -0.013 to +0.023</div>
                             </div>
                             <div class="figure reveal d4">
                                 <div class="figure-number" data-edit>10 : 8</div>
-                                <div class="figure-label" data-edit>10 events better, 8 worse<br>212 unchanged</div>
+                                <div class="figure-label" data-edit>events better : worse<br>212 unchanged</div>
                             </div>
                             <div class="figure reveal d5">
                                 <div class="figure-number" data-edit>55%</div>
-                                <div class="figure-label" data-edit>of the labelled sections hold a value the rules can read (321 of 583)</div>
+                                <div class="figure-label" data-edit>of labelled sections hold a readable value</div>
                             </div>
                         </div>
                     </div>
 
-                    <p class="limits reveal d5" data-edit><strong>Limits:</strong> the same-kind variant gives +0.015 (p = 0.097), also under the +0.03 set before the run · MRR falls from 0.667 to 0.643 (p = 0.16) · rules read only numbers, units and versions · third run on this test split, all events synthetic</p>
                 </div>
             </section>
 
@@ -820,6 +774,9 @@
                  All T1 in the top 10 (of 564): RRF 384, graph 397, DEPENDS graph 380, readings 408.
                  All T2 in the top 10 (of 529): RRF 176, graph 194, DEPENDS graph 174, readings 197.
                  The differences in the T1 and all-T2 totals were not tested.
+                 Limits (none on the slide): most labels of this expanded set come from one model and a second model
+                 has not confirmed them; the 73 events come from 33 facts and events of one fact share labels; the
+                 test split has been scored several times; all events are synthetic.
                  ========================================= -->
             <section class="slide" aria-label="Slide 4 of 4">
                 <nav class="breadcrumbs reveal" aria-label="Slides: previous, current, next">
@@ -831,13 +788,13 @@
                     </ol>
                 </nav>
                 <div class="slide-content">
-                    <h1 class="reveal" data-edit>Sections that must change without stating the old value: no method finds clearly more of them than RRF</h1>
-                    <p class="subtitle reveal d1" data-edit>T1 = a section that states the old value · T2 = a section that must change but does not state it · here: the T2 sections on the same page as a T1 section, 73 test events</p>
+                    <h1 class="reveal" data-edit>T2 sections: RRF finds 40%, no method finds clearly more</h1>
+                    <p class="subtitle reveal d1" data-edit>T1 states the old value · T2 must change but does not state it · here: T2 on the page of a T1, 73 events</p>
 
                     <div class="main">
                         <!-- Chart: same-page T2 sections found in the top 10 -->
                         <div class="chart reveal d2" role="img" aria-label="Bar chart of the T2 sections on the page of a T1 section found in the top 10, out of 161. RRF 65, RRF plus graph without LLM 67, RRF plus graph with DEPENDS 66, the same graph with random edges in place of DEPENDS 67.4, RRF plus graph plus readings ranker 69.">
-                            <div class="chart-title" data-edit>same-page T2 sections found in the top 10, out of 161 (bar height = share)</div>
+                            <div class="chart-title" data-edit>same-page T2 sections in the top 10, of 161</div>
                             <div class="plot">
                                 <div class="axis-line" style="--at: 1"><span>1.0</span></div>
                                 <div class="axis-line" style="--at: 0.8"><span>0.8</span></div>
@@ -855,10 +812,10 @@
                             </div>
                             <div class="bar-labels">
                                 <span data-edit>RRF</span>
-                                <span data-edit>RRF + graph without LLM</span>
-                                <span data-edit>RRF + graph with DEPENDS (LLM)</span>
-                                <span data-edit>same graph, random edges for DEPENDS</span>
-                                <span data-edit>RRF + graph + readings ranker</span>
+                                <span data-edit>+ graph, no LLM</span>
+                                <span data-edit>+ graph with DEPENDS (LLM)</span>
+                                <span data-edit>random edges for DEPENDS</span>
+                                <span data-edit>+ graph + readings</span>
                             </div>
                         </div>
 
@@ -866,20 +823,19 @@
                         <div class="figures">
                             <div class="figure gain reveal d3">
                                 <div class="figure-number" data-edit>40%</div>
-                                <div class="figure-label" data-edit>RRF: 65 of 161 in the top 10<br>97 in the top 20</div>
+                                <div class="figure-label" data-edit>RRF: 65 of 161<br>in the top 10</div>
                             </div>
                             <div class="figure reveal d4">
                                 <div class="figure-number" data-edit>p &ge; 0.63</div>
-                                <div class="figure-label" data-edit>every method vs RRF<br>-0.008 to +0.018 per fact<br>none is a difference</div>
+                                <div class="figure-label" data-edit>every method vs RRF:<br>no difference</div>
                             </div>
                             <div class="figure reveal d5">
                                 <div class="figure-number" data-edit>33%</div>
-                                <div class="figure-label" data-edit>of all T2 in the RRF top 10<br>176 of 529<br>T1: 68%, 384 of 564</div>
+                                <div class="figure-label" data-edit>of all T2 found by RRF<br>T1: 68%</div>
                             </div>
                         </div>
                     </div>
 
-                    <p class="limits reveal d5" data-edit><strong>Limits:</strong> most labels of this expanded set come from one model and a second model has not confirmed them · the 73 events come from 33 facts and events of one fact share labels · the totals for T1 and all T2 were not tested · the test split has been scored several times, all events synthetic</p>
                 </div>
             </section>
 
